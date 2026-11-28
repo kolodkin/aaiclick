@@ -25,6 +25,11 @@ export function uniq(base: string): string {
 export async function openPage(page: Page, url: string): Promise<void> {
   await page.goto(url);
   await page.locator("#root").waitFor({ state: "attached" });
+  await loginIfNeeded(page);
+}
+
+/** Log in through the SPA form when auth is enforced; a no-op once the prompt shows. */
+export async function loginIfNeeded(page: Page): Promise<void> {
   await page.locator("#login-username, #prompt").first().waitFor();
   if (await page.locator("#login-username").count()) {
     await page.fill("#login-username", ADMIN_USER);
