@@ -21,6 +21,9 @@ export default defineConfig({
   // Files keep their order so a file-level beforeAll seed serves the tests after it.
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
+  // Above the longest helper wait (waitForJobCompleted, 120 s), so the helper
+  // fails first, naming the job, rather than a bare test timeout.
+  timeout: 150_000,
   reporter: process.env.CI
     ? [["list"], ["junit", { outputFile: "tmp/playwright-report.xml" }], ["html", { open: "never" }]]
     : "list",

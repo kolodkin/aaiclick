@@ -13,3 +13,9 @@ test("a failed job reports each failed task's entrypoint and error", async ({ ap
   const jobId = await submitJob(api, FAILING_TASK);
   await expect(waitForJobCompleted(api, jobId)).rejects.toThrow(/\(failing_task\)\s+This task failed intentionally/);
 });
+
+test("the test timeout leaves room for the longest helper wait", () => {
+  // waitForJobCompleted waits up to 120 s; a shorter test timeout would kill
+  // the test first, with a message that never names the job.
+  expect(test.info().timeout).toBeGreaterThan(120_000);
+});
