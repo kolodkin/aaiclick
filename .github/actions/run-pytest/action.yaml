@@ -14,6 +14,12 @@ inputs:
   report-name:
     description: "Check-run name for the published test report."
     required: true
+  coverage:
+    description: >-
+      "true" adds --cov and uploads the coverage data as a
+      coverage-data-<report-name> artifact for coverage-nightly to combine.
+    required: false
+    default: "false"
 
 runs:
   using: composite
@@ -24,7 +30,7 @@ runs:
       run: |
         mkdir -p tmp
         set +e
-        ${{ inputs.command }} --junitxml=tmp/pytest-report.xml
+        ${{ inputs.command }} ${{ inputs.coverage == 'true' && '--cov --cov-report=' || '' }} --junitxml=tmp/pytest-report.xml
         echo "exit_code=$?" >> "$GITHUB_OUTPUT"
 
     - name: Publish test results
@@ -33,6 +39,24 @@ runs:
         name: ${{ inputs.report-name }}
         path: tmp/pytest-report.xml
         reporter: java-junit
+
+    - name: Name coverage artifact
+      id: cov-name
+      if: inputs.coverage == 'true'
+      shell: bash
+      env:
+        REPORT_NAME: ${{ inputs.report-name }}
+      run: echo "name=coverage-data-$(tr -c 'A-Za-z0-9' '-' <<<"$REPORT_NAME")" >> "$GITHUB_OUTPUT"
+
+    - name: Upload coverage data
+      if: inputs.coverage == 'true'
+      uses: actions/upload-artifact@v6
+      with:
+        name: ${{ steps.cov-name.outputs.name }}
+        path: .coverage*
+        include-hidden-files: true
+        if-no-files-found: ignore
+        retention-days: 1
 
     - name: Propagate pytest exit code
       shell: bash

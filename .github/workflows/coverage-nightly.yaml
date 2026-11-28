@@ -22,9 +22,18 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
+  tests:
+    uses: ./.github/workflows/_test-reusable.yaml
+    with:
+      python-version: "3.11"
+      coverage: true
+
+  # Combines every pytest and examples job's data (local, dist, UI e2e) into one report.
   python:
+    needs: tests
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 15
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
@@ -33,23 +42,20 @@ jobs:
         uses: ./.github/actions/setup-uv
         with:
           python-version: "3.11"
-          sync-args: "--extra test --extra server"
+          sync-args: "--extra test"
 
-      - name: Setup local backend
-        run: uv run python -m aaiclick setup
-
-      - name: Start Azurite
-        uses: ./.github/actions/start-azurite
-
-      # Every test file the per-PR local groups run (aaiclick/test_ci_paths.py).
-      - name: Run tests with coverage
-        uses: ./.github/actions/run-pytest
+      - name: Download coverage data
+        uses: actions/download-artifact@v7
         with:
-          command: uv run pytest aaiclick/ test_e2e/compose/test_env_init.py -n auto -v --cov --cov-report=html
-          report-name: "Pytest Results (Coverage)"
+          pattern: coverage-data-*
+          path: cov
+
+      - name: Combine coverage
+        run: |
+          find cov -type f -name '.coverage*' -print0 | xargs -0 uv run coverage combine
+          uv run coverage html
 
       - name: Add coverage to summary
-        if: ${{ !cancelled() && hashFiles('.coverage') != '' }}
         run: |
           {
             echo "## Python coverage: $(uv run coverage report --format=total)%"
@@ -58,7 +64,6 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload HTML report
-        if: ${{ !cancelled() && hashFiles('tmp/htmlcov/index.html') != '' }}
         uses: actions/upload-artifact@v6
         with:
           name: coverage-python-html

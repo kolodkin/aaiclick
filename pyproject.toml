@@ -188,6 +188,8 @@ source = ["aaiclick"]
 omit = ["*/test_*.py", "*/conftest.py"]
 # The mp runner executes tasks in spawned children; measure them too.
 patch = ["subprocess"]
+# The e2e suites stop their server and worker processes with SIGTERM.
+sigterm = true
 
 [tool.coverage.html]
 directory = "tmp/htmlcov"
