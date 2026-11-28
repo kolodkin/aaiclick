@@ -151,10 +151,14 @@ follow; the `python-testing-style` skill holds the details and examples.
 
 # Coverage
 
-Off in the per-PR jobs. `coverage-nightly.yaml` runs the Python suite (local
-backend) and the SPA's vitest suite with coverage. Each posts its numbers to
-the run summary and its HTML report as an artifact (`coverage-python-html`,
-`coverage-frontend-html`). Locally:
+Off in the per-PR jobs. `coverage-nightly.yaml` runs the SPA's vitest suite
+with coverage, and the whole `_test-reusable.yaml` matrix with `coverage: true`:
+every pytest job (local, dist, UI e2e) and the examples upload their data, and
+one job combines it. Each side posts its numbers to the run summary and its
+HTML report as an artifact (`coverage-python-html`, `coverage-frontend-html`).
+
+Not measured: `Blob storage dist`, code inside docker / Kubernetes e2e
+containers, and the SPA under `test_e2e/web/`. Locally:
 
 ```bash
 uv run pytest -n auto --cov --cov-report=html   # HTML in tmp/htmlcov/

@@ -24,6 +24,13 @@ on:
         required: false
         type: boolean
         default: false
+      coverage:
+        description: >-
+          Run the pytest jobs and examples with coverage and upload each job's
+          data as a coverage-data-* artifact. coverage-nightly only.
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -36,7 +43,7 @@ env:
   # Remove once dorny/test-reporter releases a Node.js 24-compatible version.
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   # pytest-split durations: cache key prefix and artifact name (see test-durations).
-  DURATIONS_KEY: test-durations-py${{ inputs.python-version }}-leak${{ inputs.gc-leak-check }}-data-dist
+  DURATIONS_KEY: test-durations-py${{ inputs.python-version }}-leak${{ inputs.gc-leak-check }}${{ inputs.coverage && '-cov' || '' }}-data-dist
 
 jobs:
   lint:
@@ -154,6 +161,7 @@ jobs:
         uses: ./.github/actions/run-pytest
         with:
           command: uv run pytest ${{ matrix.test-paths }} -n auto -v
+          coverage: ${{ inputs.coverage }}
           report-name: "Pytest Results (${{ matrix.group }})"
 
   test-durations:
@@ -317,6 +325,7 @@ jobs:
           command: >-
             uv run pytest ${{ matrix.test-paths }} -n auto -v
             ${{ matrix.split && format('--splits 2 --group {0} --store-durations --clean-durations --durations-path {1}', matrix.split, env.DURATIONS_FILE) || '' }}
+          coverage: ${{ inputs.coverage }}
           report-name: "Pytest Results (${{ matrix.group }})"
 
       - name: Save test durations
@@ -456,6 +465,7 @@ jobs:
           # -n auto: serially the suite mostly waits on the server and workers.
           # Each xdist worker gets its own server, workers and databases.
           command: uv run pytest test_e2e/web/ -v -n auto
+          coverage: ${{ inputs.coverage }}
           report-name: "Pytest Results (UI e2e dist)"
 
   examples:
@@ -513,12 +523,25 @@ jobs:
           POSTGRES_PASSWORD: secret
           POSTGRES_DB: aaiclick
           AAICLICK_LOG_DIR: /tmp/aaiclick/logs
+          COVERAGE: ${{ inputs.coverage }}
         run: |
           mkdir -p tmp
-          uv run python -m ${{ matrix.module }} 2>&1 | tee tmp/examples_output.txt
+          python="python"
+          if [ "$COVERAGE" = "true" ]; then python="--with coverage coverage run"; fi
+          uv run $python -m ${{ matrix.module }} 2>&1 | tee tmp/examples_output.txt
           exit ${PIPESTATUS[0]}
 
       - name: Add example outputs to summary
         if: always()
         run: |
           uv run python .github/scripts/generate_summary.py --title "${{ matrix.summary-title }}"
+
+      - name: Upload coverage data
+        if: ${{ inputs.coverage && !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: coverage-data-examples-${{ strategy.job-index }}
+          path: .coverage*
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 1
