@@ -29,7 +29,9 @@ exercised end to end.
 
 from __future__ import annotations
 
+import argparse
 import asyncio
+import json
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import NamedTuple
@@ -43,6 +45,7 @@ from aaiclick.internal_api import objects as objects_api
 from aaiclick.internal_api import setup as setup_api
 from aaiclick.internal_api import viewer as viewer_api
 from aaiclick.orchestration.factories import create_job, create_task, new_job_row
+from aaiclick.orchestration.jobs import get_job, get_job_result
 from aaiclick.orchestration.models import (
     JOB_CANCELLED,
     JOB_COMPLETED,
@@ -308,12 +311,66 @@ async def seed_filler_jobs() -> None:
             await session.commit()
 
 
+async def _graph(args: argparse.Namespace) -> dict:
+    states = {name: TaskState(**state) for name, state in json.loads(args.states).items()}
+    return {"job_id": str(await seed_graph_job(args.name, states, args.job_status))}
+
+
+async def _submit(args: argparse.Namespace) -> dict:
+    task = create_task(args.entrypoint, json.loads(args.kwargs), max_retries=args.max_retries)
+    async with orch_context():
+        return {"job_id": str((await create_job(args.name, task)).id)}
+
+
+async def _result(args: argparse.Namespace) -> dict:
+    async with orch_context():
+        job = await get_job(int(args.job_id))
+        assert job is not None, f"no job {args.job_id}"
+        return {"result": await get_job_result(job)}
+
+
+async def _viewer(args: argparse.Namespace) -> None:
+    await seed_filler_jobs()
+    await seed_viewer_objects()
+
+
+def main() -> None:
+    """The specs' entry point (``test_e2e/web/api.ts``): one JSON line on stdout.
+
+    Ids are strings: snowflakes exceed JavaScript's safe-integer range.
+    """
+    parser = argparse.ArgumentParser(prog="seed.py")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    graph = sub.add_parser("graph", help="seed the demo graph job (SQL only, safe while the server runs)")
+    graph.add_argument("name")
+    graph.add_argument("--states", default="{}", help="JSON {task: TaskState fields}, merged over DEFAULT_STATES")
+    graph.add_argument("--job-status", default=JOB_RUNNING)
+    graph.set_defaults(run=_graph)
+
+    # The run-job API has no max_retries, so retried jobs are created here.
+    submit = sub.add_parser("submit", help="create a one-task job")
+    submit.add_argument("name")
+    submit.add_argument("entrypoint")
+    submit.add_argument("--kwargs", default="{}")
+    submit.add_argument("--max-retries", type=int, default=0)
+    submit.set_defaults(run=_submit)
+
+    result = sub.add_parser("result", help="a completed job's native result, as get_job_result resolves it")
+    result.add_argument("job_id")
+    result.set_defaults(run=_result)
+
+    # Before the server starts: create the local schema, seed, exit (releasing chdb).
+    viewer = sub.add_parser("viewer", help="seed the viewer fixtures")
+    viewer.set_defaults(run=_viewer)
+
+    args = parser.parse_args()
+    if args.cmd == "viewer":
+        setup_api.setup()
+    out = asyncio.run(args.run(args))
+    if out is not None:
+        print(json.dumps(out))
+
+
 if __name__ == "__main__":
-    # `python seed.py viewer`: create the local schema, seed, exit (releasing chdb).
-    setup_api.setup()
-
-    async def _seed() -> None:
-        await seed_filler_jobs()
-        await seed_viewer_objects()
-
-    asyncio.run(_seed())
+    main()
