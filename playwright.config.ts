@@ -1,0 +1,56 @@
+// Browser e2e suite (test_e2e/web/). Component tests run through vitest's
+// browser mode instead (vite.config.ts).
+import path from "node:path";
+
+import { defineConfig } from "@playwright/test";
+
+const PORT = Number(process.env.AAICLICK_E2E_PORT ?? 8765);
+const BASE_URL = `http://127.0.0.1:${PORT}`;
+const DISTRIBUTED = process.env.AAICLICK_SQL_URL?.startsWith("postgres") ?? false;
+const EXECUTION_WORKERS = 4;
+
+// Set here, before webServer starts, so the server and the test workers (which
+// run seed.py) share one root, and so one database.
+process.env.AAICLICK_LOCAL_ROOT = path.resolve("tmp/e2e-root");
+process.env.AAICLICK_SANDBOX = path.join(process.env.AAICLICK_LOCAL_ROOT, "sandbox-remote.git");
+
+const python = (args: string) => `uv run --frozen python ${args}`;
+
+export default defineConfig({
+  testDir: "test_e2e/web",
+  // Files keep their order so a file-level beforeAll seed serves the tests after it.
+  fullyParallel: false,
+  forbidOnly: !!process.env.CI,
+  reporter: process.env.CI
+    ? [["list"], ["junit", { outputFile: "tmp/playwright-report.xml" }], ["html", { open: "never" }]]
+    : "list",
+  use: { baseURL: BASE_URL, browserName: "chromium", headless: true },
+  projects: [
+    { name: "parallel", testIgnore: /live\.spec\.ts/ },
+    // The live-update specs assert the absence of polling over idle windows;
+    // other workers' jobs would trigger refetches, so they run alone, after.
+    { name: "live", testMatch: /live\.spec\.ts/, dependencies: ["parallel"], fullyParallel: false },
+  ],
+  webServer: [
+    {
+      command: python(`test_e2e/web/serve.py --port ${PORT}`),
+      url: `${BASE_URL}/health`,
+      // First boot runs setup(): schema creation plus a chdb cold start.
+      timeout: 120_000,
+      // Never attach to a stranger on the port: it would serve another database.
+      reuseExistingServer: false,
+      stdout: "ignore",
+      stderr: "pipe",
+    },
+    // Local mode runs both workers inside the server; distributed mode runs
+    // them as separate processes, as in production. One execution worker runs
+    // one task at a time, so several keep parallel tests' jobs from queueing.
+    ...(DISTRIBUTED
+      ? [
+          ...Array.from({ length: EXECUTION_WORKERS }, () => python("-m aaiclick execution-worker start")),
+          // Job rows reach COMPLETED on this poll; the default 10 s would dominate.
+          python("-m aaiclick background start --poll-interval 1"),
+        ].map((command) => ({ command, stdout: "ignore" as const, stderr: "pipe" as const }))
+      : []),
+  ],
+});

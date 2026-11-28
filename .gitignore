@@ -237,8 +237,9 @@ vite.config.d.ts
 # Un-ignore src/lib/ (the `lib/` rule above would otherwise exclude it)
 !src/lib/
 
-# Playwright e2e screenshots (test_e2e/web `shot` fixture)
+# Playwright e2e output: screenshots (test_e2e/web `shot` fixture), traces
 test-results/
+playwright-report/
 
 # pytest-split test durations (cached in CI, never committed)
 .test_durations

@@ -20,6 +20,7 @@ LAYER_TEST_ROOTS: dict[str, tuple[str, ...]] = {
 TEST_GLOBS = (
     "aaiclick/**/test_*.py",
     "test_e2e/**/*.py",
+    "test_e2e/**/*.spec.ts",
     "src/**/*.test.ts",
     "src/**/*.test.tsx",
 )
