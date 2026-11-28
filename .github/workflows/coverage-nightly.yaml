@@ -70,7 +70,10 @@ jobs:
           path: tmp/htmlcov
           retention-days: 14
 
+  # vitest's coverage plus the UI e2e job's (instrumented bundle), combined per line.
   frontend:
+    needs: tests
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -92,25 +95,26 @@ jobs:
           cli: npx playwright
 
       - name: Run SPA tests with coverage
-        run: |
-          set -o pipefail
-          npx vitest run --coverage | tee tmp-vitest.log
+        run: npx vitest run --coverage
 
-      - name: Add coverage to summary
-        if: ${{ !cancelled() && hashFiles('tmp-vitest.log') != '' }}
-        run: |
-          {
-            echo "## Frontend coverage"
-            echo
-            echo '```'
-            sed -n '/Coverage summary/,$p' tmp-vitest.log
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Download e2e coverage data
+        uses: actions/download-artifact@v7
+        continue-on-error: true
+        with:
+          name: coverage-frontend-e2e
+          path: tmp/frontend-e2e-coverage
 
-      - name: Upload HTML report
-        if: ${{ !cancelled() && hashFiles('tmp/vitest-coverage/index.html') != '' }}
+      - name: Combine and add to summary
+        run: >-
+          node .github/scripts/frontend_coverage.mjs tmp/vitest-coverage/coverage-final.json
+          tmp/frontend-e2e-coverage tmp/frontend-e2e-coverage-html >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload HTML reports
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v6
         with:
           name: coverage-frontend-html
-          path: tmp/vitest-coverage
+          path: |
+            tmp/vitest-coverage
+            tmp/frontend-e2e-coverage-html
           retention-days: 14

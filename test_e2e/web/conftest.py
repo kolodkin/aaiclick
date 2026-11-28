@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 import pytest
+from helpers import save_frontend_coverage
 
 from aaiclick.backend import is_local
 from aaiclick.testing import init_bare_repo, worker_databases
@@ -210,6 +211,7 @@ def page(browser: Any) -> Iterator[Any]:
     """Yield a fresh Playwright page for each test."""
     pg = browser.new_page()
     yield pg
+    save_frontend_coverage(pg)
     pg.close()
 
 

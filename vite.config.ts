@@ -1,9 +1,18 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import istanbul from "vite-plugin-istanbul";
 
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
+export default defineConfig(({ mode }) => ({
+  plugins: [
+    react(),
+    tailwindcss(),
+    // `vite build --mode coverage`: an instrumented bundle for the nightly UI e2e
+    // job, which saves window.__coverage__ (docs/contributor/testing.md — "Coverage").
+    ...(mode === "coverage"
+      ? [istanbul({ include: "src/*", extension: [".ts", ".tsx"], forceBuildInstrument: true })]
+      : []),
+  ],
   // shortcut: aaiclick builds and serves no widget bundle yet, so a dashboard's
   // <qv-*> tags stay unrendered; serve /widgets.js to adopt them (future.md).
   define: { __WIDGETS_URL__: JSON.stringify("/widgets.js") },
@@ -22,10 +31,10 @@ export default defineConfig({
   },
   test: {
     coverage: {
-      provider: "v8",
+      provider: "istanbul",
       include: ["src/**"],
       reportsDirectory: "tmp/vitest-coverage",
-      reporter: ["text-summary", "html"],
+      reporter: ["text-summary", "html", "json"],
     },
     projects: [
       {
@@ -55,4 +64,4 @@ export default defineConfig({
       },
     ],
   },
-});
+}));

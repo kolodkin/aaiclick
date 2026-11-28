@@ -30,6 +30,7 @@ from helpers import (
     login_if_needed,
     open_page,
     run_in_process,
+    save_frontend_coverage,
     submit_job,
     wait_for_task,
 )
@@ -202,6 +203,7 @@ def test_task_view_colors_logs_by_keyword(page, base_url: str, shot) -> None:
     logs.locator(".ts").first.wait_for(timeout=5000)
     shot("task-logs-timestamps")
 
+    save_frontend_coverage(page)
     page.reload()
     logs.locator(".ts").first.wait_for(timeout=15000)
     assert page.get_by_label("Show timestamps").is_checked()
