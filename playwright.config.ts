@@ -29,7 +29,7 @@ export default defineConfig({
     { name: "parallel", testIgnore: /live\.spec\.ts/ },
     // The live-update specs assert the absence of polling over idle windows;
     // other workers' jobs would trigger refetches, so they run alone, after.
-    { name: "live", testMatch: /live\.spec\.ts/, dependencies: ["parallel"], fullyParallel: false },
+    { name: "live", testMatch: /live\.spec\.ts/, dependencies: ["parallel"], workers: 1 },
   ],
   webServer: [
     {
