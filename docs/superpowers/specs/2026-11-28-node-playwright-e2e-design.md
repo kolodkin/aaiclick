@@ -97,8 +97,10 @@ deleted. `test_e2e/conftest.py` stays (other suites use it).
 - `webServer`:
   - always: `uv run python test_e2e/web/serve.py --port <port>`, `url:
     <base>/health`, `timeout: 120_000`, `reuseExistingServer: !process.env.CI`.
-  - distributed only (`AAICLICK_SQL_URL` is Postgres):
-    `uv run python -m aaiclick execution-worker start` and
+  - distributed only (`AAICLICK_SQL_URL` is Postgres): **4**
+    `uv run python -m aaiclick execution-worker start` entries (one worker
+    runs one task at a time; a single one would queue every Playwright
+    worker's jobs and break the tight live-update waits), and
     `uv run python -m aaiclick background start --poll-interval 1`. These have
     no URL; use `wait: { stdout: /…/ }` on a startup log line if one exists,
     else start them with no readiness wait (jobs queue until they poll).
@@ -202,8 +204,10 @@ runs after the parallel project (`dependencies`). Builder judges per test.
   publish, re-raise). Check name becomes `Playwright Results (UI e2e dist)`.
   Upload `playwright-report/` and `test-results/shots/` on failure. Keep
   `uv sync` (server, seed). *(Builder's call.)*
-- If a local-backend e2e job exists or is wanted, same steps without the
-  service containers. *Today only the dist job runs `test_e2e/web/`.*
+- New `UI e2e local` job: same steps without the service containers, env
+  or migrations. Today only the dist job runs `test_e2e/web/`, so the 11
+  local-only viewer tests and `serve.py`'s chdb seed path run nowhere in CI;
+  without this job a broken port of them would go unnoticed.
 - `tsconfig`: add `test_e2e/web/*.ts` + `playwright.config.ts` to a config
   `npm run check` covers (e.g. `tsconfig.node.json`); extend Prettier's glob
   to `test_e2e/web/**/*.ts`.
