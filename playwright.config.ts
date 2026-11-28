@@ -24,7 +24,8 @@ export default defineConfig({
   reporter: process.env.CI
     ? [["list"], ["junit", { outputFile: "tmp/playwright-report.xml" }], ["html", { open: "never" }]]
     : "list",
-  use: { baseURL: BASE_URL, browserName: "chromium", headless: true },
+  // A failure keeps its last frame, so a CI-only failure can be read from the artifact.
+  use: { baseURL: BASE_URL, browserName: "chromium", headless: true, screenshot: "only-on-failure" },
   projects: [
     { name: "parallel", testIgnore: /live\.spec\.ts/ },
     // The live-update specs assert the absence of polling over idle windows;

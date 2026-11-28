@@ -453,7 +453,11 @@ jobs:
             echo "AAICLICK_ADMIN_USERNAME=admin"
             echo "AAICLICK_ADMIN_PASSWORD=ci-admin-password"
           } >> "$GITHUB_ENV"
-          uv run python -m aaiclick migrate upgrade head
+
+      # Its own step: $GITHUB_ENV only reaches the steps after the one writing it.
+      - name: Run database migrations
+        if: matrix.mode == 'dist'
+        run: uv run python -m aaiclick migrate upgrade head
 
       - name: Run Playwright
         id: playwright
@@ -462,13 +466,8 @@ jobs:
           npx playwright test
           echo "exit_code=$?" >> "$GITHUB_OUTPUT"
 
-      - name: Publish test results
-        uses: dorny/test-reporter@v2
-        with:
-          name: Playwright Results (UI e2e ${{ matrix.mode }})
-          path: tmp/playwright-report.xml
-          reporter: java-junit
-
+      # Before publishing: the reporter fails the job on failed tests, which
+      # would skip any step after it.
       - name: Upload report and screenshots
         if: steps.playwright.outputs.exit_code != '0'
         uses: actions/upload-artifact@v6
@@ -478,6 +477,13 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 7
+
+      - name: Publish test results
+        uses: dorny/test-reporter@v2
+        with:
+          name: Playwright Results (UI e2e ${{ matrix.mode }})
+          path: tmp/playwright-report.xml
+          reporter: java-junit
 
       - name: Propagate Playwright exit code
         run: exit ${{ steps.playwright.outputs.exit_code }}
