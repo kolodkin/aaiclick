@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import io
+import json
 import os
 import time
+import uuid
 from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
+from pathlib import Path
 from typing import NamedTuple, TypeVar
 
 from aaiclick import cli_wait
@@ -30,6 +33,22 @@ T = TypeVar("T")
 ADMIN_USER = os.getenv("AAICLICK_ADMIN_USERNAME", "admin")
 ADMIN_PASS = os.getenv("AAICLICK_ADMIN_PASSWORD", "admin")
 
+# Where save_frontend_coverage writes; coverage-nightly uploads it.
+FRONTEND_COVERAGE_DIR = Path(__file__).resolve().parents[2] / "tmp" / "frontend-e2e-coverage"
+
+
+def save_frontend_coverage(page) -> None:
+    """Dump the SPA's istanbul counters to their own JSON file.
+
+    Only a ``vite build --mode coverage`` bundle defines ``window.__coverage__``;
+    other builds write nothing. A navigation resets the counters, so call this
+    before every ``goto`` / ``reload`` and when the page closes.
+    """
+    data = page.evaluate("() => window.__coverage__ ?? null")
+    if data:
+        FRONTEND_COVERAGE_DIR.mkdir(parents=True, exist_ok=True)
+        (FRONTEND_COVERAGE_DIR / f"{uuid.uuid4().hex}.json").write_text(json.dumps(data))
+
 
 def login_if_needed(page) -> None:
     """Authenticate through the SPA login form when auth is enforced.
@@ -47,6 +66,7 @@ def login_if_needed(page) -> None:
 
 def open_page(page, url: str) -> None:
     """Navigate, wait for the SPA shell, and authenticate if the server asks."""
+    save_frontend_coverage(page)
     page.goto(url)
     page.wait_for_selector("#root")
     login_if_needed(page)

@@ -442,7 +442,8 @@ jobs:
       - name: Build SPA bundle
         run: |
           npm ci
-          npm run build
+          # Coverage runs use the instrumented bundle (vite.config.ts, mode "coverage").
+          npm run build -- ${{ inputs.coverage && '--mode coverage' || '' }}
           test -f aaiclick/server/static/index.html
 
       - name: Run database migrations
@@ -467,6 +468,15 @@ jobs:
           command: uv run pytest test_e2e/web/ -v -n auto
           coverage: ${{ inputs.coverage }}
           report-name: "Pytest Results (UI e2e dist)"
+
+      - name: Upload frontend coverage data
+        if: ${{ inputs.coverage && !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: coverage-frontend-e2e
+          path: tmp/frontend-e2e-coverage
+          if-no-files-found: ignore
+          retention-days: 1
 
   examples:
     runs-on: ubuntu-latest
