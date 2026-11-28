@@ -393,16 +393,23 @@ jobs:
           uv run pytest aaiclick/data/object/test_blob.py -v | tee blob.log
           ! grep -q " SKIPPED" blob.log
 
-  test-ui-e2e-dist:
-    # Single browser smoke pass against the distributed backend: builds the
-    # Vite bundle, launches uvicorn pointed at PG + ClickHouse, and drives
-    # the SPA shell with Playwright. Catches packaging/wiring regressions
-    # that the local-backend pytest suites can't see.
+  test-ui-e2e:
+    # Browser e2e (test_e2e/web/, Node Playwright): builds the Vite bundle,
+    # Playwright's webServer launches the server (plus execution and
+    # background workers in dist mode), and the specs drive the SPA. Local
+    # mode covers the chdb-seeded viewer specs; dist mode the Postgres
+    # LISTEN/NOTIFY live updates and auth.
     # No `needs: lint`: a long job, so lint's runtime stays off the critical path.
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    name: UI e2e dist
+    name: UI e2e ${{ matrix.mode }}
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [local, dist]
 
+    # Started for both modes: a matrix cannot make services conditional, and
+    # local mode never reads them.
     services:
       clickhouse: *clickhouse-service
       postgres: *postgres-service
@@ -415,8 +422,6 @@ jobs:
         uses: ./.github/actions/setup-uv
         with:
           python-version: ${{ inputs.python-version }}
-          # dev pins Playwright via uv.lock, so `playwright install chromium`
-          # below fetches the matching browser build.
           sync-args: "--extra dev"
 
       - name: Setup Node.js
@@ -425,38 +430,57 @@ jobs:
           node-version: "20"
           cache: "npm"
 
-      - name: Setup Playwright Chromium
-        uses: ./.github/actions/setup-playwright
-        with:
-          cli: uv run playwright
-
       - name: Build SPA bundle
         run: |
           npm ci
           npm run build
           test -f aaiclick/server/static/index.html
 
-      - name: Run database migrations
-        env:
-          AAICLICK_SQL_URL: "postgresql+asyncpg://aaiclick:secret@localhost:5432/aaiclick"
-          AAICLICK_CH_URL: "clickhouse://default:click123@localhost:8123/default"
-        run: uv run python -m aaiclick migrate upgrade head
-
-      - name: Run UI smoke against distributed backend
-        env:
-          AAICLICK_CH_URL: "clickhouse://default:click123@localhost:8123/default"
-          AAICLICK_SQL_URL: "postgresql+asyncpg://aaiclick:secret@localhost:5432/aaiclick"
-          # Distributed mode enforces auth: the server seeds this admin on
-          # startup and the smoke logs in through the SPA before asserting.
-          AAICLICK_JWT_SECRET: ci-test-jwt-secret-key-at-least-32-bytes-long
-          AAICLICK_ADMIN_USERNAME: admin
-          AAICLICK_ADMIN_PASSWORD: ci-admin-password
-        uses: ./.github/actions/run-pytest
+      - name: Setup Playwright Chromium
+        uses: ./.github/actions/setup-playwright
         with:
-          # -n auto: serially the suite mostly waits on the server and workers.
-          # Each xdist worker gets its own server, workers and databases.
-          command: uv run pytest test_e2e/web/ -v -n auto
-          report-name: "Pytest Results (UI e2e dist)"
+          cli: npx playwright
+
+      - name: Point at the distributed backend
+        if: matrix.mode == 'dist'
+        run: |
+          {
+            echo "AAICLICK_CH_URL=clickhouse://default:click123@localhost:8123/default"
+            echo "AAICLICK_SQL_URL=postgresql+asyncpg://aaiclick:secret@localhost:5432/aaiclick"
+            # Distributed mode enforces auth: the server seeds this admin on
+            # startup and the specs log in as it.
+            echo "AAICLICK_JWT_SECRET=ci-test-jwt-secret-key-at-least-32-bytes-long"
+            echo "AAICLICK_ADMIN_USERNAME=admin"
+            echo "AAICLICK_ADMIN_PASSWORD=ci-admin-password"
+          } >> "$GITHUB_ENV"
+          uv run python -m aaiclick migrate upgrade head
+
+      - name: Run Playwright
+        id: playwright
+        run: |
+          set +e
+          npx playwright test
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Publish test results
+        uses: dorny/test-reporter@v2
+        with:
+          name: Playwright Results (UI e2e ${{ matrix.mode }})
+          path: tmp/playwright-report.xml
+          reporter: java-junit
+
+      - name: Upload report and screenshots
+        if: steps.playwright.outputs.exit_code != '0'
+        uses: actions/upload-artifact@v6
+        with:
+          name: playwright-${{ matrix.mode }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+      - name: Propagate Playwright exit code
+        run: exit ${{ steps.playwright.outputs.exit_code }}
 
   examples:
     runs-on: ubuntu-latest
