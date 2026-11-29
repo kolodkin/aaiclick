@@ -15,7 +15,11 @@ const EXECUTION_WORKERS = 4;
 process.env.AAICLICK_LOCAL_ROOT = path.resolve("tmp/e2e-root");
 process.env.AAICLICK_SANDBOX = path.join(process.env.AAICLICK_LOCAL_ROOT, "sandbox-remote.git");
 
-const python = (args: string) => `uv run --frozen python ${args}`;
+// With coverage on, every Python process records backend coverage, combined
+// with the pytest data afterwards (docs/contributor/testing.md — "Coverage").
+const python = (args: string) => `uv run --frozen ${COVERAGE ? "coverage run --parallel-mode" : "python"} ${args}`;
+// SIGTERM, not Playwright's default SIGKILL, so coverage can save its data.
+const gracefulShutdown = { signal: "SIGTERM", timeout: 10_000 } as const;
 
 export default defineConfig({
   testDir: "test_e2e/web",
@@ -46,7 +50,8 @@ export default defineConfig({
                 entryFilter: (entry: { url: string }) => entry.url.includes("/assets/"),
                 sourceFilter: (sourcePath: string) => sourcePath.startsWith("src/"),
                 all: { dir: "src", filter: (p: string) => !/\.test\.tsx?$|\.d\.ts$/.test(p) && /\.tsx?$/.test(p) },
-                reports: ["v8", "console-summary", "markdown-summary"],
+                // json: merged with vitest's (test_e2e/web/merge_coverage.mjs).
+                reports: ["v8", "console-summary", "markdown-summary", "json"],
               },
             },
           ],
@@ -71,6 +76,7 @@ export default defineConfig({
       reuseExistingServer: false,
       stdout: "ignore",
       stderr: "pipe",
+      gracefulShutdown,
     },
     // Local mode runs both workers inside the server; distributed mode runs
     // them as separate processes, as in production. One execution worker runs
@@ -80,7 +86,7 @@ export default defineConfig({
           ...Array.from({ length: EXECUTION_WORKERS }, () => python("-m aaiclick execution-worker start")),
           // Job rows reach COMPLETED on this poll; the default 10 s would dominate.
           python("-m aaiclick background start --poll-interval 1"),
-        ].map((command) => ({ command, stdout: "ignore" as const, stderr: "pipe" as const }))
+        ].map((command) => ({ command, stdout: "ignore" as const, stderr: "pipe" as const, gracefulShutdown }))
       : []),
   ],
 });

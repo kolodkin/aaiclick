@@ -25,7 +25,8 @@ export default defineConfig({
       provider: "v8",
       include: ["src/**"],
       reportsDirectory: "tmp/vitest-coverage",
-      reporter: ["text-summary", "html"],
+      // json: merged with the e2e coverage (test_e2e/web/merge_coverage.mjs).
+      reporter: ["text-summary", "html", "json"],
     },
     projects: [
       {

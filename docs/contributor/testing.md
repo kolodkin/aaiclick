@@ -151,17 +151,26 @@ follow; the `python-testing-style` skill holds the details and examples.
 
 # Coverage
 
-Off in the per-PR jobs. `coverage-nightly.yaml` runs the Python suite (local
-backend), the SPA's vitest suite and the browser e2e suite with coverage. Each
-posts its numbers to the run summary and its HTML report as an artifact
-(`coverage-python-html`, `coverage-frontend-html`, `coverage-e2e-frontend-html`).
-The e2e report counts SPA code only, mapped to `src/` through the bundle's
-sourcemaps. Locally:
+Off in the per-PR jobs. `coverage-nightly.yaml` runs every suite with coverage
+in one job and posts two totals to the run summary, HTML in the `coverage-html`
+artifact:
+
+| Total    | Suites                                     | Report                  |
+|----------|--------------------------------------------|-------------------------|
+| Backend  | pytest + the Python processes e2e starts   | `tmp/htmlcov/`          |
+| Frontend | vitest + the SPA code e2e runs in Chromium | `tmp/frontend-coverage/` |
+
+`AAICLICK_E2E_COVERAGE=1` turns on both e2e halves: `coverage run` for the
+server and workers, V8 coverage per page mapped to `src/` through the
+bundle's inline sourcemaps. Locally, in this order:
 
 ```bash
-uv run pytest -n auto --cov --cov-report=html   # HTML in tmp/htmlcov/
-npx vitest run --coverage                         # HTML in tmp/vitest-coverage/
-npm run build -- --sourcemap inline && AAICLICK_E2E_COVERAGE=1 npx playwright test   # HTML in tmp/e2e-coverage/
+uv run pytest aaiclick/ -n auto --cov --cov-report=   # writes .coverage
+npx vitest run --coverage                             # tmp/vitest-coverage/
+npm run build -- --sourcemap inline
+AAICLICK_E2E_COVERAGE=1 npx playwright test           # .coverage.*, tmp/e2e-coverage/
+uv run coverage combine --append && uv run coverage html
+node test_e2e/web/merge_coverage.mjs
 ```
 
 # Deployment tests
