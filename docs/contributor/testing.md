@@ -183,34 +183,38 @@ npx vitest run --coverage                         # HTML in tmp/vitest-coverage/
 | Formatting           | Prettier                   | `npm run format:check` — CI gate; `npm run format` rewrites                 |
 | Unit tests           | vitest (node)              | `npm test` — `src/**/*.test.ts(x)`: pure logic, no DOM                      |
 | Component tests      | vitest browser, Playwright | `npm test` — `src/**/*.browser.test.tsx`: one component in Chromium, no API |
-| End-to-end (browser) | Playwright (Python)        | `test_e2e/web/`, pytest                                                     |
+| End-to-end (browser) | Playwright (Node)          | `npm run e2e` — `test_e2e/web/*.spec.ts`, server via `webServer`            |
 
 Component tests render with `vitest-browser-react` and drive real events, focus
 and layout: what the node project cannot see. `npm test` runs both projects;
 `--project unit` or `--project browser` picks one. Chromium comes from
 `npx playwright install chromium`.
 
-**One test body, both modes.** Tests create jobs in-process through the
-orchestration API (the same pattern as `seed.py`), never through REST: no
-credentials are needed under distributed-mode auth, and whichever worker the
-mode runs executes the job. The live-update tests therefore run against both
-transports — `LocalTransport` locally, Postgres `LISTEN`/`NOTIFY` in the `UI e2e
-dist` job — and the distributed run is the only place the full chain
-`pg_notify` → SSE frame → browser DOM is exercised end to end.
+**One test body, both modes.** `playwright.config.ts` starts the stack through
+`webServer`: `serve.py` (fresh root, local-mode viewer seed, uvicorn), plus four
+execution workers and the background worker in distributed mode. Specs set up
+state through the HTTP API (`api.ts`) and call `seed.py` only for what it
+lacks: fake graph jobs, retried jobs, a job's native result. The live-update
+specs run on `LocalTransport` locally and on Postgres `LISTEN`/`NOTIFY` in `UI
+e2e dist`, the only end-to-end check of `pg_notify` → SSE frame → browser DOM.
+
+**All local or all distributed.** The suite runs chdb + SQLite, or ClickHouse +
+Postgres, never a mix: setting only one of `AAICLICK_CH_URL` and
+`AAICLICK_SQL_URL` to a remote server fails at config load (`mode.ts`).
+
+**One shared server.** Parallel workers share one server and database, so a
+spec finds its own rows by id or by a `uniq()` name, never by position. The
+`live` project (`live.spec.ts`) asserts the absence of polling over idle
+windows; it runs after the rest, on one worker.
 
 `shot("name")` saves a numbered full-page PNG to `test-results/shots/` (reset
 per run, gitignored).
 
-**Why Playwright Python**: an e2e test exercises the browser, FastAPI,
-orchestrator and DB together. `test_e2e/web/` shares the pytest harness with
-`test_e2e/docker/` rather than running a parallel Node runner.
-
-!!! warning "E2E suites don't run in default `pytest`"
-    `test_e2e/<suite>/` is excluded from the default `pytest` testpaths and
-    only runs when the path is passed explicitly or in a dedicated CI workflow.
-    The `UI e2e dist` job in `.github/workflows/_test-reusable.yaml` runs
-    `test_e2e/web/` on every PR against the distributed (Postgres + ClickHouse)
-    backend.
+!!! warning "E2E suites don't run in default `pytest` or `npm test`"
+    `test_e2e/<suite>/` is excluded from the default `pytest` testpaths, and
+    `npm test` runs vitest only. The `UI e2e local` and `UI e2e dist` jobs in
+    `.github/workflows/_test-reusable.yaml` run `npx playwright test` on every
+    PR, against each backend.
 
 # Java SDK tests
 

@@ -17,6 +17,9 @@ import { openStream } from "./client";
 const RECONNECT_MIN_MS = 1000;
 const RECONNECT_MAX_MS = 30000;
 
+/** How often queries poll while the stream is down (main.tsx's `refetchInterval`). */
+export const POLL_FALLBACK_MS = 2000;
+
 // The query keys a jobs/tasks/groups commit can change. Listed rather than
 // invalidating everything, because two keys deliberately opt out of the
 // stream: ["task-logs"] is written outside the SQL commit (so it polls while a
