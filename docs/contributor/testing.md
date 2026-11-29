@@ -191,15 +191,12 @@ and layout: what the node project cannot see. `npm test` runs both projects;
 `npx playwright install chromium`.
 
 **One test body, both modes.** `playwright.config.ts` starts the stack through
-`webServer`: `serve.py` (fresh root, viewer seed in local mode, then uvicorn),
-plus four execution workers and the background worker in distributed mode.
-Specs arrange state through the HTTP API (`api.ts`, logged in as the seeded
-admin when auth is on) and shell out to `seed.py` only for what the API cannot
-do: fake graph jobs, retried jobs, a job's native result. The live-update specs
-therefore run against both transports — `LocalTransport` locally, Postgres
-`LISTEN`/`NOTIFY` in the `UI e2e dist` job — and the distributed run is the
-only place the full chain `pg_notify` → SSE frame → browser DOM is exercised
-end to end.
+`webServer`: `serve.py` (fresh root, local-mode viewer seed, uvicorn), plus four
+execution workers and the background worker in distributed mode. Specs set up
+state through the HTTP API (`api.ts`) and call `seed.py` only for what it
+lacks: fake graph jobs, retried jobs, a job's native result. The live-update
+specs run on `LocalTransport` locally and on Postgres `LISTEN`/`NOTIFY` in `UI
+e2e dist`, the only end-to-end check of `pg_notify` → SSE frame → browser DOM.
 
 **One shared server.** Parallel workers share one server and database, so a
 spec finds its own rows by id or by a `uniq()` name, never by position. The
