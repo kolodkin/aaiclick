@@ -3,23 +3,16 @@
 // Each test watches the request log over an idle window, so another worker's
 // job would trigger a refetch and read as polling: the `live` project runs this
 // file alone, after the parallel specs.
-import { readFileSync } from "node:fs";
 
 import type { APIRequestContext } from "@playwright/test";
 
+import { POLL_FALLBACK_MS } from "../../src/api/events";
 import type { TaskView } from "../../src/api/types";
 
 import { SAMPLE_TASKS, submitJob, waitForTask } from "./api";
 import { expect, openPage, test, uniq } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
-
-// The fallback poll interval the app uses while the stream is down, read from
-// the source instead of duplicated: raising it there must not leave these tests
-// passing against too short an idle window. A miss falls back to a deliberately
-// generous window, so reformatting that line costs a slower test, not a crash.
-const FALLBACK_MATCH = /isLiveConnected\(\)\s*\?\s*false\s*:\s*(\d+)/.exec(readFileSync("src/main.tsx", "utf8"));
-const POLL_FALLBACK_MS = FALLBACK_MATCH ? Number(FALLBACK_MATCH[1]) : 5000;
 
 const SLOW_TASK = `${SAMPLE_TASKS}.slow_task`;
 // Mirrors the `steps` default in that fixture: the last line it logs.
