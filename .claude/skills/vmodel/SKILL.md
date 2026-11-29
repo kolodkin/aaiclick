@@ -42,7 +42,9 @@ directly above the test function.
     infrastructure), `npm test` for `src/`;
   - `uv run pytest` for the whole backend suite;
   - `uv run pytest aaiclick/test_vmodel.py`, the checker;
-  - `test_e2e/` runs only in GitHub Actions: push, then the `check-pr` skill.
+  - `npm run e2e` for `test_e2e/web/` (local backend; set the dist env for
+    Postgres + ClickHouse); the other `test_e2e/` suites run only in GitHub
+    Actions: push, then the `check-pr` skill.
 
 ## Tagging
 
