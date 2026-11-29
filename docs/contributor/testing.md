@@ -198,6 +198,10 @@ lacks: fake graph jobs, retried jobs, a job's native result. The live-update
 specs run on `LocalTransport` locally and on Postgres `LISTEN`/`NOTIFY` in `UI
 e2e dist`, the only end-to-end check of `pg_notify` → SSE frame → browser DOM.
 
+**All local or all distributed.** The suite runs chdb + SQLite, or ClickHouse +
+Postgres, never a mix: setting only one of `AAICLICK_CH_URL` and
+`AAICLICK_SQL_URL` to a remote server fails at config load (`mode.ts`).
+
 **One shared server.** Parallel workers share one server and database, so a
 spec finds its own rows by id or by a `uniq()` name, never by position. The
 `live` project (`live.spec.ts`) asserts the absence of polling over idle
