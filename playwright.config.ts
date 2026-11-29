@@ -21,8 +21,6 @@ export default defineConfig({
   testDir: "test_e2e/web",
   // Files keep their order so a file-level beforeAll seed serves the tests after it.
   fullyParallel: false,
-  // The suite mostly waits on the server and workers, so CI runs a worker per vCPU.
-  workers: process.env.CI ? 4 : undefined,
   forbidOnly: !!process.env.CI,
   // Above the longest helper wait (waitForJobCompleted, 120 s), so the helper
   // fails first, naming the job, rather than a bare test timeout.
