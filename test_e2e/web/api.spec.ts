@@ -35,9 +35,10 @@ test("seeded task states are never claimed by a worker", async ({ api }) => {
   // jobs in 100, so seed 100 (one process) and check none moved.
   const ids = seedGraphJobs("claim_race", 100, { states: { build_image: { status: "RUNNING", started_offset_s: 0 } } });
   await new Promise((resolve) => setTimeout(resolve, 3_000));
-  const builds = await Promise.all(
-    ids.map(async (id) => (await jobTasks(api, id)).find((t) => t.name === "build_image")!.status),
-  );
+  // One request at a time: a burst of 100 holds 100 server connections to
+  // Postgres, its whole default limit.
+  const builds: string[] = [];
+  for (const id of ids) builds.push((await jobTasks(api, id)).find((t) => t.name === "build_image")!.status);
   expect(builds.filter((status) => status !== "RUNNING")).toEqual([]);
 });
 
