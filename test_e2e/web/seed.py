@@ -34,7 +34,7 @@ import asyncio
 import json
 from collections.abc import Mapping
 from datetime import datetime, timedelta
-from typing import NamedTuple
+from typing import NamedTuple, get_args
 
 from sqlmodel import func, select
 
@@ -345,7 +345,7 @@ def main() -> None:
     graph = sub.add_parser("graph", help="seed the demo graph job (SQL only, safe while the server runs)")
     graph.add_argument("name")
     graph.add_argument("--states", default="{}", help="JSON {task: TaskState fields}, merged over DEFAULT_STATES")
-    graph.add_argument("--job-status", default=JOB_RUNNING)
+    graph.add_argument("--job-status", default=JOB_RUNNING, choices=get_args(JobStatus))
     graph.set_defaults(run=_graph)
 
     # The run-job API has no max_retries, so retried jobs are created here.

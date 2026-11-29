@@ -9,6 +9,10 @@ test("a seed.py error surfaces its stderr", () => {
   expect(() => seed(["graph"])).toThrow(/usage:/);
 });
 
+test("seed.py rejects an unknown job status", () => {
+  expect(() => seed(["graph", "bad_status", "--job-status", "BOGUS"])).toThrow(/invalid choice: 'BOGUS'/);
+});
+
 test("a failed job reports each failed task's entrypoint and error", async ({ api }) => {
   const jobId = await submitJob(api, FAILING_TASK);
   await expect(waitForJobCompleted(api, jobId)).rejects.toThrow(/\(failing_task\)\s+This task failed intentionally/);
