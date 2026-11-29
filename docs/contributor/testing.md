@@ -152,13 +152,16 @@ follow; the `python-testing-style` skill holds the details and examples.
 # Coverage
 
 Off in the per-PR jobs. `coverage-nightly.yaml` runs the Python suite (local
-backend) and the SPA's vitest suite with coverage. Each posts its numbers to
-the run summary and its HTML report as an artifact (`coverage-python-html`,
-`coverage-frontend-html`). Locally:
+backend), the SPA's vitest suite and the browser e2e suite with coverage. Each
+posts its numbers to the run summary and its HTML report as an artifact
+(`coverage-python-html`, `coverage-frontend-html`, `coverage-e2e-frontend-html`).
+The e2e report counts SPA code only, mapped to `src/` through the bundle's
+sourcemaps. Locally:
 
 ```bash
 uv run pytest -n auto --cov --cov-report=html   # HTML in tmp/htmlcov/
 npx vitest run --coverage                         # HTML in tmp/vitest-coverage/
+npm run build -- --sourcemap inline && AAICLICK_E2E_COVERAGE=1 npx playwright test   # HTML in tmp/e2e-coverage/
 ```
 
 # Deployment tests

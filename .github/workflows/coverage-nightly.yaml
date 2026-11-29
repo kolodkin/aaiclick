@@ -109,3 +109,57 @@ jobs:
           name: coverage-frontend-html
           path: tmp/vitest-coverage
           retention-days: 14
+
+  # The browser e2e suite's coverage of the SPA (local backend).
+  e2e-frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup uv
+        uses: ./.github/actions/setup-uv
+        with:
+          python-version: "3.11"
+          sync-args: "--extra dev"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      # Inline sourcemaps map the bundle's coverage back to src/.
+      - name: Build SPA bundle with sourcemaps
+        run: |
+          npm ci
+          npm run build -- --sourcemap inline
+          test -f aaiclick/server/static/index.html
+
+      - name: Setup Playwright Chromium
+        uses: ./.github/actions/setup-playwright
+        with:
+          cli: npx playwright
+
+      - name: Run Playwright with coverage
+        run: npx playwright test
+        env:
+          AAICLICK_E2E_COVERAGE: "1"
+
+      - name: Add coverage to summary
+        if: ${{ !cancelled() && hashFiles('tmp/e2e-coverage/coverage-summary.md') != '' }}
+        run: |
+          {
+            echo "## Frontend e2e coverage"
+            echo
+            cat tmp/e2e-coverage/coverage-summary.md
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload HTML report
+        if: ${{ !cancelled() && hashFiles('tmp/e2e-coverage/index.html') != '' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: coverage-e2e-frontend-html
+          path: tmp/e2e-coverage
+          retention-days: 14

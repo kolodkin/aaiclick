@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { defineConfig } from "@playwright/test";
 
-import { isLocal } from "./test_e2e/web/mode";
+import { COVERAGE, isLocal } from "./test_e2e/web/mode";
 
 const PORT = Number(process.env.AAICLICK_E2E_PORT ?? 8765);
 const BASE_URL = `http://127.0.0.1:${PORT}`;
@@ -25,9 +25,34 @@ export default defineConfig({
   // Above the longest helper wait (waitForJobCompleted, 120 s), so the helper
   // fails first, naming the job, rather than a bare test timeout.
   timeout: 150_000,
-  reporter: process.env.CI
-    ? [["list"], ["junit", { outputFile: "tmp/playwright-report.xml" }], ["html", { open: "never" }]]
-    : "list",
+  reporter: [
+    ["list"],
+    ...(process.env.CI
+      ? ([
+          ["junit", { outputFile: "tmp/playwright-report.xml" }],
+          ["html", { open: "never" }],
+        ] as const)
+      : []),
+    // Maps the bundle's V8 coverage back to src/ through its sourcemaps; `all`
+    // counts never-loaded files too, as vitest's `include: ["src/**"]` does.
+    ...(COVERAGE
+      ? ([
+          [
+            "monocart-reporter",
+            {
+              outputFile: "tmp/e2e-coverage/report.html",
+              coverage: {
+                outputDir: "tmp/e2e-coverage",
+                entryFilter: (entry: { url: string }) => entry.url.includes("/assets/"),
+                sourceFilter: (sourcePath: string) => sourcePath.startsWith("src/"),
+                all: { dir: "src", filter: (p: string) => !/\.test\.tsx?$|\.d\.ts$/.test(p) && /\.tsx?$/.test(p) },
+                reports: ["v8", "console-summary", "markdown-summary"],
+              },
+            },
+          ],
+        ] as const)
+      : []),
+  ],
   // A failure keeps its last frame, so a CI-only failure can be read from the artifact.
   use: { baseURL: BASE_URL, browserName: "chromium", headless: true, screenshot: "only-on-failure" },
   projects: [

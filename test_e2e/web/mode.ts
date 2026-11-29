@@ -18,3 +18,6 @@ export function modeFor(env: NodeJS.ProcessEnv): Mode {
 }
 
 export const isLocal = modeFor(process.env) === "local";
+
+/** `AAICLICK_E2E_COVERAGE=1` records SPA coverage; build with sourcemaps first. */
+export const COVERAGE = process.env.AAICLICK_E2E_COVERAGE === "1";
