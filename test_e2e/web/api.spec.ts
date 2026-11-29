@@ -7,7 +7,7 @@ import path from "node:path";
 
 import { SAMPLE_TASKS, jobTasks, seed, seedGraphJobs, submitJob, waitForJobCompleted } from "./api";
 import { expect, test } from "./fixtures";
-import { isLocalFor } from "./mode";
+import { modeFor } from "./mode";
 
 const FAILING_TASK = `${SAMPLE_TASKS}.failing_task`;
 
@@ -59,10 +59,11 @@ test("serve.py refuses to wipe a root outside the repo's tmp/", () => {
   expect(existsSync(path.join(root, "keep"))).toBe(true);
 });
 
-test("the suite's mode is the server's: a remote ClickHouse alone is not local", () => {
-  // aaiclick.backend.is_local() needs chdb and SQLite; deciding from one URL
-  // would start no workers and skip login against a server that wants both.
-  const { AAICLICK_SQL_URL: _sql, AAICLICK_CH_URL: _ch, ...env } = process.env;
-  expect(isLocalFor({ ...env, AAICLICK_CH_URL: "clickhouse://default:x@localhost:8123/default" })).toBe(false);
-  expect(isLocalFor(env)).toBe(true);
+test("the suite runs all local or all distributed, never half", () => {
+  const ch = "clickhouse://default:x@localhost:8123/default";
+  const sql = "postgresql+asyncpg://aaiclick:x@localhost:5432/aaiclick";
+  expect(modeFor({})).toBe("local");
+  expect(modeFor({ AAICLICK_CH_URL: ch, AAICLICK_SQL_URL: sql })).toBe("dist");
+  expect(() => modeFor({ AAICLICK_CH_URL: ch })).toThrow(/both .* or neither/);
+  expect(() => modeFor({ AAICLICK_SQL_URL: sql })).toThrow(/both .* or neither/);
 });
