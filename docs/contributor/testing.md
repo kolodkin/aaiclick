@@ -163,8 +163,8 @@ artifact:
 `AAICLICK_E2E_COVERAGE=1` turns on both e2e halves: `coverage run` for the
 server and workers, V8 coverage per page mapped to `src/` through the
 bundle's inline sourcemaps. The frontend total counts vitest's statements,
-each covered if either suite ran it; branches and functions are vitest's
-alone. Locally, in this order:
+each covered if either suite ran it (e2e: its first line ran in full);
+branches and functions are vitest's alone. Locally, in this order:
 
 ```bash
 uv run pytest aaiclick/ -n auto --cov --cov-report=   # writes .coverage

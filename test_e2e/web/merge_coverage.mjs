@@ -4,7 +4,9 @@
 //
 // The two tools place statements differently, so merging their istanbul data
 // by location counts most statements twice. Instead the merge keeps vitest's
-// statements and marks one covered when the e2e run executed its first line.
+// statements and marks one covered when the e2e run fully executed its first
+// line. A partly run line ("covered/total") may hold the statement that did not
+// run, so it does not count: the total is a lower bound.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -19,7 +21,7 @@ const merged = {};
 for (const cov of Object.values(vitest)) {
   const rel = path.relative(process.cwd(), cov.path);
   const hits = e2eLines[rel] ?? {};
-  const ran = (line) => typeof hits[line] === "string" || hits[line] > 0;
+  const ran = (line) => typeof hits[line] === "number" && hits[line] > 0;
   const s = {};
   for (const [id, n] of Object.entries(cov.s)) s[id] = n || (ran(cov.statementMap[id].start.line) ? 1 : 0);
   merged[rel] = { ...cov, path: rel, s };
