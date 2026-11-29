@@ -20,6 +20,9 @@ from aaiclick.backend import is_local
 from aaiclick.testing import init_bare_repo
 
 SEED = Path(__file__).with_name("seed.py")
+# The only place this script may wipe: run by hand with a real root exported
+# (``~/.aaiclick``), the reset below would delete that store.
+SCRATCH = Path(__file__).resolve().parents[2] / "tmp"
 
 
 def main() -> None:
@@ -29,7 +32,9 @@ def main() -> None:
 
     # A fresh root per run: assertions about which jobs exist are only honest
     # if a previous run's local rows are not still there.
-    root = Path(os.environ["AAICLICK_LOCAL_ROOT"])
+    root = Path(os.environ["AAICLICK_LOCAL_ROOT"]).resolve()
+    if not root.is_relative_to(SCRATCH):
+        sys.exit(f"serve.py: refusing to reset AAICLICK_LOCAL_ROOT={root}: not under {SCRATCH}")
     shutil.rmtree(root, ignore_errors=True)
     root.mkdir(parents=True)
     init_bare_repo(Path(os.environ["AAICLICK_SANDBOX"]))

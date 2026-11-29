@@ -2,7 +2,7 @@
 // view's logs and layout, and the job graph.
 import { mkdirSync } from "node:fs";
 
-import { jobTasks, seedGraphJob, submitJob, waitForTask } from "./api";
+import { jobTasks, seedGraphJob, submitJob, waitForJobCompleted, waitForTask } from "./api";
 import { expect, openPage, spaBuilt, test } from "./fixtures";
 
 test.skip(!spaBuilt, "SPA build missing; run `npm run build`");
@@ -141,6 +141,9 @@ test("job graph view renders nodes", async ({ page, api, shot }) => {
   await page.locator(".gnode").first().waitFor({ timeout: 15_000 });
   expect(await page.locator(".gnode").count()).toBeGreaterThanOrEqual(1);
   await shot("job-graph-simple");
+  // Let the job finish here: its completion signal would otherwise land in
+  // the live specs' idle windows, which run next, and read as polling.
+  await waitForJobCompleted(api, jobId);
 });
 
 test("task view meta cells do not overflow", async ({ page, shot }) => {

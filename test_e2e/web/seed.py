@@ -113,8 +113,9 @@ DEFAULT_STATES: dict[str, TaskState] = {
 
 
 async def _build(job_name: str, states: Mapping[str, TaskState], job_status: JobStatus) -> int:
+    job = new_job_row(job_name, run_type=RUN_MANUAL)
+    job.status, job.started_at = job_status, _BASE
     build_image = create_task(ENTRYPOINT, name="build_image")
-    job = await create_job(job_name, build_image)
 
     extract = create_task(ENTRYPOINT, name="extract")
     transform_a = create_task(ENTRYPOINT, name="transform_a")
@@ -147,40 +148,39 @@ async def _build(job_name: str, states: Mapping[str, TaskState], job_status: Job
     enrich >> load
     validate >> report
 
-    # Pass every item explicitly rather than relying on registry collection:
-    # the group's members hang off ``group_id``, not off task-level edges.
-    await commit_tasks([*pipeline, transforms], job_id=job.id)
-
-    async with get_sql_session() as session:
-        rows = (await session.execute(select(Task).where(Task.job_id == job.id))).scalars().all()
-        for task in rows:
-            state = states.get(task.name)
-            if state is None:
-                continue
-            task.status = state.status
-            task.error = state.error
+    for task in (build_image, *pipeline):
+        state = states.get(task.name)
+        if state is not None:
+            task.status, task.error = state.status, state.error
             task.started_at = _offset(state.started_offset_s)
             task.completed_at = _offset(state.completed_offset_s)
-            task.is_image_build = task.name == "build_image"
-            session.add(task)
-            # One attempt per started task, so the Timings and Duration tabs have bars.
+        task.is_image_build = task is build_image
+
+    # Every task is committed in its seeded state at once: committed PENDING
+    # first, build_image would be claimable until the states landed, and a
+    # worker polling in between would run it to COMPLETED. The job row goes
+    # first on its own (no task, nothing to claim) since the groups insert is
+    # not ordered after it within one flush.
+    async with get_sql_session() as session:
+        session.add(job)
+        await session.commit()
+    # Pass every item explicitly rather than relying on registry collection:
+    # the group's members hang off ``group_id``, not off task-level edges.
+    await commit_tasks([build_image, *pipeline, transforms], job_id=job.id)
+
+    # One attempt per started task, so the Timings and Duration tabs have bars.
+    async with get_sql_session() as session:
+        for task in (build_image, *pipeline):
             if task.started_at is not None:
                 session.add(
                     TaskRun(
                         run_id=get_snowflake_id(),
                         task_id=task.id,
-                        status=state.status,
+                        status=task.status,
                         started_at=task.started_at,
                         completed_at=task.completed_at,
                     )
                 )
-
-        # Seed the job row too, or the header contradicts the tasks below it —
-        # a PENDING job above a graph with RUNNING and FAILED nodes.
-        job_row = (await session.execute(select(Job).where(Job.id == job.id))).scalar_one()
-        job_row.status = job_status
-        job_row.started_at = _BASE
-        session.add(job_row)
         await session.commit()
 
     return job.id
