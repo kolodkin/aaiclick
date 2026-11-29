@@ -19,7 +19,28 @@ process.env.AAICLICK_SANDBOX = path.join(process.env.AAICLICK_LOCAL_ROOT, "sandb
 // with the pytest data afterwards (docs/contributor/testing.md — "Coverage").
 const python = (args: string) => `uv run --frozen ${COVERAGE ? "coverage run --parallel-mode" : "python"} ${args}`;
 // SIGTERM, not Playwright's default SIGKILL, so coverage can save its data.
-const gracefulShutdown = { signal: "SIGTERM", timeout: 10_000 } as const;
+const gracefulShutdown = COVERAGE ? ({ signal: "SIGTERM", timeout: 10_000 } as const) : undefined;
+
+const ciReporters = [
+  ["junit", { outputFile: "tmp/playwright-report.xml" }],
+  ["html", { open: "never" }],
+] as const;
+// Maps the bundle's V8 coverage back to src/ through its sourcemaps; `all`
+// counts never-loaded files too, as vitest's `include: ["src/**"]` does.
+// codecov: per-line hits for test_e2e/web/merge_coverage.mjs.
+const coverageReporter = [
+  "monocart-reporter",
+  {
+    outputFile: "tmp/e2e-coverage/report.html",
+    coverage: {
+      outputDir: "tmp/e2e-coverage",
+      entryFilter: (entry: { url: string }) => entry.url.includes("/assets/"),
+      sourceFilter: (sourcePath: string) => sourcePath.startsWith("src/"),
+      all: { dir: "src", filter: (p: string) => /(?<!\.test|\.d)\.tsx?$/.test(p) },
+      reports: ["v8", "console-summary", "codecov"],
+    },
+  },
+] as const;
 
 export default defineConfig({
   testDir: "test_e2e/web",
@@ -29,35 +50,7 @@ export default defineConfig({
   // Above the longest helper wait (waitForJobCompleted, 120 s), so the helper
   // fails first, naming the job, rather than a bare test timeout.
   timeout: 150_000,
-  reporter: [
-    ["list"],
-    ...(process.env.CI
-      ? ([
-          ["junit", { outputFile: "tmp/playwright-report.xml" }],
-          ["html", { open: "never" }],
-        ] as const)
-      : []),
-    // Maps the bundle's V8 coverage back to src/ through its sourcemaps; `all`
-    // counts never-loaded files too, as vitest's `include: ["src/**"]` does.
-    ...(COVERAGE
-      ? ([
-          [
-            "monocart-reporter",
-            {
-              outputFile: "tmp/e2e-coverage/report.html",
-              coverage: {
-                outputDir: "tmp/e2e-coverage",
-                entryFilter: (entry: { url: string }) => entry.url.includes("/assets/"),
-                sourceFilter: (sourcePath: string) => sourcePath.startsWith("src/"),
-                all: { dir: "src", filter: (p: string) => !/\.test\.tsx?$|\.d\.ts$/.test(p) && /\.tsx?$/.test(p) },
-                // codecov: per-line hits, merged with vitest's (test_e2e/web/merge_coverage.mjs).
-                reports: ["v8", "console-summary", "markdown-summary", "codecov"],
-              },
-            },
-          ],
-        ] as const)
-      : []),
-  ],
+  reporter: [["list"], ...(process.env.CI ? ciReporters : []), ...(COVERAGE ? [coverageReporter] : [])],
   // A failure keeps its last frame, so a CI-only failure can be read from the artifact.
   use: { baseURL: BASE_URL, browserName: "chromium", headless: true, screenshot: "only-on-failure" },
   projects: [

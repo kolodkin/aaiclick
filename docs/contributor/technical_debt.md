@@ -29,6 +29,12 @@ Technical Debt
   - **Workaround**: Set `kernel.apparmor_restrict_unprivileged_unconfined=0` on the host before installing k3s. This lifts the restriction for the whole host.
   - **Debt**: Pin k3s to the first release whose containerd profile allows stacked peers, then drop the sysctl. Track at [k3s-io/k3s](https://github.com/k3s-io/k3s).
 
+# GitHub Actions
+
+- **Site**: `pre-commit/action@v3.0.1` in the `lint` job of `.github/workflows/_test-reusable.yaml`
+  - **Issue**: Its composite step calls `actions/cache@v4`, which targets Node.js 20; GitHub runs it on Node.js 24 with a deprecation warning. v3.0.1 is the latest release.
+  - **Debt**: Pin the release that moves to `actions/cache@v5`+, or run `uvx pre-commit run --all-files` behind our own `actions/cache@v6` step. Track at [pre-commit/action](https://github.com/pre-commit/action).
+
 # Unused Compound Entries in `ColumnType`
 
 - **Site**: `ColumnType` in `aaiclick/data/models.py`

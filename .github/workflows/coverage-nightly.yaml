@@ -36,7 +36,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: "24"
+          node-version-file: .nvmrc
           cache: "npm"
 
       - name: Install npm dependencies
@@ -64,12 +64,15 @@ jobs:
         if: ${{ !cancelled() }}
         run: npx vitest run --coverage
 
-      # Inline sourcemaps map the bundle's coverage back to src/.
+      # AAICLICK_E2E_COVERAGE=1 builds the bundle with inline sourcemaps
+      # (vite.config.ts), then records SPA and server coverage under e2e.
       - name: Build SPA bundle with sourcemaps
         if: ${{ !cancelled() }}
         run: |
-          npm run build -- --sourcemap inline
+          npm run build
           test -f aaiclick/server/static/index.html
+        env:
+          AAICLICK_E2E_COVERAGE: "1"
 
       - name: Run Playwright with coverage
         if: ${{ !cancelled() }}
@@ -77,10 +80,11 @@ jobs:
         env:
           AAICLICK_E2E_COVERAGE: "1"
 
+      # Either half alone still reports: pytest's .coverage, e2e's .coverage.*.
       - name: Combine backend coverage
-        if: ${{ !cancelled() && hashFiles('.coverage') != '' }}
+        if: ${{ !cancelled() && hashFiles('.coverage', '.coverage.*') != '' }}
         run: |
-          uv run coverage combine --append
+          if compgen -G '.coverage.*' >/dev/null; then uv run coverage combine --append; fi
           uv run coverage html
           {
             echo "## Backend coverage (pytest + e2e): $(uv run coverage report --format=total)%"
@@ -106,4 +110,5 @@ jobs:
           path: |
             tmp/htmlcov
             tmp/frontend-coverage
+            tmp/vitest-coverage
           retention-days: 14

@@ -13,6 +13,8 @@ export default defineConfig({
   build: {
     outDir: "aaiclick/server/static",
     emptyOutDir: true,
+    // e2e coverage maps the bundle back to src/ (test_e2e/web/mode.ts).
+    sourcemap: process.env.AAICLICK_E2E_COVERAGE === "1" ? "inline" : false,
   },
   server: {
     proxy: {
@@ -23,11 +25,10 @@ export default defineConfig({
   test: {
     coverage: {
       provider: "v8",
-      // Real statements, not one per line: the e2e merge marks them covered.
+      // Real statements, and json, for test_e2e/web/merge_coverage.mjs.
       experimentalAstAwareRemapping: true,
       include: ["src/**"],
       reportsDirectory: "tmp/vitest-coverage",
-      // json: merged with the e2e coverage (test_e2e/web/merge_coverage.mjs).
       reporter: ["text-summary", "html", "json"],
     },
     projects: [
