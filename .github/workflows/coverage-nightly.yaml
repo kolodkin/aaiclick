@@ -91,7 +91,7 @@ jobs:
             echo "## Backend coverage (pytest + e2e): $(uv run coverage report --format=total)%"
             echo
             uv run coverage report --format=markdown --skip-covered --sort=cover
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Merge frontend coverage
         if: ${{ !cancelled() && hashFiles('tmp/vitest-coverage/coverage-final.json') != '' && hashFiles('tmp/e2e-coverage/codecov.json') != '' }}
