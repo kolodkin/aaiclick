@@ -23,6 +23,8 @@ export default defineConfig({
   test: {
     coverage: {
       provider: "v8",
+      // Real statements, not one per line: the e2e merge marks them covered.
+      experimentalAstAwareRemapping: true,
       include: ["src/**"],
       reportsDirectory: "tmp/vitest-coverage",
       // json: merged with the e2e coverage (test_e2e/web/merge_coverage.mjs).

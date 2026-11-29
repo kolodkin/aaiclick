@@ -50,8 +50,8 @@ export default defineConfig({
                 entryFilter: (entry: { url: string }) => entry.url.includes("/assets/"),
                 sourceFilter: (sourcePath: string) => sourcePath.startsWith("src/"),
                 all: { dir: "src", filter: (p: string) => !/\.test\.tsx?$|\.d\.ts$/.test(p) && /\.tsx?$/.test(p) },
-                // json: merged with vitest's (test_e2e/web/merge_coverage.mjs).
-                reports: ["v8", "console-summary", "markdown-summary", "json"],
+                // codecov: per-line hits, merged with vitest's (test_e2e/web/merge_coverage.mjs).
+                reports: ["v8", "console-summary", "markdown-summary", "codecov"],
               },
             },
           ],

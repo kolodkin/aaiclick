@@ -93,7 +93,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Merge frontend coverage
-        if: ${{ !cancelled() && hashFiles('tmp/vitest-coverage/coverage-final.json') != '' && hashFiles('tmp/e2e-coverage/coverage-final.json') != '' }}
+        if: ${{ !cancelled() && hashFiles('tmp/vitest-coverage/coverage-final.json') != '' && hashFiles('tmp/e2e-coverage/codecov.json') != '' }}
         run: |
           node test_e2e/web/merge_coverage.mjs
           {
