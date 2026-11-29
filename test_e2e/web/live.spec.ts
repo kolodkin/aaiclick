@@ -7,10 +7,11 @@ import { readFileSync } from "node:fs";
 
 import type { APIRequestContext } from "@playwright/test";
 
-import { submitJob, waitForTask, type TaskRow } from "./api";
-import { expect, openPage, spaBuilt, test, uniq } from "./fixtures";
+import type { TaskView } from "../../src/api/types";
 
-test.skip(!spaBuilt, "SPA build missing; run `npm run build`");
+import { SAMPLE_TASKS, submitJob, waitForTask } from "./api";
+import { expect, openPage, test, uniq } from "./fixtures";
+
 test.describe.configure({ mode: "serial" });
 
 // The fallback poll interval the app uses while the stream is down, read from
@@ -20,7 +21,6 @@ test.describe.configure({ mode: "serial" });
 const FALLBACK_MATCH = /isLiveConnected\(\)\s*\?\s*false\s*:\s*(\d+)/.exec(readFileSync("src/main.tsx", "utf8"));
 const POLL_FALLBACK_MS = FALLBACK_MATCH ? Number(FALLBACK_MATCH[1]) : 5000;
 
-const SAMPLE_TASKS = "aaiclick.orchestration.fixtures.sample_tasks";
 const SLOW_TASK = `${SAMPLE_TASKS}.slow_task`;
 // Mirrors the `steps` default in that fixture: the last line it logs.
 const SLOW_TASK_STEPS = 20;
@@ -32,7 +32,7 @@ const SLOW_TASK_STEPS = 20;
  * page load plus the first assertions land well inside its lifetime, and spans
  * several 2 s log flushes so a running poll sees one. The tests wait for the
  * real end, not this number. */
-async function submitSlowJob(api: APIRequestContext): Promise<[string, TaskRow]> {
+async function submitSlowJob(api: APIRequestContext): Promise<[string, TaskView]> {
   const jobId = await submitJob(api, SLOW_TASK, { kwargs: { seconds: 8 } });
   return [jobId, await waitForTask(api, jobId)];
 }

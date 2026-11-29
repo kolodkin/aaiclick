@@ -1,10 +1,8 @@
 // The job graph view, driven by the seeded multi-state graph from `seed.py`.
 import type { Locator, Page } from "@playwright/test";
 
-import { DEFAULT_TASKS, jobGraph, seedGraphJob, type TaskState } from "./api";
-import { expect, openPage, spaBuilt, test } from "./fixtures";
-
-test.skip(!spaBuilt, "SPA build missing; run `npm run build`");
+import { completedStates, DEFAULT_TASKS, jobGraph, seedGraphJob } from "./api";
+import { expect, openPage, test } from "./fixtures";
 
 // Every status the graph can render, and the node class each one produces.
 const EXPECTED_STATUSES = ["COMPLETED", "RUNNING", "FAILED", "UPSTREAM_FAILED", "CANCELLED", "PENDING"];
@@ -26,25 +24,14 @@ let allGreenJobId: string;
 test.beforeAll(() => {
   seededJobId = seedGraphJob("graph_ui_demo");
   // A completed job whose every task finished, shared by the settled-state tests.
-  const allGreen: Record<string, TaskState> = Object.fromEntries(
-    DEFAULT_TASKS.map((name) => [name, { status: "COMPLETED", started_offset_s: 0, completed_offset_s: 30 }]),
-  );
-  allGreenJobId = seedGraphJob("graph_ui_all_green", { states: allGreen, jobStatus: "COMPLETED" });
+  allGreenJobId = seedGraphJob("graph_ui_all_green", { states: completedStates(30), jobStatus: "COMPLETED" });
 });
 
-async function waitForCount(page: Page, selector: string, count: number): Promise<void> {
-  await page.waitForFunction(
-    ([sel, n]) => document.querySelectorAll(sel as string).length === n,
-    [selector, count] as const,
-    { timeout: 15_000 },
-  );
-}
-
 /** Open a job's graph view and wait until every node has rendered. */
-async function openGraph(page: Page, jobId: string, nodeCount = NODE_COUNT): Promise<void> {
+async function openGraph(page: Page, jobId: string): Promise<void> {
   await openPage(page, `/?p=@job ${jobId} graph`);
   await page.getByTestId("job-graph").waitFor({ timeout: 15_000 });
-  await waitForCount(page, ".gnode", nodeCount);
+  await expect(page.locator(".gnode")).toHaveCount(NODE_COUNT, { timeout: 15_000 });
 }
 
 async function box(locator: Locator) {
@@ -108,14 +95,16 @@ test.describe("seeded graph", () => {
     const before = await box(page.locator(".gnode").first());
 
     await toggle.click();
-    await waitForCount(page, ".react-flow__edge.gedge-build", COLLAPSED_BUILD_EDGE_COUNT);
+    await expect(page.locator(".react-flow__edge.gedge-build")).toHaveCount(COLLAPSED_BUILD_EDGE_COUNT, {
+      timeout: 15_000,
+    });
     await shot("graph-build-edges-expanded");
 
     await expect(page.locator(".react-flow__edge")).toHaveCount(PIPELINE_EDGE_COUNT + BUILD_GATED_COUNT);
     expect(await box(page.locator(".gnode").first())).toEqual(before);
 
     await toggle.click();
-    await waitForCount(page, ".react-flow__edge.gedge-build", 0);
+    await expect(page.locator(".react-flow__edge.gedge-build")).toHaveCount(0, { timeout: 15_000 });
   });
 
   test("clicking a build badge opens the build task", async ({ page, api }) => {
@@ -208,10 +197,9 @@ test("build badge reflects build status", async ({ page, shot }) => {
     states: { build_image: { status: "RUNNING", started_offset_s: 0 } },
   });
   await openGraph(page, jobId);
-  await waitForCount(page, ".gnode-buildgate-RUNNING", BUILD_GATED_COUNT);
+  await expect(page.locator(".gnode-buildgate-RUNNING")).toHaveCount(BUILD_GATED_COUNT, { timeout: 15_000 });
   await shot("graph-build-running");
 
-  await expect(page.locator(".gnode-buildgate-RUNNING")).toHaveCount(BUILD_GATED_COUNT);
   // Collapsed by default regardless of build state.
   await expect(page.locator(".react-flow__edge.gedge-build")).toHaveCount(0);
 });
@@ -241,7 +229,6 @@ test("seed accepts custom states", async ({ page }) => {
   // A caller-supplied state map overrides the defaults, so a UI test can stage
   // any scenario without a second fixture graph.
   await openGraph(page, allGreenJobId);
-  await waitForCount(page, ".gnode-COMPLETED", NODE_COUNT);
-  await expect(page.locator(".gnode-COMPLETED")).toHaveCount(NODE_COUNT);
+  await expect(page.locator(".gnode-COMPLETED")).toHaveCount(NODE_COUNT, { timeout: 15_000 });
   await expect(page.locator(".gnode-FAILED")).toHaveCount(0);
 });

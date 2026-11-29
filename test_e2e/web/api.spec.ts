@@ -1,9 +1,9 @@
 // The setup helpers' failure contract: a broken seed or a failed job must say
 // why, not leave the spec to time out or fail on a parse error.
-import { seed, submitJob, waitForJobCompleted } from "./api";
+import { SAMPLE_TASKS, seed, submitJob, waitForJobCompleted } from "./api";
 import { expect, test } from "./fixtures";
 
-const FAILING_TASK = "aaiclick.orchestration.fixtures.sample_tasks.failing_task";
+const FAILING_TASK = `${SAMPLE_TASKS}.failing_task`;
 
 test("a seed.py error surfaces its stderr", () => {
   expect(() => seed(["graph"])).toThrow(/usage:/);

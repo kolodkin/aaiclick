@@ -14,9 +14,7 @@
  */
 import type { Page } from "@playwright/test";
 
-import { expect, openPage, spaBuilt, test } from "./fixtures";
-
-test.skip(!spaBuilt, "SPA build missing; run `npm run build`");
+import { expect, openPage, test } from "./fixtures";
 
 const REGISTERED_JOB = {
   id: "1",

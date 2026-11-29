@@ -313,7 +313,8 @@ async def seed_filler_jobs() -> None:
 
 async def _graph(args: argparse.Namespace) -> dict:
     states = {name: TaskState(**state) for name, state in json.loads(args.states).items()}
-    return {"job_id": str(await seed_graph_job(args.name, states, args.job_status))}
+    names = [args.name] if args.count == 1 else [f"{args.name}_{i}" for i in range(args.count)]
+    return {"job_ids": [str(await seed_graph_job(name, states, args.job_status)) for name in names]}
 
 
 async def _submit(args: argparse.Namespace) -> dict:
@@ -344,6 +345,7 @@ def main() -> None:
 
     graph = sub.add_parser("graph", help="seed the demo graph job (SQL only, safe while the server runs)")
     graph.add_argument("name")
+    graph.add_argument("--count", type=int, default=1, help="jobs to seed, named <name>_<i> when more than one")
     graph.add_argument("--states", default="{}", help="JSON {task: TaskState fields}, merged over DEFAULT_STATES")
     graph.add_argument("--job-status", default=JOB_RUNNING, choices=get_args(JobStatus))
     graph.set_defaults(run=_graph)

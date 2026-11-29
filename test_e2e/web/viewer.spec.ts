@@ -3,9 +3,8 @@
 // The `orders` object, the `sales` dashboard and the jobs below come from
 // `seed.py viewer`, which `serve.py` runs before the server starts. No other
 // spec creates jobs under these names, so "latest by name" stays this seed's.
-import { expect, isLocal, openPage, spaBuilt, test } from "./fixtures";
+import { expect, isLocal, openPage, test } from "./fixtures";
 
-test.skip(!spaBuilt, "SPA build missing; run `npm run build`");
 test.skip(!isLocal, "the viewer seed runs through chdb (local mode)");
 
 const OBJECTS_JOB = "viewer_objects_job";

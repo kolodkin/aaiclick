@@ -2,12 +2,9 @@
 // view's logs and layout, and the job graph.
 import { mkdirSync } from "node:fs";
 
-import { jobTasks, seedGraphJob, submitJob, waitForJobCompleted, waitForTask } from "./api";
-import { expect, openPage, spaBuilt, test } from "./fixtures";
+import { SAMPLE_TASKS, jobTasks, seedGraphJob, submitJob, waitForJobCompleted, waitForTask } from "./api";
+import { expect, openPage, test } from "./fixtures";
 
-test.skip(!spaBuilt, "SPA build missing; run `npm run build`");
-
-const SAMPLE_TASKS = "aaiclick.orchestration.fixtures.sample_tasks";
 const TASK_WITH_OUTPUT = `${SAMPLE_TASKS}.task_with_output`;
 
 let outputTaskId: string;

@@ -1,8 +1,6 @@
 // The job Timings and Duration tabs over the seeded multi-state graph.
 import { DEFAULT_TASKS, seedGraphJob } from "./api";
-import { expect, openPage, spaBuilt, test } from "./fixtures";
-
-test.skip(!spaBuilt, "SPA build missing; run `npm run build`");
+import { expect, openPage, test } from "./fixtures";
 
 let seededJobId: string;
 

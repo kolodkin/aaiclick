@@ -5,9 +5,7 @@
  * row on by the time it renders.
  */
 import { waitForSandboxSettled } from "./api";
-import { expect, openPage, spaBuilt, test, uniq } from "./fixtures";
-
-test.skip(!spaBuilt, "SPA build missing; run `npm run build`");
+import { expect, openPage, test, uniq } from "./fixtures";
 
 // req: user_guide/sandbox/sandbox-command
 test("sandbox command hidden when disabled", async ({ page }) => {

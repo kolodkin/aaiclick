@@ -8,9 +8,7 @@
 import type { Page } from "@playwright/test";
 
 import { jobGraph, jobResult, submitJob, waitForJobCompleted } from "./api";
-import { expect, openPage, spaBuilt, test } from "./fixtures";
-
-test.skip(!spaBuilt, "SPA build missing; run `npm run build`");
+import { expect, openPage, test } from "./fixtures";
 
 const PIPELINES = "aaiclick.orchestration.fixtures.operator_pipelines";
 
@@ -82,13 +80,7 @@ for (const s of SCENARIOS) {
 
     await openPage(page, `/?p=@job ${jobId} graph`);
     await page.getByTestId("job-graph").waitFor({ timeout: 15_000 });
-    await page.waitForFunction(
-      (n) => document.querySelectorAll(".gnode-COMPLETED").length === n,
-      FIXED_TASKS + s.partCount,
-      {
-        timeout: 15_000,
-      },
-    );
+    await expect(page.locator(".gnode-COMPLETED")).toHaveCount(FIXED_TASKS + s.partCount, { timeout: 15_000 });
     await shot(`graph-${s.job}`);
 
     await expect(page.locator(".gnode")).toHaveCount(FIXED_TASKS + s.partCount);

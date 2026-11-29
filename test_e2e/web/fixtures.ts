@@ -6,9 +6,10 @@ import path from "node:path";
 
 import { test as base, expect, type APIRequestContext, type Page } from "@playwright/test";
 
-/** Mirrors `aaiclick.backend.is_local()` for the two modes CI runs. */
-export const isLocal = !(process.env.AAICLICK_SQL_URL?.startsWith("postgres") ?? false);
-export const spaBuilt = existsSync("aaiclick/server/static/index.html");
+import { isLocal } from "./mode";
+
+export { isLocal };
+const SPA_BUILT = existsSync("aaiclick/server/static/index.html");
 
 // Distributed mode enforces auth; the server seeds this admin on startup from
 // the same env vars. Local mode has no auth, so nothing logs in.
@@ -39,10 +40,18 @@ export async function loginIfNeeded(page: Page): Promise<void> {
   }
 }
 
-type TestFixtures = { shot: (name: string) => Promise<string> };
+type TestFixtures = { shot: (name: string) => Promise<void>; spaBuilt: void };
 type WorkerFixtures = { api: APIRequestContext; shotCounter: { next: number } };
 
 export const test = base.extend<TestFixtures, WorkerFixtures>({
+  // Every spec drives the built SPA (CI builds it first; `npm run build` locally).
+  spaBuilt: [
+    async ({}, use, testInfo) => {
+      testInfo.skip(!SPA_BUILT, "SPA build missing; run `npm run build`");
+      await use();
+    },
+    { auto: true },
+  ],
   api: [
     async ({ playwright }, use, workerInfo) => {
       const baseURL = workerInfo.project.use.baseURL;
@@ -68,7 +77,6 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
       const nn = String(shotCounter.next++).padStart(2, "0");
       const file = path.join(SHOTS, `w${testInfo.workerIndex}-${nn}-${name}.png`);
       await page.screenshot({ path: file, fullPage: true });
-      return file;
     });
   },
 });

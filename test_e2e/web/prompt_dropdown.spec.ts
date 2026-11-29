@@ -1,21 +1,15 @@
 // Prompt dropdown: argument values listed under the prompt, view waits for a pick.
-import { DEFAULT_TASKS, seedGraphJob, type TaskState } from "./api";
-import { expect, loginIfNeeded, openPage, spaBuilt, test } from "./fixtures";
-
-test.skip(!spaBuilt, "SPA build missing; run `npm run build`");
+import { completedStates, seedGraphJobs } from "./api";
+import { expect, loginIfNeeded, openPage, test } from "./fixtures";
 
 const ROWS = "#prompt-dropdown [role=option]";
-
-// Already finished, so no worker picks them up: in distributed mode 50+
-// runnable jobs would starve other tests' tasks.
-const DONE: Record<string, TaskState> = Object.fromEntries(
-  DEFAULT_TASKS.map((name) => [name, { status: "COMPLETED", started_offset_s: 0, completed_offset_s: 1 }]),
-);
 
 test.beforeAll(() => {
   // More tasks than one dropdown page (50), so scrolling has a second page to
   // load. Other specs' tasks only add to the count, which is all these need.
-  for (let i = 0; i < 7; i++) seedGraphJob(`dropdown_${i}`, { states: DONE, jobStatus: "COMPLETED" });
+  // Already finished, so no worker picks them up: in distributed mode 50+
+  // runnable tasks would starve other tests' jobs.
+  seedGraphJobs("dropdown", 7, { states: completedStates(1), jobStatus: "COMPLETED" });
 });
 
 const loadedMoreThanOnePage = (rows: string) => document.querySelectorAll(rows).length > 50;

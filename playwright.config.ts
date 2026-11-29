@@ -4,9 +4,10 @@ import path from "node:path";
 
 import { defineConfig } from "@playwright/test";
 
+import { isLocal } from "./test_e2e/web/mode";
+
 const PORT = Number(process.env.AAICLICK_E2E_PORT ?? 8765);
 const BASE_URL = `http://127.0.0.1:${PORT}`;
-const DISTRIBUTED = process.env.AAICLICK_SQL_URL?.startsWith("postgres") ?? false;
 const EXECUTION_WORKERS = 4;
 
 // Set here, before webServer starts, so the server and the test workers (which
@@ -20,6 +21,8 @@ export default defineConfig({
   testDir: "test_e2e/web",
   // Files keep their order so a file-level beforeAll seed serves the tests after it.
   fullyParallel: false,
+  // The suite mostly waits on the server and workers, so CI runs a worker per vCPU.
+  workers: process.env.CI ? 4 : undefined,
   forbidOnly: !!process.env.CI,
   // Above the longest helper wait (waitForJobCompleted, 120 s), so the helper
   // fails first, naming the job, rather than a bare test timeout.
@@ -49,7 +52,7 @@ export default defineConfig({
     // Local mode runs both workers inside the server; distributed mode runs
     // them as separate processes, as in production. One execution worker runs
     // one task at a time, so several keep parallel tests' jobs from queueing.
-    ...(DISTRIBUTED
+    ...(!isLocal
       ? [
           ...Array.from({ length: EXECUTION_WORKERS }, () => python("-m aaiclick execution-worker start")),
           // Job rows reach COMPLETED on this poll; the default 10 s would dominate.

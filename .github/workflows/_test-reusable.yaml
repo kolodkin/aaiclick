@@ -460,16 +460,18 @@ jobs:
         run: uv run python -m aaiclick migrate upgrade head
 
       - name: Run Playwright
-        id: playwright
-        run: |
-          set +e
-          npx playwright test
-          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+        run: npx playwright test
 
-      # Before publishing: the reporter fails the job on failed tests, which
-      # would skip any step after it.
+      - name: Publish test results
+        if: ${{ !cancelled() }}
+        uses: dorny/test-reporter@v2
+        with:
+          name: Playwright Results (UI e2e ${{ matrix.mode }})
+          path: tmp/playwright-report.xml
+          reporter: java-junit
+
       - name: Upload report and screenshots
-        if: steps.playwright.outputs.exit_code != '0'
+        if: failure()
         uses: actions/upload-artifact@v6
         with:
           name: playwright-${{ matrix.mode }}
@@ -477,16 +479,6 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 7
-
-      - name: Publish test results
-        uses: dorny/test-reporter@v2
-        with:
-          name: Playwright Results (UI e2e ${{ matrix.mode }})
-          path: tmp/playwright-report.xml
-          reporter: java-junit
-
-      - name: Propagate Playwright exit code
-        run: exit ${{ steps.playwright.outputs.exit_code }}
 
   examples:
     runs-on: ubuntu-latest
