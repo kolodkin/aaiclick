@@ -116,7 +116,7 @@ def test_runner_flag_is_gone(command):
 # req: user_guide/cli/commands
 def test_cli_reference_lists_every_command():
     page = (Path(__file__).resolve().parents[1] / "docs/user_guide/cli.md").read_text()
-    commands = re.search(r"\{([a-z,-]+)\}", build_parser().format_usage()).group(1).split(",")
+    commands = re.findall(r"\{([a-z,-]+)\}", build_parser().format_usage())[0].split(",")
     assert {c for c in commands if f"`{c}" not in page} == set()
 
 
