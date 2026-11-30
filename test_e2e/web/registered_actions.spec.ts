@@ -81,6 +81,7 @@ test("unregister confirms; past runs survive", async ({ api, page }) => {
   await openPage(page, `/?p=unregister ${name}`);
   await page.getByRole("button", { name: "Unregister" }).click();
   await expect(prompt(page)).toHaveValue("@registered");
+  await expect(page.locator("table")).toBeVisible();
   await expect(row(page, name)).toHaveCount(0);
 
   expect((await api.get(`/api/v0/jobs/${jobId}`)).ok()).toBe(true);
@@ -89,7 +90,7 @@ test("unregister confirms; past runs survive", async ({ api, page }) => {
 // req: user_guide/ui/registered-actions
 test("cancel confirms, then returns to the job", async ({ api, page }) => {
   const jobId = await submitJob(api, `${SAMPLE_TASKS}.slow_task`, { kwargs: { seconds: 60 } });
-  await waitForTask(api, jobId);
+  await waitForTask(api, jobId, "RUNNING");
 
   await openPage(page, `/?p=cancel ${jobId}`);
   await page.getByRole("button", { name: "Cancel job" }).click();

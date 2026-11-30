@@ -186,8 +186,8 @@ source = ["aaiclick"]
 omit = [
     "*/test_*.py",
     "*/conftest.py",
-    "aaiclick/orchestration/migrations/env.py",
-    "aaiclick/orchestration/migrations/versions/*.py",
+    "*/aaiclick/orchestration/migrations/env.py",
+    "*/aaiclick/orchestration/migrations/versions/*.py",
 ]
 # The mp runner executes tasks in spawned children; measure them too. The e2e
 # server execs uvicorn (execv) and is stopped by SIGTERM; save data on both.

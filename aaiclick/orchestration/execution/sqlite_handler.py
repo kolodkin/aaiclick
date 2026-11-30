@@ -6,8 +6,9 @@ See docs/designs/orchestration.md — "Task Claiming".
 from __future__ import annotations
 
 from datetime import datetime
+from typing import cast
 
-from sqlalchemy import text
+from sqlalchemy import CursorResult, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import Select
 from sqlmodel import select
@@ -69,21 +70,25 @@ class SqliteDbHandler(DbHandler):
 
         task_id = row[0]
 
-        # Step 2: claim the task
-        await session.execute(
+        # Step 2: claim the task, unless a cancel (or another worker) moved it
+        # off PENDING since step 1's SELECT, which held no lock.
+        claim = await session.execute(
             text(
                 "UPDATE tasks "
                 "SET status = :running_status, execution_worker_id = :execution_worker_id, started_at = :now, "
-                "claim_expires_at = :claim_expires_at WHERE id = :task_id"
+                "claim_expires_at = :claim_expires_at WHERE id = :task_id AND status = :pending_status"
             ),
             {
                 "running_status": TASK_RUNNING,
+                "pending_status": TASK_PENDING,
                 "execution_worker_id": execution_worker_id,
                 "now": now,
                 "claim_expires_at": now + WORKER_TIMEOUT,
                 "task_id": task_id,
             },
         )
+        if cast(CursorResult, claim).rowcount == 0:
+            return None
 
         # Step 3: update job status if first claim
         await session.execute(
