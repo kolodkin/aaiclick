@@ -535,6 +535,14 @@ async def orch_ctx(orch_module_ctx):
     registry-backed ``_get_table_schema`` read path.
     """
     await per_test_reset(reset_ch=True, reset_sql=True)
+    async with synthetic_task_scope():
+        yield
+
+
+@asynccontextmanager
+async def synthetic_task_scope() -> AsyncIterator[None]:
+    """A task_scope with no real task behind it, so ``create_object`` can register
+    objects outside a job (see ``orch_ctx``)."""
     synthetic_id = get_snowflake_id()
     async with task_scope(task_id=synthetic_id, job_id=synthetic_id, run_id=synthetic_id):
         yield

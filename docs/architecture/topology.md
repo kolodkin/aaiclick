@@ -30,7 +30,7 @@ What changes inside the system between them:
 |---------------------|-------------------------------------------|------------------------------------------|
 | **Detection**       | `is_local()`: CH URL `chdb://` and SQL URL `sqlite` | otherwise                      |
 | **Schema**          | `create_all`, no revision chain           | Alembic revision chain                   |
-| **Task claiming**   | Sequential SELECT + UPDATE                | Atomic CTE with `FOR UPDATE SKIP LOCKED` |
+| **Task claiming**   | One `UPDATE … RETURNING` statement        | Atomic CTE with `FOR UPDATE SKIP LOCKED` |
 | **Table lifecycle** | `LocalLifecycleHandler` (in-process task) | `OrchLifecycleHandler` (SQL refcounts)   |
 
 **One migration chain, not two.** Alembic revisions target PostgreSQL only — they use plain `ALTER` of constraints, which SQLite cannot run without alembic's batch (copy-and-move) mode. Supporting both would mean writing, reviewing and testing every revision twice for a local database meant to be thrown away. Local SQLite is built by `create_all` and recreated, not migrated, when it falls behind (`aaiclick setup --force`).

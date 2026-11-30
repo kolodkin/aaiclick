@@ -86,7 +86,7 @@ export function jobResult(jobId: string): unknown {
   return (seed(["result", jobId]) as { result: unknown }).result;
 }
 
-async function getJson<T>(api: APIRequestContext, url: string): Promise<T> {
+export async function getJson<T>(api: APIRequestContext, url: string): Promise<T> {
   const res = await api.get(`${API}${url}`);
   expect(res.ok(), `GET ${url}: ${res.status()} ${await res.text()}`).toBe(true);
   return (await res.json()) as T;
@@ -96,6 +96,11 @@ async function postJson<T>(api: APIRequestContext, url: string, data: object): P
   const res = await api.post(`${API}${url}`, { data });
   expect(res.ok(), `POST ${url}: ${res.status()} ${await res.text()}`).toBe(true);
   return (await res.json()) as T;
+}
+
+/** Register `entrypoint` under `name`. */
+export async function registerJob(api: APIRequestContext, name: string, entrypoint: string): Promise<void> {
+  await postJson(api, "/registered-jobs", { name, entrypoint });
 }
 
 /** Start a one-task job and return its id. The job is named after the
@@ -114,7 +119,7 @@ export async function submitJob(
   }
   let runName = entrypoint;
   if (opts.name) {
-    await postJson(api, "/registered-jobs", { name: opts.name, entrypoint });
+    await registerJob(api, opts.name, entrypoint);
     runName = opts.name;
   }
   return (await postJson<JobView>(api, "/jobs:run", { name: runName, kwargs })).id;

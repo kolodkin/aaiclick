@@ -1,9 +1,11 @@
 """Tests for the CLI output renderers in ``aaiclick/cli_renderers.py``."""
 
-from aaiclick.cli_renderers import render_job_failure, render_setup_result
+import pytest
+
+from aaiclick.cli_renderers import render_job_failure, render_migration_result, render_setup_result
 from aaiclick.orchestration.view_models import TaskStatsView
 from aaiclick.testing import make_job_stats
-from aaiclick.view_models import SetupResult, SetupStep
+from aaiclick.view_models import ChVersionStatus, MigrationResult, SetupResult, SetupStep
 
 
 # req: user_guide/orchestration/running_jobs/job-wait-exit-status
@@ -86,3 +88,40 @@ def test_render_setup_result(capsys):
         "  custom: SKIPPED\n"
         "Setup complete.\n"
     )
+
+
+@pytest.mark.parametrize(
+    "result, expected",
+    [
+        pytest.param(
+            MigrationResult(action="upgrade", revision="head", ch_versions_applied=["0002", "0003"]),
+            "Database upgraded to head\nClickHouse migrations applied: 0002, 0003\n",
+            id="upgrade-applies-ch",
+        ),
+        pytest.param(
+            MigrationResult(action="upgrade", revision="head"),
+            "Database upgraded to head\nClickHouse schema up to date\n",
+            id="upgrade-nothing-pending",
+        ),
+        pytest.param(
+            MigrationResult(action="downgrade", revision="-1"),
+            "Database downgraded to -1\n",
+            id="downgrade",
+        ),
+        pytest.param(
+            MigrationResult(
+                action="current",
+                ch_versions=[
+                    ChVersionStatus(version="0001", applied=True),
+                    ChVersionStatus(version="0002", applied=False),
+                ],
+            ),
+            "ClickHouse 0001: applied\nClickHouse 0002: pending\n",
+            id="current-lists-ch-versions",
+        ),
+    ],
+)
+def test_render_migration_result(capsys, result, expected):
+    """Pure function: the printed lines are the contract."""
+    render_migration_result(result)
+    assert capsys.readouterr().out == expected

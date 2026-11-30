@@ -119,8 +119,12 @@ What the listing and object view show: [UI — Data](../user_guide/ui.md#data). 
 
 The object view is QueryView's explorer over one object: its pickers are fed
 from `GET /objects/{name}[?job=…]`; an order-by change re-runs
-`POST /viewer/query` at once, the previous page staying dimmed meanwhile; a
-value past the cell width opens in the kernel's cell popup.
+`POST /viewer/query` at once, the previous page staying dimmed meanwhile.
+
+<!-- req: cell-popup -->
+A cell value too wide for its column, or spanning lines, gets a button that
+opens the cell popup: JSON or YAML as a collapsible tree with a Raw toggle,
+anything else as wrapped text. Close or a backdrop click dismisses it.
 
 ## Dashboard (`@dashboard [name]`)
 

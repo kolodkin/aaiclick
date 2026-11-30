@@ -5,24 +5,29 @@
 import asyncio
 import time
 from datetime import timedelta
+from typing import cast
 from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from aaiclick.backend import is_sqlite
 
+from ...datetime_utils import utc_now
 from ...snowflake import get_snowflake_id
 from ..factories import create_job, create_task
-from ..jobs.queries import get_task
+from ..jobs.queries import get_job, get_task, get_tasks_for_job
 from ..logging import task_logs_destination
 from ..models import (
     EXECUTION_WORKER_ACTIVE,
     EXECUTION_WORKER_STOPPED,
     EXECUTION_WORKER_STOPPING,
+    JOB_CANCELLED,
     JOB_RUNNING,
     TASK_COMPLETED,
+    TASK_PENDING_CANCELLED_CLEANUP,
     TASK_RUNNING,
     Group,
     Job,
@@ -44,6 +49,7 @@ from .execution_worker import (
     request_execution_worker_stop,
 )
 from .runner import OUTPUT_FOLLOWER_DRAIN_TIMEOUT, execute_task
+from .sqlite_handler import SqliteDbHandler
 
 
 # req: user_guide/orchestration/managing_jobs/task-logs-destination
@@ -248,6 +254,39 @@ async def test_claim_next_task_no_tasks(orch_ctx):
 
 
 # req: designs/orchestration/task-claiming
+@pytest.mark.skipif(not is_sqlite(), reason="SQLite claims with SELECT then UPDATE; Postgres locks the row")
+async def test_sqlite_claim_loses_to_a_cancel_between_select_and_update(orch_ctx):
+    """Race window: the claim's SELECT saw the task PENDING, then a cancel
+    committed. The claim must not run the task or put the job back to RUNNING."""
+    worker = await register_execution_worker()
+    job = await create_job("test_claim_race", "aaiclick.orchestration.fixtures.sample_tasks.simple_task")
+
+    async with get_sql_session() as session:
+        claimed = await SqliteDbHandler.claim_next_task(
+            cast(AsyncSession, _CancelBeforeClaim(session, job.id)), worker.id, utc_now(), [], True
+        )
+        await session.commit()
+
+    assert claimed is None
+    cancelled = await get_job(job.id)
+    assert cancelled is not None and cancelled.status == JOB_CANCELLED
+    (task,) = await get_tasks_for_job(job.id)
+    assert task.status == TASK_PENDING_CANCELLED_CLEANUP
+
+
+class _CancelBeforeClaim:
+    """A session that commits ``cancel_job`` just before the claim's UPDATE runs."""
+
+    def __init__(self, session, job_id: int):
+        self._session = session
+        self._job_id = job_id
+
+    async def execute(self, statement, *args, **kwargs):
+        if "UPDATE tasks" in str(statement):
+            await cancel_job(self._job_id)
+        return await self._session.execute(statement, *args, **kwargs)
+
+
 async def test_claim_next_task_basic(orch_ctx):
     """Test basic task claiming."""
     # Register execution_worker
