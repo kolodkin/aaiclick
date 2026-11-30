@@ -9,6 +9,7 @@ tool results round-trip through the declared view models, and that
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from pathlib import Path
 
 import pytest
 from fastmcp import Client
@@ -92,10 +93,17 @@ async def mcp_client() -> AsyncIterator[Client]:
         yield client
 
 
+# req: user_guide/mcp/tools
 async def test_registered_tools_match_expected(mcp_client):
     tools = await mcp_client.list_tools()
     names = {t.name for t in tools}
     assert names == EXPECTED_TOOLS
+
+
+# req: user_guide/mcp/tools
+def test_user_guide_lists_every_tool():
+    page = (Path(__file__).resolve().parents[2] / "docs/user_guide/mcp.md").read_text()
+    assert {name for name in EXPECTED_TOOLS if f"`{name}`" not in page} == set()
 
 
 async def test_no_blocking_job_waiter_is_exposed(mcp_client):

@@ -21,8 +21,7 @@ everything but sign-in itself.
 
 !!! warning "Distributed without a secret is a hard error"
     With `AAICLICK_JWT_SECRET` unset, or still the template's `change-me-...`
-    placeholder, the server refuses to start. `local start --host 0.0.0.0`
-    opens a local server to the network with no auth.
+    placeholder, the server refuses to start.
 
 # Signing in
 
@@ -47,7 +46,7 @@ A user created without a role is a `viewer`. Every role may submit to the
 # API tokens
 
 <!-- req: api-tokens -->
-API tokens are for unattended clients (CI, SDK scripts, MCP agents). Create,
+API tokens are for unattended clients (CI, SDK scripts, [MCP](mcp.md) agents). Create,
 list and revoke your own from `@tokens`, or with the CLI:
 
 ```bash
@@ -107,6 +106,9 @@ with database access:
 python -m aaiclick user create <username> [--password] [--email] [--role]
 python -m aaiclick user list | set-role | disable | enable | passwd | set-email | reset-mfa
 ```
+
+Later startups leave the seeded admin alone: change its password in the UI,
+not the env var.
 
 # Account pages
 

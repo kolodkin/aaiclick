@@ -57,6 +57,11 @@ You can add:    AAICLICK_ALLOWED_HOSTS=203.0.113.7,aaiclick.lan
 Add names only when you run `--host 0.0.0.0` and open the UI by those names.
 Each name you add is trusted, so list only names whose DNS you control.
 
+```bash
+AAICLICK_ALLOWED_HOSTS=203.0.113.7,aaiclick.lan \
+  python -m aaiclick local start --host 0.0.0.0 --port 80
+```
+
 Distributed mode needs no guard: every request must carry a session or API token, which a rebinding page cannot send.
 
 # Real-world examples

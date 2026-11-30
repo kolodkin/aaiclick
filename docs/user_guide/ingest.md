@@ -1,9 +1,8 @@
 Ingest
 ---
 
-Loading data into Objects, combining them, and the row-order rule that
-cross-table operators depend on. Operators, views and aggregations are in
-[Object API](object/index.md).
+Loading data into Objects and combining them. Operators, joins, views and
+aggregations are in [Object API](object/index.md).
 
 # concat()
 
@@ -11,7 +10,7 @@ cross-table operators depend on. Operators, views and aggregations are in
 Unions any number of sources (`obj.concat(a, b, c)`, or standalone `concat(a, b, ...)`) into a new Object with one `UNION ALL` INSERT. Self must be array; args can be Objects, scalars, or lists.
 
 <!-- req: concat-union -->
-- **Union**: row order is undefined (see [Row Order](#row-order)); source `aai_id` values are copied, so reads of an `aai_id` result follow creation order, not argument order, and `concat(obj, obj)` duplicates ids
+- **Union**: row order is undefined (see [Row Order](object/operators.md#row-order)); source `aai_id` values are copied, so reads of an `aai_id` result follow creation order, not argument order, and `concat(obj, obj)` duplicates ids
 <!-- req: concat-nullable-promotion -->
 - **Nullable promotion**: if any source has nullable columns, the result column is promoted to `Nullable`
 <!-- req: concat-compatible-types -->
@@ -34,7 +33,9 @@ Inserts any number of sources (`obj.insert(a, b, c)`) into an existing Object, o
 # insert_from_url()
 
 <!-- req: insert-from-url -->
-Insert data from a URL into an existing Object. For `create_object_from_url()`, see [ObjectContext](object_context.md).
+Insert data from a URL into an existing Object. `create_object_from_url()` loads
+a URL into a new Object instead, and is the one that takes `json_path`,
+`json_columns` and `column_types`.
 
 ## Supported URL input formats
 
@@ -115,35 +116,6 @@ The loader discovers column types with `DESCRIBE (SELECT … FROM url(…) LIMIT
 Pass `column_types=` to skip that round-trip — useful for headerless CSV/TSV,
 where ClickHouse may fail to infer numeric types from zero rows.
 
-# Row Order
-
-<!-- req: row-order -->
-Array Objects have no implicit row order: reads return ClickHouse's natural source order, stable within a process but not across runs. For deterministic order, name the sort column:
-
-```python
-obj = await create_object_from_value([3, 1, 2])
-
-await obj.data()                      # → [3, 1, 2] or [1, 2, 3] etc. (undefined)
-await obj.data(order_by="value")      # → [1, 2, 3]
-await obj.view(order_by="value").data()  # equivalent
-```
-
-!!! warning "Cross-table array ops need `order_by`"
-    <!-- req: cross-table-order-by -->
-    `a + b` between two array Objects from **different tables** raises `TypeError` unless both sides are wrapped with `.view(order_by=...)` — the join uses it as the row-pairing key.
-
-```python
-a = await create_object_from_value([1, 2, 3])
-b = await create_object_from_value([10, 20, 30])
-
-# a + b   ← TypeError: cross-table op without explicit row order
-result = await (a.view(order_by="value") + b.view(order_by="value"))
-print(await result.data(order_by="value"))  # → [11, 22, 33]
-```
-
-<!-- req: aligned-ops-skip-order -->
-Ops over the same rows (`a + a`, `v['x'] + v['y']`), scalar broadcast (`a + 10`), and aggregations align naturally and skip the contract. Fields of two different Views of one table (e.g. a `with_columns()` View and its source) still need it.
-
 # Nested Data Flattening
 
 <!-- req: nested-flattening -->
@@ -184,92 +156,3 @@ values infer as `Nullable(String)` and round-trip as `None`. Name-parsing applie
 dict-shaped read — explicit `Schema` columns, imports, and Views with
 dotted column names reconstruct the same way; a plain column colliding
 with a dotted prefix (`x` next to `x.y`) raises rather than dropping data.
-# join()
-
-Joins two Objects on one or more key columns into a new dict Object.
-
-```python
-async def join(
-    self,
-    other: Object,
-    *,
-    on: str | list[str] | None = None,
-    left_on: str | list[str] | None = None,
-    right_on: str | list[str] | None = None,
-    how: Literal["inner", "left", "right", "full", "cross"] = "inner",
-    suffixes: tuple[str, str] | None = None,
-) -> Object
-```
-
-| Argument   | Purpose                                                                          |
-|------------|----------------------------------------------------------------------------------|
-| `other`    | Right-hand Object.                                                               |
-| `on`       | Key column name(s) present under the same name in both Objects.                  |
-| `left_on`  | Left-side key(s) when names differ. Requires matching-length `right_on`.         |
-| `right_on` | Right-side key(s) when names differ.                                             |
-| `how`      | Join type. Default `"inner"`.                                                    |
-| `suffixes` | Suffixes for non-key column collisions — see [Column semantics](#column-semantics). |
-
-<!-- req: join-key-arguments -->
-Exactly one of `{on}` or `{left_on, right_on}` must be set, except `how="cross"` which forbids all three.
-
-## Join types
-
-<!-- req: join-types -->
-| `how`    | ClickHouse keyword | Left cols nullable? | Right cols nullable? |
-|----------|--------------------|---------------------|----------------------|
-| `inner`  | `INNER JOIN`       | no                  | no                   |
-| `left`   | `LEFT JOIN`        | no                  | yes (promoted)       |
-| `right`  | `RIGHT JOIN`       | yes (promoted)      | no                   |
-| `full`   | `FULL OUTER JOIN`  | yes (promoted)      | yes (promoted)       |
-| `cross`  | `CROSS JOIN`       | no                  | no                   |
-
-Outer-join SQL is emitted with `SETTINGS join_use_nulls = 1` so misses materialize as `NULL` instead of the outer-side type's default.
-
-## Column semantics
-
-<!-- req: join-key-dedup -->
-- **Key dedup**: under `on=` the key appears once under its original name; under `left_on`/`right_on` both key columns survive. `FULL` joins with `on=` coalesce the merged key across sides.
-<!-- req: join-collisions -->
-- **Collisions**: non-key columns on both sides raise `ValueError` when `suffixes` is `None` / `False` (default). `suffixes=True` means `("_l", "_r")`; a tuple like `("_x", "_y")` picks custom ones. Both sides get a suffix — empty suffixes are rejected.
-<!-- req: join-key-types -->
-- **Key types**: compared via the same type-compatibility rule as `concat` (`String` ↔ `FixedString` OK, `String` ↔ `Int64` not).
-<!-- req: join-low-cardinality -->
-- **LowCardinality / Array**: preserved; `LowCardinality(String)` on the outer side becomes `LowCardinality(Nullable(String))`. Join keys themselves must be scalar.
-<!-- req: join-order -->
-- **Order**: none intrinsic — pass `data(order_by=...)` or `.view(order_by=...)`.
-
-## Examples
-
-```python
-# Inner join on a shared key
-users  = await create_object_from_value({"id":  [1, 2, 3], "name": ["A", "B", "C"]})
-orders = await create_object_from_value({"id":  [1, 1, 4], "total": [9.5, 14.0, 2.0]})
-
-joined = await users.join(orders, on="id")
-await joined.data(orient="records")
-# → [{"id": 1, "name": "A", "total": 9.5}, {"id": 1, "name": "A", "total": 14.0}]
-
-# Left join — unmatched rows keep left, right columns become NULL
-enriched = await users.join(orders, on="id", how="left")
-# → rows for id=2, 3 have total=None; schema marks 'total' Nullable(Float64)
-
-# left_on / right_on when key names differ — both keys survive
-orders2 = await create_object_from_value({"user_id": [1, 2], "total": [9.5, 3.0]})
-await users.join(orders2, left_on="id", right_on="user_id")
-# → rows include both 'id' and 'user_id'
-
-# Suffixes on non-key collision — True picks the default ("_l", "_r")
-a = await create_object_from_value({"id": [1, 2], "score": [10, 20]})
-b = await create_object_from_value({"id": [1, 2], "score": [99, 88]})
-merged = await a.join(b, on="id", suffixes=True)
-# → columns: id, score_l, score_r
-
-# Or supply a custom tuple:
-merged = await a.join(b, on="id", suffixes=("_old", "_new"))
-
-# Cross join — Cartesian product
-colors = await create_object_from_value({"c": ["red", "blue"]})
-sizes  = await create_object_from_value({"s": ["S", "M"]})
-skus   = await colors.join(sizes, how="cross")  # 4 rows
-```

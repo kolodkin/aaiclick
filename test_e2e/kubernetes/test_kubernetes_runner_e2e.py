@@ -42,7 +42,7 @@ from aaiclick.orchestration.registered_jobs import run_job
 from aaiclick.testing import get_task_runs, until
 
 
-# req: user_guide/container_images/k8s-build-on-buildkitd
+# req: user_guide/deployment/k8s-build-on-buildkitd
 @pytest.mark.kubernetes_e2e
 async def test_kubernetes_runner_smoke(orch_ctx, kubernetes_e2e_user_repo):
     """Build the fixture image, run the entry task's chain as Pods, assert it

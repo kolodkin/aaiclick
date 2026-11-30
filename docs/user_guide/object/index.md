@@ -9,7 +9,7 @@ to new tables. Structure is immutable: `insert()` appends data but never changes
 the schema.
 
 See [ObjectContext](../object_context.md) for lifecycle, schemas, and deployment modes, and
-[Ingest](../ingest.md) for loading, combining and joining data.
+[Ingest](../ingest.md) for loading and combining data.
 
 # API Quick Reference
 
@@ -48,7 +48,7 @@ See [ObjectContext](../object_context.md) for lifecycle, schemas, and deployment
 | `.insert(*sources)`                             | Ingest           | Insert data from Objects / scalars / lists                             | [insert()](../ingest.md#insert)                                         |
 | `.insert_from_url(url)`                         | Ingest           | Insert rows from a remote URL                                          | [insert_from_url()](../ingest.md#insert_from_url)                       |
 | `.concat(*sources)` / `concat(a, b, …)`         | Ingest           | Concatenate sources into a new Object                                  | [concat()](../ingest.md#concat)                                         |
-| `.join(other, on, how)`                         | Join             | Join two Objects on key columns → dict Object                          | [join()](../ingest.md#join)                                             |
+| `.join(other, on, how)`                         | Join             | Join two Objects on key columns → dict Object                          | [join()](join.md#join)                                                  |
 | `.data(orient=…)`                               | Data Retrieval   | Fetch results to Python (scalar / list / dict)                         | [data()](data_retrieval.md#data)                                                      |
 | `.markdown(truncate=…)`                         | Data Retrieval   | Render data as markdown table                                          | [markdown()](data_retrieval.md#markdown)                                              |
 | `.execute(order_by, limit, offset)`             | Data Retrieval   | Run full query, discard rows → `QueryStats`                            | [execute()](data_retrieval.md#execute)                                                |
@@ -58,4 +58,4 @@ See [ObjectContext](../object_context.md) for lifecycle, schemas, and deployment
 
 # Operation Provenance (Oplog)
 
-Every Object operation is recorded for lineage tracing — see [Lineage via MCP](../lineage.md).
+Every Object operation is recorded for lineage tracing — see [Lineage](../lineage.md).

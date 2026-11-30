@@ -36,28 +36,16 @@ Getting Started
 
     Percent-encode reserved characters in the user or password (`@` → `%40`, `:` → `%3A`) in either URL.
 
-=== "Lineage via MCP"
-
-    Let your coding agent trace lineage over the MCP server:
-
-    ```bash
-    pip install aaiclick
-    python -m aaiclick local start
-    ```
-
-    Then connect the agent to `http://127.0.0.1:5255/mcp` — see
-    [Lineage via MCP](user_guide/lineage.md).
-
 # Your First Pipeline
 
 Run a two-task job on a local server and watch it in the UI.
 
-## 1. Install
+## 1. Create a project
+
+With aaiclick [installed](#installation):
 
 ```bash
 mkdir my_project && cd my_project
-pip install aaiclick
-python -m aaiclick setup
 ```
 
 ## 2. Write a job
@@ -123,11 +111,17 @@ launch it from the UI. To skip it, pass the dotted path:
 Browse to <http://127.0.0.1:5255> to see the job, its task graph and logs.
 The REST API docs are at <http://127.0.0.1:5255/api/v0/docs>.
 
+## 6. Connect your agent
+
+Register `http://127.0.0.1:5255/mcp` with your coding agent to run jobs, query
+data and trace lineage from it — see [MCP Server](user_guide/mcp.md).
+
 # Next Steps
 
-- [Orchestration](user_guide/orchestration/index.md) — `@task` and `@job` decorators, workers
-- [Deployment](user_guide/deployment.md) — local vs distributed backends, environment variables, compose and Helm
+- [Orchestration](user_guide/orchestration/index.md) — `@task` and `@job`, running and managing jobs
+- [Deployment](user_guide/deployment.md) — local, compose and Helm modes, workers
 - [Object API](user_guide/object/index.md) — operators, aggregations, views, group by
 - [ObjectContext](user_guide/object_context.md) — lifecycle, persistent objects, data operations without orchestration
-- [Container images](user_guide/container_images.md) — published images and their Docker/Kubernetes requirements
+- [Container images](user_guide/container_images.md) — published images, task base image, bring your own
+- [CLI](user_guide/cli.md) and [Environment Variables](user_guide/environment.md) — every command and setting
 - [Examples](examples/orchestration_basic.md) — runnable scripts for every feature

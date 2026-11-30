@@ -42,7 +42,7 @@ async def test_query_object_returns_json_compact_meta_and_data():
     assert res.text is None
 
 
-# req: designs/viewer/object-not-table
+# req: designs/viewer/object-not-table, user_guide/dashboards/query-object
 async def test_query_object_fields_where_order_limit_offset():
     await _seed_orders()
     res = await viewer.query_object(
@@ -81,7 +81,7 @@ async def test_query_object_job_scope_by_id_and_name():
     assert by_id.data == by_name.data == [["5"], ["6"]]
 
 
-# req: designs/viewer/job-scope-resolution
+# req: designs/viewer/job-scope-resolution, user_guide/dashboards/job-scope-follows-latest
 async def test_query_object_job_name_follows_the_latest_run():
     for values in ([1], [2]):
         job = await create_job("rerun_job", _SAMPLE_TASK)
@@ -92,7 +92,7 @@ async def test_query_object_job_name_follows_the_latest_run():
     assert latest.data == [["2"]]
 
 
-# req: designs/viewer/where-guard
+# req: designs/viewer/where-guard, user_guide/dashboards/where-is-a-filter
 @pytest.mark.parametrize(
     "request_kwargs",
     [
@@ -120,7 +120,7 @@ async def test_query_object_unknown_object_and_job():
         await viewer.query_object(ObjectQueryRequest(scope="job:no_such", object="x"))
 
 
-# req: designs/viewer/kernel-contract, designs/viewer/internal-api-verbs, designs/viewer/dashboard-params
+# req: designs/viewer/kernel-contract, designs/viewer/internal-api-verbs, designs/viewer/dashboard-params, user_guide/dashboards/dashboard-file
 async def test_dashboard_round_trip_and_run():
     await _seed_orders()
     dash = await viewer.save_dashboard(

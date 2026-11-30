@@ -10,6 +10,7 @@ from aaiclick.testing import get_task_runs, until
 
 from ..background.test_cancelled_cleanup import run_cancelled_cleanup
 from ..factories import create_job, create_task
+from ..fixtures.sample_tasks import slow_task
 from ..jobs import get_task, get_tasks_for_job
 from ..models import (
     EXECUTION_WORKER_STOPPED,
@@ -95,6 +96,18 @@ async def test_local_worker_heartbeats_during_task(orch_ctx, monkeypatch):
     assert tasks_executed == 1
     (task,) = await get_tasks_for_job(job.id)
     assert (task.status, task.error) == (TASK_COMPLETED, None)
+
+
+# req: user_guide/environment/task-timeout
+async def test_local_worker_fails_a_task_over_the_timeout(orch_ctx, monkeypatch):
+    """Local mode applies ``AAICLICK_TASK_TIMEOUT`` like the distributed runners."""
+    monkeypatch.setenv("AAICLICK_TASK_TIMEOUT", "0.1")
+    job = await create_job("test_local_task_timeout", create_task(slow_task, {"seconds": 2}))
+
+    await execution_worker_main_loop(max_tasks=1, install_signal_handlers=False, max_empty_polls=1)
+
+    (task,) = await get_tasks_for_job(job.id)
+    assert (task.status, task.error) == (TASK_PENDING_FAILURE_CLEANUP, "Task timed out after 0.1s")
 
 
 async def test_local_worker_cancel_propagates_to_loop(orch_ctx):

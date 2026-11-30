@@ -92,7 +92,7 @@ A run cannot turn a containerized registration back into a subprocess.
 After the cache check, a `build` preflights the builder (`docker buildx inspect --bootstrap`): a missing CLI, failed `buildx create`, unset `AAICLICK_BUILDKIT_ADDR` or unreachable buildkitd fails with an actionable error. Nothing falls back to the host daemon.
 
 <!-- req: default-dockerfile -->
-**Default Dockerfile.** When `dockerfile` is unset and the checkout has none, the build task writes a default (`execution/docker_scaffold.py`, from the detected root manifest) plus a `.dockerignore` for `.git` if the repo has none: a thin layer on `BASE_IMAGE` that copies the repo to `/src` and runs the install step the manifest calls for (`docs/user_guide/container_images.md` "Runner base"). Entrypoints import from there, so each directory on an entrypoint's path must be an importable package name.
+**Default Dockerfile.** When `dockerfile` is unset and the checkout has none, the build task writes a default (`execution/docker_scaffold.py`, from the detected root manifest) plus a `.dockerignore` for `.git` if the repo has none: a thin layer on `BASE_IMAGE` that copies the repo to `/src` and runs the install step the manifest calls for (`docs/user_guide/orchestration/runners.md` "Default Dockerfile"). Entrypoints import from there, so each directory on an entrypoint's path must be an importable package name.
 
 - `BASE_IMAGE` is a build-arg forwarded on every build: `AAICLICK_BASE_IMAGE` on the worker (rc workers whose release tag is not promoted yet, dev installs), else `ghcr.io/kolodkin/aaiclick:v<worker's version>`. buildkitd pulls it, so a locally built base must be pushed to a registry first.
 - A checked-in `Dockerfile` wins; an explicit `dockerfile=` path that is absent or resolves outside the checkout fails.
@@ -181,7 +181,7 @@ Links to the `RegisteredJob` matching `name` if one exists (merging `kwargs` ove
 
 **Implementation**: `aaiclick/orchestration/cli.py`
 
-Worker and server commands are user-facing: [Managing Jobs — Workers](../user_guide/orchestration/managing_jobs.md#workers) and [Deployment — Local mode](../user_guide/deployment.md#local-mode).
+Worker and server commands are user-facing: [Deployment — Workers](../user_guide/deployment.md#workers) and [Deployment — Local mode](../user_guide/deployment.md#local-mode).
 
 # Orchestration Operators
 

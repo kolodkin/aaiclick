@@ -13,7 +13,7 @@ for `--build` jobs — from the published images:
 |--------------------|---------------------------------|---------------------------------------------------|----------------------------------------------------|
 | **Data backend**   | chdb (embedded ClickHouse)      | ClickHouse container                              | ClickHouse (in-chart dev instance or managed)      |
 | **SQL backend**    | SQLite                          | PostgreSQL container                              | PostgreSQL (in-chart dev instance or managed)      |
-| **Tasks run as**   | subprocesses                    | containers on the host's Docker daemon            | Pods — one worker drives many at once              |
+| **Tasks run as**   | in the server process           | containers on the host's Docker daemon            | Pods — one worker drives many at once              |
 | **Start**          | `python -m aaiclick local start`| `sh env.init.sh` + `docker compose up`            | `helm install oci://…/aaiclick`                    |
 | **Auth**           | off — anyone on the port is admin | enforced, seeded `admin` login                    | enforced, seeded `admin` login                     |
 
@@ -35,10 +35,7 @@ Compose and Kubernetes are the distributed modes:
   `change-me-...`, and the server refuses to start while any is still one.
 - Each secret is set in one place — compose's `.env`, the chart's Secret —
   and the connection URLs are built from it.
-<!-- req: seed-admin -->
-- The seed admin (`admin`, or `AAICLICK_ADMIN_USERNAME`) is inserted only on
-  first startup while the users table is empty; change its password later in
-  the UI, not the env var.
+- The seed admin login: [Access — Admin bootstrap](access.md#admin-bootstrap).
 
 !!! warning "The signing secret is what forges tokens"
     Anyone holding `AAICLICK_JWT_SECRET` can mint an admin token for your
@@ -60,16 +57,10 @@ python -m aaiclick local start [--host HOST] [--port PORT] [--reload]
 `--host` defaults to `127.0.0.1`.
 
 !!! warning "`--host 0.0.0.0` opens the server with no auth"
-    <!-- req: allowed-hosts -->
-    Local mode has auth off: anyone who can reach the port is admin. Use
-    a distributed mode for per-user logins. To block DNS rebinding the server
-    answers only loopback `Host` headers, so list the names browsers use in
-    `AAICLICK_ALLOWED_HOSTS` — see [DNS Rebinding](dns_rebinding.md).
-
-    ```bash
-    AAICLICK_ALLOWED_HOSTS=203.0.113.7,aaiclick.lan \
-      python -m aaiclick local start --host 0.0.0.0 --port 80
-    ```
+    Local mode has no login: anyone who can reach the port is admin. Use a
+    distributed mode for per-user logins — see [Access](access.md). The server
+    answers only loopback `Host` headers until you list other names — see
+    [DNS Rebinding](dns_rebinding.md).
 
 **Configure** (environment of the one process):
 
@@ -196,7 +187,7 @@ retries as any failure. Pods survive a worker restart; the next worker adopts
 them. Worker replicas are for availability, not throughput.
 
 The worker's ServiceAccount needs the RBAC in `rbac.yaml`, or every `kubectl`
-call returns 403 — see [Container Images](container_images.md). Run jobs with
+call returns 403 — see [Kubernetes dispatching worker](#kubernetes-dispatching-worker). Run jobs with
 `kubectl exec` into the server Pod, the same commands as in compose.
 
 **Private GitHub repos for `--build`**: store the GitHub App key as a Secret
@@ -234,9 +225,113 @@ generation, so the databases keep their passwords:
 helm upgrade aaiclick oci://ghcr.io/kolodkin/charts/aaiclick --version 1.4.2 -f aaiclick-chart/values.yaml
 ```
 
-# Troubleshooting
+# Workers
 
-<!-- req: cli-error-line -->
-The CLI turns an unexpected exception into one `error: <Type>: <message>` line
-on stderr and exit code 1. Set `AAICLICK_DEBUG=1` to get the full traceback
-instead — include it in bug reports.
+<!-- req: worker-commands -->
+In distributed mode (ClickHouse + PostgreSQL) workers are independent
+processes; tasks run in child processes for isolation:
+
+```bash
+python -m aaiclick execution-worker start [--max-tasks N]
+python -m aaiclick execution-worker stop <execution_worker_id>
+python -m aaiclick execution-worker list
+python -m aaiclick background start
+```
+
+!!! warning "`execution-worker start` / `background start` require distributed backends"
+    In local mode, `local start` runs both workers inside the server — see
+    [Local mode](#local-mode).
+
+The compose stack and the chart start these for you. To run a dispatching
+worker yourself, use its [image](container_images.md):
+
+## Docker dispatching worker
+
+`aaiclick-docker` carries the Docker **client** only. With
+`AAICLICK_RUNNER=docker` it talks to a daemon over a mounted socket
+(docker-out-of-docker); the containers it spawns are **siblings** on the host
+daemon, not nested:
+
+```bash
+docker run \
+  -e AAICLICK_RUNNER=docker \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  ghcr.io/kolodkin/aaiclick-docker:vX.Y.Z \
+  python -m aaiclick execution-worker start
+```
+
+<!-- req: dispatching-worker-refuses-chdb -->
+A dispatching worker needs a ClickHouse server; with chdb it refuses to start.
+
+The image runs as non-root `aaiclick`: add the container to the socket's group
+(or run with `--user root`).
+
+!!! warning "Mounting the docker socket grants host-daemon control"
+    A container with `/var/run/docker.sock` can start, stop, and inspect any
+    container on the host and mount host paths. Treat it as host-root access.
+
+## Kubernetes dispatching worker
+
+Run `aaiclick-kubectl` as a pod with `AAICLICK_RUNNER=kubernetes`: container
+tasks become Pods, tasks without an image run in-place. Pod namespace, service
+account and imagePullSecret come from `AAICLICK_K8S_NAMESPACE`,
+`AAICLICK_K8S_SERVICE_ACCOUNT`, `AAICLICK_K8S_IMAGE_PULL_SECRET`.
+
+Inside a pod, `kubectl` uses **in-cluster config**: the API address from the
+injected `KUBERNETES_SERVICE_HOST` / `_PORT`, the token from
+`/var/run/secrets/kubernetes.io/serviceaccount/token`, the CA from the sibling
+`ca.crt`. No kubeconfig mount is needed; the worker calls plain
+`kubectl apply/delete/logs -n <namespace>`.
+
+!!! warning "A ServiceAccount + RBAC is required, or every `kubectl` call returns 403"
+    `kubectl` connects fine via in-cluster config, but the API rejects it until
+    the pod's ServiceAccount is bound to a Role granting exactly what the vehicle
+    does: `pods` (`create`, `get`, `list`, `watch`, `delete`), `pods/log`
+    (`get`), `pods/exec` (`create`, `get` — a shell task's `in.json` /
+    `out.json` move through `kubectl cp` / `exec`) and `secrets` (`create`,
+    `delete` — its `command_env` rides in a per-attempt Secret) in the target
+    namespace.
+
+```yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: aaiclick-worker, namespace: default }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: aaiclick-task-runner, namespace: default }
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [create, get, list, watch, delete]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [pods/exec]
+    verbs: [create, get]
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: aaiclick-task-runner, namespace: default }
+subjects: [{ kind: ServiceAccount, name: aaiclick-worker, namespace: default }]
+roleRef: { kind: Role, name: aaiclick-task-runner, apiGroup: rbac.authorization.k8s.io }
+```
+
+The worker Deployment sets `serviceAccountName: aaiclick-worker` and runs
+`ghcr.io/kolodkin/aaiclick-kubectl`. Task pods created in a *different* namespace,
+or using a private image, need the Role widened to that namespace and
+`AAICLICK_K8S_IMAGE_PULL_SECRET` set.
+
+!!! warning "`build` sources need buildkitd and a registry"
+    <!-- req: k8s-build-on-buildkitd -->
+    A host-pinned `build-image` task runs `docker buildx build --push` on the
+    worker against `AAICLICK_BUILDKIT_ADDR` (the chart's `buildkitd`, enabled by
+    default) — no Docker daemon. Set `env.registry` to a registry both
+    buildkitd and the cluster reach. With prebuilt images, submit with `image=`
+    and no build runs.
+
+Out of cluster (a remote cluster), mount a kubeconfig and set `KUBECONFIG`.

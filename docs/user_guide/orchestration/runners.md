@@ -20,7 +20,9 @@ Two independent dials control how a task runs:
 <!-- req: container-runners-need-distributed -->
 `docker` and `kubernetes` require the distributed backends: a container or Pod
 reaches shared ClickHouse + PostgreSQL over the network, but embedded chdb and a
-local SQLite file cannot be shared into it. `subprocess` works in either mode.
+local SQLite file cannot be shared into it. A task with no image runs in either
+mode: in a child process of a distributed worker, inside the server in local
+mode.
 
 ## Image source (docker / kubernetes)
 
@@ -116,8 +118,75 @@ Setup per deployment: [Docker Compose](../deployment.md#docker-compose-mode),
     the App only on the repos to build, grant it nothing beyond
     **Contents: read**, and keep such jobs off a worker that holds the key.
 
-For the released `aaiclick` container images and their Docker/Kubernetes
-runtime requirements, see [Container Images](../container_images.md).
+For the released `aaiclick` container images, see
+[Container Images](../container_images.md).
+
+## Default Dockerfile
+
+<!-- req: default-dockerfile -->
+A git build (`--build`) whose repo has no `Dockerfile` gets a thin layer on the
+[runner base image](../container_images.md#runner-base), pinned to the worker's
+aaiclick version:
+
+- It copies the repo to `/src` and sets `WORKDIR /src` without installing it,
+  so entrypoints resolve from the copied tree: `jobs/my_job.py` is `jobs.my_job.entry`, and
+  every directory on the path must be an importable package name (`abc-123` or
+  `2026-10-09` cannot be imported).
+<!-- req: base-image-tag -->
+- `AAICLICK_BASE_IMAGE` on the worker picks another base: an rc tag, or a
+  locally built image when the worker runs from a git checkout (a developer's
+  machine, or CI running the e2e from source). Such a version,
+  `0.0.1.dev50+g...`, has no published image; the tag rule drops the `+...`
+  segment so the reference stays valid.
+- To customize, check in a `Dockerfile` (`python -m aaiclick docker init`
+  scaffolds one). An explicit `dockerfile=` path that is missing still fails.
+
+<!-- req: manifest-install -->
+The default honours a dependency manifest at the repo root:
+
+| Found at repo root                                   | Template | Install step                                                        |
+|------------------------------------------------------|----------|---------------------------------------------------------------------|
+| none of the below                                    | python   | none — the thin layer alone                                         |
+| `uv.lock` with `pyproject.toml`                      | python   | `uv export --frozen --no-dev` → `uv pip install`                    |
+| `requirements.txt` (otherwise)                       | python   | `uv pip install -r requirements.txt`                                |
+| `pyproject.toml` with a `[project]` table            | python   | `uv pip install -r pyproject.toml`                                  |
+| `pom.xml`, no Python manifest                        | jvm      | `mvn package`, SDK shim as `ENTRYPOINT`                             |
+| `pom.xml` **and** a Python manifest                  | error    | build fails: check in a `Dockerfile`                                |
+
+`uv` uses the worker's `PIP_*` index settings with the checkout mounted as its
+working directory, so `-r` / `-c` includes, path and workspace dependencies
+resolve. aaiclick and its dependencies keep the base image's versions whatever
+the manifest pins, so a user lock cannot downgrade them. The project itself is
+never `pip install .`-ed. Limits:
+
+- Installs from the checkout must be non-editable: the mount is gone at
+  runtime, so `-e .` points nowhere (a `uv.lock` export already skips the
+  project). The mount has no `.git`, so a setuptools-scm project cannot build.
+- Builds run on a buildkitd (`AAICLICK_BUILDKIT_ADDR`); a custom worker image
+  needs `git` and the docker CLI with `buildx` like the shipped ones.
+- A `.dockerignore` that excludes the manifest hides it from the install.
+- Python code next to a `pom.xml` with no Python manifest gets the JVM image;
+  a mixed repo adds a Python manifest.
+- The image is cached per commit (`aaiclick-job:<sha>`, plus `-<dockerfile>`
+  when one is named): a commit built before the worker learned manifests
+  keeps its old image until a new commit lands.
+- The JVM default is single-module, JDK/JRE 21 from Docker Hub, and expects
+  `aaiclick-task-api` declared in the pom ([Task API: Java](../task_api_java.md)).
+
+Beyond these, check in a `Dockerfile`.
+
+!!! warning "Private index URLs are secrets, not build-args"
+    <!-- req: index-urls-as-secrets -->
+    `AAICLICK_PIP_INDEX_URL` / `AAICLICK_PIP_EXTRA_INDEX_URL` may embed a
+    token, so a Dockerfile that declares `ARG PIP_INDEX_URL` no longer receives
+    them. Mount them into the step that installs:
+
+    ```dockerfile
+    # syntax=docker/dockerfile:1
+    RUN --mount=type=secret,id=pip_index_url,env=PIP_INDEX_URL \
+        --mount=type=secret,id=pip_extra_index_url,env=PIP_EXTRA_INDEX_URL \
+        pip install --index-url "${PIP_INDEX_URL:-https://pypi.org/simple/}" -r requirements.txt
+    ```
 
 ## Resources
 
@@ -158,9 +227,5 @@ run_job(name, entry_type="shell", command=["python", "main.py"], command_env={"K
 python -m aaiclick run-job <name> --entry-type shell --command 'python main.py' --command-env K=v
 ```
 
-!!! warning "Shell tasks in containers see only `command_env`"
-    <!-- req: shell-container-env -->
-    In an isolated environment (container/Pod) a shell task receives **only**
-    `command_env` on top of the image's env — not the aaiclick runner env — so
-    no DB credentials leak into an arbitrary image. With the subprocess runner
-    the command inherits the worker's process env with `command_env` overlaid.
+The environment the command sees:
+[Task Interface](../task_interface.md#what-a-task-can-and-cannot-receive).

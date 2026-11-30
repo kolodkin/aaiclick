@@ -51,6 +51,35 @@ Result types match ClickHouse's native promotion rules, verified against `SELECT
     | `\|`            | Bitwise OR  | `bitOr()`             | `__or__`       | `__ror__`      |
     | `^`             | Bitwise XOR | `bitXor()`            | `__xor__`      | `__rxor__`     |
 
+## Row Order
+
+<!-- req: row-order -->
+Array Objects have no implicit row order: reads return ClickHouse's natural source order, stable within a process but not across runs. For deterministic order, name the sort column:
+
+```python
+obj = await create_object_from_value([3, 1, 2])
+
+await obj.data()                      # → [3, 1, 2] or [1, 2, 3] etc. (undefined)
+await obj.data(order_by="value")      # → [1, 2, 3]
+await obj.view(order_by="value").data()  # equivalent
+```
+
+!!! warning "Cross-table array ops need `order_by`"
+    <!-- req: cross-table-order-by -->
+    `a + b` between two array Objects from **different tables** raises `TypeError` unless both sides are wrapped with `.view(order_by=...)` — the join uses it as the row-pairing key.
+
+```python
+a = await create_object_from_value([1, 2, 3])
+b = await create_object_from_value([10, 20, 30])
+
+# a + b   ← TypeError: cross-table op without explicit row order
+result = await (a.view(order_by="value") + b.view(order_by="value"))
+print(await result.data(order_by="value"))  # → [11, 22, 33]
+```
+
+<!-- req: aligned-ops-skip-order -->
+Ops over the same rows (`a + a`, `v['x'] + v['y']`), scalar broadcast (`a + 10`), and aggregations align naturally and skip the contract. Fields of two different Views of one table (e.g. a `with_columns()` View and its source) still need it.
+
 ## Aggregation Operators
 
 Reduce an array to a scalar Object.

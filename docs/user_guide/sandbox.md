@@ -32,7 +32,7 @@ AAICLICK_SANDBOX=git@github.com:acme/aaiclick-sandbox.git
   the submission.
 - Sandbox jobs are container jobs: distributed backends, a worker with
   `AAICLICK_RUNNER`, and `AAICLICK_REGISTRY` or `AAICLICK_LOCAL_BUILD` — see
-  [Container Images](container_images.md). Execution workers must be able to
+  [Runners](orchestration/runners.md#image-source-docker-kubernetes). Execution workers must be able to
   clone the remote.
 
 <!-- req: sandbox-command -->
@@ -71,7 +71,7 @@ def hello_job():
    `@job`, named `sb_<ts>_<name>.<function>` and pinned to that commit. The
    row turns `submitted` with links to the jobs, or `failed` with the message.
 3. The build task clones the commit onto the default Dockerfile
-   ([Runner base](container_images.md#runner-base)), so the file imports as `YYYYMMDD.sb_<ts>_<name>`. A digits-only
+   ([Default Dockerfile](orchestration/runners.md#default-dockerfile)), so the file imports as `YYYYMMDD.sb_<ts>_<name>`. A digits-only
    directory is fine: entrypoints resolve through importlib, not an `import`
    statement.
 
@@ -82,6 +82,6 @@ Click a submission's name to read its source.
 
 - A `requirements.txt` (or `pyproject.toml` / `uv.lock`) checked into the
   sandbox repo is installed into the default image — see
-  [Runner base](container_images.md#runner-base).
+  [Default Dockerfile](orchestration/runners.md#default-dockerfile).
   Without one, only `aaiclick` and its dependencies are importable.
 - A submission runs once; submit again to re-run.

@@ -4,10 +4,10 @@ Running Jobs
 # Running Jobs
 
 Every action is available from three surfaces: Python (inside
-`async with orch_context():`), the CLI, and the REST API served by
-`local start` — default `http://127.0.0.1:5255`, interactive docs at
-`/api/v0/docs`. The MCP server exposes the same operations. In distributed
-mode the mutating REST endpoints require admin scope, from a session or an API token.
+`async with orch_context():`), the CLI, and the REST API (interactive docs at `/api/v0/docs` on the
+[server](../deployment.md)). The [MCP server](../mcp.md) exposes the same
+operations. In distributed mode the mutating REST endpoints require admin
+scope, from a session or an [API token](../access.md#api-tokens).
 
 ## Run a job
 
@@ -132,16 +132,14 @@ of `entrypoint`.
     ```
 
 <!-- req: register-job-runner -->
-Where a job runs is set here too: nothing → a subprocess on the worker;
-`--image python:3.12` → a container from that image; `--build` → a container
-built from your repo at the submitted commit (`--git-remote` / `--dockerfile`
-modify it, `--git-sha` per run). Python and REST use `image` / `build`.
-Container vs Pod is the worker's `AAICLICK_RUNNER` — see
-[Deployment](../deployment.md).
+Where a job runs is set here too: nothing → a subprocess on the worker,
+`--image` → a container from that image, `--build` → a container built from
+your repo (Python and REST: `image` / `build`). Flags, defaults and container
+vs Pod: [Runners](runners.md).
 
 <!-- req: job-name-rule -->
-Job names follow the object name rule: letters, digits and `_`, not starting
-with a digit, at most 128 characters. Others fail with HTTP 422; names
+Job names follow the [object name rule](../persistent_objects.md#names): letters,
+digits and `_`, not starting with a digit, at most 128 characters. Others fail with HTTP 422; names
 registered before the rule keep running.
 
 <!-- req: register-job-replace -->
