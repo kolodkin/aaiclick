@@ -182,12 +182,20 @@ filterwarnings = [
 
 [tool.coverage.run]
 source = ["aaiclick"]
-# Tests sit beside the code under aaiclick/; keep them out of the total.
-omit = ["*/test_*.py", "*/conftest.py"]
+# What is left out and why: docs/contributor/testing.md#coverage.
+omit = [
+    "*/test_*.py",
+    "*/conftest.py",
+    "aaiclick/orchestration/migrations/env.py",
+    "aaiclick/orchestration/migrations/versions/*.py",
+]
 # The mp runner executes tasks in spawned children; measure them too. The e2e
 # server execs uvicorn (execv) and is stopped by SIGTERM; save data on both.
 patch = ["subprocess", "execv"]
 sigterm = true
+
+[tool.coverage.report]
+exclude_also = ["def render_migration_result"]
 
 [tool.coverage.html]
 directory = "tmp/htmlcov"

@@ -178,6 +178,20 @@ node test_e2e/web/merge_coverage.mjs
 npm run build                                         # drop the sourcemapped bundle
 ```
 
+## Left out of the backend total
+
+Set in `[tool.coverage]` in `pyproject.toml`:
+
+| Excluded                                           | How            | Why                                                                              |
+|----------------------------------------------------|----------------|----------------------------------------------------------------------------------|
+| `test_*.py`, `conftest.py`                         | `omit`         | Tests sit beside the code under `aaiclick/`; they are not the code measured.     |
+| `orchestration/migrations/env.py`, `versions/*.py` | `omit`         | Alembic glue and generated revisions; we test the runner, not single migrations. |
+| `cli_renderers.render_migration_result`            | `exclude_also` | Reaching it means running `migrate` against the shared test database.            |
+
+The migration runners (`orchestration/migrate.py`, `oplog/migrate.py`) stay in:
+they are our logic and the suite runs them. Exclude only code a test should not
+reach; code that is merely untested stays in the total.
+
 # Deployment tests
 
 - `test_e2e/compose/test_env_init.py` runs `env.init.sh` as a user would
