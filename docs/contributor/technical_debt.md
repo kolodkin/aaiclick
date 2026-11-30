@@ -31,9 +31,9 @@ Technical Debt
 
 # GitHub Actions
 
-- **Site**: `FORCE_JAVASCRIPT_ACTIONS_TO_NODE24=true` in `.github/workflows/_test-reusable.yaml` (also set in `project-example.yaml`)
-  - **Issue**: `dorny/test-reporter@v2` targets Node.js 20, which GitHub Actions deprecates from June 2, 2026.
-  - **Debt**: No v3 of the action exists yet. Remove the env var and pin the new version once `dorny/test-reporter` releases Node.js 24 support.
+- **Site**: `pre-commit/action@v3.0.1` in the `lint` job of `.github/workflows/_test-reusable.yaml`
+  - **Issue**: Its composite step calls `actions/cache@v4`, which targets Node.js 20; GitHub runs it on Node.js 24 with a deprecation warning. v3.0.1 is the latest release.
+  - **Debt**: Pin the release that moves to `actions/cache@v5`+, or run `uvx pre-commit run --all-files` behind our own `actions/cache@v6` step. Track at [pre-commit/action](https://github.com/pre-commit/action).
 
 # Unused Compound Entries in `ColumnType`
 

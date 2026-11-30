@@ -5,8 +5,9 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 
 import { test as base, expect, type APIRequestContext, type Page } from "@playwright/test";
+import { addCoverageReport } from "monocart-reporter";
 
-import { isLocal } from "./mode";
+import { COVERAGE, isLocal } from "./mode";
 
 export { isLocal };
 const SPA_BUILT = existsSync("aaiclick/server/static/index.html");
@@ -44,6 +45,13 @@ type TestFixtures = { shot: (name: string) => Promise<void>; spaBuilt: void };
 type WorkerFixtures = { api: APIRequestContext; shotCounter: { next: number } };
 
 export const test = base.extend<TestFixtures, WorkerFixtures>({
+  // With coverage on, records the SPA's V8 coverage for the monocart reporter.
+  page: async ({ page }, use, testInfo) => {
+    if (!COVERAGE) return use(page);
+    await page.coverage.startJSCoverage({ resetOnNavigation: false });
+    await use(page);
+    await addCoverageReport(await page.coverage.stopJSCoverage(), testInfo);
+  },
   // Every spec drives the built SPA (CI builds it first; `npm run build` locally).
   spaBuilt: [
     async ({}, use, testInfo) => {

@@ -17,12 +17,10 @@ concurrency:
   group: coverage-nightly
   cancel-in-progress: false
 
-env:
-  # See _test-reusable.yaml: dorny/test-reporter@v2 still ships Node.js 20.
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-
 jobs:
-  python:
+  # One job, so the e2e run adds to the pytest and vitest data in place:
+  # backend = pytest + e2e server, frontend = vitest + e2e browser.
+  coverage:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -33,49 +31,12 @@ jobs:
         uses: ./.github/actions/setup-uv
         with:
           python-version: "3.11"
-          sync-args: "--extra test --extra server"
-
-      - name: Setup local backend
-        run: uv run python -m aaiclick setup
-
-      - name: Start Azurite
-        uses: ./.github/actions/start-azurite
-
-      # Every test file the per-PR local groups run (aaiclick/test_ci_paths.py).
-      - name: Run tests with coverage
-        uses: ./.github/actions/run-pytest
-        with:
-          command: uv run pytest aaiclick/ test_e2e/compose/test_env_init.py -n auto -v --cov --cov-report=html
-          report-name: "Pytest Results (Coverage)"
-
-      - name: Add coverage to summary
-        if: ${{ !cancelled() && hashFiles('.coverage') != '' }}
-        run: |
-          {
-            echo "## Python coverage: $(uv run coverage report --format=total)%"
-            echo
-            uv run coverage report --format=markdown --skip-covered --sort=cover
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload HTML report
-        if: ${{ !cancelled() && hashFiles('tmp/htmlcov/index.html') != '' }}
-        uses: actions/upload-artifact@v6
-        with:
-          name: coverage-python-html
-          path: tmp/htmlcov
-          retention-days: 14
-
-  frontend:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v5
+          sync-args: "--extra dev"
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version-file: .nvmrc
           cache: "npm"
 
       - name: Install npm dependencies
@@ -86,26 +47,68 @@ jobs:
         with:
           cli: npx playwright
 
-      - name: Run SPA tests with coverage
-        run: |
-          set -o pipefail
-          npx vitest run --coverage | tee tmp-vitest.log
+      - name: Setup local backend
+        run: uv run python -m aaiclick setup
 
-      - name: Add coverage to summary
-        if: ${{ !cancelled() && hashFiles('tmp-vitest.log') != '' }}
+      - name: Start Azurite
+        uses: ./.github/actions/start-azurite
+
+      # Every test file the per-PR local groups run (aaiclick/test_ci_paths.py).
+      - name: Run pytest with coverage
+        uses: ./.github/actions/run-pytest
+        with:
+          command: uv run pytest aaiclick/ test_e2e/compose/test_env_init.py -n auto -v --cov --cov-report=
+          report-name: "Pytest Results (Coverage)"
+
+      - name: Run vitest with coverage
+        if: ${{ !cancelled() }}
+        run: npx vitest run --coverage
+
+      # AAICLICK_E2E_COVERAGE=1 builds the bundle with inline sourcemaps
+      # (vite.config.ts), then records SPA and server coverage under e2e.
+      - name: Build SPA bundle with sourcemaps
+        if: ${{ !cancelled() }}
         run: |
+          npm run build
+          test -f aaiclick/server/static/index.html
+        env:
+          AAICLICK_E2E_COVERAGE: "1"
+
+      - name: Run Playwright with coverage
+        if: ${{ !cancelled() }}
+        run: npx playwright test
+        env:
+          AAICLICK_E2E_COVERAGE: "1"
+
+      # Either half alone still reports: pytest's .coverage, e2e's .coverage.*.
+      - name: Combine backend coverage
+        if: ${{ !cancelled() && hashFiles('.coverage', '.coverage.*') != '' }}
+        run: |
+          if compgen -G '.coverage.*' >/dev/null; then uv run coverage combine --append; fi
+          uv run coverage html
           {
-            echo "## Frontend coverage"
+            echo "## Backend coverage (pytest + e2e): $(uv run coverage report --format=total)%"
             echo
-            echo '```'
-            sed -n '/Coverage summary/,$p' tmp-vitest.log
-            echo '```'
+            uv run coverage report --format=markdown --skip-covered --sort=cover
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Merge frontend coverage
+        if: ${{ !cancelled() && hashFiles('tmp/vitest-coverage/coverage-final.json') != '' && hashFiles('tmp/e2e-coverage/codecov.json') != '' }}
+        run: |
+          node test_e2e/web/merge_coverage.mjs
+          {
+            echo "## Frontend coverage (vitest + e2e)"
+            echo
+            cat tmp/frontend-coverage/coverage-summary.md
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload HTML report
-        if: ${{ !cancelled() && hashFiles('tmp/vitest-coverage/index.html') != '' }}
+      - name: Upload HTML reports
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v6
         with:
-          name: coverage-frontend-html
-          path: tmp/vitest-coverage
+          name: coverage-html
+          path: |
+            tmp/htmlcov
+            tmp/frontend-coverage
+            tmp/vitest-coverage
           retention-days: 14
