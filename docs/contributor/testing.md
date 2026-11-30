@@ -180,13 +180,12 @@ npm run build                                         # drop the sourcemapped bu
 
 ## Left out of the backend total
 
-Set in `[tool.coverage]` in `pyproject.toml`:
+Set in `omit` under `[tool.coverage.run]` in `pyproject.toml`:
 
-| Excluded                                           | How            | Why                                                                              |
-|----------------------------------------------------|----------------|----------------------------------------------------------------------------------|
-| `test_*.py`, `conftest.py`                         | `omit`         | Tests sit beside the code under `aaiclick/`.                                     |
-| `orchestration/migrations/env.py`, `versions/*.py` | `omit`         | Alembic glue and generated revisions; we test the runner, not single migrations. |
-| `cli_renderers.render_migration_result`            | `exclude_also` | Reaching it means running `migrate` against the shared test database.            |
+| Excluded                                           | Why                                                                              |
+|----------------------------------------------------|----------------------------------------------------------------------------------|
+| `test_*.py`, `conftest.py`                         | Tests sit beside the code under `aaiclick/`.                                     |
+| `orchestration/migrations/env.py`, `versions/*.py` | Alembic glue and generated revisions; we test the runner, not single migrations. |
 
 The migration runners (`orchestration/migrate.py`, `oplog/migrate.py`) stay in:
 they are our logic and the suite runs them. Exclude only code a test should not
