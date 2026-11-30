@@ -20,7 +20,9 @@ Two independent dials control how a task runs:
 <!-- req: container-runners-need-distributed -->
 `docker` and `kubernetes` require the distributed backends: a container or Pod
 reaches shared ClickHouse + PostgreSQL over the network, but embedded chdb and a
-local SQLite file cannot be shared into it. `subprocess` works in either mode.
+local SQLite file cannot be shared into it. A task with no image runs in either
+mode: in a child process of a distributed worker, inside the server in local
+mode.
 
 ## Image source (docker / kubernetes)
 

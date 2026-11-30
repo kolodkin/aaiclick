@@ -91,6 +91,9 @@ SQL.
 | `window.setParams({name: value})`                | Ask for a re-run with new selector values; the page is not reloaded |
 | `window.onQueryResults = (queries, params, err)` | Called after each re-run; `err` is the message when it failed       |
 
+The page draws its own tables, charts and selector controls. QueryView's
+`<qv-*>` widget tags are not rendered.
+
 ## Selectors
 
 <!-- req: dashboard-params -->
