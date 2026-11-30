@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { render } from "vitest-browser-react";
 
+import "../kernel.css";
 import { ResultsTable } from "./ResultsTable";
 
 const LONG_TEXT = "x".repeat(80);
@@ -42,10 +43,9 @@ test("plain text opens wrapped and raw; the backdrop dismisses it", async () => 
   await expect.element(modal.getByTestId("cell-data-raw")).toHaveTextContent(LONG_TEXT);
   expect(modal.getByTestId("cell-data-format").elements()).toHaveLength(0);
 
-  // A click inside the panel keeps it open; one on the backdrop itself closes it.
-  // Tests load no Tailwind, so the backdrop has no area to click: dispatch on it.
+  // A click inside the panel keeps it open; one on the backdrop around it closes it.
   await modal.getByTestId("cell-data-raw").click();
   await expect.element(modal).toBeInTheDocument();
-  modal.element().dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  await modal.click({ position: { x: 5, y: 5 } });
   await expect.element(modal).not.toBeInTheDocument();
 });
