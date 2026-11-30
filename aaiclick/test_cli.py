@@ -13,8 +13,9 @@ from aaiclick.__main__ import (
     build_parser,
     main,
 )
+from aaiclick.data.object_context import create_object_from_value
 from aaiclick.orchestration.models import JOB_COMPLETED, JOB_FAILED, TASK_FAILED, Job, JobStatus, RegisteredJob, Task
-from aaiclick.orchestration.registered_jobs import run_job
+from aaiclick.orchestration.registered_jobs import register_job, run_job
 from aaiclick.orchestration.sql_context import get_sql_session
 from aaiclick.testing import run_cli
 
@@ -496,3 +497,50 @@ async def test_task_list_prints_the_jobs_task(orch_ctx, capsys):
     out = capsys.readouterr().out
     assert str(job.id) in out
     assert "Showing 1-1 of 1" in out
+
+
+# req: designs/api_server/cli-rendering-contract
+async def test_job_lifecycle_verbs_confirm_in_one_line(orch_ctx, capsys):
+    reg = await register_job(name="cli_life", entrypoint=_VALID_ENTRYPOINT)
+    job = await run_job("cli_life", _VALID_ENTRYPOINT)
+
+    for argv, want in [
+        (("job", "cancel", str(job.id)), f"Job {job.id} cancelled"),
+        (("job", "disable", "cli_life"), f"Job 'cli_life' disabled (id={reg.id})"),
+        (("job", "enable", "cli_life"), f"Job 'cli_life' enabled (id={reg.id})"),
+        (("job", "unregister", "cli_life"), "Deleted registered job 'cli_life'"),
+    ]:
+        await run_cli(*argv)
+        assert capsys.readouterr().out.strip() == want
+
+
+# req: designs/api_server/cli-rendering-contract
+async def test_data_delete_and_purge_name_what_went(orch_ctx, capsys):
+    for name in ("cli_gone", "cli_purged"):
+        await create_object_from_value([1], name=name, scope="global")
+
+    await run_cli("data", "delete", "cli_gone")
+    assert capsys.readouterr().out.strip() == "Deleted persistent object 'cli_gone'"
+
+    await run_cli("data", "purge", "--after", "2000-01-01")
+    assert capsys.readouterr().out.splitlines() == ["Deleted 1 persistent object(s):", "  cli_purged"]
+
+    await run_cli("data", "purge", "--after", "2000-01-01")
+    assert capsys.readouterr().out.strip() == "No persistent objects matched the filter"
+
+
+# req: designs/api_server/cli-rendering-contract
+async def test_user_admin_verbs_show_secrets_once(orch_ctx, capsys):
+    await run_cli("user", "invite", "cli_bob", "--json")
+    user_id = json.loads(capsys.readouterr().out)["user"]["id"]
+
+    await run_cli("user", "set-role", str(user_id), "admin")
+    assert "cli_bob  role=admin" in capsys.readouterr().out
+
+    await run_cli("user", "reset-link", str(user_id))
+    out = capsys.readouterr().out
+    assert "expires:" in out and "token:" in out
+
+    await run_cli("token", "create", "cli_bob", "--name", "ci", "--expires-days", "1")
+    out = capsys.readouterr().out
+    assert "ci  scope=read" in out and "Store it now" in out
