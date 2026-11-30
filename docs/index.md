@@ -57,8 +57,8 @@ pip install aaiclick
 python -m aaiclick setup
 ```
 
-- [Getting Started](getting_started.md) — installation, setup, environment variables
-- [Orchestration](user_guide/orchestration/index.md) — `@task` and `@job` decorators, workers
+- [Getting Started](getting_started.md) — installation and a first pipeline
+- [Orchestration](user_guide/orchestration/index.md) — `@task` and `@job`, running and managing jobs
 - [Object API](user_guide/object/index.md) — operators, aggregations, views, group by
 - [Examples](examples/orchestration_basic.md) — runnable scripts for every feature
 

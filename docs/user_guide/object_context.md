@@ -60,7 +60,7 @@ disambiguates.
 
 <!-- req: persistent-scopes-need-orch -->
 Persistent scopes (`"job"`, `"global"`) require an active `orch_context()`:
-they write a `table_registry` row that only the orch lifecycle maintains.
+orchestration owns their lifetime.
 
 ```python
 # Bare object_context — name= produces a temp_named table.
@@ -180,10 +180,9 @@ An unknown column name in `fields` raises `ValueError`.
 # Table Lifecycle Tracking
 
 <!-- req: refcounted-tables -->
-Tables are reference-counted. On context exit, live Objects are decreffed and
-marked stale. Locally a table drops at refcount 0; in distributed mode the
-background worker does the cleanup. Full design:
-[orchestration](https://github.com/kolodkin/aaiclick/blob/main/docs/designs/orchestration.md) — "Distributed Object Lifecycle".
+A temporary table is dropped once no live Object refers to it. On context exit
+every live Object is marked stale and released: locally the table drops at
+once, in distributed mode the background worker cleans it up.
 
 # Preservation Modes
 

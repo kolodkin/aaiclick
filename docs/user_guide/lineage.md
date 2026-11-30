@@ -27,9 +27,7 @@ completes.
 
 <!-- req: direction-depth-and-skill -->
 All four take `direction` (`"backward"` default, or `"forward"`) and
-`max_depth`. The server's `aaiclick` skill (resource
-`skill://aaiclick/SKILL.md`, named in the server instructions) gives the
-agent the triage order: graph SQL first, `lineage_nodes` for dropped
+`max_depth`. The server's [skill](mcp.md#tools) gives the agent the triage order: graph SQL first, `lineage_nodes` for dropped
 tables, `lineage_schema` before any query, `lineage_query` rows as evidence.
 
 !!! warning "`lineage_query` reaches only the target's lineage"

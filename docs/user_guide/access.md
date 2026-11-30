@@ -2,7 +2,7 @@ Access
 ---
 
 Local mode has no login: every request is allowed and the server binds
-`127.0.0.1`. Distributed mode requires a signed-in user or an API token for
+`127.0.0.1` ([Deployment — Local mode](deployment.md#local-mode)). Distributed mode requires a signed-in user or an API token for
 everything but sign-in itself.
 
 # Configuration
@@ -21,8 +21,7 @@ everything but sign-in itself.
 
 !!! warning "Distributed without a secret is a hard error"
     With `AAICLICK_JWT_SECRET` unset, or still the template's `change-me-...`
-    placeholder, the server refuses to start. `local start --host 0.0.0.0`
-    opens a local server to the network with no auth.
+    placeholder, the server refuses to start.
 
 # Signing in
 
@@ -107,6 +106,9 @@ with database access:
 python -m aaiclick user create <username> [--password] [--email] [--role]
 python -m aaiclick user list | set-role | disable | enable | passwd | set-email | reset-mfa
 ```
+
+Later startups leave the seeded admin alone: change its password in the UI,
+not the env var.
 
 # Account pages
 

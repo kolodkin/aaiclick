@@ -37,7 +37,8 @@ or `http_headers` in the Codex entry).
 <!-- req: tools -->
 Each tool needs the `read`, `write` or `admin` scope; `tools/list` shows only
 what the caller's token allows. The server's `aaiclick` skill (resource
-`skill://aaiclick/SKILL.md`) tells the agent how to use them.
+`skill://aaiclick/SKILL.md`, named in the server instructions) tells the agent
+how to use them.
 
 | Area       | `read`                                                              | `write`                              | `admin`                                                                                |
 |------------|---------------------------------------------------------------------|--------------------------------------|----------------------------------------------------------------------------------------|

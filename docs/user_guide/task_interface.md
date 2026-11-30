@@ -129,8 +129,10 @@ shell or jvm task's kwargs is rejected at commit, or at launch when an
 upstream returned one.
 
 <!-- req: container-env-isolation -->
-Inside a container the process sees only `command_env` and
-`AAICLICK_IO_DIR` — never aaiclick's own database credentials.
+Inside a container or Pod the process sees only `command_env` and
+`AAICLICK_IO_DIR` on top of the image's env — never aaiclick's own database
+credentials. As a subprocess it inherits the worker's environment with
+`command_env` overlaid.
 
 # Kubernetes requirements
 
@@ -138,4 +140,4 @@ Inside a container the process sees only `command_env` and
 Shell and jvm Pods move `in.json` / `out.json` through two small helper
 containers (`busybox:1.36`; set `AAICLICK_K8S_IO_IMAGE` on an air-gapped
 cluster), which is why the worker's Role needs `pods/exec` — see
-[Container Images](container_images.md#kubernetes-dispatching-worker).
+[Deployment](deployment.md#kubernetes-dispatching-worker).

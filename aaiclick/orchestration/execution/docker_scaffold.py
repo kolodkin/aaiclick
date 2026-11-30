@@ -6,7 +6,7 @@
   source writes into a checkout that has no ``Dockerfile``: a thin layer on
   the aaiclick base image plus the install step its root manifest calls for
   (``docker_build._resolve_dockerfile``; user guide:
-  docs/user_guide/container_images.md "Runner base"). Check in a Dockerfile
+  docs/user_guide/orchestration/runners.md "Default Dockerfile"). Check in a Dockerfile
   to customize."""
 
 from __future__ import annotations

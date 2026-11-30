@@ -1,5 +1,5 @@
 site_name: aaiclick
-site_description: "Data orchestration framework on ClickHouse: plain-Python pipelines, dynamic task graphs, containerized runs, lineage over MCP"
+site_description: "Data orchestration framework on ClickHouse: plain-Python pipelines, dynamic task graphs, containerized runs, agent-driven over MCP"
 site_url: https://aaiclick.readthedocs.io/en/stable/
 repo_url: https://github.com/kolodkin/aaiclick
 repo_name: kolodkin/aaiclick
@@ -87,6 +87,7 @@ nav:
         - Data Retrieval: user_guide/object/data_retrieval.md
         - Export: user_guide/object/export.md
         - Blob Storage: user_guide/object/blob_storage.md
+        - Join: user_guide/object/join.md
         - Views and copy(): user_guide/object/views.md
       - Ingest: user_guide/ingest.md
       - ObjectContext: user_guide/object_context.md
@@ -102,17 +103,18 @@ nav:
       - Task API (Python): user_guide/task_api_python.md
       - Task API (Java): user_guide/task_api_java.md
       - Task Interface: user_guide/task_interface.md
+    - Agents:
       - MCP Server: user_guide/mcp.md
       - Lineage: user_guide/lineage.md
     - Operations:
       - Deployment: user_guide/deployment.md
+      - Access: user_guide/access.md
       - Container Images: user_guide/container_images.md
       - Sandbox: user_guide/sandbox.md
       - DNS Rebinding: user_guide/dns_rebinding.md
       - Example Projects: user_guide/example_projects.md
     - Web UI:
       - UI: user_guide/ui.md
-      - Access: user_guide/access.md
   - Examples:
     - Data:
       - Basic Operators: examples/basic_operators.md
