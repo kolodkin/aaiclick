@@ -123,9 +123,8 @@ from `GET /objects/{name}[?job=…]`; an order-by change re-runs
 
 <!-- req: cell-popup -->
 A cell value too wide for its column, or spanning lines, gets a button that
-opens it in the cell popup (`ResultsTable`, `CellDataModal`). JSON or YAML
-opens as a collapsible tree with a Raw toggle; anything else as wrapped text.
-Close or a click on the backdrop dismisses it.
+opens the cell popup: JSON or YAML as a collapsible tree with a Raw toggle,
+anything else as wrapped text. Close or a backdrop click dismisses it.
 
 ## Dashboard (`@dashboard [name]`)
 

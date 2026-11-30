@@ -184,7 +184,7 @@ Set in `[tool.coverage]` in `pyproject.toml`:
 
 | Excluded                                           | How            | Why                                                                              |
 |----------------------------------------------------|----------------|----------------------------------------------------------------------------------|
-| `test_*.py`, `conftest.py`                         | `omit`         | Tests sit beside the code under `aaiclick/`; they are not the code measured.     |
+| `test_*.py`, `conftest.py`                         | `omit`         | Tests sit beside the code under `aaiclick/`.                                     |
 | `orchestration/migrations/env.py`, `versions/*.py` | `omit`         | Alembic glue and generated revisions; we test the runner, not single migrations. |
 | `cli_renderers.render_migration_result`            | `exclude_also` | Reaching it means running `migrate` against the shared test database.            |
 

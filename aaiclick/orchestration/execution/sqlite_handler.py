@@ -27,7 +27,7 @@ from .db_handler import DEPENDENCY_WHERE, DbHandler
 
 
 class SqliteDbHandler(DbHandler):
-    """SQLite: one claim statement under the database write lock; no row locking."""
+    """SQLite: one claim statement under the database write lock."""
 
     @staticmethod
     async def claim_next_task(
@@ -40,8 +40,8 @@ class SqliteDbHandler(DbHandler):
         excluded, exclude_params = in_clause(exclude_job_ids, "xj")
         exclude_where = f"AND t.job_id NOT IN ({excluded})" if exclude_job_ids else ""
         host_where = "" if allow_host_tasks else "AND NOT (t.image_source IS NULL OR t.image_source = 'null')"
-        # One statement, so a cancel or clear can't land between picking the
-        # task and claiming it; ORM-load so the worker's registry sees it.
+        # One statement, so a cancel or clear can't land between picking the task
+        # and claiming it. ORM-load: Task(**row) would register it in the worker's registry.
         claimed = await session.execute(
             select(Task).from_statement(
                 text(f"""
@@ -78,8 +78,7 @@ class SqliteDbHandler(DbHandler):
         if task is None:
             return None
 
-        # First claim of the job moves it to RUNNING; the claim above holds the
-        # write lock, so nothing interleaves here.
+        # First claim moves the job to RUNNING; the claim holds the write lock, so nothing interleaves.
         await session.execute(
             text(
                 "UPDATE jobs "
