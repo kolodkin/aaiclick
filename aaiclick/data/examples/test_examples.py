@@ -172,7 +172,7 @@ async def test_nullable_example(ctx):
     assert await check_example(nullable) == []
 
 
-# req: user_guide/ingest/join-types
+# req: user_guide/object/join/join-types
 async def test_basic_join_example(ctx):
     assert await check_example(basic_join) == []
 
@@ -182,7 +182,7 @@ async def test_isin_example(ctx):
     assert await check_example(isin) == []
 
 
-# req: user_guide/ingest/row-order
+# req: user_guide/object/operators/row-order
 async def test_order_by_example(ctx):
     assert await check_example(order_by) == []
 

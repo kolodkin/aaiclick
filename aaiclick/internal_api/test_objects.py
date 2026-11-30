@@ -27,7 +27,7 @@ _SAMPLE_TASK = "aaiclick.orchestration.fixtures.sample_tasks.simple_task"
 pytestmark = pytest.mark.usefixtures("orch_ctx")
 
 
-# req: architecture/contracts/internal-api-contract
+# req: architecture/contracts/internal-api-contract, user_guide/persistent_objects/manage-objects
 async def test_list_objects_returns_page():
     await create_object_from_value([1, 2, 3], name="list_a", scope="global")
     await create_object_from_value([4, 5], name="list_b", scope="global")
@@ -99,6 +99,7 @@ async def test_list_objects_invalid_filter_raises(object_filter):
         await objects.list_objects(object_filter)
 
 
+# req: user_guide/persistent_objects/manage-objects
 async def test_get_object_returns_detail_with_schema():
     await create_object_from_value([10, 20], name="detail_target", scope="global")
 
@@ -118,6 +119,7 @@ async def test_get_object_not_found_raises():
         await objects.get_object("does_not_exist_xyz")
 
 
+# req: user_guide/persistent_objects/manage-objects
 async def test_delete_object_drops_table():
     await create_object_from_value([1], name="to_delete", scope="global")
 
@@ -137,6 +139,7 @@ async def test_delete_object_invalid_name_raises_invalid():
         await objects.delete_object("bad name;")
 
 
+# req: user_guide/persistent_objects/purge-needs-time-filter
 async def test_purge_objects_requires_time_filter():
     with pytest.raises(errors.Invalid):
         await objects.purge_objects(PurgeObjectsRequest())

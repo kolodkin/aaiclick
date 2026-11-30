@@ -54,7 +54,7 @@ uvicorn aaiclick.server.app:app
 ```
 
 <!-- req: local-lifespan-workers -->
-In **local mode** (chdb + SQLite) the lifespan starts the `BackgroundWorker` and the execution worker, so a job submitted over REST or MCP runs in the same process; there is no worker process to launch. Both workers and every request share the lifespan's `orch_context` (see `aaiclick/server/deps.py`), so a request nests into it instead of opening its own engine on `local.db`. In **distributed mode** (PostgreSQL + ClickHouse) the lifespan starts no workers; they run as separate processes. The commands for both modes are in the user guide: [Deployment](../user_guide/deployment.md) and [Managing Jobs — Workers](../user_guide/orchestration/managing_jobs.md#workers).
+In **local mode** (chdb + SQLite) the lifespan starts the `BackgroundWorker` and the execution worker, so a job submitted over REST or MCP runs in the same process; there is no worker process to launch. Both workers and every request share the lifespan's `orch_context` (see `aaiclick/server/deps.py`), so a request nests into it instead of opening its own engine on `local.db`. In **distributed mode** (PostgreSQL + ClickHouse) the lifespan starts no workers; they run as separate processes. The commands for both modes are in the user guide: [Deployment](../user_guide/deployment.md).
 
 Host, port, workers, reload, TLS etc. are uvicorn's own flags and env vars (`UVICORN_HOST`, `UVICORN_PORT`, …); aaiclick adds no parallel `AAICLICK_SERVER_*` namespace.
 

@@ -1,8 +1,8 @@
 Web UI
 ---
 
-`local start` and the API server serve a single-screen dashboard at the server
-root (`http://127.0.0.1:5255` by default). One prompt drives every view; views
+The [server](deployment.md) serves a single-screen dashboard at its root
+(`http://127.0.0.1:5255` by default). One prompt drives every view; views
 refresh on their own as jobs change.
 
 # Layout
@@ -111,8 +111,8 @@ body; the prompt carries the mode (`@job <id> graph`, `timings`, `duration`,
 `@task <id>` shows the task's metadata (name, status, entrypoint, job,
 worker, attempt, times, error) above its log. The log streams while the task
 runs, whichever host ran it. A retried task gets one button per run, coloured
-by how it ended; the latest is selected. Lines are coloured by keyword, stderr
-lines carry a marker bar, and "Show timestamps" reveals each line's time. A
+by how it ended; the latest is selected. Lines are coloured by keyword (`error` / `exception` / `traceback` red, `warn`
+yellow, `debug` dim), stderr lines carry a marker bar, and "Show timestamps" reveals each line's time. A
 task that has not started says so. `@task <id> data` lists its own inputs and
 result.
 
@@ -131,7 +131,7 @@ the query again).
 <!-- req: dashboard -->
 `@dashboard <name>` renders a saved dashboard: its HTML with live panel
 results, and its selectors re-running the panels without a reload. Dashboards
-are authored by agents and the CLI (`view dashboards save`).
+are authored by agents and the CLI — see [Dashboards](dashboards.md#dashboards).
 
 ## Sandbox
 

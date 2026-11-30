@@ -42,14 +42,11 @@ yearly = await orders.sum().as_("yearly", scope="global")       # p_yearly
 
 ## `.as_(name, scope=...)`
 
-Names the result table and chooses its lifetime. Returns a new `LazyOperator` (the receiver is unchanged):
-
 <!-- req: as-name-scope -->
-| `scope`                  | Table name             | Lifetime                                                               |
-|--------------------------|------------------------|------------------------------------------------------------------------|
-| `"temp_named"` (default) | `t_<name>_<snowflake>` | Drops with the context                                                 |
-| `"job"`                  | `j_<job_id>_<name>`    | Lives until the active orch job expires                                |
-| `"global"`               | `p_<name>`             | Persists; remove with `delete_persistent_object(name, scope="global")` |
+Names the result table and chooses its lifetime: `scope` is `"temp_named"`
+(default), `"job"` or `"global"` — table names and lifetimes are in
+[Scopes](../object_context.md#scopes-temp-temp_named-job-global). Returns a new
+`LazyOperator` (the receiver is unchanged).
 
 ## `name` / `scope` on always-materializing ops
 
@@ -78,7 +75,7 @@ On a `LazyOperator` they forward to the materialized delegate, so
 - **Sync `.table` raises pre-materialize.** Reading `.table` (or any property derived from it — `.scope`, `.persistent`, `.order_by`) on an unawaited LazyOperator raises `RuntimeError`. `.schema` works (it's precomputed).
 - **Async methods auto-materialize.** `.data()`, `.sum()`, etc. first `await self` (materializes once, cached) then delegate.
 - **`.as_()` is immutable.** Calling it returns a new LazyOperator; the receiver keeps its (None, None) name/scope.
-- **Re-await is idempotent (single-task).** `_materialized` cache ensures sequential awaits of the same lazy produce one table.
+- **Re-await is idempotent (single-task).** Sequential awaits of the same lazy produce one table.
 
 ## Chained operators
 
@@ -102,4 +99,4 @@ LazyOperator(op="sum", lhs=LazyOperator(op="abs", lhs=obj, rhs=None), rhs=None)
 ## Avoid: concurrent await of the same instance
 
 <!-- req: concurrent-await-race -->
-`asyncio.gather(lazy.data(), lazy.data())` races: both tasks see `_materialized is None` and both materialize. The result is two tables (the second wins the cache slot; the first is orphaned and dropped via refcount cleanup). To share a result across tasks, `await` once and share the returned `Object`.
+`asyncio.gather(lazy.data(), lazy.data())` races: both tasks start before either has materialized, so both materialize. The result is two tables (the second wins the cache slot; the first is orphaned and dropped via refcount cleanup). To share a result across tasks, `await` once and share the returned `Object`.

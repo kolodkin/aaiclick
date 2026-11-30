@@ -85,23 +85,6 @@ untouched, and a finished job is reactivated.
     curl -X POST http://127.0.0.1:5255/api/v0/tasks/<task_id>/clear
     ```
 
-# Workers
-
-<!-- req: worker-commands -->
-In distributed mode (ClickHouse + PostgreSQL) workers are independent
-processes; tasks run in child processes for isolation:
-
-```bash
-python -m aaiclick execution-worker start [--max-tasks N]
-python -m aaiclick execution-worker stop <execution_worker_id>
-python -m aaiclick execution-worker list
-python -m aaiclick background start
-```
-
-!!! warning "`execution-worker start` / `background start` require distributed backends"
-    In local mode, `local start` runs both workers inside the server — see
-    [Deployment](../deployment.md#local-mode).
-
 # Task Logs
 
 <!-- req: task-logs -->
@@ -109,9 +92,7 @@ Task stdout/stderr streams into the ClickHouse `task_logs` table while the
 task runs (flushed every ~2 s), so a long task can be tailed live, from one
 place, whichever host, container, or Pod ran it. Only stdout/stderr are captured: `logging` records appear only
 when their handler writes to stdout/stderr (e.g. `logging.basicConfig()`
-inside the task). The UI colors lines by keyword — `error` / `exception` /
-`traceback` red, `warn` yellow, `debug` dim. Logs share
-the job's retention lifecycle. Fetch them via
+inside the task). Logs share the job's retention lifecycle. Fetch them via
 `GET /api/v0/tasks/<task_id>/logs?tail=100`.
 
 <!-- req: task-logs-destination -->

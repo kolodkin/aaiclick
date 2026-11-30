@@ -59,6 +59,7 @@ async def test_scope_global_explicit(orch_ctx):
         await delete_persistent_object("explicit_global", scope="global")
 
 
+# req: user_guide/persistent_objects/open-object
 async def test_open_object_round_trip_global(orch_ctx):
     """``open_object`` rehydrates schema and data for a ``scope='global'`` table."""
     await create_object_from_value(
@@ -98,11 +99,13 @@ async def test_delete_then_open_raises_global(orch_ctx):
         await open_object("delete_then_open", scope="global")
 
 
+# req: user_guide/persistent_objects/open-object
 async def test_open_nonexistent_raises(orch_ctx):
     with pytest.raises(RuntimeError, match="does not exist"):
         await open_object("does_not_exist_xyz", scope="global")
 
 
+# req: user_guide/persistent_objects/purge-needs-time-filter
 async def test_delete_persistent_objects_requires_time_filter(orch_ctx):
     with pytest.raises(ValueError, match="At least one of"):
         await delete_persistent_objects()
@@ -126,6 +129,7 @@ async def test_unnamed_object_is_temp_in_orch_context(orch_ctx):
 # and fit within ``MAX_PERSISTENT_NAME_LEN`` behind the widest (``j_<job_id>_``) prefix.
 
 
+# req: user_guide/persistent_objects/object-name-rule
 @pytest.mark.parametrize(
     "name",
     [
@@ -141,6 +145,7 @@ async def test_valid_persistent_name_creates_table(orch_ctx, name):
     assert await obj.data() == [1]
 
 
+# req: user_guide/persistent_objects/object-name-rule
 @pytest.mark.parametrize(
     "name",
     [

@@ -46,7 +46,7 @@ via Jackson; `void` / `null` → no result.
 `maxRetries`, `env`, `image`, `git(remote, sha, branch, dockerfile)`,
 `dependsOn(tasks…)`.
 
-More: [Container Images](container_images.md) for the image layout.
+More: [Runners — Default Dockerfile](orchestration/runners.md#default-dockerfile) for the default JVM image.
 
 # Packaging and submission
 
@@ -63,11 +63,11 @@ ENTRYPOINT ["java", "-cp", "/app/app.jar:/app/libs/*", \
 Submission:
 
 ```python
-await internal_api.run_job(RunJobRequest(
-    name="aggregate", entry_type="jvm",
+await run_job(
+    "aggregate", "com.example.Aggregate", entry_type="jvm",
     kwargs={"date": "2026-08-20", "window": 7},
     image="ghcr.io/example/pipeline:1.0",
-))
+)
 ```
 
 !!! warning "Compile task classes with `-parameters`"
