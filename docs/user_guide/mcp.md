@@ -1,20 +1,16 @@
 MCP Server
 ---
 
-`local start` and the API server serve MCP at `/mcp`, so a coding agent —
+The aaiclick server serves MCP at `/mcp`, so a coding agent —
 Claude Code, Codex, any MCP client — runs jobs, reads objects, builds
 dashboards and traces lineage with the same operations as the CLI and REST.
 
 # Connect an agent
 
 <!-- req: local-mode-no-credential -->
-Start the server, then register `http://127.0.0.1:5255/mcp` with the agent.
+With the server running ([Getting Started](../getting_started.md#3-start-the-server)
+or [Deployment](deployment.md)), register its `/mcp` URL with the agent.
 Local mode needs no credential:
-
-```bash
-pip install aaiclick
-python -m aaiclick local start
-```
 
 === "Claude Code"
 
@@ -31,15 +27,10 @@ python -m aaiclick local start
     ```
 
 <!-- req: distributed-bearer-token -->
-In distributed mode the server requires a bearer token. Mint one and pass it
-as a header (`claude mcp add … --header "Authorization: Bearer aaic_…"`, or
-`http_headers` in the Codex entry):
-
-```bash
-python -m aaiclick token create <username> --name claude-code --scope read
-```
-
-Pick the scope from the tools the agent needs — see [Access](access.md).
+In distributed mode the server requires a bearer token: mint an
+[API token](access.md#api-tokens) with the scope the agent's tools need and
+pass it as a header (`claude mcp add … --header "Authorization: Bearer aaic_…"`,
+or `http_headers` in the Codex entry).
 
 # Tools
 
