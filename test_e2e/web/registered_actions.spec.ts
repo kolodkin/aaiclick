@@ -1,16 +1,12 @@
 // The `@registered` actions: register through the form, and run, enable /
 // disable, unregister and cancel, each asking first and then returning.
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
-import { SAMPLE_TASKS, submitJob, waitForTask } from "./api";
+import type { JobDetail } from "../../src/api/types";
+import { SAMPLE_TASKS, getJson, registerJob, submitJob, waitForTask } from "./api";
 import { expect, openPage, test, uniq } from "./fixtures";
 
 const SIMPLE = `${SAMPLE_TASKS}.simple_task`;
-
-async function register(api: APIRequestContext, name: string): Promise<void> {
-  const res = await api.post("/api/v0/registered-jobs", { data: { name, entrypoint: SIMPLE } });
-  expect(res.ok(), await res.text()).toBe(true);
-}
 
 const prompt = (page: Page) => page.locator("#prompt");
 const row = (page: Page, name: string) => page.locator("tr", { hasText: name });
@@ -31,7 +27,7 @@ test("register form adds a registered job", async ({ page, shot }) => {
 // req: user_guide/ui/registered-actions
 test("disable and enable confirm, then return to the list", async ({ api, page }) => {
   const name = uniq("ui_toggle");
-  await register(api, name);
+  await registerJob(api, name, SIMPLE);
 
   await openPage(page, `/?p=disable ${name}`);
   await expect(page.getByRole("heading", { name: `Disable ${name}?` })).toBeVisible();
@@ -48,7 +44,7 @@ test("disable and enable confirm, then return to the list", async ({ api, page }
 // req: user_guide/ui/registered-actions
 test("run confirms, then opens the new job", async ({ api, page }) => {
   const name = uniq("ui_run");
-  await register(api, name);
+  await registerJob(api, name, SIMPLE);
 
   await openPage(page, `/?p=run ${name}`);
   await page.getByRole("button", { name: "Run job" }).click();
@@ -59,7 +55,7 @@ test("run confirms, then opens the new job", async ({ api, page }) => {
 // req: user_guide/ui/registered-actions
 test("run with ? edits params first", async ({ api, page }) => {
   const name = uniq("ui_run_form");
-  await register(api, name);
+  await registerJob(api, name, SIMPLE);
 
   await openPage(page, `/?p=run ${name} ?`);
   const kwargs = page.locator("textarea");
@@ -84,18 +80,18 @@ test("unregister confirms; past runs survive", async ({ api, page }) => {
   await expect(page.locator("table")).toBeVisible();
   await expect(row(page, name)).toHaveCount(0);
 
-  expect((await api.get(`/api/v0/jobs/${jobId}`)).ok()).toBe(true);
+  await getJson<JobDetail>(api, `/jobs/${jobId}`);
 });
 
 // req: user_guide/ui/registered-actions
 test("cancel confirms, then returns to the job", async ({ api, page }) => {
   const jobId = await submitJob(api, `${SAMPLE_TASKS}.slow_task`, { kwargs: { seconds: 60 } });
-  await waitForTask(api, jobId, "RUNNING");
+  await waitForTask(api, jobId);
 
   await openPage(page, `/?p=cancel ${jobId}`);
   await page.getByRole("button", { name: "Cancel job" }).click();
   await expect(prompt(page)).toHaveValue(`@job ${jobId}`);
   await expect
-    .poll(async () => (await (await api.get(`/api/v0/jobs/${jobId}`)).json()).status, { timeout: 30_000 })
+    .poll(async () => (await getJson<JobDetail>(api, `/jobs/${jobId}`)).status, { timeout: 30_000 })
     .toBe("CANCELLED");
 });

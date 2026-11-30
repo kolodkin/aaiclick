@@ -6,10 +6,8 @@ import pytest
 
 from aaiclick.data.object_context import create_object_from_value
 from aaiclick.orchestration.jobs import get_tasks_for_job
-from aaiclick.orchestration.orch_context import task_scope
 from aaiclick.orchestration.registered_jobs import register_job, run_job
-from aaiclick.snowflake import get_snowflake_id
-from aaiclick.testing import run_cli
+from aaiclick.testing import run_cli, synthetic_task_scope
 
 _ENTRYPOINT = "aaiclick.orchestration.fixtures.sample_tasks.simple_task"
 
@@ -23,8 +21,7 @@ async def seeded(orch_shared_ctx, tmp_path_factory) -> dict[str, int]:
     await register_job(name="cli_reg", entrypoint=_ENTRYPOINT, schedule="0 * * * *")
     await run_cli("user", "create", "cli_alice", "--password", "pw-123456789", "--email", "a@example.com")
     await run_cli("token", "create", "cli_alice", "--name", "cli_tok")
-    synthetic_id = get_snowflake_id()
-    async with task_scope(task_id=synthetic_id, job_id=synthetic_id, run_id=synthetic_id):
+    async with synthetic_task_scope():
         await create_object_from_value({"id": [1, 2], "name": ["a", "b"]}, name="cli_obj", scope="global")
     board = tmp_path_factory.mktemp("dash") / "board.json"
     board.write_text(json.dumps({"html": "<div></div>", "queries": {"rows": {"object": "cli_obj", "where": "id > 0"}}}))
