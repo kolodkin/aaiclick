@@ -1,7 +1,6 @@
 Environment Variables
 ---
 
-<!-- req: env-reference -->
 Every `AAICLICK_*` variable aaiclick reads, with the page that explains it. A
 variable with no page is described here in full.
 
