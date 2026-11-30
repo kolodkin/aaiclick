@@ -102,6 +102,7 @@ nav:
       - Task API (Python): user_guide/task_api_python.md
       - Task API (Java): user_guide/task_api_java.md
       - Task Interface: user_guide/task_interface.md
+      - MCP Server: user_guide/mcp.md
       - Lineage: user_guide/lineage.md
     - Operations:
       - Deployment: user_guide/deployment.md

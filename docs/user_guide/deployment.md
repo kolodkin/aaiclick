@@ -49,7 +49,7 @@ Compose and Kubernetes are the distributed modes:
 ## Local mode
 
 <!-- req: local-start -->
-Single process, no infrastructure. `local start` runs the REST + MCP server
+Single process, no infrastructure. `local start` runs the REST + [MCP](mcp.md) server
 with the background and execution workers built in, running setup if needed:
 
 ```bash

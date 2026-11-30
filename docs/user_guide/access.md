@@ -47,7 +47,7 @@ A user created without a role is a `viewer`. Every role may submit to the
 # API tokens
 
 <!-- req: api-tokens -->
-API tokens are for unattended clients (CI, SDK scripts, MCP agents). Create,
+API tokens are for unattended clients (CI, SDK scripts, [MCP](mcp.md) agents). Create,
 list and revoke your own from `@tokens`, or with the CLI:
 
 ```bash

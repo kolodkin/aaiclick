@@ -4,7 +4,7 @@
 
 aaiclick is an agent-first data framework: orchestration and a ClickHouse data warehouse in one, driven by your coding agent over MCP.
 
-1. **Agent First ([MCP](docs/user_guide/lineage.md#connect-an-agent))** — Your coding agent [runs jobs](docs/user_guide/orchestration/running_jobs.md), queries data, traces [lineage](docs/user_guide/lineage.md), and builds [dashboards](docs/user_guide/ui.md#dashboard).
+1. **Agent First ([MCP](docs/user_guide/mcp.md))** — Your coding agent [runs jobs](docs/user_guide/orchestration/running_jobs.md), queries data, traces [lineage](docs/user_guide/lineage.md), and builds [dashboards](docs/user_guide/ui.md#dashboard).
 2. **Pandas-like Objects at ClickHouse Scale** — Tables behave like Python [objects](docs/user_guide/object/index.md); the data never leaves ClickHouse.
 3. **Dynamic Task Allocation** — Tasks spawn tasks, so the pipeline shapes itself to the data at runtime.
 4. **Hybrid Agentic Flow** — You stay in control through visibility and decision making: a [web UI](docs/designs/ui.md) for jobs, objects, and dashboards.
@@ -30,7 +30,7 @@ pip install aaiclick
 python -m aaiclick local start   # REST + MCP server on http://127.0.0.1:5255
 ```
 
-Then point the agent at `http://127.0.0.1:5255/mcp` — see the [Lineage guide](docs/user_guide/lineage.md).
+Then point the agent at `http://127.0.0.1:5255/mcp` — see [MCP Server](docs/user_guide/mcp.md).
 
 ## Orchestration
 

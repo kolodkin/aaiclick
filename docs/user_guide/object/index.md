@@ -58,4 +58,4 @@ See [ObjectContext](../object_context.md) for lifecycle, schemas, and deployment
 
 # Operation Provenance (Oplog)
 
-Every Object operation is recorded for lineage tracing — see [Lineage via MCP](../lineage.md).
+Every Object operation is recorded for lineage tracing — see [Lineage](../lineage.md).

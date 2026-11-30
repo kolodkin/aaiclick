@@ -46,7 +46,7 @@ Getting Started
     ```
 
     Then connect the agent to `http://127.0.0.1:5255/mcp` — see
-    [Lineage via MCP](user_guide/lineage.md).
+    [MCP Server](user_guide/mcp.md).
 
 # Your First Pipeline
 

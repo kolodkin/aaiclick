@@ -61,7 +61,7 @@ def test_a_tool_needs_its_highest_tag(enabled):
         authorize_tool(_principal(role="viewer", scope="read"), {TAG_READ, TAG_ADMIN})
 
 
-# req: user_guide/lineage/local-mode-no-credential, architecture/security/auth-scope, architecture/backends/backend-capabilities, designs/auth/mcp-local-open
+# req: user_guide/mcp/local-mode-no-credential, architecture/security/auth-scope, architecture/backends/backend-capabilities, designs/auth/mcp-local-open
 def test_authorize_tool_local_mode_is_admin():
     """Local mode's synthetic principal (kind "none") acts as admin."""
     synthetic = Principal(user_id=None, role=ROLE_ADMIN, kind="none")
@@ -77,7 +77,7 @@ async def test_every_tool_has_exactly_one_rbac_tag():
 # --- through the HTTP mount ---------------------------------------------
 
 
-# req: user_guide/sandbox/non-admin-sandbox-only, architecture/contracts/mcp-surface, designs/auth/mcp-tokens-only
+# req: user_guide/sandbox/non-admin-sandbox-only, user_guide/mcp/tools, architecture/contracts/mcp-surface, designs/auth/mcp-tokens-only
 async def test_tools_list_is_filtered_by_role(orch_ctx, enabled):
     member = await api_token_headers(SCOPE_WRITE, role=ROLE_MEMBER)
     admin = await api_token_headers(SCOPE_ADMIN)
@@ -107,7 +107,7 @@ async def test_member_can_read_but_not_admin(orch_ctx, enabled):
         assert "'admin' scope required" in result["content"][0]["text"]
 
 
-# req: user_guide/lineage/distributed-bearer-token, designs/auth/mcp-mount-middleware, designs/api_server/auth-problem-errors
+# req: user_guide/mcp/distributed-bearer-token, designs/auth/mcp-mount-middleware, designs/api_server/auth-problem-errors
 async def test_anonymous_gets_401_problem(orch_ctx, enabled):
     async with mcp_http() as client:
         res = await mcp_rpc(client, "tools/list")
@@ -128,7 +128,7 @@ async def test_read_token_cannot_run_job(orch_ctx, enabled):
     assert "'admin' scope required" in result["content"][0]["text"]
 
 
-# req: user_guide/lineage/local-mode-no-credential, architecture/security/auth-scope, architecture/backends/backend-capabilities, designs/auth/mcp-local-open
+# req: user_guide/mcp/local-mode-no-credential, architecture/security/auth-scope, architecture/backends/backend-capabilities, designs/auth/mcp-local-open
 async def test_local_mode_needs_no_credential(orch_ctx, monkeypatch):
     monkeypatch.setattr("aaiclick.auth.config.is_local", lambda: True)
     async with mcp_http() as client:
