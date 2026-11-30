@@ -74,6 +74,7 @@ tasks), created and duration. Status badges, shared by jobs and tasks:
 `PENDING` gray, `RUNNING` blue, `COMPLETED` green, `FAILED` red, `CANCELLED`
 yellow.
 
+<!-- req: registered-actions -->
 `@registered` lists registered jobs. `run <name>` runs one (add `?` to edit
 its params first), `register` opens the registration form, and `enable`,
 `disable`, `unregister` and `cancel <id>` ask for confirmation, then return to
