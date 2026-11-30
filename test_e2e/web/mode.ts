@@ -18,3 +18,6 @@ export function modeFor(env: NodeJS.ProcessEnv): Mode {
 }
 
 export const isLocal = modeFor(process.env) === "local";
+
+/** `AAICLICK_E2E_COVERAGE=1` records SPA and server coverage; build the SPA with it set too (vite.config.ts). */
+export const COVERAGE = process.env.AAICLICK_E2E_COVERAGE === "1";

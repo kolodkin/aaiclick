@@ -28,7 +28,7 @@ runs:
         echo "exit_code=$?" >> "$GITHUB_OUTPUT"
 
     - name: Publish test results
-      uses: dorny/test-reporter@v2
+      uses: dorny/test-reporter@v3
       with:
         name: ${{ inputs.report-name }}
         path: tmp/pytest-report.xml

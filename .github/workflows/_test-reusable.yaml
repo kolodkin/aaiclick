@@ -31,10 +31,6 @@ permissions:
   checks: write
 
 env:
-  # dorny/test-reporter@v2 uses Node.js 20 (deprecated on GH Actions from June 2026).
-  # No v3 exists yet — opt into Node.js 24 early to silence the deprecation warning.
-  # Remove once dorny/test-reporter releases a Node.js 24-compatible version.
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   # pytest-split durations: cache key prefix and artifact name (see test-durations).
   DURATIONS_KEY: test-durations-py${{ inputs.python-version }}-leak${{ inputs.gc-leak-check }}-data-dist
 
@@ -73,9 +69,9 @@ jobs:
           sync-args: "--extra server"
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version-file: .nvmrc
           cache: "npm"
 
       - name: Install npm dependencies
@@ -166,14 +162,14 @@ jobs:
     name: Test durations
     steps:
       - name: Restore group 1 durations
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .test_durations.d/1.json
           key: ${{ env.DURATIONS_KEY }}-1-${{ github.run_id }}
           restore-keys: ${{ env.DURATIONS_KEY }}-1-
 
       - name: Restore group 2 durations
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .test_durations.d/2.json
           key: ${{ env.DURATIONS_KEY }}-2-${{ github.run_id }}
@@ -321,7 +317,7 @@ jobs:
 
       - name: Save test durations
         if: ${{ !cancelled() && matrix.split && hashFiles(env.DURATIONS_FILE) != '' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ env.DURATIONS_FILE }}
           key: ${{ env.DURATIONS_KEY }}-${{ matrix.split }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -425,9 +421,9 @@ jobs:
           sync-args: "--extra dev"
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version-file: .nvmrc
           cache: "npm"
 
       - name: Build SPA bundle
@@ -464,7 +460,7 @@ jobs:
 
       - name: Publish test results
         if: ${{ !cancelled() }}
-        uses: dorny/test-reporter@v2
+        uses: dorny/test-reporter@v3
         with:
           name: Playwright Results (UI e2e ${{ matrix.mode }})
           path: tmp/playwright-report.xml

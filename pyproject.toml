@@ -184,8 +184,10 @@ filterwarnings = [
 source = ["aaiclick"]
 # Tests sit beside the code under aaiclick/; keep them out of the total.
 omit = ["*/test_*.py", "*/conftest.py"]
-# The mp runner executes tasks in spawned children; measure them too.
-patch = ["subprocess"]
+# The mp runner executes tasks in spawned children; measure them too. The e2e
+# server execs uvicorn (execv) and is stopped by SIGTERM; save data on both.
+patch = ["subprocess", "execv"]
+sigterm = true
 
 [tool.coverage.html]
 directory = "tmp/htmlcov"

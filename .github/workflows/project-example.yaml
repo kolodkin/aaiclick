@@ -38,7 +38,6 @@ permissions:
   checks: write
 
 env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   CI_OLLAMA_MODEL: qwen2.5:0.5b
 
 jobs:
@@ -93,7 +92,7 @@ jobs:
       # Ollama model locally; its weights are cached between runs.
       - name: Cache Ollama models
         if: inputs.project == 'movie_plot_rag' && vars.AAICLICK_AI_MODEL == ''
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.ollama
           key: ollama-${{ env.CI_OLLAMA_MODEL }}
