@@ -751,7 +751,8 @@ async def _execute_in_process(task: Task, execution_worker_id: int) -> tuple[boo
     so the loop exits instead of orphaning the task.
     """
     require_container_runner(task, None)
-    exec_task = asyncio.create_task(execute_task(task))
+    timeout = parse_task_timeout()
+    exec_task = asyncio.create_task(asyncio.wait_for(execute_task(task), timeout))
     monitor = asyncio.create_task(_cancellation_monitor(task.id, exec_task, task.run_epoch))
     done = asyncio.Event()
 
@@ -773,6 +774,9 @@ async def _execute_in_process(task: Task, execution_worker_id: int) -> tuple[boo
             raise
         logger.info("Task %s cancelled", task.id)
         return False, None, None
+    except TimeoutError as e:
+        # With no limit set the TimeoutError is the task's own.
+        return False, None, str(e) if timeout is None else f"Task timed out after {timeout}s"
     except Exception as e:
         return False, None, str(e)
     finally:

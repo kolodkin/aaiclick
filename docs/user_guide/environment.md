@@ -28,13 +28,17 @@ The compose stack's own `.env` keys are in
 
 # Jobs and tasks
 
-| Variable                             | Sets                                                                                                                                                   | Described in                                                             |
-|--------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------|
-| `AAICLICK_DEFAULT_PRESERVATION_MODE` | Which tables survive a job by default                                                                                                                  | [Preservation modes](orchestration/running_jobs.md#preservation-modes)   |
-| `AAICLICK_JOB_TTL_DAYS`              | Days a finished job is kept, with its tables, logs and lineage, before the background worker deletes it (default 90); global objects stay              | —                                                                        |
-| `AAICLICK_JOB_WAIT_TIMEOUT`          | Default `--timeout` of `job wait` and `run-job --progress`                                                                                             | [Wait for completion](orchestration/running_jobs.md#wait-for-completion) |
-| `AAICLICK_TASK_LOGS`                 | Where task output goes                                                                                                                                 | [Task Logs](orchestration/managing_jobs.md#task-logs)                    |
-| `AAICLICK_TASK_TIMEOUT`              | Wall-clock limit per task, in seconds, on distributed workers: a task over it fails with `Task timed out`. Unset means no limit; local mode ignores it | —                                                                        |
+| Variable                             | Sets                                                                                                                                      | Described in                                                             |
+|--------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------|
+| `AAICLICK_DEFAULT_PRESERVATION_MODE` | Which tables survive a job by default                                                                                                     | [Preservation modes](orchestration/running_jobs.md#preservation-modes)   |
+| `AAICLICK_JOB_TTL_DAYS`              | Days a finished job is kept, with its tables, logs and lineage, before the background worker deletes it (default 90); global objects stay | —                                                                        |
+| `AAICLICK_JOB_WAIT_TIMEOUT`          | Default `--timeout` of `job wait` and `run-job --progress`                                                                                | [Wait for completion](orchestration/running_jobs.md#wait-for-completion) |
+| `AAICLICK_TASK_LOGS`                 | Where task output goes                                                                                                                    | [Task Logs](orchestration/managing_jobs.md#task-logs)                    |
+| `AAICLICK_TASK_TIMEOUT`              | Wall-clock limit per task, in seconds; unset means no limit                                                                               | —                                                                        |
+
+<!-- req: task-timeout -->
+A task that runs past `AAICLICK_TASK_TIMEOUT` fails with `Task timed out after
+<n>s`, in every deployment mode.
 
 # Workers and runners
 
