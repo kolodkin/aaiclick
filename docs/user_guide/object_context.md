@@ -38,7 +38,7 @@ Objects become **stale** when the context exits; every async method checks first
 !!! warning "Create and consume Objects within the same `object_context()` block"
     <!-- req: stale-object-raises -->
     Using a stale Object raises `RuntimeError`. Persistent objects
-    (created with `name=`) survive — reopen via `open_object()`.
+    survive — see [Persistent Objects](persistent_objects.md).
 
 # Scopes: temp, temp_named, job, global
 
@@ -88,7 +88,8 @@ async with task_scope(task_id=1, job_id=42, run_id=100):
 
 <!-- req: persistent-tables-outlive-refcount -->
 `p_*` tables are **exempt** from job-TTL cleanup, even for expired jobs.
-`j_<id>_*` tables drop only when the job expires (`AAICLICK_JOB_TTL_DAYS`), not
+`j_<id>_*` tables drop only when the job expires
+([`AAICLICK_JOB_TTL_DAYS`](environment.md#jobs-and-tasks)), not
 by per-task refcount cleanup.
 
 # Table Schema and Structure

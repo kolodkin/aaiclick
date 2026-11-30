@@ -12,6 +12,7 @@ from aaiclick.testing import run_cli
 pytestmark = pytest.mark.usefixtures("orch_ctx")
 
 
+# req: user_guide/dashboards/query-object
 async def test_data_query_text_and_json(capsys):
     await create_object_from_value({"id": [1, 2], "name": ["a", "b"]}, name="cli_orders", scope="global")
     query = ("data", "query", "cli_orders", "--fields", "name", "--order-by", "id:desc")

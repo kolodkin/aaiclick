@@ -51,5 +51,6 @@ how to use them.
 | Admin      |                                                                     |                                      | `setup`, `migrate`                                                                     |
 
 What each area does: [Running Jobs](orchestration/running_jobs.md),
-[Managing Jobs](orchestration/managing_jobs.md), [UI — Dashboard](ui.md#dashboard),
-[Lineage](lineage.md).
+[Managing Jobs](orchestration/managing_jobs.md),
+[Persistent Objects](persistent_objects.md),
+[Queries and Dashboards](dashboards.md), [Lineage](lineage.md).

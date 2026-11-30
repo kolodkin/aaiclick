@@ -123,4 +123,5 @@ data and trace lineage from it — see [MCP Server](user_guide/mcp.md).
 - [Object API](user_guide/object/index.md) — operators, aggregations, views, group by
 - [ObjectContext](user_guide/object_context.md) — lifecycle, persistent objects, data operations without orchestration
 - [Container images](user_guide/container_images.md) — published images, task base image, bring your own
+- [CLI](user_guide/cli.md) and [Environment Variables](user_guide/environment.md) — every command and setting
 - [Examples](examples/orchestration_basic.md) — runnable scripts for every feature

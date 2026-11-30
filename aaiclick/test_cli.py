@@ -1,6 +1,8 @@
 """Tests for the argparse CLI: parsers, ``main()`` dispatch, and handler output."""
 
 import json
+import re
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -111,7 +113,14 @@ def test_runner_flag_is_gone(command):
         build_parser().parse_args([command, "m.f", "--runner", "docker"])
 
 
-# req: user_guide/deployment/cli-error-line
+# req: user_guide/cli/commands
+def test_cli_reference_lists_every_command():
+    page = (Path(__file__).resolve().parents[1] / "docs/user_guide/cli.md").read_text()
+    commands = re.search(r"\{([a-z,-]+)\}", build_parser().format_usage()).group(1).split(",")
+    assert {c for c in commands if f"`{c}" not in page} == set()
+
+
+# req: user_guide/cli/cli-error-line
 async def test_cli_reports_an_unexpected_error_without_a_traceback(capsys):
     with pytest.raises(SystemExit) as exc_info:
         await run_cli("run-job", "j", "--command-env", "bad")
@@ -121,7 +130,7 @@ async def test_cli_reports_an_unexpected_error_without_a_traceback(capsys):
     assert err == "error: ValueError: --command-env expects KEY=VALUE, got 'bad'\n"
 
 
-# req: user_guide/deployment/cli-error-line
+# req: user_guide/cli/cli-error-line
 async def test_cli_debug_env_reraises_for_the_traceback(monkeypatch):
     monkeypatch.setenv("AAICLICK_DEBUG", "1")
 

@@ -138,8 +138,8 @@ your repo (Python and REST: `image` / `build`). Flags, defaults and container
 vs Pod: [Runners](runners.md).
 
 <!-- req: job-name-rule -->
-Job names follow the object name rule: letters, digits and `_`, not starting
-with a digit, at most 128 characters. Others fail with HTTP 422; names
+Job names follow the [object name rule](../persistent_objects.md#names): letters,
+digits and `_`, not starting with a digit, at most 128 characters. Others fail with HTTP 422; names
 registered before the rule keep running.
 
 <!-- req: register-job-replace -->

@@ -129,7 +129,7 @@ the query again).
 <!-- req: dashboard -->
 `@dashboard <name>` renders a saved dashboard: its HTML with live panel
 results, and its selectors re-running the panels without a reload. Dashboards
-are authored by agents and the CLI (`view dashboards save`).
+are authored by agents and the CLI — see [Dashboards](dashboards.md#dashboards).
 
 ## Sandbox
 

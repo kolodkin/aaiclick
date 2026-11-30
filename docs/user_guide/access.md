@@ -2,7 +2,7 @@ Access
 ---
 
 Local mode has no login: every request is allowed and the server binds
-`127.0.0.1` ([Deployment — Local mode](deployment.md#local-mode)). Distributed mode requires a signed-in user or an API token for
+`127.0.0.1`. Distributed mode requires a signed-in user or an API token for
 everything but sign-in itself.
 
 # Configuration

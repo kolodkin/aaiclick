@@ -91,6 +91,7 @@ nav:
         - Views and copy(): user_guide/object/views.md
       - Ingest: user_guide/ingest.md
       - ObjectContext: user_guide/object_context.md
+      - Persistent Objects: user_guide/persistent_objects.md
     - Orchestration:
       - Orchestration:
         - Overview: user_guide/orchestration/index.md
@@ -113,8 +114,12 @@ nav:
       - Sandbox: user_guide/sandbox.md
       - DNS Rebinding: user_guide/dns_rebinding.md
       - Example Projects: user_guide/example_projects.md
+    - Reference:
+      - CLI: user_guide/cli.md
+      - Environment Variables: user_guide/environment.md
     - Web UI:
       - UI: user_guide/ui.md
+      - Queries and Dashboards: user_guide/dashboards.md
   - Examples:
     - Data:
       - Basic Operators: examples/basic_operators.md
