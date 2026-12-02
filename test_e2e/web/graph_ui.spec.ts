@@ -162,11 +162,14 @@ test.describe("seeded graph", () => {
     expect(inside.sort()).toEqual(["transform_a", "transform_b"]);
 
     // The header must sit clear of the members, not overlap the first one.
-    const head = await box(containers.first().locator(".ggroup-head"));
-    const memberTops = await Promise.all(
-      inside.map(async (n) => (await box(page.locator(".gnode", { hasText: n }))).y),
-    );
-    expect(head.y + head.height).toBeLessThan(Math.min(...memberTops));
+    // Retried: fitView can re-zoom after the first measure, so boxes read mid-change disagree.
+    await expect(async () => {
+      const head = await box(containers.first().locator(".ggroup-head"));
+      const memberTops = await Promise.all(
+        inside.map(async (n) => (await box(page.locator(".gnode", { hasText: n }))).y),
+      );
+      expect(head.y + head.height).toBeLessThan(Math.min(...memberTops));
+    }).toPass({ timeout: 5_000 });
   });
 
   // req: user_guide/ui/job-graph
