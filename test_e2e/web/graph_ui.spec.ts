@@ -152,24 +152,32 @@ test.describe("seeded graph", () => {
     // member tasks, with the rest of the pipeline outside it.
     const containers = page.getByTestId("group-node");
     await expect(containers).toHaveCount(1);
-    const frame = await box(containers.first());
     await expect(containers.first()).toContainText("transforms");
 
-    const inside: string[] = [];
-    for (const name of DEFAULT_TASKS) {
-      if (contains(frame, await box(page.locator(".gnode", { hasText: name })))) inside.push(name);
-    }
+    // Every box is read in one synchronous pass, so all come from the same
+    // frame: fitView can move the canvas between separate boundingBox() calls.
+    const boxes = await page.evaluate(() => {
+      const rect = (el: Element): Box => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return { x, y, width, height };
+      };
+      const tasks = [...document.querySelectorAll(".gnode")].map((n) => [
+        n.querySelector(".gnode-name")!.textContent!,
+        rect(n),
+      ]);
+      return {
+        frame: rect(document.querySelector("[data-testid='group-node']")!),
+        head: rect(document.querySelector(".ggroup-head")!),
+        tasks: Object.fromEntries(tasks) as Record<string, Box>,
+      };
+    });
+
+    const inside = DEFAULT_TASKS.filter((name) => contains(boxes.frame, boxes.tasks[name]));
     expect(inside.sort()).toEqual(["transform_a", "transform_b"]);
 
     // The header must sit clear of the members, not overlap the first one.
-    // Retried: fitView can re-zoom after the first measure, so boxes read mid-change disagree.
-    await expect(async () => {
-      const head = await box(containers.first().locator(".ggroup-head"));
-      const memberTops = await Promise.all(
-        inside.map(async (n) => (await box(page.locator(".gnode", { hasText: n }))).y),
-      );
-      expect(head.y + head.height).toBeLessThan(Math.min(...memberTops));
-    }).toPass({ timeout: 5_000 });
+    const memberTop = Math.min(...inside.map((n) => boxes.tasks[n].y));
+    expect(boxes.head.y + boxes.head.height).toBeLessThan(memberTop);
   });
 
   // req: user_guide/ui/job-graph
