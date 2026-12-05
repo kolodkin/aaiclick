@@ -29,7 +29,7 @@ async def seeded(orch_shared_ctx, tmp_path_factory) -> dict[str, int]:
     return {"job": job.id, "task": task.id}
 
 
-# req: designs/api_server/cli-rendering-contract
+# design: designs/api/cli-rendering-contract
 @pytest.mark.parametrize(
     "argv, expected",
     [

@@ -175,7 +175,8 @@ async def test_run_job_creates_job_with_kwargs(orch_ctx):
     assert task.kwargs == {"x": 1}
 
 
-# req: user_guide/orchestration/running_jobs/run-job-rest-name, user_guide/orchestration/running_jobs/wait-dotted-run-by-name, architecture/contracts/internal-api-contract
+# req: user_guide/orchestration/running_jobs/run-job-rest-name, user_guide/orchestration/running_jobs/wait-dotted-run-by-name
+# arch: designs/api/internal-api-contract
 async def test_run_job_dotted_name_splits_entrypoint(orch_ctx):
     request = RunJobRequest(name="myapp.pipelines.daily_etl")
 
@@ -186,7 +187,8 @@ async def test_run_job_dotted_name_splits_entrypoint(orch_ctx):
     assert detail.tasks[0].entrypoint == "myapp.pipelines.daily_etl"
 
 
-# req: user_guide/orchestration/running_jobs/run-job-rest-name, architecture/contracts/internal-api-contract
+# req: user_guide/orchestration/running_jobs/run-job-rest-name
+# arch: designs/api/internal-api-contract
 async def test_run_job_bare_name_resolves_registered_entrypoint(orch_ctx):
     """A bare name must look up the registered job's entrypoint, not reuse the name."""
     await register_job(name="my_pipeline", entrypoint=_SAMPLE_TASK)

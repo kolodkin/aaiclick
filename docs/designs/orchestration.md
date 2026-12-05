@@ -1,7 +1,7 @@
 aaiclick Orchestration Backend Specification
 ---
 
-Topology, deployment modes, execution layers and DB models: `docs/architecture/topology.md`, `docs/architecture/data_model.md`.
+Topology, deployment modes, execution layers and DB models: `docs/designs/architecture.md`.
 
 Internal design reference, not published on the docs site. User guide: [docs/user_guide/orchestration/](../user_guide/orchestration/index.md).
 
@@ -9,7 +9,7 @@ Internal design reference, not published on the docs site. User guide: [docs/use
 
 **Implementation**: `aaiclick/orchestration/decorators.py`
 
-<!-- req: retry-resets-to-pending -->
+<!-- design: retry-resets-to-pending -->
 `@task`, `@job` and `job_test` / `ajob_test` are user API: [Tasks and Jobs](../user_guide/orchestration/tasks_and_jobs.md). A failure with retries left resets the task to `PENDING` with `attempt` incremented.
 
 # Runners & Entry Types
@@ -19,10 +19,10 @@ Internal design reference, not published on the docs site. User guide: [docs/use
 Three orthogonal dials:
 
 - **image source** (per *task*, chosen by the user) — `NULL` (host subprocess), `prebuilt` (a named image) or `build` (built from the repo).
-- **runner** (per *worker*, chosen by the deployment) — `docker` or `kubernetes`: container or Pod. See [Worker runner](../architecture/topology.md#worker-runner).
-- **entry type** (per *task*) — `module` (import and run a Python entrypoint, default), `shell` (a literal argv) or `jvm` (a Java class name resolved by the `aaiclick-task-api` shim inside the image — `docs/designs/java-sdk.md`).
+- **runner** (per *worker*, chosen by the deployment) — `docker` or `kubernetes`: container or Pod. See [Worker runner](architecture.md#worker-runner).
+- **entry type** (per *task*) — `module` (import and run a Python entrypoint, default), `shell` (a literal argv) or `jvm` (a Java class name resolved by the `aaiclick-task-api` shim inside the image — `docs/designs/task_interface.md`).
 
-<!-- req: entry-types-compose -->
+<!-- design: entry-types-compose -->
 They compose freely: a `shell` task means "run this argv, success = exit 0" on a host subprocess, container or Pod alike. `jvm` tasks are container-only.
 
 ## Image source
@@ -36,7 +36,7 @@ The image is a **task** property: nullable `tasks.image_source` JSON (`build` or
 | `build`    | git repo → `aaiclick-job:<sha>` image built from `git clone` + `docker buildx build` on buildkitd | build task in the graph |
 | `prebuilt` | `image="python:3.12"` run verbatim, no build stage                                                | never                   |
 
-<!-- req: selecting-image-source -->
+<!-- design: selecting-image-source -->
 **Selecting a source.** The user names the source and nothing else: `image=` (`run-job --image`, or `register-job --image` as default) for prebuilt; `build=True` (`--build`) for a git build, modified by `git_remote` / `git_sha` / `git_branch` / `dockerfile`. Each modifier falls through to the registration's default, then the remote's branch head (the working tree only when the remote is unknown too). Defaults resolve **at submission**, so `image_source` always names a concrete commit. `image` and the build fields are **mutually exclusive** (`runner_config.py`, `docker_config.py`). First match wins:
 
 1. run `image` → `prebuilt`
@@ -47,13 +47,13 @@ The image is a **task** property: nullable `tasks.image_source` JSON (`build` or
 
 A run cannot turn a containerized registration back into a subprocess.
 
-<!-- req: child-image-inheritance -->
-**Children.** `run_job` stamps the resolved source onto the **entry task**; dynamic children inherit the committing task's image unless they declare their own (`create_task(image=... / git_*=...)`). `jvm` tasks must declare their own (`docs/designs/java-sdk.md`). A shell/jvm parent's children may declare a build only from the parent's own `git_remote` (trusted, any scheme) or a prefix in the worker's `AAICLICK_CHILD_BUILD_REMOTES` (`https://` or `git@host:` only): the worker clones with its own git credentials, so the container must not name an arbitrary repo.
+<!-- design: child-image-inheritance -->
+**Children.** `run_job` stamps the resolved source onto the **entry task**; dynamic children inherit the committing task's image unless they declare their own (`create_task(image=... / git_*=...)`). `jvm` tasks must declare their own (`docs/designs/task_interface.md`). A shell/jvm parent's children may declare a build only from the parent's own `git_remote` (trusted, any scheme) or a prefix in the worker's `AAICLICK_CHILD_BUILD_REMOTES` (`https://` or `git@host:` only): the worker clones with its own git credentials, so the container must not name an arbitrary repo.
 
-<!-- req: build-task-injection -->
+<!-- design: build-task-injection -->
 **Build tasks.** Commit points inject one **ordinary build task** per distinct image identity (`sha256(git_remote, git_sha, dockerfile)`), host-pinned (`image_source=NULL`) and wired `build >> dependent` for every task on that image — the scheduler's dependency filter already guarantees no task is claimed before its image exists. Submission reads no build env; the **worker** running the build task picks the mode from two mutually exclusive variables:
 
-<!-- req: build-modes -->
+<!-- design: build-modes -->
 | Env var                    | Mode     | Build body                                                                       | Launch path   |
 |----------------------------|----------|----------------------------------------------------------------------------------|---------------|
 | `AAICLICK_REGISTRY=<host>` | registry | registry-first (`buildx imagetools inspect` → done), else clone + build `--push` | `docker pull` |
@@ -65,10 +65,10 @@ A run cannot turn a containerized registration back into a subprocess.
 - Cross-job dedup is the registry (or daemon cache) itself: concurrent same-SHA jobs may double-build — wasteful but correct.
 - The container launch path never builds; it only derives the tag: `aaiclick-job:<sha>`, suffixed `-<dockerfile>` for a non-default Dockerfile, so two Dockerfiles at one commit are two images.
 
-<!-- req: buildkitd-builds -->
+<!-- design: buildkitd-builds -->
 **Builds run on buildkitd**, never on the host daemon: the build task drives the buildx remote driver at `AAICLICK_BUILDKIT_ADDR` (one builder per address + TLS settings, created on first use; optional `AAICLICK_BUILDKIT_TLS_{CACERT,CERT,KEY}`). Clone, default-Dockerfile scaffolding and push credentials stay in the worker; Dockerfile steps run in buildkitd's sandbox and see neither the worker's env nor `docker.sock`. `AAICLICK_PIP_INDEX_URL` / `AAICLICK_PIP_EXTRA_INDEX_URL` may carry a token, so they reach builds as BuildKit secrets (`pip_index_url`, `pip_extra_index_url`), never build-args. buildkitd does not know dockerd's `host-gateway`, so the worker resolves it in `AAICLICK_DOCKER_BUILD_ADD_HOST` to the bridge gateway IP. With `AAICLICK_GITHUB_APP_ID` + `AAICLICK_GITHUB_APP_PEM_FILE` set, a `github.com` clone (`execution/github_app.py`) mints an installation token per build — that repo only, `contents: read` — and passes it to the `git fetch` alone, through git's environment; it never reaches argv, the remote URL or buildkitd. If GitHub will not issue one, the clone proceeds without credentials under a logged warning; an unusable key fails the build. The compose stack and helm chart run a rootless buildkitd; the helm chart also confines its egress with a NetworkPolicy.
 
-<!-- req: private-repo-split -->
+<!-- design: private-repo-split -->
 **Private repos: the submitter resolves, the worker clones.** Git touches the remote twice, and each side uses its own access:
 
 | Step                               | Where                                  | Credentials                               |
@@ -80,18 +80,18 @@ A run cannot turn a containerized registration back into a subprocess.
 - The App key lives on the worker alone. Giving it to the API server too would put a key that can read every installed repo on the most exposed process, to save typing `--git-sha`.
 - Consequence: the API server and scheduler cannot resolve a private branch; they need an explicit `git_sha`. The upgrade path, if that ever matters, is a git credential helper command wired into the images, which covers every git call.
 
-<!-- req: worker-prerequisites -->
-**Worker prerequisites** beyond the [Worker runner](../architecture/topology.md#worker-runner) table (every `build` also needs `AAICLICK_BUILDKIT_ADDR`):
+<!-- design: worker-prerequisites -->
+**Worker prerequisites** beyond the [Worker runner](architecture.md#worker-runner) table (every `build` also needs `AAICLICK_BUILDKIT_ADDR`):
 
 - **`docker`** — Docker daemon + CLI (`AAICLICK_DOCKER_BIN`, default `docker`) on every worker that may run the job, to `docker run` tasks and `--load` local builds.
 - **`kubernetes` + `build`** — **requires `AAICLICK_REGISTRY`** (startup rejects `AAICLICK_LOCAL_BUILD`; a missing registry fails the build task). The build task needs the docker CLI with buildx but no daemon; the Pod pulls from the registry.
 - **`kubernetes` + `prebuilt`** — no Docker; only cluster access (`kubectl`), the cluster pulls the image.
 - **unset** — no Docker; subprocess tasks only, and a container task fails with a message naming the variable.
 
-<!-- req: builder-preflight -->
+<!-- design: builder-preflight -->
 After the cache check, a `build` preflights the builder (`docker buildx inspect --bootstrap`): a missing CLI, failed `buildx create`, unset `AAICLICK_BUILDKIT_ADDR` or unreachable buildkitd fails with an actionable error. Nothing falls back to the host daemon.
 
-<!-- req: default-dockerfile -->
+<!-- design: default-dockerfile -->
 **Default Dockerfile.** When `dockerfile` is unset and the checkout has none, the build task writes a default (`execution/docker_scaffold.py`, from the detected root manifest) plus a `.dockerignore` for `.git` if the repo has none: a thin layer on `BASE_IMAGE` that copies the repo to `/src` and runs the install step the manifest calls for (`docs/user_guide/orchestration/runners.md` "Default Dockerfile"). Entrypoints import from there, so each directory on an entrypoint's path must be an importable package name.
 
 - `BASE_IMAGE` is a build-arg forwarded on every build: `AAICLICK_BASE_IMAGE` on the worker (rc workers whose release tag is not promoted yet, dev installs), else `ghcr.io/kolodkin/aaiclick:v<worker's version>`. buildkitd pulls it, so a locally built base must be pushed to a registry first.
@@ -107,10 +107,10 @@ After the cache check, a `build` preflights the builder (`docker buildx inspect 
 
 **Implementation**: `aaiclick/orchestration/execution/execution_worker.py`
 
-<!-- req: worker-main-loop -->
+<!-- design: worker-main-loop -->
 Polls for tasks, executes, updates status. Handles registration, heartbeats (30s), graceful shutdown and per-task lifecycle creation.
 
-<!-- req: stop-between-iterations -->
+<!-- design: stop-between-iterations -->
 `local_runtime` stops its worker with a `stop` event (also set by SIGTERM and a
 STOPPING heartbeat), not a cancel: the loop ends between iterations, so a claim
 in progress and its task finish first. Only a worker still busy after
@@ -122,7 +122,7 @@ raises aiosqlite's `ResourceWarning` wherever the process happens to be.
 
 Constants live in `models.py`.
 
-<!-- req: worker-liveness -->
+<!-- design: worker-liveness -->
 1. **`WORKER_TIMEOUT` is 10 minutes** — long enough that a live worker is never swept. Trade-off: a dead worker's tasks wait that long before takeover.
 2. **Worker self-stop.** A worker stops itself when a heartbeat reports it STOPPED (the conditional update matched no row) or its last successful heartbeat is older than `SELF_STOP_AFTER` (80% of `WORKER_TIMEOUT`). It aborts its running task without reporting it, exits, and rejoins only as a new `execution_workers` row. Since `SELF_STOP_AFTER < WORKER_TIMEOUT`, a worker cut off from the DB has stopped by the time it is swept.
 3. **Heartbeat never revives a STOPPED worker** — it updates only where `status != STOPPED`. This depends on rule 2, or a revived worker keeps running unseen.
@@ -133,8 +133,8 @@ Constants live in `models.py`.
 
 **Implementation**: `aaiclick/orchestration/execution/claiming.py`
 
-<!-- req: task-claiming -->
-Atomically claims the oldest pending task whose dependencies are all satisfied, moving its job PENDING→RUNNING on first claim (per-backend strategy: [Deployment Modes](../architecture/topology.md#deployment-modes)).
+<!-- design: task-claiming -->
+Atomically claims the oldest pending task whose dependencies are all satisfied, moving its job PENDING→RUNNING on first claim (per-backend strategy: [Deployment Modes](architecture.md#deployment-modes)).
 
 # Job Management
 
@@ -142,25 +142,25 @@ Atomically claims the oldest pending task whose dependencies are all satisfied, 
 
 Queries live in `jobs/`; cancel and clear in `execution/claiming.py`.
 
-<!-- req: cancel-and-clear -->
+<!-- design: cancel-and-clear -->
 What cancel and clear do: [Managing Jobs](../user_guide/orchestration/managing_jobs.md).
 Cancel updates the job and every non-terminal task in one transaction; clear
 bumps each reset task's `run_epoch`, so an in-flight worker's late writes are
 rejected.
 
-<!-- req: cancel-detection -->
+<!-- design: cancel-detection -->
 Workers detect cancellation by polling task status. **Known limitation**: CPU-bound tasks don't interrupt until they yield.
 
 # Registered Jobs
 
 **Implementation**: `aaiclick/orchestration/registered_jobs.py`
 
-<!-- req: registered-job-catalog -->
+<!-- design: registered-job-catalog -->
 Catalog of known jobs, separate from runs. Each entry stores entrypoint, optional cron schedule, default kwargs, preservation-mode default and enabled flag. Re-registering needs `replace=True`; enable/disable recompute `next_run_at`. Unregistering deletes the entry and nulls `registered_job_id` on its past runs.
 
 ## Preservation Config Precedence
 
-<!-- req: preservation-precedence -->
+<!-- design: preservation-precedence -->
 `factories.py` resolves `preservation_mode` through the chain in
 [Running Jobs — Preservation modes](../user_guide/orchestration/running_jobs.md#preservation-modes);
 `create_job()` follows it like `run_job()`. `None` at a level falls through to
@@ -169,12 +169,12 @@ override it.
 
 ## run_job
 
-<!-- req: run-job-links-registration -->
+<!-- design: run-job-links-registration -->
 Links to the `RegisteredJob` matching `name` if one exists (merging `kwargs` over its `default_kwargs`); otherwise runs standalone with `registered_job_id=None`. Creates a `MANUAL` Job plus its entry Task. Mode semantics: [ObjectContext — Preservation Modes](../user_guide/object_context.md#preservation-modes).
 
 ## Cron Scheduling
 
-<!-- req: cron-scheduling -->
+<!-- design: cron-scheduling -->
 `BackgroundWorker` polls enabled jobs with `next_run_at <= NOW()` (~10s). Optimistic locking on `next_run_at` prevents duplicates; once the lock commits, each run goes through `run_job(run_type="SCHEDULED")`, so registration config (preservation mode, runner, image source) applies as for a manual run. Cron is parsed by `croniter`; `next_run_at` is recomputed on registration, enable, and after each run.
 
 # CLI
@@ -187,7 +187,7 @@ Worker and server commands are user-facing: [Deployment — Workers](../user_gui
 
 **Implementation**: `aaiclick/orchestration/operators.py`
 
-<!-- req: operator-tasks -->
+<!-- design: operator-tasks -->
 `map()` and `reduce()` return an **expander** task that fans out at runtime; the names below are the tasks it adds to the job graph.
 
 | Task                                                | Role                                                                                          |
@@ -200,7 +200,7 @@ Worker and server commands are user-facing: [Deployment — Workers](../user_gui
 
 ## reduce()
 
-<!-- req: reduce-layers -->
+<!-- design: reduce-layers -->
 The callback contract is in [Parallel Operators](../user_guide/orchestration/parallel_operators.md). All layer Objects and tasks are created at once; each layer depends on the previous.
 
 ```
@@ -209,15 +209,15 @@ Layer 1  input=⌈N/P⌉  tasks=⌈.../P⌉ → layer_1_obj
 …continues until 1 row remains
 ```
 
-<!-- req: reduce-empty-raises -->
+<!-- design: reduce-empty-raises -->
 Empty input raises `TypeError("reduce() of empty sequence with no initial value")`.
 
-<!-- req: expander-hold -->
+<!-- design: expander-hold -->
 Consumers of the expander wait for every layer: the expander's data is the `_finalize` task after the last layer, and registering returned tasks copies every edge leaving the expander (or its group) onto `_finalize` (`execution/runner.py`). A group consumer stays a group edge, so members it gains later are held too. The same hold applies to any `task_result` whose data is one of its returned tasks.
 
 ## Graph Frame
 
-<!-- req: graph-frame -->
+<!-- design: graph-frame -->
 Each call draws as one frame in the job graph:
 
 - `map()` / `foreach()` / `reduce()` put the expander in a `map` / `foreach` / `reduce` group at definition time.
@@ -235,7 +235,7 @@ The frame is linked only through membership (`group_id` / `parent_group_id`), so
 
 **Implementation**: `aaiclick/orchestration/lifecycle/`
 
-<!-- req: lifecycle-refs -->
+<!-- design: lifecycle-refs -->
 In distributed mode, Object table lifecycle lives in three PostgreSQL tables:
 
 | Table                | PK                         | Purpose                                      |
@@ -266,7 +266,7 @@ ExecutionWorker Process (spawns child per task)
 
 ## Pin Lifecycle
 
-<!-- req: pin-lifecycle -->
+<!-- design: pin-lifecycle -->
 Only at runtime — when a producer returns an Object — are both the `table_name` and the upstream `task_id` known; the consumers are found through the dependencies table. This is the only point where the table→task mapping exists.
 
 ```
@@ -286,21 +286,21 @@ Task C fails
 All consumers succeeded or settled → 0 pin_refs, 0 run_refs → eligible for cleanup
 ```
 
-<!-- req: child-pins -->
+<!-- design: child-pins -->
 Dynamic children (map / reduce parts) exist only after their parent has pinned, so registering returned tasks pins each child on every ephemeral table its kwargs reference. The child releases them like any consumer.
 
 ## OrchLifecycleHandler
 
 **Implementation**: `aaiclick/orchestration/orch_context.py`
 
-<!-- req: pin-fanout-edges -->
+<!-- design: pin-fanout-edges -->
 Uses `task_id` as the `context_id` of context_refs. Pin fans out to consumers one dependency hop away through all four edge shapes (`dependency_graph.py`). A consumer releases all its pin_refs once its function returns successfully, including pins on tables it never reads (ordering edges).
 
 ## BackgroundWorker
 
 **Implementation**: `aaiclick/orchestration/background/background_worker.py`
 
-<!-- req: background-passes -->
+<!-- design: background-passes -->
 Runs these passes every `poll_interval` (default 10s), in order:
 
 1. **Failure / cancelled cleanup** — drops refs of failed and cancelled runs and settles them. Failure runs first: its fail-fast sweep cancels group siblings, which the cancelled pass then settles in the same cycle.
@@ -310,10 +310,10 @@ Runs these passes every `poll_interval` (default 10s), in order:
 5. **Job scheduling** — creates runs for registered jobs whose `next_run_at` is due.
 6. **Sandbox files** — submits every `@job` of a pending sandbox file once.
 
-<!-- req: failing-pass-isolated -->
+<!-- design: failing-pass-isolated -->
 One failing pass (e.g. a DB restart) is logged and does not stop the loop or the other passes.
 
-<!-- req: background-shares-engine -->
+<!-- design: background-shares-engine -->
 Uses the caller's `orch_context` engine and CH client and owns neither: `local_runtime`
 starts it in the server's context, `background start` in its own. The scheduled-run and
 sandbox-run passes nest an `orch_context` only for a fresh task registry.
@@ -324,7 +324,7 @@ Views share the underlying ClickHouse table with their source Object, which inte
 
 **`table_run_refs` is a set, not a counter.** The PK `(table_name, run_id)` allows one row per table per run (`INSERT … ON CONFLICT DO NOTHING`). A second `incref` in the same run is a no-op; the matching `decref` still deletes the one row.
 
-<!-- req: view-lifecycle -->
+<!-- design: view-lifecycle -->
 **Views do not own lifecycle refs.** Only the source Object that registered the table (and actually inserted the `table_run_refs` row) issues the matching `decref`, so a View's `__del__` cannot delete the source's run_ref while the source is still alive.
 
 **Within a task**, a View holds a Python reference to its source, keeping it alive as long as the View is. When the View is GC'd and the source has no other refs, the source is GC'd too and its `decref` fires normally.
@@ -346,21 +346,21 @@ The deserialized source owns its ref and issues a normal `decref` at `task_scope
 
 # Operation Provenance (Oplog)
 
-With `object_context(oplog=...)` active, every Object operation in a task is logged. Spec: `docs/designs/oplog.md`.
+With `object_context(oplog=...)` active, every Object operation in a task is logged. Spec: `docs/designs/lineage.md`.
 
 # Task Logs
 
 **Implementation**: `aaiclick/orchestration/logging.py`
 
-<!-- req: task-logs-stream -->
+<!-- design: task-logs-stream -->
 Task stdout/stderr stream into the ClickHouse `task_logs` table every `LOG_FLUSH_INTERVAL` (2 s) with a running `seq` offset — long tasks are tailable live, and a killed run keeps everything flushed up to the last tick.
 
-<!-- req: task-log-rows -->
+<!-- design: task-log-rows -->
 - Only stdout/stderr are captured; `logging` is left alone, so a record reaches the log only if its handler writes there. A failing task prints its traceback to stderr.
 - Each row carries its `stream` (`stdout`/`stderr`, kept apart by separate pipes) and a per-line `created_at` (emit time, not flush time); the UI colors lines by keyword (`src/lib/logTone.ts`).
 - Rows are job-scoped: the background worker drops a job's `task_logs` with its `operation_log` on TTL expiry, so logs share the job's retention.
 
-<!-- req: log-sink-per-runner -->
+<!-- design: log-sink-per-runner -->
 Every entry type writes through one sink, so log reads hit one host-independent source wherever the task ran. `module` tasks feed it in-process; otherwise the host pumps the process's pipes:
 
 | Entry type | subprocess                        | docker                           | kubernetes                                          |
@@ -375,7 +375,7 @@ Host-side following is the default for every container entry type except `module
 
 ## Run registration
 
-<!-- req: run-registration -->
+<!-- design: run-registration -->
 Each attempt is a `task_runs` row keyed by a snowflake `run_id`, opened by a
 shared helper in `aaiclick/orchestration/execution/runner.py` that shell
 vehicles call at launch. Shell log rows carry a real `run_id`, so task-log
@@ -383,7 +383,7 @@ reads (latest `task_runs` row by default) work for them unchanged.
 
 ## Flushing from the worker parent
 
-<!-- req: shell-in-task-child -->
+<!-- design: shell-in-task-child -->
 The worker parent runs `orch_context()` but never queries ClickHouse, so it
 never opens the chdb session its children need. Shell tasks therefore run
 inside the same spawned task child module tasks use, which opens its own

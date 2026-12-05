@@ -1,6 +1,6 @@
 ---
 name: vmodel
-description: Use when a change alters behavior in this repo, before writing its doc, test or code; when adding or changing a test (pytest, vitest or `test_e2e/`); and when adding or editing a page under `docs/user_guide/`, `docs/architecture/` or `docs/designs/`.
+description: Use when a change alters behavior in this repo, before writing its doc, test or code; when adding or changing a test (pytest, vitest or `test_e2e/`); and when adding or editing a page under `docs/user_guide/` or `docs/designs/`.
 ---
 
 # V-model
@@ -12,9 +12,9 @@ work into tasks, each task follows both.
 
 | Layer          | Doc of record                                                   | Test layer  | Proved in                                                                                                                  |
 |----------------|-----------------------------------------------------------------|-------------|----------------------------------------------------------------------------------------------------------------------------|
-| User           | `docs/user_guide/` (published)                                  | Acceptance  | `aaiclick/**/examples/` (checked output), `test_e2e/`, tests that use only `from aaiclick import ...`                       |
-| Architecture   | `docs/architecture/`                                            | System      | `aaiclick/server/**`, `aaiclick/internal_api/**`, `aaiclick/test_cli.py`; `server/` and `internal_api/` run on both backends (`test-local`, `test-dist`), root tests on local only |
-| Design         | `docs/designs/`                                                 | Integration | `aaiclick/**/test_*.py`, `src/**/*.test.ts(x)`                                                                             |
+| User           | `docs/user_guide/` (published), `req:` markers                  | Acceptance  | `aaiclick/**/examples/` (checked output), `test_e2e/`, tests that use only `from aaiclick import ...`                       |
+| Architecture   | `docs/designs/`, `arch:` markers                                | System      | `aaiclick/server/**`, `aaiclick/internal_api/**`, `aaiclick/test_cli.py`; `server/` and `internal_api/` run on both backends (`test-local`, `test-dist`), root tests on local only |
+| Design         | `docs/designs/`, `design:` markers                              | Integration | `aaiclick/**/test_*.py`, `src/**/*.test.ts(x)`                                                                             |
 | Implementation | the module's docstring (Python) or leading comment (TypeScript) | Unit        | the test file beside the module, no ID                                                                                     |
 
 Outside the V, with no IDs: `docs/contributor/` (testing, debugging, technical
@@ -24,10 +24,20 @@ User and Architecture share tests: a public-API test that already walks an
 architecture statement (a result on both backends, a table name) names both
 IDs. No other pair shares.
 
+## Docs layout
+
+The published guide stays in `docs/user_guide/` and holds only requirements.
+`docs/designs/` holds architecture and design together, one page per topic:
+a page states its rules (`arch:`) and its mechanics (`design:`) side by
+side. `architecture.md` and `api.md` are the project scope. A page splits
+only past the band of "Grow the docs; split late".
+
 The docs root is `docs/`: `user_guide/object/views/chained-where` is defined in
 `docs/user_guide/object/views.md` as `<!-- req: chained-where -->`, and named by a
 test as `# req: user_guide/object/views/chained-where` (`//` in TypeScript),
-directly above the test function.
+directly above the test function. `designs/auth/auth-scope` is defined in
+`docs/designs/auth.md` as `<!-- arch: auth-scope -->` and named as
+`# arch: designs/auth/auth-scope`.
 
 ## Steps
 
@@ -54,9 +64,11 @@ tags, and fails when:
 - a tag names an ID with no marker;
 - a marker has no tag;
 - a page defines the same slug twice, a slug is not kebab-case, or a
-  `<!-- req` comment is malformed (inline, wrong case);
+  marker comment is malformed (inline, wrong case);
+- a tag's keyword differs from its marker's, a `req:` marker sits outside
+  `user_guide/`, or an `arch:` or `design:` marker sits outside `designs/`;
 - a tag sits outside its layer's test roots: `aaiclick/` or `test_e2e/` for
-  user and architecture, `aaiclick/` or `src/` for design. The roots are
+  `req:` and `arch:`, `aaiclick/` or `src/` for `design:`. The roots are
   wider than "Proved in" (the user and architecture layers share tests);
   placing a test inside its "Proved in" location is the author's job.
 
@@ -72,7 +84,7 @@ untagged.
   style), not `# Decisions` or `# Trade-offs`.
 - One fact, one layer: state it at the highest layer it belongs to (what a
   user can observe goes in `user_guide/`), and have lower layers link up and
-  add only their own detail — the rule behind it in `architecture/`, the
-  mechanism in `designs/`. A repeated sentence across layers is a bug.
+  add only their own detail — the rule behind it as an `arch:` statement, the
+  mechanism as a `design:` one, both in `designs/`. A repeated sentence across layers is a bug.
 - Tests: the `python-testing-style` skill; fixtures and the chdb session
   constraint are in `docs/contributor/testing.md`.

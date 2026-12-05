@@ -171,7 +171,7 @@ def create_task(
     unused (``entrypoint`` is stored as an empty string). For
     ``entry_type="jvm"``, ``callback`` is a Java class name resolved by the
     ``aaiclick-task-api`` shim inside the task's container image (spec:
-    docs/designs/java-sdk.md).
+    docs/designs/task_interface.md).
 
     The parameters mirror the Task Interface's ``task`` fields
     (docs/user_guide/task_interface.md, "Task fields").

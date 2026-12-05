@@ -176,7 +176,7 @@ async def test_object_context_always_creates_local_lifecycle():
         assert await obj.data() == [1, 2, 3]
 
 
-# req: designs/object_context/managed-resources
+# design: designs/object/managed-resources
 async def test_nested_object_context_restores_outer_resources():
     """An inner ``object_context()`` sets its own resources and resets each on exit."""
     async with object_context():

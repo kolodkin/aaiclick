@@ -84,7 +84,7 @@ Tier 2 replay needs a `FULL` run: `NONE` keeps only persistent tables. Modes and
 
 **Implementation**: `aaiclick/oplog/query_sandbox.py`
 
-<!-- req: tool-scope -->
+<!-- design: tool-scope -->
 Every tool takes `target_table` (plus `direction` / `max_depth`) and
 resolves its scope server-side from that table's lineage graph, so a caller
 cannot widen it:
@@ -104,12 +104,12 @@ async def lineage_query(sql: str, target_table: str, row_limit: int = 100, ...) 
 
 ```
 
-<!-- req: parse-tree-scoping -->
+<!-- design: parse-tree-scoping -->
 ClickHouse parses `lineage_query`'s SQL (`EXPLAIN AST`) and the check reads
 table position off the parse tree, so scoping is positive: anything in
 table position that is not a graph table is rejected. Safety rails:
 
-<!-- req: safety-rails -->
+<!-- design: safety-rails -->
 - **Read-only** — anything but `SELECT` is rejected
 - **Scoped** — every table position must name a graph table. Table
   functions (`merge`, `remote`, `url`, `file`, `cluster`) are rejected
@@ -131,7 +131,7 @@ table position that is not a graph table is rejected. Safety rails:
 
 ## Tool Result Types
 
-<!-- req: tool-result-types -->
+<!-- design: tool-result-types -->
 Pydantic models, so they serialize through MCP unchanged. A refused query
 raises `SandboxError` with a `kind` (`not_select`, `out_of_scope`,
 `invalid_argument`), mapped to `Invalid`; a target with no lineage, or a
@@ -152,3 +152,52 @@ misleading the debugger.
 The interactive approach is strictly more powerful: Tier 1 is the zero-cost
 path, Tier 2 the full-fidelity one, and the agent picks per question. No
 strategies to produce, no populations to classify, no planners to write.
+
+# Operation Log (oplog)
+
+Storage and cleanup data model: `docs/designs/architecture.md`.
+
+**Implementation**: `aaiclick/oplog/`
+
+Operation provenance captured inside ClickHouse, with zero AI dependencies:
+every object created or transformed is recorded for lineage tracing and
+debugging.
+
+# Recording
+
+**Implementation**: `aaiclick/oplog/oplog_api.py`
+
+<!-- design: recording -->
+Recording delegates to the active lifecycle handler. Under a bare
+`object_context()` (local mode) it is a no-op. Inside a task, the
+orchestration handler enqueues each record on the same FIFO queue as
+incref/decref, and the queue's consumer writes it straight to
+`operation_log` — one best-effort row per message, no buffer. Table creation
+enqueues the `table_registry` row the same way.
+
+# Instrumentation Points
+
+<!-- design: instrumentation-points -->
+| Operation                           | `operation`              | `kwargs`                                                     |
+|-------------------------------------|--------------------------|--------------------------------------------------------------|
+| `create_object()`                   | (none — registry only)   | —                                                            |
+| `create_object_from_value()`        | `"create_from_value"`    | `{}`                                                         |
+| Binary operators                    | `"+"`, `"-"`, etc.       | `{"left": ..., "right": ...}`; a literal operand is left out |
+| Aggregations, `nunique`, `group_by` | `"sum"`, `"group_by"`, … | `{"source": ...}`                                            |
+| `isin`                              | `"isin"`                 | `{"source": ..., "other": ...}`                              |
+| `join`                              | `"join"`                 | `left`, `right`, `left_on`, `right_on`, `how`                |
+| `concat`                            | `"concat"`               | `{"source_0": ..., "source_1": ..., ...}`                    |
+| `insert`                            | `"insert"`               | `{"source": ..., "target": ...}`                             |
+| `copy()`                            | `"copy"`                 | `{"source": ...}`                                            |
+
+<!-- design: registry-only-create -->
+`create_object()` only registers the table, never records an operation, to
+avoid double-counting — the higher-level function records the operation that
+produced the table.
+
+# Graph Queries
+
+<!-- design: graph-traversal -->
+Graph traversal over `operation_log` by recursive CTE traces upstream
+lineage; the MCP server exposes the graph to agents — see
+[Agent Tools](#agent-tools).

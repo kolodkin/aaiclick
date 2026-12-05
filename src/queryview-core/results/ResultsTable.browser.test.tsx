@@ -11,14 +11,14 @@ function renderTable(values: string[]) {
   return render(<ResultsTable columns={["v"]} rows={values.map((v) => [v])} shownIdx={[0]} testid="grid" />);
 }
 
-// req: designs/ui/cell-popup
+// design: designs/ui/cell-popup
 test("only a value too wide for its column gets the popup button", async () => {
   const screen = renderTable(["short", LONG_TEXT, "two\nlines"]);
   await expect.element(screen.getByTestId("grid")).toBeInTheDocument();
   expect(screen.getByTestId("cell-expand").elements()).toHaveLength(2);
 });
 
-// req: designs/ui/cell-popup
+// design: designs/ui/cell-popup
 test("JSON opens as a tree with a Raw toggle; Close dismisses it", async () => {
   const screen = renderTable([JSON_VALUE]);
   await screen.getByRole("button", { name: "Open v value" }).click();
@@ -34,7 +34,7 @@ test("JSON opens as a tree with a Raw toggle; Close dismisses it", async () => {
   await expect.element(screen.getByTestId("cell-data-modal")).not.toBeInTheDocument();
 });
 
-// req: designs/ui/cell-popup
+// design: designs/ui/cell-popup
 test("plain text opens wrapped and raw; the backdrop dismisses it", async () => {
   const screen = renderTable([LONG_TEXT]);
   await screen.getByTestId("cell-expand").click();

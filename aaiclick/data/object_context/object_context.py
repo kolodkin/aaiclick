@@ -367,7 +367,7 @@ async def create_object(
     if schema.location is not None:
         # Located Object: a pointer over files in object storage or on local
         # disk. No credentials here — ClickHouse resolves them
-        # (docs/designs/blob_storage.md).
+        # (docs/designs/object.md).
         if is_url(schema.location):
             assert schema.format is not None
             blob_engine = "AzureBlobStorage" if is_az_url(schema.location) else "S3"

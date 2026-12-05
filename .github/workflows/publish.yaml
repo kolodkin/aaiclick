@@ -488,7 +488,7 @@ jobs:
 
   publish-java:
     # aaiclick-task-api to Maven Central on the same tag — lockstep with the
-    # Python package (spec: docs/designs/java-sdk.md "Publishing").
+    # Python package (spec: docs/designs/task_interface.md "Publishing").
     needs: [publish]
     uses: ./.github/workflows/_publish-java-reusable.yaml
     with:

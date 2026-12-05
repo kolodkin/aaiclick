@@ -16,7 +16,9 @@ from aaiclick.orchestration.orch_context import task_scope
 from aaiclick.orchestration.sql_context import get_sql_session
 
 
-# req: user_guide/lineage/operation-log, architecture/data_model/internal-databases, designs/oplog/recording, designs/oplog/instrumentation-points
+# req: user_guide/lineage/operation-log
+# arch: designs/architecture/internal-databases
+# design: designs/lineage/recording, designs/lineage/instrumentation-points
 async def test_oplog_writes_on_operation(orch_ctx):
     """Operations are written to operation_log with correct metadata."""
     async with task_scope(task_id=42, job_id=99, run_id=420):
@@ -82,7 +84,9 @@ def test_oplog_record_rejects_non_string_kwarg():
         oplog_record_sample("t_x", "op", kwargs={"limit": 100})  # type: ignore[dict-item]
 
 
-# req: user_guide/lineage/operation-log, architecture/data_model/internal-databases, designs/oplog/instrumentation-points
+# req: user_guide/lineage/operation-log
+# arch: designs/architecture/internal-databases
+# design: designs/lineage/instrumentation-points
 async def test_concat_records_kwargs(orch_ctx):
     """Concat records source tables as kwargs (source_0, source_1)."""
     async with task_scope(task_id=1, job_id=1, run_id=100):
@@ -109,7 +113,7 @@ async def _insert_into(a: Object, b: Object) -> Object:
     return a
 
 
-# req: designs/oplog/instrumentation-points
+# design: designs/lineage/instrumentation-points
 @pytest.mark.parametrize(
     "build, operation, expected",
     [
@@ -142,7 +146,7 @@ async def test_operation_records_its_input_tables(orch_ctx, build, operation, ex
     assert [dict(r[0]) for r in rows] == [{key: tables[role] for key, role in expected.items()}]
 
 
-# req: designs/oplog/registry-only-create
+# design: designs/lineage/registry-only-create
 async def test_table_creation_records_one_operation(orch_ctx):
     """``create_object()`` registers the table; only the caller's operation is logged."""
     async with task_scope(task_id=3, job_id=3, run_id=300):
