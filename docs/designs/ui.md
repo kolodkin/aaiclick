@@ -115,7 +115,7 @@ task's own inputs and result, each row opening in the job's Data tab.
 
 **Implementation**: `src/components/ScopeData.tsx`
 
-What the listing and object view show: [UI — Data](../user_guide/ui.md#data). The job and task Data tabs share this body; a job scope lists its tasks' values before its objects (`ui.md` — "Task Values"), and opening a task row renders the stored JSON as one cell of the same `ResultsTable`, with no paging or pickers.
+What the listing and object view show: [UI — Data](../user_guide/ui.md#data). The job and task Data tabs share this body; a job scope lists its tasks' values before its objects ("Task Values" below), and opening a task row renders the stored JSON as one cell of the same `ResultsTable`, with no paging or pickers.
 
 The object view is QueryView's explorer over one object: its pickers are fed
 from `GET /objects/{name}[?job=…]`; an order-by change re-runs
@@ -225,9 +225,8 @@ for unknown routes (SPA fallback): one process, one port, no CORS.
 
 # Data layer
 
-REST is the sole source of truth. Hooks refetch when the server signals a
-change over `/api/v0/events` (see [Live updates](#live-updates)), and fall back
-to a 2 s `refetchInterval` only while that stream is down.
+REST is the sole source of truth; hooks refetch on the change signal
+([Live updates](#live-updates)).
 
 No global store: the `?p=` URL param drives which view mounts, React Query owns
 server state, and component state holds only UI ephemera.
@@ -272,8 +271,7 @@ export type JobView = S["JobView"];
 export type TaskLogs = S["TaskLogsView"];   // bridge a server name diff
 ```
 
-Generating the shapes keeps `types.ts` in lock-step with the server (it used to
-be hand-typed and drifted silently). Generated types are erased at build time,
+Generating the shapes keeps `types.ts` in lock-step with the server. Generated types are erased at build time,
 so `schema.ts`'s size costs nothing in the bundle. The shim also absorbs what
 codegen can't express: the `TaskLogs → TaskLogsView` rename and the `Page<T>`
 generic (FastAPI emits a concrete `Page_JobView_`, … per instantiation).
@@ -496,7 +494,7 @@ kept in ClickHouse but not yet reachable from the UI — see `future.md`.
 Two prompt-driven SPA modes (`@data`, `@dashboard`) and the
 `internal_api` verbs behind them, exposed through REST, MCP and CLI like every
 other command. The rendering kernel comes from QueryView; everything else is
-aaiclick's own.
+aaiclick's own. The two views are described under "Modes".
 
 # QueryView Coupling
 
@@ -689,7 +687,7 @@ panel whose selector is unchosen is held back. `save_dashboard` rejects
 
 <!-- design: surfaces -->
 - **REST** (`/viewer` prefix, the objects router's dependencies):
-  `POST /query` (raw ClickHouse text, no parse / re-serialise on the server),
+  `POST /query`,
   `GET|PUT|DELETE /dashboards[/{name}]`, `POST /dashboards/{name}:run`,
   `POST /runqueries`. Any user may read and run; members and
   admins save; nothing here drops data.
@@ -698,9 +696,7 @@ panel whose selector is unchosen is held back. `save_dashboard` rejects
 - **CLI**: `data query <object> [--scope job:<ref>] [--where EXPR] [--fields
   a,b] [--order-by col:desc]`, `view dashboards list|get|save|delete|run`.
 
-# Frontend
-
-The object view (`@data`, a job's Data tab) and `@dashboard` are described under "Modes".
+## Local and distributed mode
 
 Local mode (`python -m aaiclick local start`) runs the API and workers in one
 process, so the viewer's ClickHouse access nests into the runtime context and

@@ -436,7 +436,7 @@ def _cp_targets(calls: list[list[str]]) -> list[str]:
 
 # req: user_guide/task_interface/same-files-every-runner
 # arch: designs/architecture/execution-layers
-# design: designs/orchestration/run-registration, designs/task_interface/transport-per-runner, designs/orchestration/pod-logs
+# design: designs/orchestration/run-registration, designs/task_interface/transport-per-runner
 async def test_run_shell_pod_full_lifecycle(shell_pod):
     run = shell_pod.start()
     await asyncio.sleep(0)
@@ -579,7 +579,7 @@ async def test_run_shell_pod_copy_in_failure_fails_the_task(shell_pod, monkeypat
     assert shell_pod.deleted == [_POD]
 
 
-# design: designs/orchestration/log-sink-per-runner, designs/task_interface/jvm-dispatch, designs/orchestration/pod-logs
+# design: designs/orchestration/log-sink-per-runner, designs/task_interface/jvm-dispatch
 async def test_run_shell_pod_jvm_logs_reach_task_logs(orch_ctx, monkeypatch, tmp_path):
     """End to end against the fake ``kubectl`` script: the jvm shim writes no
     logs itself, so the host registers the attempt once the task container

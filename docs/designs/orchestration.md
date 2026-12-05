@@ -29,7 +29,7 @@ They compose freely: a `shell` task means "run this argv, success = exit 0" on a
 
 **Implementation**: `aaiclick/orchestration/image_injection.py`
 
-The image is a **task** property: nullable `tasks.image_source` JSON (`build` or `prebuilt`); **`NULL` runs a host subprocess** on any worker. The job row carries no runner state, only the optional `resources` snapshot (`docs/designs/orchestration.md — "Kubernetes Runner"` "Configuration").
+The image is a **task** property: nullable `tasks.image_source` JSON (`build` or `prebuilt`); **`NULL` runs a host subprocess** on any worker. The job row carries no runner state, only the optional `resources` snapshot ("Configuration").
 
 | Source     | How                                                                                               | When built              |
 |------------|---------------------------------------------------------------------------------------------------|-------------------------|
@@ -451,7 +451,6 @@ starts, which the not-started deadline fails and deletes.
 A Pod may land on a different node, so a bind-mounted file handoff has no
 equivalent. The container writes a `remote_task_results` row — `success`,
 `result_ref` (the serialized task result) or `error` — that the host reads back.
-The Docker runner shares this transport.
 
 <!-- design: result-epoch-fencing -->
 The primary key is `(task_id, run_epoch)`. `run_epoch` is the fencing token
@@ -468,16 +467,6 @@ stay fenced as for every runner.
     `remote_task_results` row and, for module images, the `RUNNING` `task_runs`
     row `register_run` opens. Violating this reintroduces the double-write race
     the reaper invariant exists to prevent.
-
-# Logs: Pod streams to ClickHouse
-
-<!-- design: pod-logs -->
-Module Pods stream stdout/stderr into the ClickHouse `task_logs` table from
-inside the Pod, so `get_task_logs` reads them on the host with no node
-coordination. Shell Pods have no aaiclick harness, so the host follows `kubectl
-logs -f -c task` into `task_logs` once the task container runs, with
-`command_env` in the per-attempt Secret and `in.json` / `out.json` moved through
-the `io-in` / `io` helper containers — see `task_interface.md`.
 
 # The reconciler
 
@@ -643,16 +632,6 @@ at-least-once), or reads `out.json` if it is already done. Deadlines are
 unchanged by adoption. An outage longer than `WORKER_TIMEOUT` (10 min) still
 falls back to claim expiry and a retry; Pod-side claim renewal is in
 `future.md`.
-
-# Image build is shared
-
-<!-- design: k8s-build-needs-registry -->
-Kubernetes reuses the Docker build pipeline unchanged ("Image
-source"): the injected build task builds and pushes on the worker host, and the
-Pod pulls by tag. A `build` source therefore needs `AAICLICK_REGISTRY`:
-`execution-worker start` rejects `AAICLICK_LOCAL_BUILD` on a kubernetes worker,
-and a missing registry fails in the build task (prebuilt-only clusters need
-none).
 
 # Configuration
 
