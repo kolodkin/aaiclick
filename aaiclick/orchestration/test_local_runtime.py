@@ -100,7 +100,7 @@ async def test_local_runtime_rebuilds_when_the_marker_outlives_the_schema(monkey
     assert called == [True]
 
 
-# req: designs/orchestration/background-shares-engine
+# design: designs/orchestration/background-shares-engine
 async def test_local_runtime_opens_one_sql_engine(monkeypatch):
     """The BackgroundWorker runs inside the helper's ``orch_context`` and uses
     its engine, so a local server holds one connection pool on local.db —
@@ -117,7 +117,7 @@ async def test_local_runtime_opens_one_sql_engine(monkeypatch):
     assert spy.call_count == 1
 
 
-# req: designs/orchestration/stop-between-iterations
+# design: designs/orchestration/stop-between-iterations
 @local_only
 async def test_local_runtime_stops_its_worker_between_iterations(monkeypatch):
     """The block ends while the worker's claim has written but not committed.
@@ -155,7 +155,7 @@ async def test_local_runtime_stops_its_worker_between_iterations(monkeypatch):
     assert task.status == TASK_COMPLETED
 
 
-# req: designs/orchestration/stop-between-iterations
+# design: designs/orchestration/stop-between-iterations
 @local_only
 async def test_local_runtime_cancelled_while_stopping_still_cancels_its_worker(monkeypatch):
     """A lifespan cancelled during the stop grace period (server cancel, Ctrl-C)
@@ -199,7 +199,8 @@ async def _scheduled_runs(registered_job_id: int) -> int:
         ).scalar_one()
 
 
-# req: user_guide/orchestration/running_jobs/cron-scheduling, designs/orchestration/cron-scheduling
+# req: user_guide/orchestration/running_jobs/cron-scheduling
+# design: designs/orchestration/cron-scheduling
 async def test_local_runtime_creates_a_due_scheduled_run(orch_ctx, monkeypatch):
     """Local mode is one process: the BackgroundWorker polls inside the
     server's ``orch_context``, and the ``orch_context`` its schedule pass

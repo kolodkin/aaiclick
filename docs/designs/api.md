@@ -1,13 +1,18 @@
-Contracts
+API: Wire Contracts and the Shared Pydantic I/O Layer
 ---
 
-Wire contracts between the CLI, internal API, REST, MCP and task processes.
+Process layout: `docs/designs/architecture.md`.
+
+One set of **input/output schemas** and one **internal API** power three surfaces: the **CLI** (`python -m aaiclick ...`), the **REST API** (FastAPI, backs the UI) and **MCP** (FastMCP, the AI agent tool surface).
+
+This page holds the wire contracts between the CLI, internal API, REST, MCP
+and task processes, then the package that implements them.
 
 # View Model Catalogue
 
 ## Shared (`aaiclick/view_models.py`)
 
-<!-- req: view-models -->
+<!-- arch: view-models -->
 | Model                     | Purpose                                                                                             |
 |---------------------------|-----------------------------------------------------------------------------------------------------|
 | `Page[T]`                 | Generic paged list: `items`, `total`, `next_cursor`                                                 |
@@ -58,7 +63,7 @@ The option affects schema generation only — validation and `model_dump()` beha
 
 # Internal API Contract
 
-<!-- req: internal-api-contract -->
+<!-- arch: internal-api-contract -->
 Every function in `aaiclick/internal_api/` has one shape:
 
 ```python
@@ -110,7 +115,7 @@ async def list_jobs(filter: JobListFilter = JobListFilter()) -> Page[JobView]: .
 
 **Implementation**: `aaiclick/server/app.py`
 
-<!-- req: rest-surface -->
+<!-- arch: rest-surface -->
 All resource routes mount under one versioned prefix, `API_PREFIX = f"/api/{API_VERSION}"` (`API_VERSION = "v0"` in `aaiclick/view_models.py`), built once in `app.py` and passed to every `include_router(..., prefix=API_PREFIX)`. Routers declare paths **relative** to it (`/jobs`, `/execution-workers`, …), so the version lives in one place and bumping to `/api/v1` is a one-line edit.
 
 **Why `v0`?** View models, error envelope and URL layout are still evolving; `v0` tells downstream UIs and SDK generators "experimental, may break". It graduates to `v1` once the schema settles and external callers exist.
@@ -166,13 +171,13 @@ REST and MCP only list workers. Start and stop stay on the CLI and the deploymen
 
 **Implementation**: `aaiclick/server/events.py`
 
-A `text/event-stream` of payload-free `changed` events, fed by Postgres `LISTEN`/`NOTIFY` in distributed mode and an in-process bus in local mode. It requires a principal like every resource route, though the signal carries nothing per-user. Design and client behaviour: `docs/designs/frontend.md` — Live updates.
+A `text/event-stream` of payload-free `changed` events, fed by Postgres `LISTEN`/`NOTIFY` in distributed mode and an in-process bus in local mode. It requires a principal like every resource route, though the signal carries nothing per-user. Design and client behaviour: `docs/designs/ui.md` — Live updates.
 
 # MCP Surface
 
 **Implementation**: `aaiclick/server/mcp.py`
 
-<!-- req: mcp-surface -->
+<!-- arch: mcp-surface -->
 A module-level `mcp = FastMCP("aaiclick", version=API_VERSION)` (see [Contract version](#contract-version)); each tool wraps one internal API call inside its context:
 
 ```python
@@ -200,7 +205,7 @@ async with Client(mcp) as client:
 
 **Implementation**: `aaiclick/data/object/refs.py`
 
-<!-- req: task-vocabulary -->
+<!-- arch: task-vocabulary -->
 Shapes and fields: [user guide, Vocabulary](../user_guide/task_interface.md#vocabulary).
 
 - `job_id` on an `object` ref pins the table: the background worker skips it
@@ -232,3 +237,84 @@ Lifecycle of the user guide's fan-out (`w1`, `w2` → `fin`; ids illustrative):
 | `fin` launches              | `in.json`: `{"values": [2, 4]}`                                |
 
 Handles live only in that `out.json`; the parent's result points at 7303.
+
+# Motivation
+
+Each surface is a thin renderer over one internal API typed with pydantic view models, so:
+
+- Each command is written **once**, in `aaiclick/internal_api/`, returning a typed view model.
+- It renders as CLI text, CLI `--json`, HTTP JSON or an MCP tool result without duplicated logic; the CLI gets `--json` for free.
+- The OpenAPI spec, docs and client SDKs come straight from the pydantic models, so REST and MCP schemas cannot drift from the CLI.
+- Database models (`SQLModel`) and wire models (`pydantic`) stay independent, so DB schema changes don't ripple into REST clients.
+
+# Package Layout
+
+| Path                                    | Holds                                                                          |
+|-----------------------------------------|--------------------------------------------------------------------------------|
+| `aaiclick/view_models.py`               | Cross-domain wire models: `Page[T]`, `Problem`, `RefId`, `*Request`, `*Filter` |
+| `aaiclick/orchestration/view_models.py` | Orchestration views + `to_view()` adapters (SQLModel → View)                   |
+| `aaiclick/data/view_models.py`          | Data (Object) views + adapters                                                 |
+| `aaiclick/internal_api/`                | Business logic, one module per resource; `errors.py` holds the error types     |
+| `aaiclick/__main__.py`                  | argparse + text/JSON renderers only, zero business logic                       |
+| `aaiclick/server/`                      | FastAPI app, `routers/`, `mcp.py`, error mapper (optional `server` extra)      |
+
+# CLI Rendering Contract
+
+`aaiclick/__main__.py` holds argparse wiring and two renderers, nothing else:
+
+```python
+async def cmd_job_list(args):
+    async with orch_context():
+        page = await internal_api.list_jobs(_filter_from_args(args))
+    if args.json:
+        print(page.model_dump_json())
+    else:
+        _render_jobs_table(page.items)
+```
+
+<!-- design: cli-rendering-contract -->
+- **Default output**: human tables and one-line summaries, read off the view model — never DB rows — so table columns and JSON fields cannot drift.
+- **`--json`**: `print(model.model_dump_json())`, on every command group for symmetry with REST.
+- **Exit codes** are owned by `__main__.py`; `internal_api` signals outcomes through return values and exceptions.
+
+# Running the server
+
+`aaiclick/server/app.py` exposes a module-level `app` — no factory, no wrapper — run directly by uvicorn:
+
+```bash
+pip install aaiclick
+uvicorn aaiclick.server.app:app
+```
+
+<!-- design: local-lifespan-workers -->
+In **local mode** (chdb + SQLite) the lifespan starts the `BackgroundWorker` and the execution worker, so a job submitted over REST or MCP runs in the same process; there is no worker process to launch. Both workers and every request share the lifespan's `orch_context` (see `aaiclick/server/deps.py`), so a request nests into it instead of opening its own engine on `local.db`. In **distributed mode** (PostgreSQL + ClickHouse) the lifespan starts no workers; they run as separate processes. The commands for both modes are in the user guide: [Deployment](../user_guide/deployment.md).
+
+Host, port, workers, reload, TLS etc. are uvicorn's own flags and env vars (`UVICORN_HOST`, `UVICORN_PORT`, …); aaiclick adds no parallel `AAICLICK_SERVER_*` namespace.
+
+# Configuration
+
+The server reads the CLI's env vars ([Deployment](../user_guide/deployment.md)) plus the auth knobs in `docs/designs/auth.md` — Configuration. Host, port and TLS are uvicorn's own.
+
+# Authentication
+
+**Design**: `docs/designs/auth.md`.
+
+Username/password users with one role each (`viewer` / `member` / `admin`), authenticated by a short-lived access JWT + rotating refresh token, or by a scoped long-lived API token. The CLI runs `internal_api` in-process and never crosses this HTTP layer.
+
+- **Gating** is mode-derived, not a flag: open in local mode (synthetic admin + startup `WARNING`), enforced in distributed mode (requires `AAICLICK_JWT_SECRET`, else the server refuses to start).
+- **Login**: `POST /api/v0/auth/login` `{username, password[, totp_code]}` → access + refresh tokens; `POST /auth/refresh` rotates, `POST /auth/logout` revokes, `GET /auth/me` returns the principal. MFA and password reset are optional, configuration-driven extensions.
+<!-- design: route-guards -->
+- **Enforcement**: `HTTPBearer` extracts the credential (access JWT or `aaic_` API token); `require_principal` guards every `/api/v0/*` router, then `require_scope(...)` gates on the level a route needs (`require_write` for a member's own mutations, `require_admin` for everything else — jobs, objects, users, audit, worker control). Authorization always compares scopes: a session resolves one through its role, a token carries its own.
+- **MCP**: the `/mcp` mount requires any principal via ASGI middleware (`Depends` does not propagate into mounted sub-apps); each tool is gated by its `read` / `write` / `admin` tag (`aaiclick/server/mcp_rbac.py`).
+- **Audit**: `aaiclick/server/audit.py` records requests to `audit_log` per `AAICLICK_AUDIT_LOG`.
+
+<!-- design: open-paths -->
+Open paths (never 401): `GET /health`, `/api/v0/openapi.json`, `/api/v0/docs`, `/api/v0/redoc`, `/api/v0/auth/login|refresh` and `/api/v0/auth/password-reset*`.
+
+<!-- design: auth-problem-errors -->
+Errors use the standard `Problem`: `code="unauthorized"` or `"mfa_required"` → 401 with `WWW-Authenticate: Bearer`; `code="forbidden"` → 403.
+
+# Non-Goals
+
+- **Streaming log envelopes** — `GET /tasks/{id}/logs` returns the captured lines in one `TaskLogsView`; the UI polls it while a task runs. No live per-line push — `docs/designs/ui.md` (Task logs) says why.
+- **WebSockets** — the UI's live channel is server-sent events (see [Live updates](#live-updates-get-apiv0events)).

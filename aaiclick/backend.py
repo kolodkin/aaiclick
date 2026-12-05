@@ -1,7 +1,7 @@
 """
 aaiclick.backend - Backend detection from connection URLs.
 
-See docs/architecture/topology.md — "Deployment Modes".
+See docs/designs/architecture.md — "Deployment Modes".
 
 Two independent connection strings control what aaiclick connects to:
 

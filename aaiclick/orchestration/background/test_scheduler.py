@@ -14,7 +14,8 @@ from aaiclick.orchestration.registered_jobs import register_job
 from ...datetime_utils import utc_now
 
 
-# req: user_guide/orchestration/running_jobs/cron-scheduling, designs/orchestration/preservation-precedence, designs/orchestration/cron-scheduling
+# req: user_guide/orchestration/running_jobs/cron-scheduling
+# design: designs/orchestration/preservation-precedence, designs/orchestration/cron-scheduling
 async def test_check_schedules_creates_job(orch_ctx):
     """A due registered job should produce a Job + Task carrying the
     registration's config (preservation mode), not the column defaults."""
@@ -83,7 +84,7 @@ async def test_check_schedules_creates_job(orch_ctx):
     assert new_next_run > utc_now() - timedelta(seconds=5)
 
 
-# req: designs/orchestration/cron-scheduling
+# design: designs/orchestration/cron-scheduling
 async def test_check_schedules_optimistic_lock_prevents_duplicates(orch_ctx):
     """Running _check_schedules twice should not create duplicate jobs."""
     reg = await register_job(
@@ -116,7 +117,8 @@ async def test_check_schedules_optimistic_lock_prevents_duplicates(orch_ctx):
     assert count == 1
 
 
-# req: user_guide/orchestration/running_jobs/cron-scheduling, designs/orchestration/cron-scheduling
+# req: user_guide/orchestration/running_jobs/cron-scheduling
+# design: designs/orchestration/cron-scheduling
 @pytest.mark.parametrize(
     "registration",
     [

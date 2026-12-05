@@ -206,7 +206,7 @@ USER aaiclick
     return _PYTHON_HEAD + install + _PYTHON_TAIL
 
 
-# The shape docs/designs/java-sdk.md prescribes for a user image: the SDK shim
+# The shape docs/designs/task_interface.md prescribes for a user image: the SDK shim
 # (declared in the user's pom as aaiclick-task-api) as ENTRYPOINT, so the
 # runner's class-name argument reaches it. The BuildKit cache mount keeps
 # ~/.m2 across builds without landing in a layer.

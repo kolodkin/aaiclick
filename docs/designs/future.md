@@ -25,7 +25,7 @@ Semi / anti / asof joins are not supported yet — each needs its own semantics 
 Deferred until it can be tested against real buckets — emulators (moto,
 Azurite) only cover part of it. Shipped: export to a bucket, read-only
 located Objects, and named-collection credentials for S3 and Azure
-(`docs/designs/blob_storage.md`). Still open:
+(`docs/designs/object.md`). Still open:
 
 - **Named located Objects** — `name` / `scope` so a pointer is reopenable by
   name on another server (`schema_doc` already carries the location).
@@ -150,7 +150,7 @@ Today `create_object_from_url`, `insert_from_url` and `export` take
 Not a credential mechanism: ClickHouse checks
 `s3_allow_server_credentials_in_user_queries` on every read, and a per-Object
 value would let any caller lend themselves the server's identity
-(`docs/architecture/security.md` — "Credentials").
+(`docs/designs/auth.md` — "Credentials").
 
 **When to revisit**: when a workload needs per-query tuning (memory limits,
 format or inference settings) that a connection default cannot express.

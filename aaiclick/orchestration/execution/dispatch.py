@@ -1,6 +1,6 @@
 """Per-task runner dispatch.
 
-See docs/architecture/topology.md — "Execution layers".
+See docs/designs/architecture.md — "Execution layers".
 
 Neutral home for the routing that maps a task to its execution vehicle, so no
 single runner module owns the cross-cutting dispatcher. ``_execution_worker_loop`` plugs
@@ -30,7 +30,7 @@ ExecuteResult = tuple[bool, dict | None, str | None]
 
 def _launch_command(task: Task) -> list[str] | None:
     """A jvm task's argv is its class name: the image's ENTRYPOINT is the
-    aaiclick-task-api shim (spec: docs/designs/java-sdk.md)."""
+    aaiclick-task-api shim (spec: docs/designs/task_interface.md)."""
     return [task.entrypoint] if task.entry_type == ENTRY_JVM else task.command
 
 

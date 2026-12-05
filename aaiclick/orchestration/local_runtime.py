@@ -1,6 +1,6 @@
 """Local-mode worker startup/shutdown helper.
 
-See docs/architecture/topology.md — "Topology".
+See docs/designs/architecture.md — "Topology".
 
 Used by the FastAPI lifespan in ``aaiclick.server.app`` to start the
 ``BackgroundWorker`` and the execution ``execution_worker_main_loop`` for the

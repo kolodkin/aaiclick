@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { refreshMode } from "./events";
 
-// req: designs/frontend/badge-refresh-modes
+// design: designs/ui/badge-refresh-modes
 test.each([
   ["jobs", "stream"],
   ["job", "stream"],

@@ -172,7 +172,7 @@ async def export_query_to_file(query: str, path: str, fmt: str, settings: dict[s
 
 # Settings a bucket export keeps for itself: ``overwrite`` owns truncation,
 # creating a new file would write to a key other than the URL returned, and
-# lending the server's S3 identity is the operator's call (blob_storage.md).
+# lending the server's S3 identity is the operator's call (docs/designs/object.md).
 _EXPORT_RESERVED_SETTINGS = frozenset(
     {
         "s3_truncate_on_insert",

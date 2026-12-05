@@ -1,7 +1,7 @@
 """
 aaiclick.data.blob_sql - ClickHouse sources over bucket URLs.
 
-See docs/architecture/security.md — "Credentials".
+See docs/designs/auth.md — "Credentials".
 
 A ``connection`` names a ClickHouse named collection holding the credentials,
 so no secret enters the SQL aaiclick sends: ``azureBlobStorage(<collection>,
