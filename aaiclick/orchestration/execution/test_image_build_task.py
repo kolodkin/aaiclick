@@ -49,7 +49,7 @@ async def test_run_image_build_local_mode_builds_unprefixed_tag(monkeypatch):
 
 
 # req: user_guide/orchestration/runners/build-mode-required
-# design: designs/orchestration/build-modes, designs/orchestration/k8s-build-needs-registry
+# design: designs/orchestration/build-modes
 async def test_run_image_build_requires_a_build_mode(monkeypatch):
     monkeypatch.delenv("AAICLICK_REGISTRY", raising=False)
     monkeypatch.delenv("AAICLICK_LOCAL_BUILD", raising=False)

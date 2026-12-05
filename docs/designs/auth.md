@@ -203,17 +203,15 @@ flowchart TD
 
 # Configuration
 
-Enforcement follows the backend mode (`is_local()`), not an env var. These tune
-the enforced (distributed) case:
-
-The variables and their defaults are user-facing: [Access — Configuration](../user_guide/access.md#configuration).
+Enforcement follows the backend mode (`is_local()`), not an env var. The
+variables that tune the enforced (distributed) case, and what a user sees:
+[Access — Configuration](../user_guide/access.md#configuration).
 
 <!-- design: mode-derived-gating -->
 The lifespan enforces it at startup: distributed mode calls
 `require_jwt_secret()` and `require_no_placeholder_credentials()` and refuses to
 start without a real secret; local mode allows every request and
-`warn_if_open()` logs one `WARNING`. What a user sees:
-[Access — Configuration](../user_guide/access.md#configuration).
+`warn_if_open()` logs one `WARNING`.
 
 # Module Layout
 
@@ -311,8 +309,8 @@ token dead.
 **Implementation**: `aaiclick/internal_api/api_tokens.py`
 
 What a user does with tokens, and the rules they follow:
-[Access — API tokens](../user_guide/access.md#api-tokens). The scope ladder:
-[Security — Roles](#roles).
+[Access — API tokens](../user_guide/access.md#api-tokens). The scope ladder
+and the owner cap, enforced on every request: [Roles](#roles).
 
 <!-- design: token-format -->
 - **Storage**: only `sha256(secret)` is stored. The `aaic_` prefix (then 43
@@ -325,11 +323,6 @@ What a user does with tokens, and the rules they follow:
 
 <!-- design: mint-ceiling -->
 A mint above `ROLE_SCOPES[caller's role]` answers `422` naming the caller's own level.
-
-<!-- design: token-capped-by-owner -->
-The owner cap is enforced on every request, not only at mint: principal
-resolution reads the owner's current role and takes the lower of it and the
-token's scope.
 
 <!-- design: token-routes -->
 | Route                      | Guard   | Purpose                                                                  |
