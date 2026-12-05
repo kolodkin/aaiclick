@@ -96,7 +96,7 @@ def test_parse_image_source_rejects_unknown_type():
 
 
 # req: user_guide/orchestration/runners/docker-resource-flags
-# design: designs/kubernetes_runner/job-resources
+# design: designs/orchestration/job-resources
 def test_validate_resources_rejects_non_mapping():
     with pytest.raises(ValueError, match="resources must be a mapping"):
         validate_resources([{"cpus": "1"}])

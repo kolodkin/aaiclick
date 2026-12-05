@@ -252,7 +252,7 @@ async def test_clear_nonexistent_task_raises(orch_ctx):
         await clear_task(999999999)
 
 
-# design: designs/orchestration/cancel-and-clear, designs/kubernetes_runner/result-epoch-fencing
+# design: designs/orchestration/cancel-and-clear, designs/orchestration/result-epoch-fencing
 async def test_clear_fences_stale_update_task_status(orch_ctx):
     """After a clear bumps the epoch, a stale-epoch status write is rejected."""
     job = await create_job("fence_update", EP)

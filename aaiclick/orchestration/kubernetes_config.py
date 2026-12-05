@@ -1,6 +1,6 @@
 """Kubernetes Pod configuration, resolved on the worker at dispatch.
 
-See docs/designs/kubernetes_runner.md — "Configuration".
+See docs/designs/orchestration.md — "Configuration".
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ ENV_NAMESPACE = "AAICLICK_K8S_NAMESPACE"
 ENV_SERVICE_ACCOUNT = "AAICLICK_K8S_SERVICE_ACCOUNT"
 ENV_IMAGE_PULL_SECRET = "AAICLICK_K8S_IMAGE_PULL_SECRET"
 
-# Concurrency limits of the kubernetes worker (docs/designs/kubernetes_runner.md
+# Concurrency limits of the kubernetes worker (docs/designs/orchestration.md —
 # "Capacity gate"). Unscheduled Pods are the backpressure signal; the per-job
 # cap keeps one job stuck on capacity from blocking the rest.
 ENV_MAX_PENDING = "AAICLICK_K8S_MAX_PENDING"

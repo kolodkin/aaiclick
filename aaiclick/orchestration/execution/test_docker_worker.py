@@ -153,7 +153,7 @@ def _docker_dispatch(entry_type: EntryType, resources: dict | None = None) -> Jo
     )
 
 
-# design: designs/kubernetes_runner/job-resources
+# design: designs/orchestration/job-resources
 async def test_module_container_honours_job_resources(orch_ctx, monkeypatch, tmp_path):
     """The job's ``resources`` flags reach the real ``docker run`` argv."""
     await dispatch_with_fake_cli(

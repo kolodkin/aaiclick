@@ -10,4 +10,4 @@ rendering kernel), imported through the `@qv/core` alias.
 - Its styles come with it (`kernel.css`, imported by `src/styles/globals.css`);
   the app themes it through the `--qv-*` variables set there.
 
-See `docs/designs/viewer.md`, "QueryView Coupling".
+See `docs/designs/ui.md`, "QueryView Coupling".

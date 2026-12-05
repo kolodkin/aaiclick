@@ -52,7 +52,7 @@ socket mounted, the helm chart the `aaiclick-kubectl` worker with a
 ServiceAccount, and a claimed task runs on whatever its worker has.
 
 - Tasks without an image (`tasks.image_source IS NULL`) run as a host subprocess on every worker.
-- A `kubernetes` worker runs the concurrent reconciler of `kubernetes_runner.md` instead of the serial loop.
+- A `kubernetes` worker runs the concurrent reconciler of `orchestration.md` instead of the serial loop.
 - No auto-detection: `aaiclick-kubectl` inherits the docker CLI, so an installed binary says nothing.
 - `execution-worker start` validates the value and rejects `kubernetes` with `AAICLICK_LOCAL_BUILD` (the cluster cannot pull from the worker's daemon).
 

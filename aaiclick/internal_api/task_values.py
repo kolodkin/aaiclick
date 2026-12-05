@@ -1,6 +1,6 @@
 """Task inputs and results as rows of a job's object listing.
 
-See docs/designs/viewer.md — "Task Values".
+See docs/designs/ui.md — "Task Values".
 
 A job's ``tasks.kwargs`` / ``tasks.result`` JSON, shown next to its objects:
 ``list_task_values`` builds one ``ObjectView`` per top-level kwarg and per

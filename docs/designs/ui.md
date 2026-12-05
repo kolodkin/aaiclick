@@ -115,7 +115,7 @@ task's own inputs and result, each row opening in the job's Data tab.
 
 **Implementation**: `src/components/ScopeData.tsx`
 
-What the listing and object view show: [UI — Data](../user_guide/ui.md#data). The job and task Data tabs share this body; a job scope lists its tasks' values before its objects (`viewer.md` — "Task Values"), and opening a task row renders the stored JSON as one cell of the same `ResultsTable`, with no paging or pickers.
+What the listing and object view show: [UI — Data](../user_guide/ui.md#data). The job and task Data tabs share this body; a job scope lists its tasks' values before its objects (`ui.md` — "Task Values"), and opening a task row renders the stored JSON as one cell of the same `ResultsTable`, with no paging or pickers.
 
 The object view is QueryView's explorer over one object: its pickers are fed
 from `GET /objects/{name}[?job=…]`; an order-by change re-runs
@@ -197,7 +197,7 @@ src/
   views/                  ← one file per UI mode
   components/             ← StatusBadge, ProgressBar, LogViewer, …
   lib/                    ← viewer adapters, graph layout, formatting
-  queryview-core/         ← verbatim QueryView kernel, imported as @qv/core (docs/designs/viewer.md)
+  queryview-core/         ← verbatim QueryView kernel, imported as @qv/core ("QueryView Coupling" below)
   styles/                 ← Tailwind import + mockup theme; the kernel's glass-* classes
 aaiclick/server/static/   ← Vite build output (gitignored)
 ```
@@ -490,3 +490,219 @@ fallback. Retiring the poll for a pushed per-line envelope would need a change
 source `/events` does not have, and only pays off once a running task's log
 volume makes the 2 s fetch expensive. Earlier attempts of a retried task are
 kept in ClickHouse but not yet reachable from the UI — see `future.md`.
+
+# Viewer: Object and Dashboard Modes
+
+Two prompt-driven SPA modes (`@data`, `@dashboard`) and the
+`internal_api` verbs behind them, exposed through REST, MCP and CLI like every
+other command. The rendering kernel comes from QueryView; everything else is
+aaiclick's own.
+
+# QueryView Coupling
+
+The only shared code is QueryView's frontend kernel, `frontend/src/core`
+(React 19, Tailwind 4, `js-yaml`): result rows, complex-type cells, field
+pickers, and the dashboard sandbox with its params and widgets. No Python
+dependency, no runtime coupling — once aaiclick owns catalog, storage, auth
+and MCP, the kernel is all that is left to reuse.
+
+## What is copied
+
+`src/queryview-core/` is a verbatim copy of `frontend/src/core` at the commit
+recorded in its `README.md`, imported as `@qv/core` (tsconfig `paths` + Vite
+and vitest `resolve.alias`). Its stylesheet, `kernel.css`, brings Tailwind
+and the `glass-*` rules; `src/styles/globals.css` imports it and sets the
+`--qv-*` theme variables to aaiclick's lemon accent. The folder is never
+edited here: a change goes to QueryView first (its lint rules keep the kernel
+free of routing, fetching, app state and imports from outside it), then the
+copy is refreshed and `npm run check` / `npm test` re-run.
+
+## The contract the kernel expects
+
+<!-- design: kernel-contract -->
+| Input             | Shape                                                                                                                                    | aaiclick source                                           |
+|-------------------|------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------|
+| result rows       | `{meta: [{name, type}], data: [[…]]}` — ClickHouse `JSONCompact`, 64-bit integers / decimals / denormals quoted, named tuples as objects | `POST /viewer/query` returns ClickHouse's output verbatim |
+| column types      | `meta[].type`, ClickHouse type strings                                                                                                   | same response                                             |
+| presentation      | `order_by: [{name, dir}]`, `fields: [col]`                                                                                               | the object view's pickers; `order_by` goes to the server  |
+| dashboard results | `{query: {column: values}}` for `window.queries`                                                                                         | `run_queries`                                             |
+| dashboard params  | `[{name, kind, options, default}]`; `{name}` placeholders substitute into a string per panel                                             | `viewer_dashboards.params`, each panel's `where`          |
+
+These are QueryView's `/api/db/query`, dashboard and `/api/runqueries`
+shapes; keeping them identical is what lets the copy stay verbatim. The one
+adapter, `src/lib/viewer.ts`, converts aaiclick's wire order-by pair
+(`[name, dir]`) and object schema to the kernel's types.
+
+# Scope Model
+
+**Implementation**: `aaiclick/viewer/scope.py`
+
+Objects are shown under a scope key — a string, so it fits the prompt, the
+URL, dashboards and CLI flags:
+
+<!-- design: scope-keys -->
+| Scope            | Tables listed                                    |
+|------------------|--------------------------------------------------|
+| `all`            | `persistent` plus every job's `j_*` rows         |
+| `persistent`     | `p_*` rows in `table_registry`                   |
+| `job:<id\|name>` | `table_registry` rows with the resolved `job_id` |
+
+<!-- design: job-scope-resolution -->
+A job scope resolves like `get_job`: an id names one run, a name the latest
+run with that name. Dashboards store the key as given, so
+`job:nightly_etl` follows each new run while `job:123` stays pinned. Temp and
+oplog tables never appear. `all` is a listing scope only
+(`GET /objects?scope=all`); each item carries its own `job_id` / `job_name`.
+The SPA does not use it.
+
+Every surface identifies an object as `(scope, name)`, which maps to
+`p_<name>` or `j_<job_id>_<name>`.
+
+## Queries name an object, not a table
+
+<!-- design: object-not-table -->
+A query request carries a scope, an object name and constraints — never SQL
+with a `FROM`. `query_object` opens the object and builds the SELECT with the
+Object API, so the table name is produced inside `aaiclick/data` like for
+every other consumer; the SPA, MCP and CLI never see one.
+
+<!-- design: where-guard -->
+The `where` expression is the one free-text input. Its guard
+(`aaiclick/data/sql_utils.py`, shared with the lineage sandbox) rejects
+comments, unbalanced parentheses, statement separators, DDL/DML keywords and
+`SELECT` / `FROM` / `JOIN` / `UNION` / `WITH`, so it cannot leave its
+`WHERE (...)`. The built SELECT then passes the lineage sandbox's scope check
+against the object's own table (catching `x IN other_table` and table
+functions) and runs with `readonly=2`. Columns come from the object's
+registered schema, so there is no `DESCRIBE` step. Free-form SQL across
+objects: `future.md`.
+
+## Task Values
+
+**Implementation**: `aaiclick/internal_api/task_values.py`
+
+<!-- design: task-value-listing -->
+A job's Python inputs and results are JSON in `tasks.kwargs` /
+`tasks.result` (`task_interface.md`), never tables. A job listing with
+`kind="all"` adds one row per top-level kwarg and per non-null result of
+every task; nothing is stored for it. The default `kind="object"` is the
+plain object listing; `"value"` / `"ref"` list only those task rows.
+
+| Kind     | Row is                                    | `preview`                       |
+|----------|-------------------------------------------|---------------------------------|
+| `object` | a `table_registry` table                  | —                               |
+| `value`  | an untagged value, `native` or `pydantic` | its JSON, cut at 120 characters |
+| `ref`    | any other `_aaiclick_type`                | what it points at               |
+
+Only the top-level value decides the kind, so a list or dict holding refs is
+a `value` shown as stored.
+
+A `ref` row carries a `ref_type`, and a `target` when there is something to
+open:
+
+| `_aaiclick_type` | `ref_type` | `preview`                                                              | `target`                                |
+|------------------|------------|------------------------------------------------------------------------|-----------------------------------------|
+| `object`         | `object`   | the object's name                                                      | that object, if this job's              |
+| `view`           | `view`     | its source object's name                                               | that object, if this job's              |
+| `upstream`       | `task`     | `<task_name>.result`                                                   | that task's result row, once it has one |
+| `group_results`  | `group`    | `group <id> results`, plus `(<n> tasks)` when direct members are found | —                                       |
+| `callable`       | `function` | the entrypoint                                                         | —                                       |
+| anything else    | the type   | the type                                                               | —                                       |
+
+Order: the job's own kwargs, the job's result, the other tasks' results,
+the other tasks' kwargs, then the objects. The job's own are its entry
+task's — the task named after the job — and carry `owner="job"`; other task
+rows carry `owner="task"`. `total` and `limit` span everything; a cut page
+drops task rows before objects.
+
+A task row is addressed by task id, since task names repeat within a job:
+`<task_id>.<kwarg>` for an input, `<task_id>` for a result. Its `label` is
+`<task_name>.<kwarg>` / `<task_name>.result`. Object names cannot start with
+a digit, so an address never collides with one.
+
+<!-- design: task-value-query -->
+`query_object` accepts an address in `object` under a job scope and runs no
+SQL: it returns the stored JSON as text in one `value` cell, in the kernel's
+`{meta, data}` shape — text, because a browser would round the 64-bit ids
+inside a ref. `native` is unwrapped; `pydantic` and refs come back as
+stored. `where`, `fields` and `order_by` are rejected, and a value over
+1 MiB is replaced by `{"truncated": true, "bytes": <n>}`.
+
+# Backend
+
+The viewer builds on three additions to `aaiclick/data` and
+`aaiclick/internal_api`:
+
+<!-- design: raw-clickhouse-output -->
+- Object listing and lookup filtered by job, and opening a job's object from
+  outside a task.
+- `Object.select_sql()`: the SELECT an object reads itself with; `View` and
+  `LazyOperator` inherit it.
+- A raw-bytes query on the ClickHouse client returning ClickHouse's own
+  output for a named format. `JSONCompact` with the `output_format_json_*`
+  quoting QueryView's driver sends means the kernel renders `{meta, data}`
+  unchanged and aaiclick formats no values; CSV uses `CSVWithNames`.
+
+## Internal API
+
+**Implementation**: `aaiclick/internal_api/viewer.py`
+
+Every function runs under `orch_context()`. Models:
+`aaiclick/viewer/view_models.py`.
+
+<!-- design: internal-api-verbs -->
+| Function                                    | Returns                                | Notes                                                                                                                 |
+|---------------------------------------------|----------------------------------------|-----------------------------------------------------------------------------------------------------------------------|
+| `query_object(ObjectQueryRequest)`          | `ObjectQueryResult`                    | `limit ≤ 1000`, `max_execution_time` 30 s; `fmt="json"` fills `meta` + `data`, `"csv"` fills `text` (MCP, CLI)        |
+| `query_object_bytes(ObjectQueryRequest)`    | `bytes`                                | the page as ClickHouse sent it — what REST returns verbatim (`application/json` / `text/csv`), no decode or re-encode |
+| `list_dashboards()` / `get_dashboard(name)` | `Page[DashboardSummary]` / `Dashboard` |                                                                                                                       |
+| `save_dashboard(DashboardIn)`               | `Dashboard`                            | upsert on `name`; `queries` is `dict[panel, ObjectQuery]`, `params` the selector specs                                |
+| `delete_dashboard(name)`                    | `Deleted`                              |                                                                                                                       |
+| `run_queries(RunQueriesRequest)`            | `DashboardResults`                     | runs the panels concurrently under one scope; column-oriented, the `window.queries` contract                          |
+| `run_dashboard(name)`                       | `DashboardResults`                     | `run_queries` over the dashboard's panels as stored — no param substitution                                           |
+
+`ObjectQuery` (object, fields, where, order_by) is a dashboard panel; a
+request adds `scope`, paging and `fmt`.
+
+## Dashboard params
+
+<!-- design: dashboard-params -->
+A dashboard's `params` are QueryView's selector specs (`name`, `kind`,
+`options`, `default: none`), interpreted by the kernel in the browser. A
+`{name}` placeholder in a panel's `where` takes the chosen value: a quoted
+literal (backslashes escaped, as ClickHouse reads them), or a backtick-quoted
+identifier for `kind: identifier`. The SPA substitutes, then sends the panels
+to `run_queries`, so the result passes the same `where` guard as any query; a
+panel whose selector is unchosen is held back. `save_dashboard` rejects
+`options_sql` (`future.md`).
+
+## Storage
+
+**Implementation**: `aaiclick/viewer/models.py`
+
+<!-- design: dashboard-storage -->
+`viewer_dashboards`, unique on `name`, migrated through the Alembic chain.
+`queries` and `params` are JSON text; the server validates each panel's
+`where` with the rules above.
+
+## Surfaces
+
+<!-- design: surfaces -->
+- **REST** (`/viewer` prefix, the objects router's dependencies):
+  `POST /query` (raw ClickHouse text, no parse / re-serialise on the server),
+  `GET|PUT|DELETE /dashboards[/{name}]`, `POST /dashboards/{name}:run`,
+  `POST /runqueries`. Any user may read and run; members and
+  admins save; nothing here drops data.
+- **MCP**: one tool per verb, each opening `orch_context()`. The
+  lineage-scoped `lineage_query` stays as is.
+- **CLI**: `data query <object> [--scope job:<ref>] [--where EXPR] [--fields
+  a,b] [--order-by col:desc]`, `view dashboards list|get|save|delete|run`.
+
+# Frontend
+
+The object view (`@data`, a job's Data tab) and `@dashboard` are described under "Modes".
+
+Local mode (`python -m aaiclick local start`) runs the API and workers in one
+process, so the viewer's ClickHouse access nests into the runtime context and
+the chdb lock is not an issue; distributed mode runs it inside the API server
+over clickhouse-connect. Nothing in the viewer is per-process.

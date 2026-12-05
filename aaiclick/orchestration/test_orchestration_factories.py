@@ -210,7 +210,7 @@ async def test_prebuilt_job_injects_no_build_task(orch_ctx_no_ch):
 
 
 # req: user_guide/orchestration/runners/job-resources
-# design: designs/kubernetes_runner/job-resources
+# design: designs/orchestration/job-resources
 async def test_container_job_snapshots_resources(orch_ctx_no_ch):
     source = ImagePrebuilt(image_tag="python:3.12")
     job = await create_container_job(

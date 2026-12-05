@@ -66,7 +66,7 @@ def test_validate_worker_runner_rejects_unknown(monkeypatch):
 
 
 # req: user_guide/orchestration/runners/build-mode-required
-# design: designs/orchestration/build-modes, designs/orchestration/worker-prerequisites, designs/kubernetes_runner/k8s-build-needs-registry
+# design: designs/orchestration/build-modes, designs/orchestration/worker-prerequisites, designs/orchestration/k8s-build-needs-registry
 def test_validate_worker_runner_rejects_kubernetes_with_local_build(monkeypatch):
     monkeypatch.setenv(ENV_WORKER_RUNNER, "kubernetes")
     monkeypatch.setenv("AAICLICK_LOCAL_BUILD", "1")

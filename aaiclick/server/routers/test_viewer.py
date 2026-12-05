@@ -12,7 +12,7 @@ from ..conftest import login
 V = f"{API_PREFIX}/viewer"
 
 
-# design: designs/viewer/kernel-contract, designs/viewer/raw-clickhouse-output, designs/viewer/surfaces
+# design: designs/ui/kernel-contract, designs/ui/raw-clickhouse-output, designs/ui/surfaces
 async def test_query_object_route(orch_ctx, app_client):
     await create_object_from_value({"id": [1, 2], "name": ["a", "b"]}, name="http_orders", scope="global")
     response = await app_client.post(f"{V}/query", json={"object": "http_orders", "order_by": [["id", "ASC"]]})
@@ -32,7 +32,7 @@ async def test_query_object_route_errors(orch_ctx, app_client):
     assert bad.status_code == 422
 
 
-# design: designs/viewer/surfaces
+# design: designs/ui/surfaces
 async def test_dashboard_routes(orch_ctx, app_client):
     await create_object_from_value({"id": [1]}, name="http_o", scope="global")
     put_d = await app_client.put(f"{V}/dashboards/d1", json={"html": "<p/>", "queries": {"p": {"object": "http_o"}}})
@@ -46,7 +46,7 @@ async def test_dashboard_routes(orch_ctx, app_client):
     assert (await app_client.get(f"{V}/dashboards/d1")).status_code == 404
 
 
-# design: designs/viewer/surfaces
+# design: designs/ui/surfaces
 async def test_viewer_requires_auth(orch_ctx, anon_client, monkeypatch):
     # Distributed mode (auth on), independent of the local/dist test matrix.
     monkeypatch.setattr("aaiclick.auth.config.is_local", lambda: False)
@@ -55,7 +55,7 @@ async def test_viewer_requires_auth(orch_ctx, anon_client, monkeypatch):
     assert response.status_code == 401
 
 
-# design: designs/viewer/surfaces
+# design: designs/ui/surfaces
 async def test_read_token_runs_post_reads_but_cannot_write(orch_ctx, app_client, enabled):
     """``POST /viewer/query`` and a dashboard run are reads: the route's guard
     decides the scope, not the HTTP method."""
@@ -79,7 +79,7 @@ async def test_read_token_runs_post_reads_but_cannot_write(orch_ctx, app_client,
 
 # req: user_guide/access/roles, user_guide/dashboards/members-save
 # arch: designs/auth/role-ceiling
-# design: designs/viewer/surfaces
+# design: designs/ui/surfaces
 async def test_viewer_role_reads_and_runs_but_only_members_save(orch_ctx, enabled, app_client):
     await users.create_user(CreateUserRequest(username="vic", password="pw", role="viewer"))
     await users.create_user(CreateUserRequest(username="mia", password="pw", role="member"))

@@ -1,6 +1,6 @@
 """Capacity gate of the kubernetes worker.
 
-See docs/designs/kubernetes_runner.md.
+See docs/designs/orchestration.md — "Kubernetes Runner".
 
 Unscheduled Pods are the backpressure signal: Kubernetes (and any autoscaler)
 does the capacity accounting, the worker only stops claiming while too many of
