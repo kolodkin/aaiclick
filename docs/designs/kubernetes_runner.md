@@ -4,7 +4,8 @@ Kubernetes Runner
 The Kubernetes runner executes each task in a fresh Pod built from the user's
 repo at a specific git SHA — the [Docker runner](orchestration.md) model with
 `docker run` swapped for a Pod. Both hand results back through the shared
-`remote_task_results` transport.
+`remote_task_results` transport. Image builds and task logs are
+the Docker runner's too: `orchestration.md` — "Image source", "Task Logs".
 
 Unlike the other runners, one kubernetes worker drives **many Pods at once**: a
 reconciler over the namespace's task Pods, bounded by what the cluster can
@@ -59,7 +60,6 @@ starts, which the not-started deadline fails and deletes.
 A Pod may land on a different node, so a bind-mounted file handoff has no
 equivalent. The container writes a `remote_task_results` row — `success`,
 `result_ref` (the serialized task result) or `error` — that the host reads back.
-The Docker runner shares this transport.
 
 <!-- req: result-epoch-fencing -->
 The primary key is `(task_id, run_epoch)`. `run_epoch` is the fencing token
@@ -76,16 +76,6 @@ stay fenced as for every runner.
     `remote_task_results` row and, for module images, the `RUNNING` `task_runs`
     row `register_run` opens. Violating this reintroduces the double-write race
     the reaper invariant exists to prevent.
-
-# Logs: Pod streams to ClickHouse
-
-<!-- req: pod-logs -->
-Module Pods stream stdout/stderr into the ClickHouse `task_logs` table from
-inside the Pod, so `get_task_logs` reads them on the host with no node
-coordination. Shell Pods have no aaiclick harness, so the host follows `kubectl
-logs -f -c task` into `task_logs` once the task container runs, with
-`command_env` in the per-attempt Secret and `in.json` / `out.json` moved through
-the `io-in` / `io` helper containers — see `task_interface.md`.
 
 # The reconciler
 
@@ -251,16 +241,6 @@ at-least-once), or reads `out.json` if it is already done. Deadlines are
 unchanged by adoption. An outage longer than `WORKER_TIMEOUT` (10 min) still
 falls back to claim expiry and a retry; Pod-side claim renewal is in
 `future.md`.
-
-# Image build is shared
-
-<!-- req: k8s-build-needs-registry -->
-Kubernetes reuses the Docker build pipeline unchanged (`orchestration.md` "Image
-source"): the injected build task builds and pushes on the worker host, and the
-Pod pulls by tag. A `build` source therefore needs `AAICLICK_REGISTRY`:
-`execution-worker start` rejects `AAICLICK_LOCAL_BUILD` on a kubernetes worker,
-and a missing registry fails in the build task (prebuilt-only clusters need
-none).
 
 # Configuration
 
