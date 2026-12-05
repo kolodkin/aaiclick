@@ -54,7 +54,7 @@ async def test_jvm_without_container_runner_fails_instead_of_python_child():
     assert "jvm" in (error or "")
 
 
-# design: designs/orchestration/entry-types-compose, designs/kubernetes_runner/resolved-at-dispatch
+# design: designs/orchestration/entry-types-compose, designs/orchestration/resolved-at-dispatch
 async def test_null_image_source_dispatches_subprocess_whatever_the_worker_runner(monkeypatch):
     monkeypatch.setenv(ENV_WORKER_RUNNER, "kubernetes")
     resolved = await dispatch.resolve_dispatch(_task(image_source=None))

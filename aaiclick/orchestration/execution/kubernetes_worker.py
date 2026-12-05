@@ -1,6 +1,6 @@
 """Kubernetes runner — the Pod launchers and the watch-driven task coroutines.
 
-See docs/designs/kubernetes_runner.md.
+See docs/designs/orchestration.md — "Kubernetes Runner".
 See docs/designs/architecture.md — "Execution layers".
 
 The concurrent worker (``k8s_worker_loop``) runs :func:`run_module_pod` /

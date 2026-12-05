@@ -1,6 +1,6 @@
 """Shared Pod watch of the kubernetes worker.
 
-See docs/designs/kubernetes_runner.md.
+See docs/designs/orchestration.md — "Kubernetes Runner".
 
 One ``kubectl get pods -w`` stream over every aaiclick-labeled Pod in the
 namespace feeds an in-memory ``PodState`` map. Each task coroutine registers

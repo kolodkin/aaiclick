@@ -2,7 +2,7 @@
 
 Every function runs inside ``orch_context()``. Queries never see
 a table name: ``open_scoped`` resolves ``(scope, object)`` and the Object API
-builds the SELECT (see docs/designs/viewer.md).
+builds the SELECT (see docs/designs/ui.md — "Viewer: Object and Dashboard Modes").
 """
 
 from __future__ import annotations

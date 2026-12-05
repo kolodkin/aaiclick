@@ -213,7 +213,7 @@ within an issuer, so a bare value lets two providers collide.
 
 ## Viewer Follow-ups
 
-Shipped design: `viewer.md`.
+Shipped design: `ui.md`.
 
 - **SQL over several objects at once** (joins, unions): `query_object` reads
   one object with a `where` filter. A `query_sql` verb would take `scope`, a
