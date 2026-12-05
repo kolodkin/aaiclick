@@ -10,17 +10,15 @@ never crosses the HTTP auth layer.
 
 # Configuration
 
-Enforcement follows the backend mode (`is_local()`), not an env var. These tune
-the enforced (distributed) case:
-
-The variables and their defaults are user-facing: [Access — Configuration](../user_guide/access.md#configuration).
+Enforcement follows the backend mode (`is_local()`), not an env var. The
+variables that tune the enforced (distributed) case, and what a user sees:
+[Access — Configuration](../user_guide/access.md#configuration).
 
 <!-- req: mode-derived-gating -->
 The lifespan enforces it at startup: distributed mode calls
 `require_jwt_secret()` and `require_no_placeholder_credentials()` and refuses to
 start without a real secret; local mode allows every request and
-`warn_if_open()` logs one `WARNING`. What a user sees:
-[Access — Configuration](../user_guide/access.md#configuration).
+`warn_if_open()` logs one `WARNING`.
 
 # Module Layout
 
@@ -132,11 +130,6 @@ What a user does with tokens, and the rules they follow:
 
 <!-- req: mint-ceiling -->
 A mint above `ROLE_SCOPES[caller's role]` answers `422` naming the caller's own level.
-
-<!-- req: token-capped-by-owner -->
-The owner cap is enforced on every request, not only at mint: principal
-resolution reads the owner's current role and takes the lower of it and the
-token's scope.
 
 <!-- req: token-routes -->
 | Route                      | Guard   | Purpose                                                                  |
