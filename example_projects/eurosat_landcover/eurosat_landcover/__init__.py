@@ -19,14 +19,32 @@ Usage (local mode — the whole DAG in-process on embedded chdb + SQLite):
     python -m eurosat_landcover --params '{"train_per_class": 400, "infer_tiles": "all"}'
 """
 
+import base64
+import io
+import time
 from typing import Literal
 
-from aaiclick import create_object_from_url
-from aaiclick.data.models import Computed
+import numpy as np
+import torch
+from PIL import Image
+from sklearn.linear_model import LogisticRegression
+from transformers import CLIPModel, CLIPProcessor
+
+from aaiclick import ORIENT_DICT, create_object_from_url, create_object_from_value
+from aaiclick.data.models import GB_ANY, Computed, FieldSpec
 from aaiclick.data.object import Object
 from aaiclick.orchestration import job, task
 
-from .constants import MAX_TRAIN_PER_CLASS, REDIRECTS, SPLIT_URLS, TOTAL_TILES
+from .constants import (
+    CLIP_MODEL,
+    EMBED_BATCH_SIZE,
+    MAX_TRAIN_PER_CLASS,
+    REDIRECTS,
+    ROLE_INFER,
+    ROLE_TEST,
+    SPLIT_URLS,
+    TOTAL_TILES,
+)
 from .report import generate_report
 
 
@@ -41,6 +59,36 @@ def _validate(train_per_class: int, infer_tiles: int | Literal["all"]) -> int | 
     if isinstance(infer_tiles, bool) or not isinstance(infer_tiles, int) or not (1 <= infer_tiles <= TOTAL_TILES):
         raise ValueError(f'infer_tiles must be an integer in 1–{TOTAL_TILES:,} or "all", got {infer_tiles!r}')
     return infer_tiles
+
+
+# Rows pulled into Python per page — bounds memory when embedding all 27,000 tiles.
+_PAGE_ROWS = 2048
+
+
+async def _pages(obj: Object, columns: list[str]):
+    """Yield ``obj`` as column dicts of at most ``_PAGE_ROWS`` rows, in filename order."""
+    total = await obj["filename"].count().data()
+    for offset in range(0, total, _PAGE_ROWS):
+        page = await obj[columns].view(order_by="filename", limit=_PAGE_ROWS, offset=offset).data(orient=ORIENT_DICT)
+        # A single selected column comes back as a plain list.
+        yield page if isinstance(page, dict) else {columns[0]: page}
+
+
+async def _filenames(obj: Object) -> list[str]:
+    """Every filename in ``obj``, in filename order."""
+    names: list[str] = []
+    async for page in _pages(obj, ["filename"]):
+        names.extend(page["filename"])
+    return names
+
+
+def _image_vectors(model: CLIPModel, processor: CLIPProcessor, images: list[Image.Image]) -> np.ndarray:
+    """L2-normalized CLIP image vectors, one row per image."""
+    with torch.no_grad():
+        out = model.get_image_features(**processor(images=images, return_tensors="pt"))
+    # Newer transformers wrap the projected embedding in an output object.
+    feats = out if isinstance(out, torch.Tensor) else out.pooler_output
+    return torch.nn.functional.normalize(feats, dim=-1).numpy()
 
 
 # =============================================================================
@@ -88,6 +136,73 @@ async def select_infer(dataset: Object, infer_tiles: int | None) -> Object:
     return await sample.copy(name="infer_sample", scope="job")
 
 
+@task
+async def embed(dataset: Object, train_sample: Object, infer_sample: Object) -> Object:
+    """CLIP vectors for every tile the run needs, each tile embedded once.
+
+    The needed set — training sample, test split and inference sample — is
+    unioned and deduplicated by filename in ClickHouse. This is the one step
+    where pixels leave ClickHouse: PNG bytes come out base64-encoded (the
+    Object API returns String columns as text, so raw binary would not decode),
+    Pillow decodes them, and CLIP runs on CPU in batches.
+    """
+    needed = await train_sample.concat(dataset.view(where="split = 'test'"), infer_sample)
+    encoded = needed.with_columns({"png_b64": Computed("String", "base64Encode(image.bytes)")})
+    unique = await encoded[["filename", "split", "label", "png_b64"]].group_by("filename").agg(
+        {"split": GB_ANY, "label": GB_ANY, "png_b64": GB_ANY}
+    )
+
+    model = CLIPModel.from_pretrained(CLIP_MODEL).eval()
+    processor = CLIPProcessor.from_pretrained(CLIP_MODEL)
+    columns: dict[str, list] = {"filename": [], "split": [], "label": [], "embedding": []}
+    started = time.perf_counter()
+    async for page in _pages(unique, ["filename", "split", "label", "png_b64"]):
+        images = [Image.open(io.BytesIO(base64.b64decode(b))).convert("RGB") for b in page["png_b64"]]
+        for i in range(0, len(images), EMBED_BATCH_SIZE):
+            columns["embedding"].extend(_image_vectors(model, processor, images[i : i + EMBED_BATCH_SIZE]).tolist())
+        for col in ("filename", "split", "label"):
+            columns[col].extend(page[col])
+    print(f"Embedded {len(columns['filename']):,} tiles in {time.perf_counter() - started:.0f}s ({CLIP_MODEL})")
+
+    return await create_object_from_value(
+        columns, name="vectors", scope="job", fields={"embedding": FieldSpec(type="Float32")}
+    )
+
+
+@task
+async def train_and_predict(vectors: Object, train_sample: Object, infer_sample: Object) -> Object:
+    """Fit logistic regression on the training vectors; predict the test split and the inference sample.
+
+    The classifier is the second step SQL does badly: 5,130 weights fitted in
+    seconds. It never leaves this task — only its predictions are written
+    back, one row per tile and role (a test tile that is also in the
+    inference sample gets a row for each).
+    """
+    by_name: dict[str, tuple[str, int, list[float]]] = {}
+    async for page in _pages(vectors, ["filename", "split", "label", "embedding"]):
+        for name, split, label, vec in zip(page["filename"], page["split"], page["label"], page["embedding"], strict=True):
+            by_name[name] = (split, label, vec)
+
+    train_names = await _filenames(train_sample)
+    classifier = LogisticRegression(max_iter=3000, C=10).fit(
+        np.array([by_name[n][2] for n in train_names]), np.array([by_name[n][1] for n in train_names])
+    )
+
+    roles = {
+        ROLE_TEST: [n for n, (split, _, _) in by_name.items() if split == "test"],
+        ROLE_INFER: await _filenames(infer_sample),
+    }
+    rows: dict[str, list] = {"filename": [], "role": [], "label": [], "predicted": [], "confidence": []}
+    for role, names in roles.items():
+        proba = classifier.predict_proba(np.array([by_name[n][2] for n in names]))
+        rows["filename"].extend(names)
+        rows["role"].extend([role] * len(names))
+        rows["label"].extend(by_name[n][1] for n in names)
+        rows["predicted"].extend(classifier.classes_[proba.argmax(1)].tolist())
+        rows["confidence"].extend(proba.max(1).tolist())
+    return await create_object_from_value(rows, name="predictions", scope="job")
+
+
 # =============================================================================
 # Job Definition
 # =============================================================================
@@ -116,4 +231,6 @@ def eurosat_landcover_pipeline(
     dataset = load_dataset()
     train_sample = select_train(dataset=dataset, train_per_class=train_per_class)
     infer_sample = select_infer(dataset=dataset, infer_tiles=infer_limit)
-    return generate_report(dataset=dataset, train_sample=train_sample, infer_sample=infer_sample)
+    vectors = embed(dataset=dataset, train_sample=train_sample, infer_sample=infer_sample)
+    predictions = train_and_predict(vectors=vectors, train_sample=train_sample, infer_sample=infer_sample)
+    return generate_report(train_sample=train_sample, vectors=vectors, predictions=predictions)
