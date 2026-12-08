@@ -50,8 +50,10 @@ from .report import generate_report
 
 def _validate(train_per_class: int, infer_tiles: int | Literal["all"]) -> int | None:
     """Check the job params; return the inference row limit (``None`` for ``"all"``)."""
-    if isinstance(train_per_class, bool) or not isinstance(train_per_class, int) or not (
-        1 <= train_per_class <= MAX_TRAIN_PER_CLASS
+    if (
+        isinstance(train_per_class, bool)
+        or not isinstance(train_per_class, int)
+        or not (1 <= train_per_class <= MAX_TRAIN_PER_CLASS)
     ):
         raise ValueError(f"train_per_class must be an integer in 1–{MAX_TRAIN_PER_CLASS:,}, got {train_per_class!r}")
     if infer_tiles == "all":
@@ -148,8 +150,10 @@ async def embed(dataset: Object, train_sample: Object, infer_sample: Object) -> 
     """
     needed = await train_sample.concat(dataset.view(where="split = 'test'"), infer_sample)
     encoded = needed.with_columns({"png_b64": Computed("String", "base64Encode(image.bytes)")})
-    unique = await encoded[["filename", "split", "label", "png_b64"]].group_by("filename").agg(
-        {"split": GB_ANY, "label": GB_ANY, "png_b64": GB_ANY}
+    unique = (
+        await encoded[["filename", "split", "label", "png_b64"]]
+        .group_by("filename")
+        .agg({"split": GB_ANY, "label": GB_ANY, "png_b64": GB_ANY})
     )
 
     model = CLIPModel.from_pretrained(CLIP_MODEL).eval()
@@ -180,7 +184,9 @@ async def train_and_predict(vectors: Object, train_sample: Object, infer_sample:
     """
     by_name: dict[str, tuple[str, int, list[float]]] = {}
     async for page in _pages(vectors, ["filename", "split", "label", "embedding"]):
-        for name, split, label, vec in zip(page["filename"], page["split"], page["label"], page["embedding"], strict=True):
+        for name, split, label, vec in zip(
+            page["filename"], page["split"], page["label"], page["embedding"], strict=True
+        ):
             by_name[name] = (split, label, vec)
 
     train_names = await _filenames(train_sample)
@@ -199,7 +205,7 @@ async def train_and_predict(vectors: Object, train_sample: Object, infer_sample:
         rows["role"].extend([role] * len(names))
         rows["label"].extend(by_name[n][1] for n in names)
         rows["predicted"].extend(classifier.classes_[proba.argmax(1)].tolist())
-        rows["confidence"].extend(proba.max(1).tolist())
+        rows["confidence"].extend(proba.max(1).round(4).tolist())
     return await create_object_from_value(rows, name="predictions", scope="job")
 
 
@@ -233,4 +239,6 @@ def eurosat_landcover_pipeline(
     infer_sample = select_infer(dataset=dataset, infer_tiles=infer_limit)
     vectors = embed(dataset=dataset, train_sample=train_sample, infer_sample=infer_sample)
     predictions = train_and_predict(vectors=vectors, train_sample=train_sample, infer_sample=infer_sample)
-    return generate_report(train_sample=train_sample, vectors=vectors, predictions=predictions)
+    return generate_report(
+        train_sample=train_sample, vectors=vectors, predictions=predictions, train_per_class=train_per_class
+    )

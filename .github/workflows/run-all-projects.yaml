@@ -37,3 +37,8 @@ jobs:
     uses: ./.github/workflows/project-example.yaml
     with:
       project: chdb_benchmark
+
+  eurosat-landcover:
+    uses: ./.github/workflows/project-example.yaml
+    with:
+      project: eurosat_landcover

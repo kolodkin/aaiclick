@@ -17,6 +17,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(
         prog="python -m eurosat_landcover", description="Run the EuroSAT land-cover job inline."
     )
-    parser.add_argument("--params", default="{}", help="JSON object of pipeline kwargs, e.g. '{\"train_per_class\": 400}'")
+    parser.add_argument(
+        "--params", default="{}", help="JSON object of pipeline kwargs, e.g. '{\"train_per_class\": 400}'"
+    )
     job = asyncio.run(ajob_test(eurosat_landcover_pipeline, **json.loads(parser.parse_args().params)))
     sys.exit(0 if job.status == "COMPLETED" else 1)

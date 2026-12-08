@@ -10,6 +10,7 @@ in exactly one [deployment mode](deployment.md#deployment-modes):
 | Basic Worker       | Distributed |
 | chdb Benchmark     | Local       |
 | Cyber Threat Feeds | Local       |
+| EuroSAT Land-Cover | Local       |
 | Movie Plot RAG     | Local       |
 | NYC Taxi Pipeline  | Distributed |
 
@@ -28,6 +29,10 @@ and an execution worker, and take job kwargs as `--set KEY=VALUE`.
 === "Cyber Threat Feeds"
 
     --8<-- "example_projects/cyber_threat_feeds/README.md"
+
+=== "EuroSAT Land-Cover"
+
+    --8<-- "example_projects/eurosat_landcover/README.md"
 
 === "Movie Plot RAG"
 
