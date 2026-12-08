@@ -81,29 +81,29 @@ async def _inference_section(infer: Object) -> None:
     print(f"- Disagreements: {disagreements:,}")
     print(f"- Confident disagreements (> {CONFIDENT}): {n_confident:,}\n")
 
-    labelled = await infer.group_by("label").agg({"filename": "count"})
+    labelled = (
+        await (await infer.group_by("label").agg({"filename": "count"})).rename({"filename": "n_labelled"}).copy()
+    )
     predicted = (
         await (await infer.group_by("predicted").agg({"filename": "count"}))
         .rename({"predicted": "label", "filename": "n_predicted"})
         .copy()
     )
-    counts = await (await labelled.join(predicted, on="label", how="full")).join(
-        await _class_names("label", "class"), on="label"
+    # Start from all ten classes: a class absent from either side counts 0, not NULL.
+    counts = await (await (await _class_names("label", "class")).join(labelled, on="label", how="left")).join(
+        predicted, on="label", how="left"
     )
+    n_labelled, n_predicted = "toInt64(ifNull(n_labelled, 0))", "toInt64(ifNull(n_predicted, 0))"
     shaped = counts.with_columns(
         {
+            "labelled": Computed("Int64", n_labelled),
+            "predicted": Computed("Int64", n_predicted),
             "difference": Computed(
-                "String",
-                "concat(if(n_predicted >= filename, '+', ''), toString(toInt64(n_predicted) - toInt64(filename)))",
-            )
+                "String", f"concat(if({n_predicted} > {n_labelled}, '+', ''), toString({n_predicted} - {n_labelled}))"
+            ),
         }
     )
-    print(
-        await shaped[["label", "class", "filename", "n_predicted", "difference"]]
-        .rename({"filename": "labelled", "n_predicted": "predicted"})
-        .view(order_by="label")
-        .markdown()
-    )
+    print(await shaped[["label", "class", "labelled", "predicted", "difference"]].view(order_by="label").markdown())
 
     print("\n#### Top confused pairs\n")
     if disagreements == 0:
