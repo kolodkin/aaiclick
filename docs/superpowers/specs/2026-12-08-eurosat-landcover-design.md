@@ -17,6 +17,10 @@ Python does the two steps SQL does badly — turning images into vectors and fit
   the predictions compare with the dataset's labels; uses the aaiclick API only.
 - **Non-goals**: training or fine-tuning an image model; GPU support; the 13-band multispectral
   variant; distributed mode; Storage Objects (`open_object_from_url`).
+- **No parallel embedding**: one `embed` task, no `map` / dynamic-task chunks. Local mode runs
+  tasks one at a time and CLIP already uses every CPU core, so chunks add code without speed;
+  `map` also cannot add a column (output schema equals input schema). Chunking belongs to a
+  distributed variant.
 - **Anti-goals**: raw ClickHouse queries (`ch.query` / `ch.command`) — forbidden by
   `example_projects/CLAUDE.md`; a result that varies between runs with the same params.
 
