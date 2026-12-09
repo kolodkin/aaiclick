@@ -40,16 +40,34 @@ async def _most_mistaken_for(test: Object) -> dict[int, str]:
 async def _test_section(test: Object) -> None:
     correct = test.with_columns({"correct": Computed("UInt8", "predicted = label")})
     hits, total = await correct["correct"].sum().data(), await _count(test)
-    print("### Test accuracy\n")
-    print(f"- **Accuracy**: {hits / total:.1%} ({hits:,} / {total:,})\n")
 
+    # Recall: share of a class's tiles predicted right. Precision: share of a class's predictions that are right.
     by_class = await correct.group_by("label").agg({"filename": "count", "correct": "mean"})
+    precision = (
+        await (await correct.group_by("predicted").agg({"correct": "mean"}))
+        .rename({"predicted": "label", "correct": "class_precision"})
+        .copy()
+    )
     mistaken = await _most_mistaken_for(test)
     mistaken_obj = await create_object_from_value({"label": list(mistaken), "mistaken_for": list(mistaken.values())})
     table = await (await by_class.join(await _class_names("label", "class"), on="label")).join(mistaken_obj, on="label")
-    shaped = table.with_columns({"accuracy": Computed("String", "printf('%.1f%%', correct * 100)")})
+    # Left join: a class never predicted has no precision row and counts as 0.
+    table = await table.join(precision, on="label", how="left")
+    table = table.with_columns({"p": Computed("Float64", "ifNull(class_precision, 0)")})
+
+    print("### Test accuracy\n")
+    print(f"- **Accuracy**: {hits / total:.1%} ({hits:,} / {total:,})")
+    print(f"- **Macro precision**: {await table['p'].mean().data():.1%}")
+    print(f"- **Macro recall**: {await table['correct'].mean().data():.1%}\n")
+
+    shaped = table.with_columns(
+        {
+            "precision": Computed("String", "printf('%.1f%%', p * 100)"),
+            "recall": Computed("String", "printf('%.1f%%', correct * 100)"),
+        }
+    )
     print(
-        await shaped[["label", "class", "filename", "accuracy", "mistaken_for"]]
+        await shaped[["label", "class", "filename", "precision", "recall", "mistaken_for"]]
         .rename({"filename": "tiles", "mistaken_for": "most often mistaken for"})
         .view(order_by="label")
         .markdown()
