@@ -37,7 +37,7 @@ from aaiclick.backend import internal_table, is_chdb
 from aaiclick.data.blob_sql import AZURE_CONNECTION_ENV
 from aaiclick.data.models import FIELDTYPE_ARRAY
 from aaiclick.data.object_context import ch_client, get_ch_client
-from aaiclick.data.url_utils import AzUrl, parse_az_url
+from aaiclick.data.url_utils import S3_ENDPOINTS_ENV, AzUrl, parse_az_url
 from aaiclick.orchestration.execution.runner import deserialize_task_params
 from aaiclick.orchestration.orch_context import task_scope
 from aaiclick.orchestration.sql_context import get_sql_session
@@ -169,7 +169,8 @@ def container() -> Iterator[Container]:
 
 @pytest.fixture(scope="module")
 def bucket() -> Iterator[Bucket]:
-    """Start a throwaway S3 server on a free port; chdb reads the AWS pair from our env."""
+    """Start a throwaway S3 server on a free port, listed as an S3 endpoint;
+    chdb reads the AWS pair from our env."""
     port = _free_port()
     server = ThreadedMotoServer(ip_address="0.0.0.0", port=port, verbose=False)
     server.start()
@@ -177,6 +178,7 @@ def bucket() -> Iterator[Bucket]:
         with pytest.MonkeyPatch.context() as env:
             for name, value in _KEYS.items():
                 env.setenv(name, value)
+            env.setenv(S3_ENDPOINTS_ENV, f"http://{_HOST}:{port}")
             yield Bucket(port)
     finally:
         server.stop()
@@ -461,6 +463,22 @@ async def test_urls_carrying_credentials_are_rejected(ctx, url, match):
         await obj.export(url)
     with pytest.raises(ValueError, match=match):
         await open_object_from_url(url)
+
+
+# req: user_guide/object/blob_storage/open-url-type
+async def test_type_s3_marks_an_unlisted_endpoint(ctx, bucket, monkeypatch):
+    obj = await create_object_from_value(SAMPLE_TABLE)
+    url = await obj.export(bucket.url("open/typed.parquet"), overwrite=True)
+    monkeypatch.delenv(S3_ENDPOINTS_ENV)
+    assert await (await open_object_from_url(url, type="S3")).data() == SAMPLE_TABLE
+
+
+async def test_http_schema_without_location_type_is_s3(ctx, bucket, monkeypatch):
+    """A schema recorded before ``location_type`` existed still builds an S3 pointer."""
+    obj = await create_object_from_value([1, 2, 3])
+    url = await obj.export(bucket.url("open/untyped.parquet"), overwrite=True)
+    monkeypatch.delenv(S3_ENDPOINTS_ENV)
+    assert await (await create_object(_located_schema(location=url))).data() == [1, 2, 3]
 
 
 # req: designs/blob_storage/azure-rendering

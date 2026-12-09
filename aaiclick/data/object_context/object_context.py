@@ -27,7 +27,7 @@ from aaiclick.oplog.oplog_api import oplog_record
 from aaiclick.snowflake import get_snowflake_id
 
 from .. import object as object_module
-from ..blob_sql import blob_args
+from ..blob_sql import blob_args, url_function
 from ..formats import validate_format_name
 from ..models import (
     AAI_ID_COLUMN,
@@ -58,8 +58,8 @@ from ..scope import (
     make_scoped_table_name,
     name_from_table,
 )
-from ..sql_utils import naive_utc, quote_identifier, quote_sql_literal
-from ..url_utils import is_az_url, is_url, validate_location
+from ..sql_utils import naive_utc, quote_identifier, quote_sql_literal, settings_clause
+from ..url_utils import LOCATION_URL, is_az_url, is_url, validate_location
 from .arrow_ingest import (
     arrow_table_for_insert,
     infer_struct_array,
@@ -341,8 +341,10 @@ async def create_object(
     if schema.location is not None:
         if name is not None:
             raise ValueError("located objects cannot be named yet")
-        validate_location(schema.location, schema.connection)
+        validate_location(schema.location, schema.connection, schema.location_type)
         validate_format_name(schema.format)
+        if schema.ch_settings and schema.location_type != LOCATION_URL:
+            raise ValueError("ch_settings applies only to a public http(s):// URL")
         if is_az_url(schema.location):
             connection = await ensure_azure_connection(schema.connection)
             schema = schema.model_copy(update={"connection": connection})
@@ -398,12 +400,23 @@ async def create_object(
             )
         engine_clause = get_engine_clause(effective_engine, order_by=order_by)
 
-    create_or = "CREATE TABLE IF NOT EXISTS" if obj.persistent else "CREATE TABLE"
-    create_query = f"""
-    {create_or} {obj.table} (
-        {", ".join(column_defs)}
-    ) {engine_clause}
-    """
+    if schema.location_type == LOCATION_URL and schema.location is not None:
+        # A view, not ``ENGINE = URL``: the engine ignores SETTINGS on read, and
+        # a view carries them to every query (docs/designs/blob_storage.md).
+        assert schema.format is not None
+        select = ", ".join(quote_identifier(name) for name in schema.columns)
+        create_query = (
+            f"CREATE VIEW {obj.table} AS SELECT {select} "
+            f"FROM {url_function(schema.location, schema.format, schema.columns)} "
+            f"{settings_clause(schema.ch_settings)}"
+        )
+    else:
+        create_or = "CREATE TABLE IF NOT EXISTS" if obj.persistent else "CREATE TABLE"
+        create_query = f"""
+        {create_or} {obj.table} (
+            {", ".join(column_defs)}
+        ) {engine_clause}
+        """
 
     if not obj.persistent:
         obj._register()  # Write-ahead incref: register before CREATE TABLE
