@@ -139,6 +139,13 @@ def validate_location(location: str, connection: str | None = None, location_typ
             f"connection needs an S3 URL, but {location!r} is a public URL: "
             f'pass type="S3" or list its endpoint in {S3_ENDPOINTS_ENV}'
         )
+    if location_type == LOCATION_URL:
+        if not is_url(location) or urlparse(location).scheme not in _HTTP_SCHEMES:
+            raise ValueError(f"Only an http(s):// URL can be a public URL, got {location!r}")
+        # ``url()`` has no ``?`` glob: any query string is sent as-is and
+        # stored, so even a valueless one could carry a token.
+        if "?" in location:
+            raise ValueError("A public URL must not carry query parameters")
     if is_url(location):
         validate_blob_url(location)
         return

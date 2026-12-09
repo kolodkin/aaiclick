@@ -55,3 +55,17 @@ def test_type_must_be_known():
 def test_connection_rejected_on_public_url():
     with pytest.raises(ValueError, match=S3_ENDPOINTS_ENV):
         validate_location("https://x.test/a.parquet", "lake", LOCATION_URL)
+
+
+@pytest.mark.parametrize(
+    "location, match",
+    [
+        # On ``url()`` a bare ``?`` is a query string, not a glob, so it could carry a keyless token.
+        pytest.param("https://x.test/a.parquet?download", "query", id="valueless-query"),
+        pytest.param("s3://bucket/a.parquet", "http", id="s3-scheme-typed-url"),
+        pytest.param("/data/a.parquet", "http", id="local-path-typed-url"),
+    ],
+)
+def test_public_url_location_rejected(location, match):
+    with pytest.raises(ValueError, match=match):
+        validate_location(location, None, LOCATION_URL)
