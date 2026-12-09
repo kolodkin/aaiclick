@@ -22,7 +22,8 @@ from aaiclick import (
     open_object,
 )
 from aaiclick.data import Computed
-from aaiclick.data.models import ViewSchema
+from aaiclick.data.models import LimitBy, ViewSchema
+from aaiclick.data.object import View
 from aaiclick.data.object_context import get_ch_client
 from aaiclick.data.object_context.lifecycle import get_data_lifecycle
 
@@ -155,14 +156,17 @@ async def test_view_schema_all_constraints(ctx):
     """Test ViewSchema with all constraints."""
     obj = await create_object_from_value([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
 
-    view = obj.view(where="value > 2", limit=5, offset=1, order_by="value DESC")
+    view = obj.view(where="value > 2", limit=5, offset=1, order_by="value DESC", limit_by=(2, "value % 2"))
     schema = view.schema
 
     assert schema.where == "(value > 2)"
     assert schema.limit == 5
     assert schema.offset == 1
     assert schema.order_by == "value DESC"
+    assert schema.limit_by == LimitBy(2, "value % 2")
     assert schema.selected_fields is None
+    restored = View.from_schema(obj, ViewSchema.model_validate(schema.model_dump(mode="json")))
+    assert restored.limit_by == LimitBy(2, "value % 2")
 
 
 async def test_object_returns_schema(ctx):

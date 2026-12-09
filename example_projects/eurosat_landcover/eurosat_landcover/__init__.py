@@ -120,15 +120,12 @@ async def load_dataset() -> Object:
 
 @task
 async def select_train(dataset: Object, train_per_class: int) -> Object:
-    """Exactly ``train_per_class`` train-split tiles per class: one view per label, one concat.
+    """Exactly ``train_per_class`` train-split tiles per class, in one pass (``LIMIT n BY label``).
 
     Hash order makes the pick deterministic yet spread across each class.
     """
-    views = [
-        dataset.view(where=f"split = 'train' AND label = {c}", order_by="cityHash64(filename)", limit=train_per_class)
-        for c in range(10)
-    ]
-    return await views[0].concat(*views[1:], name="train_sample", scope="job")
+    sample = dataset.view(where="split = 'train'", order_by="cityHash64(filename)", limit_by=(train_per_class, "label"))
+    return await sample.copy(name="train_sample", scope="job")
 
 
 @task
