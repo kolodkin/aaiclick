@@ -4,14 +4,22 @@ aaiclick.data.url_utils - Checks on the URLs aaiclick hands to ClickHouse.
 See docs/architecture/security.md — "Credentials".
 """
 
+import os
 from pathlib import Path
-from typing import NamedTuple
+from typing import Literal, NamedTuple, get_args
 from urllib.parse import urlparse
 
 from aaiclick.backend import is_chdb
 from aaiclick.names import name_error
 
 AZ_SCHEME = "az"
+_HTTP_SCHEMES = ("http", "https")
+
+LOCATION_URL = "URL"
+LOCATION_S3 = "S3"
+LocationType = Literal["URL", "S3"]
+
+S3_ENDPOINTS_ENV = "AAICLICK_S3_ENDPOINTS"
 
 
 class SchemeRule(NamedTuple):
@@ -96,11 +104,41 @@ def require_local_backend() -> None:
         raise ValueError("Local file paths need the chdb backend; use an http, https, s3 or az URL")
 
 
-def validate_location(location: str, connection: str | None = None) -> None:
+def _is_s3_endpoint(url: str) -> bool:
+    """True when *url* equals, or continues after a ``/``, a prefix listed in
+    ``AAICLICK_S3_ENDPOINTS`` (comma-separated)."""
+    for entry in os.getenv(S3_ENDPOINTS_ENV, "").split(","):
+        prefix = entry.strip().rstrip("/")
+        if prefix and (url == prefix or url.startswith(prefix + "/")):
+            return True
+    return False
+
+
+def resolve_location_type(url: str, type: LocationType | None = None) -> LocationType | None:
+    """How an ``http(s)://`` *url* is read: ``type`` when given, S3 when
+    ``AAICLICK_S3_ENDPOINTS`` lists its endpoint, else a public URL. ``None``
+    for every other location, whose scheme already decides."""
+    if type is not None and type not in get_args(LocationType):
+        raise ValueError(f"type must be one of {list(get_args(LocationType))}, got {type!r}")
+    if urlparse(url).scheme not in _HTTP_SCHEMES or not is_url(url):
+        if type is not None:
+            raise ValueError("type applies only to http(s):// URLs; other locations are typed by their scheme")
+        return None
+    if type is not None:
+        return type
+    return LOCATION_S3 if _is_s3_endpoint(url) else LOCATION_URL
+
+
+def validate_location(location: str, connection: str | None = None, location_type: LocationType | None = None) -> None:
     """Reject a location a located Object cannot point at: a bad blob URL, a
     local path that is relative or used without the embedded chdb backend, or
     a ``connection`` the location cannot take."""
     validate_connection(location, connection)
+    if connection is not None and location_type == LOCATION_URL:
+        raise ValueError(
+            f"connection needs an S3 URL, but {location!r} is a public URL: "
+            f'pass type="S3" or list its endpoint in {S3_ENDPOINTS_ENV}'
+        )
     if is_url(location):
         validate_blob_url(location)
         return

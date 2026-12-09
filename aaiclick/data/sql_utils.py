@@ -76,6 +76,27 @@ def quote_sql_literal(value: str) -> str:
     return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
+def settings_clause(settings: dict[str, str | int] | None) -> str:
+    """A ``SETTINGS k=v, ...`` clause, or ``""`` without settings.
+
+    Integer/float values are unquoted; strings are single-quoted.
+    """
+    if not settings:
+        return ""
+    parts = []
+    for key, val in settings.items():
+        # The name is inlined unquoted, so it must not be able to carry SQL.
+        if not key.isidentifier():
+            raise ValueError(f"Invalid ClickHouse setting name {key!r}")
+        if isinstance(val, bool):
+            parts.append(f"{key}={1 if val else 0}")
+        elif isinstance(val, (int, float)):
+            parts.append(f"{key}={val}")
+        else:
+            parts.append(f"{key}={quote_sql_literal(str(val))}")
+    return f"SETTINGS {', '.join(parts)}"
+
+
 def naive_utc(dt: datetime) -> datetime:
     """Coerce a datetime to the storage convention — naive UTC."""
     return dt.astimezone(UTC).replace(tzinfo=None) if dt.tzinfo else dt

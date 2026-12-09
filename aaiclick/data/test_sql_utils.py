@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from aaiclick.data.sql_utils import quote_sql_literal, validate_where_expression
+from aaiclick.data.sql_utils import quote_sql_literal, settings_clause, validate_where_expression
 
 
 @pytest.mark.parametrize(
@@ -55,3 +55,21 @@ def test_validate_where_expression_accepts(expr):
 )
 def test_validate_where_expression_rejects(expr):
     assert validate_where_expression(expr) is not None
+
+
+@pytest.mark.parametrize(
+    "settings, expected",
+    [
+        pytest.param(None, "", id="none"),
+        pytest.param({"max_http_get_redirects": 10}, "SETTINGS max_http_get_redirects=10", id="int"),
+        pytest.param({"a": True, "b": "x'y"}, "SETTINGS a=1, b='x\\'y'", id="bool-and-string"),
+    ],
+)
+def test_settings_clause(settings, expected):
+    assert settings_clause(settings) == expected
+
+
+def test_settings_clause_rejects_bad_name():
+    """The name is inlined unquoted, so it must not be able to carry SQL."""
+    with pytest.raises(ValueError, match="Invalid ClickHouse setting name"):
+        settings_clause({"x; DROP": 1})
