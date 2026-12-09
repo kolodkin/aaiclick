@@ -41,6 +41,7 @@ from ..models import (
     CopyInfo,
     GroupByInfo,
     IngestQueryInfo,
+    LimitArg,
     LimitBy,
     QueryInfo,
     QueryStats,
@@ -121,6 +122,21 @@ def _require_explicit_order_for_cross_table(a: QueryInfo, b: QueryInfo) -> None:
         ".view(order_by=...) before combining.\n"
         f"  Got: {a.source} + {b.source}"
     )
+
+
+def _as_limit(limit: LimitArg | None) -> int | LimitBy | None:
+    """Convert a plain ``(n, expr)`` tuple to ``LimitBy``; ints and None pass through."""
+    return LimitBy._make(limit) if isinstance(limit, tuple) else limit
+
+
+def _limit_clause(limit: LimitArg | None, offset: int | None) -> str:
+    """The SQL tail for ``limit``/``offset``; a per-group ``limit`` makes ``offset`` per group too."""
+    limit = _as_limit(limit)
+    if isinstance(limit, LimitBy):
+        skip = f" OFFSET {offset}" if offset is not None else ""
+        return f" LIMIT {limit.limit}{skip} BY {limit.by}"
+    clause = f" LIMIT {limit}" if limit is not None else ""
+    return clause + (f" OFFSET {offset}" if offset is not None else "")
 
 
 class Object:
@@ -255,18 +271,13 @@ class Object:
         return schema
 
     @property
-    def limit(self) -> int | None:
+    def limit(self) -> int | LimitBy | None:
         """Get LIMIT (None for base Object)."""
         return None
 
     @property
     def offset(self) -> int | None:
         """Get OFFSET (None for base Object)."""
-        return None
-
-    @property
-    def limit_by(self) -> LimitBy | None:
-        """Get ``LIMIT n BY expr`` (None for base Object)."""
         return None
 
     @property
@@ -370,7 +381,6 @@ class Object:
             self.where_clauses
             or self.limit is not None
             or self.offset is not None
-            or self.limit_by is not None
             or self._explicit_order_by
             or self.computed_columns
             or self.renamed_columns
@@ -420,7 +430,7 @@ class Object:
         skip_order_by: bool = False,
         *,
         order_by: str | None | _Unset = _UNSET,
-        limit: int | None | _Unset = _UNSET,
+        limit: LimitArg | None | _Unset = _UNSET,
         offset: int | None | _Unset = _UNSET,
         all_fields: bool = False,
     ) -> str:
@@ -450,7 +460,7 @@ class Object:
         # be applied alongside them. Skipping it here slices an unordered scan,
         # and a caller re-sorting afterwards only reorders that arbitrary
         # subset — a silently wrong "top-N".
-        if eff_limit is not None or eff_offset is not None or self.limit_by is not None:
+        if eff_limit is not None or eff_offset is not None:
             skip_order_by = False
 
         query = self._select_head(columns, all_fields=all_fields)
@@ -461,20 +471,14 @@ class Object:
             order_clause = eff_order_by or default_order_by
             if order_clause:
                 query += f" ORDER BY {order_clause}"
-        if self.limit_by is not None:
-            query += f" LIMIT {self.limit_by.limit} BY {self.limit_by.by}"
-        if eff_limit is not None:
-            query += f" LIMIT {eff_limit}"
-        if eff_offset is not None:
-            query += f" OFFSET {eff_offset}"
-        return query
+        return query + _limit_clause(eff_limit, eff_offset)
 
     def select_sql(
         self,
         columns: str = "*",
         *,
         order_by: str | None | _Unset = _UNSET,
-        limit: int | None | _Unset = _UNSET,
+        limit: LimitArg | None | _Unset = _UNSET,
         offset: int | None | _Unset = _UNSET,
     ) -> str:
         """The SELECT this object reads itself with.
@@ -559,7 +563,7 @@ class Object:
         *,
         order_by: str | None | _Unset = _UNSET,
         offset: int | None | _Unset = _UNSET,
-        limit: int | None | _Unset = _UNSET,
+        limit: LimitArg | None | _Unset = _UNSET,
     ) -> Any:
         """
         Get the data from the object's table.
@@ -744,7 +748,7 @@ class Object:
         self,
         *,
         order_by: str | None | _Unset = _UNSET,
-        limit: int | None | _Unset = _UNSET,
+        limit: LimitArg | None | _Unset = _UNSET,
         offset: int | None | _Unset = _UNSET,
     ) -> QueryStats:
         """Run the query this Object/View describes, discard every row, return its stats.
@@ -2043,22 +2047,20 @@ class Object:
     def view(
         self,
         where: str | None = None,
-        limit: int | None = None,
+        limit: LimitArg | None = None,
         offset: int | None = None,
         order_by: str | None = None,
-        limit_by: LimitBy | tuple[int, str] | None = None,
     ) -> View:
         """
         Create a read-only view of this object with query constraints.
 
         Args:
             where: Optional WHERE clause condition
-            limit: Optional LIMIT for number of rows
-            offset: Optional OFFSET for skipping rows
+            limit: Optional LIMIT: a row count, or ``(n, expr)`` / ``LimitBy`` to keep
+                the first ``n`` rows per distinct ``expr`` in ``order_by`` order
+                (ClickHouse ``LIMIT n BY expr``)
+            offset: Optional OFFSET for skipping rows; per group when ``limit`` is per group
             order_by: Optional ORDER BY clause
-            limit_by: Optional ``(n, expr)``: keep the first ``n`` rows per
-                distinct ``expr`` in ``order_by`` order (ClickHouse
-                ``LIMIT n BY expr``), applied before ``limit``/``offset``
 
         Returns:
             View: A new View instance with the specified constraints
@@ -2068,14 +2070,7 @@ class Object:
             >>> view = obj.view(where="value > 2", limit=2)
             >>> await view.data()  # Returns [3, 4]
         """
-        return View(
-            self,
-            where=where,
-            limit=limit,
-            offset=offset,
-            order_by=order_by,
-            limit_by=LimitBy._make(limit_by) if limit_by is not None else None,
-        )
+        return View(self, where=where, limit=_as_limit(limit), offset=offset, order_by=order_by)
 
     def where(self, condition: str) -> View:
         """
@@ -2458,7 +2453,7 @@ class View(Object):
         self,
         source: Object,
         where: str | None = None,
-        limit: int | None = None,
+        limit: int | LimitBy | None = None,
         offset: int | None = None,
         order_by: str | None = None,
         selected_fields: list[str] | None = None,
@@ -2467,7 +2462,6 @@ class View(Object):
         where_connector: str = "AND",
         exploded_columns: list[str] | None = None,
         left_explode: bool = False,
-        limit_by: LimitBy | None = None,
     ):
         """
         Initialize a View.
@@ -2486,7 +2480,6 @@ class View(Object):
             where_connector: Connector for the where clause ("AND" or "OR")
             exploded_columns: Optional list of Array column names to ARRAY JOIN
             left_explode: If True, use LEFT ARRAY JOIN (preserve rows with empty arrays)
-            limit_by: Optional ``LIMIT n BY expr`` per-group cap
         """
         super().__init__(table=source.table, schema=source._schema)
 
@@ -2497,7 +2490,6 @@ class View(Object):
             self._where_clauses.append((where.strip(), where_connector))
         self._limit = limit if limit is not None else (source._limit if is_view else None)
         self._offset = offset if offset is not None else (source._offset if is_view else None)
-        self._limit_by = limit_by if limit_by is not None else (source._limit_by if is_view else None)
         self._order_by = order_by if order_by is not None else (source._order_by if is_view else None)
         self._selected_fields = (
             selected_fields if selected_fields is not None else (source._selected_fields if is_view else None)
@@ -2531,19 +2523,14 @@ class View(Object):
             register_object(self)
 
     @property
-    def limit(self) -> int | None:
-        """Get LIMIT."""
+    def limit(self) -> int | LimitBy | None:
+        """Get LIMIT: a row count or a ``LimitBy`` per-group cap."""
         return self._limit
 
     @property
     def offset(self) -> int | None:
         """Get OFFSET."""
         return self._offset
-
-    @property
-    def limit_by(self) -> LimitBy | None:
-        """Get ``LIMIT n BY expr``."""
-        return self._limit_by
 
     @property
     def _explicit_order_by(self) -> str | None:
@@ -2799,7 +2786,6 @@ class View(Object):
             self.where_clauses
             or self.limit is not None
             or self.offset is not None
-            or self.limit_by is not None
             or self.selected_fields
             or self.computed_columns
             or self.renamed_columns
@@ -2827,7 +2813,7 @@ class View(Object):
         *,
         order_by: str | None | _Unset = _UNSET,
         offset: int | None | _Unset = _UNSET,
-        limit: int | None | _Unset = _UNSET,
+        limit: LimitArg | None | _Unset = _UNSET,
     ) -> Any:
         """
         Get the data from the view.
@@ -2874,7 +2860,6 @@ class View(Object):
             where=self._build_where(),
             limit=self._limit,
             offset=self._offset,
-            limit_by=self._limit_by,
             order_by=self._order_by,
             selected_fields=self.selected_fields,
             computed_columns=self.computed_columns,
@@ -2897,7 +2882,6 @@ class View(Object):
             renamed_columns=schema.renamed_columns,
             exploded_columns=schema.exploded_columns,
             left_explode=schema.left_explode,
-            limit_by=schema.limit_by,
         )
 
     async def insert(self, *args) -> None:
@@ -2916,8 +2900,6 @@ class View(Object):
             constraints.append(f"limit={self.limit}")
         if self.offset:
             constraints.append(f"offset={self.offset}")
-        if self.limit_by:
-            constraints.append(f"limit_by={tuple(self.limit_by)}")
         if self.order_by:
             constraints.append(f"order_by='{self.order_by}'")
         constraint_str = ", ".join(constraints) if constraints else "no constraints"

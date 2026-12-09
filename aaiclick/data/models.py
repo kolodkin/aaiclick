@@ -173,6 +173,10 @@ class LimitBy(NamedTuple):
     by: str
 
 
+# What ``limit=`` accepts: a row count, or a per-group cap (a plain ``(n, expr)`` tuple converts to ``LimitBy``).
+LimitArg = int | LimitBy | tuple[int, str]
+
+
 class Branch(NamedTuple):
     """One condition/result pair in a ``multiIf`` chain.
 
@@ -451,9 +455,8 @@ class ViewSchema(Schema):
 
     Attributes:
         where: WHERE clause constraint (or None)
-        limit: LIMIT constraint (or None)
+        limit: LIMIT constraint: a row count, a ``LimitBy`` per-group cap, or None
         offset: OFFSET constraint (or None)
-        limit_by: ``LIMIT n BY expr`` constraint (or None)
         selected_fields: List of selected column names (single-field=[name], multi-field=[...])
         computed_columns: Computed-column expressions added by ``with_columns(...)``.
         renamed_columns: Column renames added by ``rename(...)``, old name -> new name.
@@ -462,9 +465,8 @@ class ViewSchema(Schema):
     """
 
     where: str | None = None
-    limit: int | None = None
+    limit: int | LimitBy | None = None
     offset: int | None = None
-    limit_by: LimitBy | None = None
     selected_fields: list[str] | None = None
     computed_columns: dict[str, "Computed"] | None = None
     renamed_columns: dict[str, str] | None = None

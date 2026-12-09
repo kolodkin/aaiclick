@@ -124,7 +124,7 @@ async def select_train(dataset: Object, train_per_class: int) -> Object:
 
     Hash order makes the pick deterministic yet spread across each class.
     """
-    sample = dataset.view(where="split = 'train'", order_by="cityHash64(filename)", limit_by=(train_per_class, "label"))
+    sample = dataset.view(where="split = 'train'", order_by="cityHash64(filename)", limit=(train_per_class, "label"))
     return await sample.copy(name="train_sample", scope="job")
 
 
