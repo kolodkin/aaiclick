@@ -133,8 +133,7 @@ S3, Azure and File pointers stay engine tables.
 
 ## Schema
 
-`Schema` gains two fields, so the pointer can be rebuilt across a task
-boundary without re-reading the env:
+`Schema` gains two fields, recorded with the pointer in `schema_doc`:
 
 | Field           | Type                             | Meaning                                       |
 |-----------------|----------------------------------|-----------------------------------------------|
@@ -159,7 +158,7 @@ Constants per the `Literal` convention: `LOCATION_URL = "URL"`,
 | `aaiclick/data/object_context/object_context.py` | `CREATE VIEW` branch for a public-URL location                |
 | `aaiclick/data/models.py`                        | `Schema.location_type`, `Schema.ch_settings`                  |
 | `claudeai/env.sh`                                | `AAICLICK_S3_ENDPOINTS` for MinIO                             |
-| `.github/workflows/_test-reusable.yaml`          | `AAICLICK_S3_ENDPOINTS` for MinIO                             |
+| `aaiclick/data/object/test_blob.py`              | `bucket` fixture sets `AAICLICK_S3_ENDPOINTS` for its port    |
 | `docs/designs/blob_storage.md`                   | Engine table, view pointer, limits                            |
 | `docs/user_guide/object/blob_storage.md`         | Public URLs, `type`, the env var, redirects                   |
 
@@ -176,8 +175,7 @@ Each pairs with a `<!-- req: -->` statement per the `vmodel` skill.
 
 - Public URL: a local HTTP server serves a Parquet file; open, `count`,
   `group_by`, `view(where=...)`, `columns=`.
-- Redirect: the existing `redirect_server` fixture in
-  `aaiclick/data/object/test_insert_from_url.py`; opens with
+- Redirect: a local server answering 302; opens with
   `ch_settings={"max_http_get_redirects": 10}`, fails without.
 - Resolution order: parametrized over `type`, env prefix, none; `connection`
   alone does not make a URL S3.
