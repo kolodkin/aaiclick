@@ -54,7 +54,7 @@ See [ObjectContext](../object_context.md) for lifecycle, schemas, and deployment
 | `.execute(order_by, limit, offset)`             | Data Retrieval   | Run full query, discard rows → `QueryStats`                            | [execute()](data_retrieval.md#execute)                                                |
 | `await .stats()`                                | Data Retrieval   | `QueryStats` of the query that made this Object                        | [stats()](data_retrieval.md#stats)                                                    |
 | `.export(path, overwrite, format, ch_settings)` | Export           | Stream data to a file or bucket URL (extension → format)               | [export()](export.md#export)                                                  |
-| `open_object_from_url(url)`                     | Blob Storage     | Read-only Object over a bucket file, queried in place                  | [Blob Storage](blob_storage.md#blob-storage)                                        |
+| `open_object_from_url(url, type, ch_settings)`  | Blob Storage     | Read-only Object over a bucket or web file, queried in place           | [Blob Storage](blob_storage.md#blob-storage)                                        |
 
 # Operation Provenance (Oplog)
 

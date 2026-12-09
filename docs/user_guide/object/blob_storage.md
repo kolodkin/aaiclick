@@ -4,8 +4,8 @@ Blob Storage
 # Blob Storage
 
 <!-- req: open-object-from-url -->
-`open_object_from_url` opens a file in S3-compatible storage as an Object and
-queries it in place — nothing is ingested. With `export` it lets one job hand
+`open_object_from_url` opens a file in object storage or on the web as an
+Object and queries it in place — nothing is ingested. With `export` it lets one job hand
 a result to the next as a plain URL:
 
 ```python
@@ -30,10 +30,58 @@ await daily.view(where="country = 'US'")["revenue"].sum().data()
   never touched.
 - **Shape**: a dict Object, or an array when the file's only column is
   `value` (what an exported array has).
-- **URLs**: `s3://bucket/key` for AWS, `http(s)://host/bucket/key` for
-  S3-compatible servers such as MinIO, `az://container/path` for
-  [Azure](#azure). Globs pass through to ClickHouse; userinfo and query
-  parameters (signed URLs) are rejected.
+- **URLs**: `s3://bucket/key` for AWS, `az://container/path` for
+  [Azure](#azure), `http(s)://...` for a [public URL](#public-urls) or an
+  S3-compatible server such as MinIO. Globs pass through to object storage;
+  userinfo and query parameters (signed URLs) are rejected.
+
+## Public URLs
+
+<!-- req: open-public-url -->
+A plain `http(s)://` URL is a public web file, read in place like any other
+located Object:
+
+```python
+movies = await open_object_from_url("https://example.com/data/movies.parquet")
+await movies.view(where="year >= 2000").group_by("genre").count().data()
+```
+
+A public URL takes no `connection` and does not expand `*` globs.
+
+<!-- req: open-public-url-redirects -->
+`ch_settings` are ClickHouse settings applied to every read of the Object.
+ClickHouse follows no redirects by default, so a host that redirects to a CDN,
+as Hugging Face does, needs:
+
+```python
+images = await open_object_from_url(
+    "https://huggingface.co/api/datasets/blanchon/EuroSAT_RGB/parquet/default/test/0.parquet",
+    ch_settings={"max_http_get_redirects": 10},
+)
+```
+
+<!-- req: open-url-type -->
+An `http(s)://` URL of an S3-compatible server must be marked as S3. The first
+match decides:
+
+| Order | Condition                                         | Opens as   |
+|-------|---------------------------------------------------|------------|
+| 1     | `type="S3"` or `type="URL"`                       | That type  |
+| 2     | URL starts with an `AAICLICK_S3_ENDPOINTS` prefix | S3         |
+| 3     | Neither                                           | Public URL |
+
+```bash
+export AAICLICK_S3_ENDPOINTS="http://localhost:9100,https://minio.internal"
+```
+
+```python
+daily = await open_object_from_url("http://localhost:9100/lake/daily.parquet")  # listed endpoint
+daily = await open_object_from_url("https://other.host/lake/daily.parquet", type="S3")
+```
+
+`AAICLICK_S3_ENDPOINTS` is a comma-separated list of URL prefixes, read by the
+aaiclick process on both backends. `connection=` names credentials only: on an
+unmarked `http(s)://` URL it raises `ValueError`.
 
 ## Local files
 

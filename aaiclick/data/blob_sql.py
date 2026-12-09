@@ -10,6 +10,9 @@ container = ..., blob_path = ..., format = ...)`` for ``az://``,
 ClickHouse's own identity. On chdb, S3 always does (the process env), and the
 Azure collection comes from AZURE_STORAGE_CONNECTION_STRING
 (``ensure_azure_connection`` in ``object_context/ch_client.py``).
+
+A public web URL has no credentials: ``url(<url>, <format>, <structure>)``
+(docs/designs/blob_storage.md — "Public URLs").
 """
 
 from aaiclick.backend import is_chdb

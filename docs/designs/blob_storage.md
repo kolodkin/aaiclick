@@ -3,9 +3,8 @@ Blob Storage
 
 Credentials (secrets never in SQL): `docs/architecture/security.md`.
 
-An `Object` can point at a file in S3-compatible object storage or Azure Blob
-Storage instead of
-owning a ClickHouse table, and any Object or View can be exported to a bucket.
+An `Object` can point at a file in S3-compatible object storage, Azure Blob
+Storage or on the web instead of owning a ClickHouse table, and any Object or View can be exported to a bucket.
 Files are the contract: a job exports its result, the URL travels to the next
 job as a plain string, and that job opens it read-only on any cluster. User
 guide: `docs/user_guide/object/blob_storage.md` — "Blob Storage". Deferred pieces:
@@ -16,15 +15,22 @@ guide: `docs/user_guide/object/blob_storage.md` — "Blob Storage". Deferred pie
 **Implementation**: `aaiclick/data/object/url.py`
 
 <!-- req: located-object-pointer -->
-A *located* Object's table is an `ENGINE = S3(url, format)` pointer
-(`AzureBlobStorage` for `az://`, see [Azure](#azure)). `Schema`
-carries `location` and `format`; everything above the engine clause is
-unchanged, so operators, views, joins and aggregations run SQL against the
-table name as for any Object, and computed results land in temp tables.
+A *located* Object's table is a pointer over the file. `Schema` carries
+`location` and `format`; operators, views, joins and aggregations run SQL
+against the table name as for any Object, and computed results land in temp
+tables.
+
+| Location                          | Pointer                                        |
+|-----------------------------------|------------------------------------------------|
+| `s3://`, or `http(s)://` typed S3 | `ENGINE = S3(url, format)`                     |
+| `az://`                           | `ENGINE = AzureBlobStorage`, [Azure](#azure)   |
+| `http(s)://` typed URL            | View over `url()`, [Public URLs](#public-urls) |
+| Local path (chdb only)            | `ENGINE = File(format, path)`                  |
 
 <!-- req: located-object-rules -->
-- **Schema**: `DESCRIBE s3(url, format)`; the pointer keeps the file's column
-  names, so the Object is dict-shaped unless the only column is `value`.
+- **Schema**: `DESCRIBE` of the matching table function; the pointer keeps
+  the file's column names, so the Object is dict-shaped unless the only
+  column is `value`.
 - **Format**: the extension's mapped format, else `auto` so ClickHouse
   detects it. A `format=` name is only checked to be a bare identifier —
   it is inlined into SQL — and ClickHouse rejects one it cannot read.
@@ -37,13 +43,31 @@ table name as for any Object, and computed results land in temp tables.
   is resolved to absolute on open. A remote server would read its own disk,
   so a path raises there.
 
+## Public URLs
+
+<!-- req: public-url-pointer -->
+`resolve_location_type` in `aaiclick/data/url_utils.py` types an `http(s)://`
+location once, at open (user guide: "Public URLs"), and `Schema.location_type`
+records the result; an `http(s)://` schema without one is S3. A URL-typed
+pointer is a view that declares the file's structure and carries
+`Schema.ch_settings`:
+
+```sql
+CREATE VIEW t_123 AS
+SELECT `label`, `filename`
+FROM url('https://...', 'Parquet', '`label` Nullable(Int64), `filename` Nullable(String)')
+SETTINGS max_http_get_redirects = 10
+```
+
+`DROP TABLE` drops it like any pointer, and ClickHouse refuses writes to it.
+
 # Export to a Bucket
 
 **Implementation**: `aaiclick/data/object_context/ch_client.py`
 
 <!-- req: export-to-bucket -->
 A URL target runs `INSERT INTO FUNCTION s3(url, format) SELECT ...` on both
-backends, so bytes never pass through Python. A local path is chdb-only
+backends (an `http(s)://` target is always S3), so bytes never pass through Python. A local path is chdb-only
 (`INSERT INTO FUNCTION file()`): a remote server cannot reach the client's
 disk, so it raises. `s3_truncate_on_insert` follows
 `overwrite`; an existing key is otherwise ClickHouse's error.
@@ -79,3 +103,18 @@ secret reaches aaiclick's SQL, the operation log or `schema_doc`;
   `azure_create_new_file_on_insert` are reserved, as for S3.
 - **Not supported**: the server's own managed / workload identity —
   `docs/designs/future.md` — "Blob Storage Support".
+
+# Why
+
+- **A view, not `ENGINE = URL`**: the engine accepts a `SETTINGS` clause but
+  ignores it on read, so `max_http_get_redirects` would have to be threaded
+  through every query that touches the Object. A view applies its settings
+  to every read.
+- **Declared structure**: without it `url()` re-infers the schema on every
+  read, about 1 s per query against a remote file. Declared, the view reads as
+  fast as a URL-engine table, except a bare `count()`, which reads a column
+  instead of the Parquet metadata.
+- **Public URL by default**: nothing in an `http(s)://` URL tells a web file
+  from an S3-compatible endpoint, and the S3 engine cannot read a web file
+  (it follows no redirects). Endpoints are few and known, so they are the ones
+  marked.

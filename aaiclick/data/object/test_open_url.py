@@ -82,7 +82,7 @@ def web() -> Iterator[str]:
         server.server_close()
 
 
-# req: user_guide/object/blob_storage/open-public-url, designs/blob_storage/public-url-pointer
+# req: user_guide/object/blob_storage/open-public-url
 async def test_public_url_is_queried_in_place(ctx, web):
     opened = await open_object_from_url(f"{web}/sample.parquet")
     assert await (await opened.count()).data() == _NUM_ROWS
@@ -142,6 +142,7 @@ async def test_public_url_pointer_dropped_at_context_exit(web):
         assert await get_ch_client().command(f"EXISTS TABLE {table}") == 0
 
 
+# req: designs/blob_storage/public-url-pointer
 async def test_public_url_survives_a_task_boundary(ctx, web):
     opened = await open_object_from_url(f"{web}/redirect.parquet", columns=["id"], ch_settings=_REDIRECTS)
     params = await deserialize_task_params({"data": opened._serialize_ref()}, job_id=0)
