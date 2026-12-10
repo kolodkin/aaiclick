@@ -37,7 +37,7 @@ from aaiclick.backend import internal_table, is_chdb
 from aaiclick.data.blob_sql import AZURE_CONNECTION_ENV
 from aaiclick.data.models import FIELDTYPE_ARRAY
 from aaiclick.data.object_context import ch_client, get_ch_client
-from aaiclick.data.url_utils import LOCATION_S3, LOCATION_URL, S3_ENDPOINTS_ENV, AzUrl, parse_az_url
+from aaiclick.data.url_utils import S3_ENDPOINTS_ENV, STORAGE_S3, STORAGE_URL, AzUrl, parse_az_url
 from aaiclick.orchestration.execution.runner import deserialize_task_params
 from aaiclick.orchestration.orch_context import task_scope
 from aaiclick.orchestration.sql_context import get_sql_session
@@ -465,12 +465,12 @@ async def test_urls_carrying_credentials_are_rejected(ctx, url, match):
         await open_object_from_url(url)
 
 
-# req: user_guide/object/blob_storage/open-url-type
+# req: user_guide/object/blob_storage/open-url-storage
 async def test_type_s3_marks_an_unlisted_endpoint(ctx, bucket, monkeypatch):
     obj = await create_object_from_value(SAMPLE_TABLE)
     url = await obj.export(bucket.url("open/typed.parquet"), overwrite=True)
     monkeypatch.delenv(S3_ENDPOINTS_ENV)
-    assert await (await open_object_from_url(url, type="S3")).data() == SAMPLE_TABLE
+    assert await (await open_object_from_url(url, storage="S3")).data() == SAMPLE_TABLE
 
 
 # req: designs/blob_storage/public-url-pointer
@@ -479,10 +479,10 @@ async def test_create_object_types_an_http_location_like_open(ctx, bucket, monke
     obj = await create_object_from_value([1, 2, 3])
     url = await obj.export(bucket.url("open/untyped.parquet"), overwrite=True)
     listed = await create_object(_located_schema(location=url))
-    assert listed.schema.location_type == LOCATION_S3
+    assert listed.schema.storage == STORAGE_S3
     assert await listed.data() == [1, 2, 3]
     monkeypatch.delenv(S3_ENDPOINTS_ENV)
-    assert (await create_object(_located_schema(location=url))).schema.location_type == LOCATION_URL
+    assert (await create_object(_located_schema(location=url))).schema.storage == STORAGE_URL
 
 
 # req: designs/blob_storage/azure-rendering

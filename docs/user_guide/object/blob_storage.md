@@ -62,15 +62,16 @@ images = await open_object_from_url(
 )
 ```
 
-<!-- req: open-url-type -->
-An `http(s)://` URL of an S3-compatible server must be marked as S3. The first
-match decides:
+<!-- req: open-url-storage -->
+The storage is inferred from the URL: `s3://` is `"S3"`, `az://` is `"AZURE"`,
+a local path is `"FILE"`. An `http(s)://` URL is a public URL unless marked as
+S3; the first match decides:
 
-| Order | Condition                                         | Opens as   |
-|-------|---------------------------------------------------|------------|
-| 1     | `type="S3"` or `type="URL"`                       | That type  |
-| 2     | URL starts with an `AAICLICK_S3_ENDPOINTS` prefix | S3         |
-| 3     | Neither                                           | Public URL |
+| Order | Condition                                         | `storage` |
+|-------|---------------------------------------------------|-----------|
+| 1     | `storage="S3"` or `storage="URL"` is passed       | As passed |
+| 2     | URL starts with an `AAICLICK_S3_ENDPOINTS` prefix | `"S3"`    |
+| 3     | Neither                                           | `"URL"`   |
 
 ```bash
 export AAICLICK_S3_ENDPOINTS="http://localhost:9100,https://minio.internal"
@@ -78,13 +79,14 @@ export AAICLICK_S3_ENDPOINTS="http://localhost:9100,https://minio.internal"
 
 ```python
 daily = await open_object_from_url("http://localhost:9100/lake/daily.parquet")  # listed endpoint
-daily = await open_object_from_url("https://other.host/lake/daily.parquet", type="S3")
+daily = await open_object_from_url("https://other.host/lake/daily.parquet", storage="S3")
 ```
 
 `AAICLICK_S3_ENDPOINTS` is a comma-separated list of URL prefixes, read by the
 aaiclick process on both backends. An entry without a scheme
 (`minio.internal`) matches that host on `http` and `https`. `connection=` names credentials only: on an
-unmarked `http(s)://` URL it raises `ValueError`.
+unmarked `http(s)://` URL it raises `ValueError`, as does a `storage` the URL
+cannot be (`storage="URL"` on `s3://`).
 
 ## Local files
 

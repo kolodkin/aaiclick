@@ -19,7 +19,7 @@ from ..models import FIELDTYPE_ARRAY, FIELDTYPE_DICT, FLOAT_TYPES, INT_TYPES, Co
 from ..object_context import create_object, get_ch_client
 from ..object_context.ch_client import ensure_azure_connection
 from ..sql_utils import quote_identifier, quote_sql_literal, validate_where_expression
-from ..url_utils import LOCATION_URL, LocationType, is_az_url, is_url, resolve_location_type, validate_location
+from ..url_utils import STORAGE_URL, StorageType, is_az_url, is_url, resolve_storage, validate_location
 from . import object as object_module
 from ._url_retry import DEFAULT_BACKOFF_FACTOR, DEFAULT_RETRIES, with_url_retry
 
@@ -352,7 +352,7 @@ async def open_object_from_url(
     format: str | None = None,
     column_types: dict[str, ColumnInfo] | None = None,
     connection: str | None = None,
-    type: LocationType | None = None,
+    storage: StorageType | None = None,
     ch_settings: dict[str, str | int] | None = None,
 ) -> object_module.Object:
     """
@@ -364,7 +364,7 @@ async def open_object_from_url(
     counterpart of ``create_object_from_url``, which ingests.
 
     A plain ``http(s)://`` URL is a public web file. It is S3 instead when
-    ``type="S3"`` is passed or ``AAICLICK_S3_ENDPOINTS`` (comma-separated URL
+    ``storage="S3"`` is passed or ``AAICLICK_S3_ENDPOINTS`` (comma-separated URL
     prefixes) lists its endpoint. A public URL does not expand ``*`` globs,
     and no URL may carry query parameters, so signed links are rejected.
 
@@ -387,9 +387,9 @@ async def open_object_from_url(
             e.g. ``"lake"``: required for ``az://`` on a server, optional for
             S3. On chdb, S3 uses the process env and Azure
             ``AZURE_STORAGE_CONNECTION_STRING``. Not for a public URL.
-        type: How to read an ``http(s)://`` URL: ``"URL"`` (a public web
-            file) or ``"S3"``. Defaults to S3 for an endpoint listed in
-            ``AAICLICK_S3_ENDPOINTS``, else a public URL.
+        storage: ``"URL"`` (a public web file) or ``"S3"`` for an
+            ``http(s)://`` URL. Inferred from the URL by default: S3 for an
+            endpoint listed in ``AAICLICK_S3_ENDPOINTS``, else a public URL.
         ch_settings: ClickHouse settings for every read of a public URL, e.g.
             ``{"max_http_get_redirects": 10}`` for a host that redirects.
 
@@ -398,7 +398,7 @@ async def open_object_from_url(
         exported array has), dict-shaped otherwise.
 
     Raises:
-        ValueError: If the URL, columns, format, type or settings are invalid.
+        ValueError: If the URL, columns, format, storage or settings are invalid.
 
     Examples:
         >>> url = await daily.export("s3://lake/reports/daily.parquet")
@@ -407,9 +407,9 @@ async def open_object_from_url(
     """
     if not is_url(url):
         url = str(Path(url).resolve())
-    location_type = resolve_location_type(url, type)
-    validate_location(url, connection, location_type)
-    if ch_settings and location_type != LOCATION_URL:
+    storage = resolve_storage(url, storage)
+    validate_location(url, connection, storage)
+    if ch_settings and storage != STORAGE_URL:
         raise ValueError("ch_settings applies only to a public http(s):// URL")
     if columns is not None:
         _validate_url_columns(columns)
@@ -425,7 +425,7 @@ async def open_object_from_url(
         select = ", ".join(quote_identifier(c) for c in columns) if columns else "*"
         if is_az_url(url):
             connection = await ensure_azure_connection(connection)
-        if location_type == LOCATION_URL:
+        if storage == STORAGE_URL:
             source = url_function(url, format)
         elif is_url(url):
             source = blob_function(url, format, connection)
@@ -448,7 +448,7 @@ async def open_object_from_url(
         location=url,
         format=format,
         connection=connection,
-        location_type=location_type,
+        storage=storage,
         ch_settings=ch_settings or None,
     )
     obj = await create_object(schema)

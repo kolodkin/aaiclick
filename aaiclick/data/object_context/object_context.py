@@ -59,7 +59,7 @@ from ..scope import (
     name_from_table,
 )
 from ..sql_utils import naive_utc, quote_identifier, quote_sql_literal, settings_clause
-from ..url_utils import LOCATION_URL, is_az_url, is_url, resolve_location_type, validate_location
+from ..url_utils import STORAGE_URL, is_az_url, is_url, resolve_storage, validate_location
 from .arrow_ingest import (
     arrow_table_for_insert,
     infer_struct_array,
@@ -341,11 +341,10 @@ async def create_object(
     if schema.location is not None:
         if name is not None:
             raise ValueError("located objects cannot be named yet")
-        if schema.location_type is None:
-            schema = schema.model_copy(update={"location_type": resolve_location_type(schema.location)})
-        validate_location(schema.location, schema.connection, schema.location_type)
+        schema = schema.model_copy(update={"storage": resolve_storage(schema.location, schema.storage)})
+        validate_location(schema.location, schema.connection, schema.storage)
         validate_format_name(schema.format)
-        if schema.ch_settings and schema.location_type != LOCATION_URL:
+        if schema.ch_settings and schema.storage != STORAGE_URL:
             raise ValueError("ch_settings applies only to a public http(s):// URL")
         if is_az_url(schema.location):
             connection = await ensure_azure_connection(schema.connection)
@@ -402,7 +401,7 @@ async def create_object(
             )
         engine_clause = get_engine_clause(effective_engine, order_by=order_by)
 
-    if schema.location_type == LOCATION_URL and schema.location is not None:
+    if schema.storage == STORAGE_URL and schema.location is not None:
         # A view, not ``ENGINE = URL``: the engine ignores SETTINGS on read, and
         # a view carries them to every query (docs/designs/blob_storage.md).
         assert schema.format is not None

@@ -185,16 +185,16 @@ async def test_public_url_survives_a_task_boundary(ctx, web):
         await rehydrated.insert({"id": [1]})
 
 
-# req: user_guide/object/blob_storage/open-url-type
+# req: user_guide/object/blob_storage/open-url-storage
 @pytest.mark.parametrize(
     "url, kwargs, match",
     [
         pytest.param("https://x.test/a.parquet", {"connection": "lake"}, S3_ENDPOINTS_ENV, id="connection-on-public"),
-        pytest.param("s3://bucket/a.parquet", {"type": "S3"}, "http", id="type-on-s3-scheme"),
+        pytest.param("s3://bucket/a.parquet", {"storage": "URL"}, "does not fit", id="url-storage-on-s3-scheme"),
         pytest.param("s3://bucket/a.parquet", {"ch_settings": {"a": 1}}, "ch_settings", id="settings-on-s3"),
         pytest.param(
             "https://x.test/a.parquet",
-            {"type": "S3", "ch_settings": {"a": 1}},
+            {"storage": "S3", "ch_settings": {"a": 1}},
             "ch_settings",
             id="settings-on-marked-s3",
         ),

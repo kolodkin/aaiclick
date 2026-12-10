@@ -1,6 +1,6 @@
-"""Tests for how a located URL resolves to an engine.
+"""Tests for how a location resolves to its storage.
 
-Pure functions: the resolved type, or the ``ValueError``, is the contract.
+Pure functions: the resolved storage, or the ``ValueError``, is the contract.
 """
 
 from __future__ import annotations
@@ -8,59 +8,69 @@ from __future__ import annotations
 import pytest
 
 from aaiclick.data.url_utils import (
-    LOCATION_S3,
-    LOCATION_URL,
     S3_ENDPOINTS_ENV,
-    resolve_location_type,
+    STORAGE_AZURE,
+    STORAGE_FILE,
+    STORAGE_S3,
+    STORAGE_URL,
+    resolve_storage,
     validate_location,
 )
 
 
 @pytest.mark.parametrize(
-    "url, type, endpoints, expected",
+    "url, storage, endpoints, expected",
     [
-        pytest.param("https://hf.co/a.parquet", None, None, LOCATION_URL, id="default-public"),
-        pytest.param("http://localhost:9100/b/k", None, "http://localhost:9100", LOCATION_S3, id="env-prefix"),
-        pytest.param("http://localhost:9100", None, "http://localhost:9100", LOCATION_S3, id="env-exact"),
-        pytest.param("http://localhost:91000/b/k", None, "http://localhost:9100", LOCATION_URL, id="prefix-boundary"),
-        pytest.param("http://m/b/k", None, " http://x , ,http://m/ ", LOCATION_S3, id="env-messy"),
-        pytest.param("HTTP://LocalHost:9100/b/K", None, "http://localhost:9100", LOCATION_S3, id="env-case"),
-        pytest.param("https://minio.internal/b/k", None, "minio.internal", LOCATION_S3, id="env-no-scheme"),
+        pytest.param("https://hf.co/a.parquet", None, None, STORAGE_URL, id="default-public"),
+        pytest.param("http://localhost:9100/b/k", None, "http://localhost:9100", STORAGE_S3, id="env-prefix"),
+        pytest.param("http://localhost:9100", None, "http://localhost:9100", STORAGE_S3, id="env-exact"),
+        pytest.param("http://localhost:91000/b/k", None, "http://localhost:9100", STORAGE_URL, id="prefix-boundary"),
+        pytest.param("http://m/b/k", None, " http://x , ,http://m/ ", STORAGE_S3, id="env-messy"),
+        pytest.param("HTTP://LocalHost:9100/b/K", None, "http://localhost:9100", STORAGE_S3, id="env-case"),
+        pytest.param("https://minio.internal/b/k", None, "minio.internal", STORAGE_S3, id="env-no-scheme"),
+        pytest.param("https://localhost:9100/b/k", None, "http://localhost:9100", STORAGE_URL, id="env-scheme-differs"),
+        pytest.param("http://m/Lake/k", None, "http://m/lake", STORAGE_URL, id="env-path-case-kept"),
         pytest.param(
-            "https://localhost:9100/b/k", None, "http://localhost:9100", LOCATION_URL, id="env-scheme-differs"
+            "http://localhost:9100/b/k", STORAGE_URL, "http://localhost:9100", STORAGE_URL, id="storage-beats-env"
         ),
-        pytest.param("http://m/Lake/k", None, "http://m/lake", LOCATION_URL, id="env-path-case-kept"),
-        pytest.param(
-            "http://localhost:9100/b/k", LOCATION_URL, "http://localhost:9100", LOCATION_URL, id="type-beats-env"
-        ),
-        pytest.param("https://hf.co/a.parquet", LOCATION_S3, None, LOCATION_S3, id="type-s3"),
-        pytest.param("s3://bucket/k", None, None, None, id="s3-scheme"),
-        pytest.param("az://c/k", None, None, None, id="az-scheme"),
-        pytest.param("/data/k.parquet", None, None, None, id="local-path"),
+        pytest.param("https://hf.co/a.parquet", STORAGE_S3, None, STORAGE_S3, id="storage-s3"),
+        pytest.param("s3://bucket/k", None, None, STORAGE_S3, id="s3-scheme"),
+        pytest.param("az://c/k", None, None, STORAGE_AZURE, id="az-scheme"),
+        pytest.param("/data/k.parquet", None, None, STORAGE_FILE, id="local-path"),
+        pytest.param("s3://bucket/k", STORAGE_S3, None, STORAGE_S3, id="storage-agrees-with-scheme"),
     ],
 )
-def test_resolve_location_type(monkeypatch, url, type, endpoints, expected):
+def test_resolve_storage(monkeypatch, url, storage, endpoints, expected):
     if endpoints is None:
         monkeypatch.delenv(S3_ENDPOINTS_ENV, raising=False)
     else:
         monkeypatch.setenv(S3_ENDPOINTS_ENV, endpoints)
-    assert resolve_location_type(url, type) == expected
+    assert resolve_storage(url, storage) == expected
 
 
-@pytest.mark.parametrize("url", ["s3://bucket/k", "az://c/k", "/data/k.parquet"])
-def test_type_applies_only_to_http(url):
-    with pytest.raises(ValueError, match="http"):
-        resolve_location_type(url, LOCATION_S3)
+@pytest.mark.parametrize(
+    "url, storage",
+    [
+        pytest.param("s3://bucket/k", STORAGE_URL, id="url-on-s3-scheme"),
+        pytest.param("az://c/k", STORAGE_S3, id="s3-on-az-scheme"),
+        pytest.param("/data/k.parquet", STORAGE_S3, id="s3-on-local-path"),
+        pytest.param("https://x.test/a.parquet", STORAGE_AZURE, id="azure-on-http"),
+        pytest.param("https://x.test/a.parquet", STORAGE_FILE, id="file-on-http"),
+    ],
+)
+def test_storage_must_fit_the_url(url, storage):
+    with pytest.raises(ValueError, match="does not fit"):
+        resolve_storage(url, storage)
 
 
-def test_type_must_be_known():
-    with pytest.raises(ValueError, match="type must be"):
-        resolve_location_type("https://x.test/a.parquet", "GCS")  # type: ignore[arg-type]
+def test_storage_must_be_known():
+    with pytest.raises(ValueError, match="storage must be"):
+        resolve_storage("https://x.test/a.parquet", "GCS")  # type: ignore[arg-type]
 
 
 def test_connection_rejected_on_public_url():
     with pytest.raises(ValueError, match=S3_ENDPOINTS_ENV):
-        validate_location("https://x.test/a.parquet", "lake", LOCATION_URL)
+        validate_location("https://x.test/a.parquet", "lake", STORAGE_URL)
 
 
 @pytest.mark.parametrize(
@@ -74,4 +84,4 @@ def test_connection_rejected_on_public_url():
 )
 def test_public_url_location_rejected(location, match):
     with pytest.raises(ValueError, match=match):
-        validate_location(location, None, LOCATION_URL)
+        validate_location(location, None, STORAGE_URL)

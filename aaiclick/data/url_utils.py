@@ -15,9 +15,11 @@ from aaiclick.names import name_error
 AZ_SCHEME = "az"
 _HTTP_SCHEMES = ("http", "https")
 
-LOCATION_URL = "URL"
-LOCATION_S3 = "S3"
-LocationType = Literal["URL", "S3"]
+STORAGE_URL = "URL"
+STORAGE_S3 = "S3"
+STORAGE_AZURE = "AZURE"
+STORAGE_FILE = "FILE"
+StorageType = Literal["URL", "S3", "AZURE", "FILE"]
 
 S3_ENDPOINTS_ENV = "AAICLICK_S3_ENDPOINTS"
 
@@ -124,32 +126,40 @@ def _is_s3_endpoint(url: str) -> bool:
     return False
 
 
-def resolve_location_type(url: str, type: LocationType | None = None) -> LocationType | None:
-    """How an ``http(s)://`` *url* is read: ``type`` when given, S3 when
-    ``AAICLICK_S3_ENDPOINTS`` lists its endpoint, else a public URL. ``None``
-    for every other location, whose scheme already decides."""
-    if type is not None and type not in get_args(LocationType):
-        raise ValueError(f"type must be one of {list(get_args(LocationType))}, got {type!r}")
-    if urlparse(url).scheme not in _HTTP_SCHEMES or not is_url(url):
-        if type is not None:
-            raise ValueError("type applies only to http(s):// URLs; other locations are typed by their scheme")
-        return None
-    if type is not None:
-        return type
-    return LOCATION_S3 if _is_s3_endpoint(url) else LOCATION_URL
+def resolve_storage(url: str, storage: StorageType | None = None) -> StorageType:
+    """What a location is read as. The URL decides: ``az://`` is Azure, a path
+    is a file, and ``http(s)://`` is S3 when ``AAICLICK_S3_ENDPOINTS`` lists
+    its endpoint, else a public URL. *storage* overrides that for
+    ``http(s)://`` (``"URL"`` or ``"S3"``) and must agree with it elsewhere."""
+    if storage is not None and storage not in get_args(StorageType):
+        raise ValueError(f"storage must be one of {list(get_args(StorageType))}, got {storage!r}")
+    http = is_url(url) and urlparse(url).scheme in _HTTP_SCHEMES
+    if not is_url(url):
+        inferred: StorageType = STORAGE_FILE
+    elif is_az_url(url):
+        inferred = STORAGE_AZURE
+    elif http and not _is_s3_endpoint(url):
+        inferred = STORAGE_URL
+    else:
+        inferred = STORAGE_S3
+    if storage is None or storage == inferred:
+        return inferred
+    if http and storage in (STORAGE_URL, STORAGE_S3):
+        return storage
+    raise ValueError(f"storage={storage!r} does not fit {url!r}, which is {inferred!r}")
 
 
-def validate_location(location: str, connection: str | None = None, location_type: LocationType | None = None) -> None:
+def validate_location(location: str, connection: str | None = None, storage: StorageType | None = None) -> None:
     """Reject a location a located Object cannot point at: a bad blob URL, a
     local path that is relative or used without the embedded chdb backend, or
     a ``connection`` the location cannot take."""
     validate_connection(location, connection)
-    if connection is not None and location_type == LOCATION_URL:
+    if connection is not None and storage == STORAGE_URL:
         raise ValueError(
             f"connection needs an S3 URL, but {location!r} is a public URL: "
-            f'pass type="S3" or list its endpoint in {S3_ENDPOINTS_ENV}'
+            f'pass storage="S3" or list its endpoint in {S3_ENDPOINTS_ENV}'
         )
-    if location_type == LOCATION_URL:
+    if storage == STORAGE_URL:
         if not is_url(location) or urlparse(location).scheme not in _HTTP_SCHEMES:
             raise ValueError(f"Only an http(s):// URL can be a public URL, got {location!r}")
         # ``url()`` has no ``?`` glob: any query string is sent as-is and

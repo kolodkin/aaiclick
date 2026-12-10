@@ -20,12 +20,12 @@ A *located* Object's table is a pointer over the file. `Schema` carries
 against the table name as for any Object, and computed results land in temp
 tables.
 
-| Location                          | Pointer                                        |
-|-----------------------------------|------------------------------------------------|
-| `s3://`, or `http(s)://` typed S3 | `ENGINE = S3(url, format)`                     |
-| `az://`                           | `ENGINE = AzureBlobStorage`, [Azure](#azure)   |
-| `http(s)://` typed URL            | View over `url()`, [Public URLs](#public-urls) |
-| Local path (chdb only)            | `ENGINE = File(format, path)`                  |
+| `Schema.storage` | Location                             | Pointer                                        |
+|------------------|--------------------------------------|------------------------------------------------|
+| `"S3"`           | `s3://`, or `http(s)://` marked S3   | `ENGINE = S3(url, format)`                     |
+| `"AZURE"`        | `az://`                              | `ENGINE = AzureBlobStorage`, [Azure](#azure)   |
+| `"URL"`          | Any other `http(s)://`               | View over `url()`, [Public URLs](#public-urls) |
+| `"FILE"`         | Local path (chdb only)               | `ENGINE = File(format, path)`                  |
 
 <!-- req: located-object-rules -->
 - **Schema**: `DESCRIBE` of the matching table function; the pointer keeps
@@ -47,10 +47,10 @@ tables.
 ## Public URLs
 
 <!-- req: public-url-pointer -->
-`resolve_location_type` in `aaiclick/data/url_utils.py` types an `http(s)://`
-location (user guide: "Public URLs") and `Schema.location_type` records the
-result; `create_object` types a schema that names none by the same rule. A
-URL-typed pointer is a view that declares the file's structure and carries
+`resolve_storage` in `aaiclick/data/url_utils.py` infers every location's
+storage from its URL (user guide: "Public URLs") and `Schema.storage` records
+it; `create_object` fills a schema that names none by the same rule. A
+`"URL"` pointer is a view that declares the file's structure and carries
 `Schema.ch_settings`:
 
 ```sql

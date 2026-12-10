@@ -11,7 +11,7 @@ from typing import Literal, NamedTuple, Optional
 from pydantic import ConfigDict
 
 from ..api_model import ApiModel
-from .url_utils import LocationType
+from .url_utils import StorageType
 
 # ClickHouse column type literals
 ColumnType = Literal[
@@ -416,9 +416,9 @@ class Schema(ApiModel):
         format: ClickHouse format of the file(s) at ``location``.
         connection: ClickHouse named collection an ``az://`` ``location`` reads
                     through — a name, never a secret.
-        location_type: How an ``http(s)://`` ``location`` is read: ``"URL"``
-                       (a public web file) or ``"S3"``. ``create_object``
-                       resolves ``None``; every other location keeps it.
+        storage: What ``location`` is read as: ``"URL"`` (a public web
+                 file), ``"S3"``, ``"AZURE"`` or ``"FILE"``. ``create_object``
+                 infers ``None`` from ``location``.
         ch_settings: ClickHouse settings applied to every read of a
                      ``"URL"`` location.
     """
@@ -431,7 +431,7 @@ class Schema(ApiModel):
     location: str | None = None
     format: str | None = None
     connection: str | None = None
-    location_type: LocationType | None = None
+    storage: StorageType | None = None
     ch_settings: dict[str, str | int] | None = None
 
 
