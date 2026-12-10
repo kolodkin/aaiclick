@@ -50,6 +50,6 @@ distributed variant with several workers.
 
 # Reading the images
 
-The PNG bytes stay inside the Parquet `image` struct and in ClickHouse until `embed`. They come
-out as `base64Encode(image.bytes)` in a `Computed` column: the Object API returns `String`
-columns as text, so raw binary would fail to decode.
+PNG bytes stay in ClickHouse until `embed` reads them as `base64Encode(image.bytes)`: `.data()`
+returns `String` columns as text, so raw bytes would not decode. See "Binary-Safe Object Data" in
+`docs/designs/future.md`.

@@ -1,11 +1,10 @@
 """EuroSAT land-cover report generation.
 
-Every count, mean and grouping runs in ClickHouse; Python only picks each
-class's most frequent wrong prediction from the small confusion table and
+Every count, mean, grouping and ranking runs in ClickHouse; Python only
 formats the markdown.
 """
 
-from aaiclick import ORIENT_DICT, create_object_from_value
+from aaiclick import create_object_from_value
 from aaiclick.data.models import Computed
 from aaiclick.data.object import Object
 from aaiclick.orchestration import task
@@ -22,19 +21,22 @@ async def _class_names(key: str, column: str) -> Object:
     return await create_object_from_value({key: list(range(len(CLASS_NAMES))), column: CLASS_NAMES})
 
 
-async def _most_mistaken_for(test: Object) -> dict[int, str]:
-    """Per true label, the class it is most often predicted as, with the count (``-`` if never wrong)."""
+async def _with_class_names(obj: Object, label_as: str, predicted_as: str) -> Object:
+    """``obj`` joined with the class names of its ``label`` and ``predicted`` columns."""
+    named = await obj.join(await _class_names("label", label_as), on="label")
+    return await named.join(await _class_names("predicted", predicted_as), on="predicted")
+
+
+async def _most_mistaken_for(test: Object) -> Object:
+    """Per class: ``class`` and ``mistaken_for``, the class it is most often predicted as with the count, or ``-``."""
     pairs = await test.view(where="predicted != label").group_by("label", "predicted").agg({"filename": "count"})
-    rows = await pairs.data(orient=ORIENT_DICT)
-    best: dict[int, tuple[int, int]] = {}
-    for label, predicted, count in zip(rows["label"], rows["predicted"], rows["filename"], strict=True):
-        # Highest count wins; ties go to the lower class id so the report is stable.
-        if label not in best or (count, -predicted) > (best[label][1], -best[label][0]):
-            best[label] = (predicted, count)
-    return {
-        label: f"{CLASS_NAMES[best[label][0]]} ({best[label][1]})" if label in best else "-"
-        for label in range(len(CLASS_NAMES))
-    }
+    # Top pair per label; ties go to the lower class id so the report is stable.
+    top = pairs.view(order_by="label, filename DESC, predicted", limit=(1, "label"))
+    top = await top.join(await _class_names("predicted", "predicted_as"), on="predicted")
+    # Left join from all ten classes: a class never mistaken has no top pair.
+    every = await (await _class_names("label", "class")).join(top, on="label", how="left")
+    mistaken_for = "if(isNull(predicted_as), '-', concat(predicted_as, ' (', toString(filename), ')'))"
+    return every.with_columns({"mistaken_for": Computed("String", mistaken_for)})[["label", "class", "mistaken_for"]]
 
 
 async def _test_section(test: Object) -> None:
@@ -43,14 +45,10 @@ async def _test_section(test: Object) -> None:
 
     # Recall: share of a class's tiles predicted right. Precision: share of a class's predictions that are right.
     by_class = await correct.group_by("label").agg({"filename": "count", "correct": "mean"})
-    precision = (
-        await (await correct.group_by("predicted").agg({"correct": "mean"}))
-        .rename({"predicted": "label", "correct": "class_precision"})
-        .copy()
+    precision = (await correct.group_by("predicted").agg({"correct": "mean"})).rename(
+        {"predicted": "label", "correct": "class_precision"}
     )
-    mistaken = await _most_mistaken_for(test)
-    mistaken_obj = await create_object_from_value({"label": list(mistaken), "mistaken_for": list(mistaken.values())})
-    table = await (await by_class.join(await _class_names("label", "class"), on="label")).join(mistaken_obj, on="label")
+    table = await by_class.join(await _most_mistaken_for(test), on="label")
     # Left join: a class never predicted has no precision row and counts as 0.
     table = await table.join(precision, on="label", how="left")
     table = table.with_columns({"p": Computed("Float64", "ifNull(class_precision, 0)")})
@@ -75,9 +73,7 @@ async def _test_section(test: Object) -> None:
 async def _print_top_pairs(wrong: Object) -> None:
     """The five most frequent (labelled as → predicted as) disagreements."""
     pairs = await wrong.group_by("label", "predicted").agg({"filename": "count"})
-    pairs = await (await pairs.join(await _class_names("label", "labelled_as"), on="label")).join(
-        await _class_names("predicted", "predicted_as"), on="predicted"
-    )
+    pairs = await _with_class_names(pairs, "labelled_as", "predicted_as")
     print(
         await pairs[["labelled_as", "predicted_as", "filename"]]
         .rename({"labelled_as": "labelled as", "predicted_as": "predicted as", "filename": "tiles"})
@@ -97,13 +93,9 @@ async def _inference_section(infer: Object) -> None:
     print(f"- Disagreements: {disagreements:,}")
     print(f"- Confident disagreements (> {CONFIDENT}): {n_confident:,}\n")
 
-    labelled = (
-        await (await infer.group_by("label").agg({"filename": "count"})).rename({"filename": "n_labelled"}).copy()
-    )
-    predicted = (
-        await (await infer.group_by("predicted").agg({"filename": "count"}))
-        .rename({"predicted": "label", "filename": "n_predicted"})
-        .copy()
+    labelled = (await infer.group_by("label").agg({"filename": "count"})).rename({"filename": "n_labelled"})
+    predicted = (await infer.group_by("predicted").agg({"filename": "count"})).rename(
+        {"predicted": "label", "filename": "n_predicted"}
     )
     # Start from all ten classes: a class absent from either side counts 0, not NULL.
     counts = await (await (await _class_names("label", "class")).join(labelled, on="label", how="left")).join(
@@ -132,9 +124,7 @@ async def _inference_section(infer: Object) -> None:
         print(f"- None above {CONFIDENT} confidence.")
         return
     errors = await confident.view(order_by="confidence DESC, filename", limit=10).copy()
-    errors = await (await errors.join(await _class_names("label", "labelled_as"), on="label")).join(
-        await _class_names("predicted", "predicted_as"), on="predicted"
-    )
+    errors = await _with_class_names(errors, "labelled_as", "predicted_as")
     print(
         await errors[["filename", "labelled_as", "predicted_as", "confidence"]]
         .rename({"labelled_as": "labelled as", "predicted_as": "predicted as"})

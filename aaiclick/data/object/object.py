@@ -137,6 +137,12 @@ def _as_limit(limit: LimitArg | None) -> int | LimitBy | None:
     raise TypeError(f"limit must be an int or an (n, expr) pair, got {limit!r}")
 
 
+def _split_limit(limit: LimitArg | None) -> tuple[int | None, LimitBy | None]:
+    """A ``limit=`` argument as ``(row limit, per-group cut)``; one of them is None."""
+    limit = _as_limit(limit)
+    return (None, limit) if isinstance(limit, LimitBy) else (limit, None)
+
+
 def _limit_clause(limit_by: LimitBy | None, limit: int | None, offset: int | None) -> str:
     """The SQL tail: the per-group cut first, then the row LIMIT/OFFSET over its result."""
     clause = f" LIMIT {limit_by.limit} BY {limit_by.by}" if limit_by is not None else ""
@@ -471,11 +477,11 @@ class Object:
         # A per-group override replaces the per-group cut; any other overrides the row limit.
         eff_limit, eff_limit_by = self.limit, self.limit_by
         if limit is not _UNSET:
-            limit = _as_limit(limit)
-            if isinstance(limit, LimitBy):
-                eff_limit_by = limit
+            row_limit, per_group = _split_limit(limit)
+            if per_group is None:
+                eff_limit = row_limit
             else:
-                eff_limit = limit
+                eff_limit_by = per_group
 
         # LIMIT / OFFSET decide *which* rows survive, so a defined order has to
         # be applied alongside them. Skipping it here slices an unordered scan,
@@ -2095,16 +2101,8 @@ class Object:
             >>> view = obj.view(where="value > 2", limit=2)
             >>> await view.data()  # Returns [3, 4]
         """
-        limit = _as_limit(limit)
-        per_group = isinstance(limit, LimitBy)
-        return View(
-            self,
-            where=where,
-            limit=None if per_group else limit,
-            offset=offset,
-            order_by=order_by,
-            limit_by=limit if per_group else None,
-        )
+        row_limit, per_group = _split_limit(limit)
+        return View(self, where=where, limit=row_limit, offset=offset, order_by=order_by, limit_by=per_group)
 
     def where(self, condition: str) -> View:
         """

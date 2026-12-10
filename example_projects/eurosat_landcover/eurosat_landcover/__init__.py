@@ -31,7 +31,7 @@ from sklearn.linear_model import LogisticRegression
 from transformers import CLIPModel, CLIPProcessor
 
 from aaiclick import ORIENT_DICT, create_object_from_url, create_object_from_value
-from aaiclick.data.models import GB_ANY, Computed, FieldSpec
+from aaiclick.data.models import Computed, FieldSpec
 from aaiclick.data.object import Object
 from aaiclick.orchestration import job, task
 
@@ -148,11 +148,8 @@ async def embed(dataset: Object, train_sample: Object, infer_sample: Object) -> 
     """
     needed = await train_sample.concat(dataset.view(where="split = 'test'"), infer_sample)
     encoded = needed.with_columns({"png_b64": Computed("String", "base64Encode(image.bytes)")})
-    unique = (
-        await encoded[["filename", "split", "label", "png_b64"]]
-        .group_by("filename")
-        .agg({"split": GB_ANY, "label": GB_ANY, "png_b64": GB_ANY})
-    )
+    # One row per filename: a test tile can also be in the inference sample.
+    unique = await encoded[["filename", "split", "label", "png_b64"]].view(limit=(1, "filename")).copy()
 
     model = CLIPModel.from_pretrained(CLIP_MODEL).eval()
     processor = CLIPProcessor.from_pretrained(CLIP_MODEL)
