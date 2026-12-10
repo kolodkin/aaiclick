@@ -15,7 +15,7 @@ load_dataset ─┬─► select_train ─┬─► embed ─► train_and_predi
 | `select_infer`      | ClickHouse    | Hash-ordered sample of the whole dataset, or every tile for `"all"`                              |
 | `embed`             | Python (CPU)  | Dedupes the needed tiles by filename in SQL, then CLIP-embeds each tile once                     |
 | `train_and_predict` | Python (CPU)  | Fits logistic regression; writes one prediction row per tile and role (`test`, `infer`)          |
-| `generate_report`   | ClickHouse    | Accuracy, per-class precision, recall and F1, confused pairs and label errors via `group_by`     |
+| `generate_report`   | ClickHouse    | Accuracy, per-class precision and recall, confused pairs and label errors via `group_by`, `join` |
 
 # Why logistic regression in Python
 

@@ -53,30 +53,19 @@ async def _test_section(test: Object) -> None:
     table = await (await by_class.join(await _class_names("label", "class"), on="label")).join(mistaken_obj, on="label")
     # Left join: a class never predicted has no precision row and counts as 0.
     table = await table.join(precision, on="label", how="left")
-    p = "ifNull(class_precision, 0)"
-    table = table.with_columns(
-        {
-            "p": Computed("Float64", p),
-            # F1: harmonic mean of precision and recall, 0 when both are 0.
-            "f1_value": Computed("Float64", f"if({p} + correct = 0, 0, 2 * {p} * correct / ({p} + correct))"),
-        }
-    )
+    table = table.with_columns({"p": Computed("Float64", "ifNull(class_precision, 0)")})
 
     print("### Test accuracy\n")
-    print(f"- **Accuracy**: {hits / total:.1%} ({hits:,} / {total:,})")
-    print(f"- **Macro precision**: {await table['p'].mean().data():.1%}")
-    print(f"- **Macro recall**: {await table['correct'].mean().data():.1%}")
-    print(f"- **Macro F1**: {await table['f1_value'].mean().data():.1%}\n")
+    print(f"- **Accuracy**: {hits / total:.1%} ({hits:,} / {total:,})\n")
 
     shaped = table.with_columns(
         {
             "precision": Computed("String", "printf('%.1f%%', p * 100)"),
             "recall": Computed("String", "printf('%.1f%%', correct * 100)"),
-            "f1": Computed("String", "printf('%.1f%%', f1_value * 100)"),
         }
     )
     print(
-        await shaped[["label", "class", "filename", "precision", "recall", "f1", "mistaken_for"]]
+        await shaped[["label", "class", "filename", "precision", "recall", "mistaken_for"]]
         .rename({"filename": "tiles", "mistaken_for": "most often mistaken for"})
         .view(order_by="label")
         .markdown()
