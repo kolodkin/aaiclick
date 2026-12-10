@@ -48,9 +48,9 @@ tables.
 
 <!-- req: public-url-pointer -->
 `resolve_location_type` in `aaiclick/data/url_utils.py` types an `http(s)://`
-location once, at open (user guide: "Public URLs"), and `Schema.location_type`
-records the result; an `http(s)://` schema without one is S3. A URL-typed
-pointer is a view that declares the file's structure and carries
+location (user guide: "Public URLs") and `Schema.location_type` records the
+result; `create_object` types a schema that names none by the same rule. A
+URL-typed pointer is a view that declares the file's structure and carries
 `Schema.ch_settings`:
 
 ```sql

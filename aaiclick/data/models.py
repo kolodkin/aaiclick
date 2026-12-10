@@ -417,8 +417,8 @@ class Schema(ApiModel):
         connection: ClickHouse named collection an ``az://`` ``location`` reads
                     through — a name, never a secret.
         location_type: How an ``http(s)://`` ``location`` is read: ``"URL"``
-                       (a public web file) or ``"S3"``. ``None`` means S3, and
-                       is what every other location has.
+                       (a public web file) or ``"S3"``. ``create_object``
+                       resolves ``None``; every other location keeps it.
         ch_settings: ClickHouse settings applied to every read of a
                      ``"URL"`` location.
     """
