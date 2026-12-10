@@ -104,12 +104,22 @@ def require_local_backend() -> None:
         raise ValueError("Local file paths need the chdb backend; use an http, https, s3 or az URL")
 
 
+def _split_origin(url: str) -> tuple[str, str]:
+    """``(scheme, rest)`` with the scheme and host lower-cased, as both are
+    case-insensitive; the path keeps its case. No scheme gives ``""``."""
+    scheme, _, rest = url.rpartition("://")
+    host, slash, path = rest.partition("/")
+    return scheme.lower(), host.lower() + slash + path
+
+
 def _is_s3_endpoint(url: str) -> bool:
     """True when *url* equals, or continues after a ``/``, a prefix listed in
-    ``AAICLICK_S3_ENDPOINTS`` (comma-separated)."""
+    ``AAICLICK_S3_ENDPOINTS`` (comma-separated). An entry without a scheme
+    matches its host on both ``http`` and ``https``."""
+    scheme, rest = _split_origin(url)
     for entry in os.getenv(S3_ENDPOINTS_ENV, "").split(","):
-        prefix = entry.strip().rstrip("/")
-        if prefix and (url == prefix or url.startswith(prefix + "/")):
+        entry_scheme, prefix = _split_origin(entry.strip().rstrip("/"))
+        if prefix and entry_scheme in ("", scheme) and (rest == prefix or rest.startswith(prefix + "/")):
             return True
     return False
 

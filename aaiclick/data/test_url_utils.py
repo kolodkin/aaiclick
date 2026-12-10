@@ -24,6 +24,12 @@ from aaiclick.data.url_utils import (
         pytest.param("http://localhost:9100", None, "http://localhost:9100", LOCATION_S3, id="env-exact"),
         pytest.param("http://localhost:91000/b/k", None, "http://localhost:9100", LOCATION_URL, id="prefix-boundary"),
         pytest.param("http://m/b/k", None, " http://x , ,http://m/ ", LOCATION_S3, id="env-messy"),
+        pytest.param("HTTP://LocalHost:9100/b/K", None, "http://localhost:9100", LOCATION_S3, id="env-case"),
+        pytest.param("https://minio.internal/b/k", None, "minio.internal", LOCATION_S3, id="env-no-scheme"),
+        pytest.param(
+            "https://localhost:9100/b/k", None, "http://localhost:9100", LOCATION_URL, id="env-scheme-differs"
+        ),
+        pytest.param("http://m/Lake/k", None, "http://m/lake", LOCATION_URL, id="env-path-case-kept"),
         pytest.param(
             "http://localhost:9100/b/k", LOCATION_URL, "http://localhost:9100", LOCATION_URL, id="type-beats-env"
         ),

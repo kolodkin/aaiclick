@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from aaiclick.data.sql_utils import quote_sql_literal, settings_clause, validate_where_expression
+from aaiclick.data.sql_utils import quote_identifier, quote_sql_literal, settings_clause, validate_where_expression
 
 
 @pytest.mark.parametrize(
@@ -69,7 +69,21 @@ def test_settings_clause(settings, expected):
     assert settings_clause(settings) == expected
 
 
-def test_settings_clause_rejects_bad_name():
+@pytest.mark.parametrize("name", ["x; DROP", pytest.param("é", id="non-ascii"), ""])
+def test_settings_clause_rejects_bad_name(name):
     """The name is inlined unquoted, so it must not be able to carry SQL."""
     with pytest.raises(ValueError, match="Invalid ClickHouse setting name"):
-        settings_clause({"x; DROP": 1})
+        settings_clause({name: 1})
+
+
+@pytest.mark.parametrize(
+    "name, expected",
+    [
+        pytest.param("plain", "`plain`", id="plain"),
+        pytest.param("b`c", "`b``c`", id="backtick"),
+        # ClickHouse reads a backslash inside backticks as an escape.
+        pytest.param("a\\b", "`a\\\\b`", id="backslash"),
+    ],
+)
+def test_quote_identifier(name, expected):
+    assert quote_identifier(name) == expected

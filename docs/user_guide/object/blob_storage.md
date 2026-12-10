@@ -24,7 +24,9 @@ await daily.view(where="country = 'US'")["revenue"].sum().data()
   extension ClickHouse detects it from the content.
 - **CSV / TSV headers**: ClickHouse detects a header row; a headerless file
   exposes columns as `c1`, `c2`, …. Detection cannot tell a header from data
-  when every column is a string — pass `format="CSVWithNames"` there.
+  when every column is a string — pass `format="CSVWithNames"` there. A
+  headerless file is read by position, so `columns=` cannot narrow it: the
+  open raises.
 - **Read-only**: `insert` and `insert_from_url` raise.
 - **Temporary**: the Object is a pointer dropped at context exit; the file is
   never touched.
@@ -80,7 +82,8 @@ daily = await open_object_from_url("https://other.host/lake/daily.parquet", type
 ```
 
 `AAICLICK_S3_ENDPOINTS` is a comma-separated list of URL prefixes, read by the
-aaiclick process on both backends. `connection=` names credentials only: on an
+aaiclick process on both backends. An entry without a scheme
+(`minio.internal`) matches that host on `http` and `https`. `connection=` names credentials only: on an
 unmarked `http(s)://` URL it raises `ValueError`.
 
 ## Local files

@@ -36,6 +36,7 @@ class _WebHandler(BaseHTTPRequestHandler):
     ``Accept-Ranges``, so the engine reads with one plain GET."""
 
     bodies: dict[str, bytes] = {}
+    requests = 0
 
     def _headers_200(self, length: int):
         self.send_response(200)
@@ -44,9 +45,11 @@ class _WebHandler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_HEAD(self):
+        type(self).requests += 1
         self._headers_200(len(type(self).bodies.get(self.path, type(self).bodies["/sample.parquet"])))
 
     def do_GET(self):
+        type(self).requests += 1
         if self.path == "/redirect.parquet":
             self.send_response(302)
             self.send_header("Location", f"http://{self.headers['Host']}/sample.parquet")
@@ -70,7 +73,12 @@ class _WebHandler(BaseHTTPRequestHandler):
 def web() -> Iterator[str]:
     """A throwaway web server on a free port, with no S3 endpoint listed."""
     sample = _SAMPLE.read_bytes()
-    _WebHandler.bodies = {"/sample.parquet": sample, "/sample": sample, "/quoted.csv": b"it's,b`c\n1,2\n"}
+    _WebHandler.bodies = {
+        "/sample.parquet": sample,
+        "/sample": sample,
+        "/quoted.csv": b"it's,c`\\b\n1,2\n",
+        "/headerless.csv": b"1,2,3\n4,5,6\n",
+    }
     server = HTTPServer(("0.0.0.0", 0), _WebHandler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
@@ -103,14 +111,38 @@ async def test_public_url_without_extension(ctx, web):
 
 
 async def test_public_url_column_types_skip_inference(ctx, web):
+    """With ``column_types`` the open sends the server nothing: no DESCRIBE."""
+    before = _WebHandler.requests
     opened = await open_object_from_url(f"{web}/sample.parquet", column_types={"id": ColumnInfo("Int64")})
+    assert _WebHandler.requests == before
     assert await (await opened["id"].sum()).data() == _ID_SUM
 
 
+async def test_public_url_inference_reads_the_file(ctx, web):
+    """The counterpart: without ``column_types`` the open does reach the server."""
+    before = _WebHandler.requests
+    await open_object_from_url(f"{web}/sample.parquet")
+    assert _WebHandler.requests > before
+
+
+# req: designs/blob_storage/located-object-rules
+async def test_columns_a_positional_format_cannot_narrow_fail_at_open(ctx, web):
+    """A headerless CSV is read by position, so a narrower column list cannot
+    be read; the open says so instead of the first query."""
+    assert await (await open_object_from_url(f"{web}/headerless.csv")).data() == {
+        "c1": [1, 4],
+        "c2": [2, 5],
+        "c3": [3, 6],
+    }
+    with pytest.raises(Exception, match="c2"):
+        await open_object_from_url(f"{web}/headerless.csv", columns=["c2"])
+
+
 async def test_public_url_column_name_with_quote(ctx, web):
-    """Column names are quoted twice in the pointer: as identifiers, then inside a string literal."""
+    """Column names are quoted twice in the pointer: as identifiers, then
+    inside a string literal. ``\\b`` is an escape ClickHouse would read as a backspace."""
     opened = await open_object_from_url(f"{web}/quoted.csv", format="CSVWithNames")
-    assert await opened.data() == {"it's": [1], "b`c": [2]}
+    assert await opened.data() == {"it's": [1], "c`\\b": [2]}
 
 
 # req: user_guide/object/blob_storage/open-public-url-redirects

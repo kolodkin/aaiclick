@@ -61,8 +61,9 @@ def validate_where_expression(expr: str) -> str | None:
 
 
 def quote_identifier(name: str) -> str:
-    """Backtick-quote a ClickHouse identifier, escaping internal backticks."""
-    return f"`{name.replace('`', '``')}`"
+    """Backtick-quote a ClickHouse identifier, escaping internal backticks and
+    backslashes (ClickHouse reads a backslash inside backticks as an escape)."""
+    return "`" + name.replace("\\", "\\\\").replace("`", "``") + "`"
 
 
 def quote_sql_literal(value: str) -> str:
@@ -86,7 +87,7 @@ def settings_clause(settings: dict[str, str | int] | None) -> str:
     parts = []
     for key, val in settings.items():
         # The name is inlined unquoted, so it must not be able to carry SQL.
-        if not key.isidentifier():
+        if not (key.isascii() and key.isidentifier()):
             raise ValueError(f"Invalid ClickHouse setting name {key!r}")
         if isinstance(val, bool):
             parts.append(f"{key}={1 if val else 0}")

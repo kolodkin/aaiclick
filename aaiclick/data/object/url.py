@@ -375,7 +375,9 @@ async def open_object_from_url(
     Args:
         url: ``http(s)://``, ``s3://`` or ``az://`` URL of the file, or a local path
             (chdb backend only). Globs are passed through to object storage.
-        columns: Columns to expose. Defaults to every column in the file.
+        columns: Columns to expose. Defaults to every column in the file. A
+            format read by position, such as a headerless CSV, cannot be
+            narrowed: the open raises ClickHouse's error.
         format: Any ClickHouse input format, e.g. ``"Parquet"``. Defaults to
             the format the URL's extension names; for an extension aaiclick
             does not map, ClickHouse detects the format itself.
@@ -418,6 +420,7 @@ async def open_object_from_url(
             format = FORMAT_AUTO
     validate_format_name(format)
 
+    narrowed = columns is not None and column_types is None
     if column_types is None:
         select = ", ".join(quote_identifier(c) for c in columns) if columns else "*"
         if is_az_url(url):
@@ -448,4 +451,9 @@ async def open_object_from_url(
         location_type=location_type,
         ch_settings=ch_settings or None,
     )
-    return await create_object(schema)
+    obj = await create_object(schema)
+    if narrowed:
+        # A format read by position (a headerless CSV) cannot be narrowed, and
+        # ClickHouse only says so on a read: make that read part of the open.
+        await get_ch_client().command(f"SELECT * FROM {obj.table} LIMIT 1 FORMAT Null")
+    return obj

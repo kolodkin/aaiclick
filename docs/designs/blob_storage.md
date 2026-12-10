@@ -30,7 +30,8 @@ tables.
 <!-- req: located-object-rules -->
 - **Schema**: `DESCRIBE` of the matching table function; the pointer keeps
   the file's column names, so the Object is dict-shaped unless the only
-  column is `value`.
+  column is `value`. With `columns=` the open ends with a one-row read, so a
+  format that cannot be narrowed fails there and not on the first query.
 - **Format**: the extension's mapped format, else `auto` so ClickHouse
   detects it. A `format=` name is only checked to be a bare identifier —
   it is inlined into SQL — and ClickHouse rejects one it cannot read.
