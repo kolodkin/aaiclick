@@ -44,6 +44,7 @@ from .constants import (
     ROLE_TEST,
     SPLIT_URLS,
     TOTAL_TILES,
+    Role,
 )
 from .report import generate_report
 
@@ -63,7 +64,7 @@ def _validate(train_per_class: int, infer_tiles: int | Literal["all"]) -> int | 
     return infer_tiles
 
 
-# Rows pulled into Python per page — bounds memory when embedding all 27,000 tiles.
+# Rows pulled into Python per page — bounds image memory (the vectors are still held whole).
 _PAGE_ROWS = 2048
 
 
@@ -191,7 +192,7 @@ async def train_and_predict(vectors: Object, train_sample: Object, infer_sample:
         np.array([by_name[n][2] for n in train_names]), np.array([by_name[n][1] for n in train_names])
     )
 
-    roles = {
+    roles: dict[Role, list[str]] = {
         ROLE_TEST: [n for n, (split, _, _) in by_name.items() if split == "test"],
         ROLE_INFER: await _filenames(infer_sample),
     }

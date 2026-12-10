@@ -9,7 +9,7 @@ Read-only filtered projection of an Object — same table, no data copy. Created
 ## Top N per Group: `limit=(n, expr)`
 
 <!-- req: limit-by -->
-`limit` also takes `(n, expr)` or `LimitBy(n, expr)`: keep the first `n` rows for each distinct value of `expr`, in `order_by` order — ClickHouse's `LIMIT n BY expr`, one pass over the table. `offset` then skips rows within each group. `data(limit=...)`, `copy()`, `concat()` and chained views take it the same way.
+`limit` also takes `(n, expr)` or `LimitBy(n, expr)`: keep the first `n` rows for each distinct value of `expr`, in `order_by` order — ClickHouse's `LIMIT n BY expr`, one pass over the table. A row `limit` or `offset`, on the same view, a chained one or `data()`, applies to the per-group result. `copy()`, `concat()` and `map()` keep the cut.
 
 ```python
 # Three highest scores per team

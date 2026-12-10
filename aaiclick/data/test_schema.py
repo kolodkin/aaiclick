@@ -170,9 +170,9 @@ async def test_view_schema_limit_by_round_trips(ctx):
     """A per-group limit survives ViewSchema's JSON round trip as a LimitBy."""
     obj = await create_object_from_value([1, 2, 3, 4])
     schema = obj.view(limit=(2, "value % 2")).schema
-    assert schema.limit == LimitBy(2, "value % 2")
+    assert schema.limit_by == LimitBy(2, "value % 2")
     restored = View.from_schema(obj, ViewSchema.model_validate(schema.model_dump(mode="json")))
-    assert restored.limit == LimitBy(2, "value % 2")
+    assert restored.limit_by == LimitBy(2, "value % 2")
 
 
 async def test_object_returns_schema(ctx):

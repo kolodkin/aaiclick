@@ -38,22 +38,40 @@ TEAMS = {"team": ["a", "a", "a", "b", "b", "c"], "score": [1, 5, 3, 4, 2, 6]}
     [
         pytest.param({"limit": (2, "team")}, [6, 5, 4, 3, 2], id="two-per-team"),
         pytest.param({"limit": LimitBy(1, "team")}, [6, 5, 4], id="named-tuple"),
-        pytest.param({"limit": (2, "team"), "offset": 1}, [3, 2, 1], id="offset-per-team"),
+        pytest.param({"limit": [1, "team"]}, [6, 5, 4], id="list"),
+        pytest.param({"limit": (2, "team"), "offset": 1}, [5, 4, 3, 2], id="then-offset"),
         pytest.param({"limit": (1, "team"), "where": "team != 'c'"}, [5, 4], id="where-first"),
     ],
 )
 async def test_view_limit_by(ctx, view_kwargs, expected):
-    """A per-group limit keeps the first n rows of each group in order_by order; offset skips within each group."""
+    """A per-group limit keeps the first n rows of each group in order_by order; offset skips over the result."""
     obj = await create_object_from_value(TEAMS)
     view = obj.view(order_by="score DESC", **view_kwargs)
     assert await view["score"].data() == expected
 
 
 # req: user_guide/object/views/limit-by
-async def test_data_limit_by_override(ctx):
-    """data(limit=(n, expr)) applies a per-group cut for one call, like any limit override."""
+@pytest.mark.parametrize(
+    "read, expected",
+    [
+        # Lowest score per team is 1, 2, 6; the lowest three overall would be 1, 2, 3.
+        pytest.param(lambda v: v.view(limit=3)["score"].data(), [1, 2, 6], id="chained-row-limit"),
+        pytest.param(lambda v: v["score"].data(limit=3), [1, 2, 6], id="data-row-limit"),
+        pytest.param(lambda v: v.view(offset=1)["score"].data(), [2, 6], id="chained-offset"),
+        pytest.param(lambda v: v["score"].data(limit=(2, "team")), [1, 2, 3, 4, 6], id="data-per-group"),
+    ],
+)
+async def test_limit_stacks_on_per_group_cut(ctx, read, expected):
+    """A row limit or offset added later applies to the per-group result; a per-group override replaces the cut."""
     obj = await create_object_from_value(TEAMS)
-    assert await obj.view(order_by="score DESC")["score"].data(limit=(1, "team")) == [6, 5, 4]
+    assert await read(obj.view(order_by="score", limit=(1, "team"))) == expected
+
+
+async def test_view_limit_rejects_malformed_pair(ctx):
+    """A limit that is neither an int nor an (n, expr) pair fails before any SQL runs."""
+    obj = await create_object_from_value(TEAMS)
+    with pytest.raises(TypeError, match="limit must be"):
+        obj.view(limit=("team", 2))
 
 
 # req: user_guide/object/views/limit-by
