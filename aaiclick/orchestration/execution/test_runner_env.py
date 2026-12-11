@@ -81,3 +81,11 @@ def test_validate_worker_runner_accepts(monkeypatch, value):
     else:
         monkeypatch.setenv(ENV_WORKER_RUNNER, value)
     validate_worker_runner()
+
+
+# req: designs/orchestration/cache-config-validation
+def test_validate_worker_runner_rejects_a_bad_cache_dir(monkeypatch):
+    monkeypatch.setenv(ENV_WORKER_RUNNER, RUNNER_DOCKER)
+    monkeypatch.setenv("AAICLICK_DOCKER_CACHE_DIR", "relative/cache")
+    with pytest.raises(ValueError, match="AAICLICK_DOCKER_CACHE_DIR"):
+        validate_worker_runner()

@@ -36,18 +36,22 @@ def _cmdtask(**kw):
 # req: user_guide/task_interface/container-env-isolation, designs/task_interface/transport-details
 def test_build_docker_create_cmd_sets_io_dir_and_env_file():
     cmd = build_docker_create_cmd(
-        "aaiclick-task-7-2", "img:tag", ["echo", "hi"], {"cpus": "0.5", "memory": "256m"}, "/tmp/x.env"
+        "aaiclick-task-7-2", "img:tag", ["echo", "hi"], {"cpus": "0.5", "memory": "256m"}, "/tmp/x.env", 3
     )
     assert cmd[:4] == ["docker", "create", "--name", "aaiclick-task-7-2"]
     assert cmd[cmd.index("--cpus") + 1] == "0.5"
     assert cmd[cmd.index("--memory") + 1] == "256m"
     assert cmd[cmd.index("--env-file") + 1] == "/tmp/x.env"
-    assert cmd[cmd.index("-e") + 1] == "AAICLICK_IO_DIR=/aaiclick"
+    assert [cmd[i + 1] for i, flag in enumerate(cmd) if flag == "-e"] == [
+        "AAICLICK_IO_DIR=/aaiclick",
+        "AAICLICK_CACHE_GLOBAL_DIR=/tmp/aaiclick-cache/global",
+        "AAICLICK_CACHE_JOB_DIR=/tmp/aaiclick-cache/job",
+    ]
     assert cmd[-3:] == ["img:tag", "echo", "hi"]
 
 
 def test_build_docker_create_cmd_without_env_file():
-    cmd = build_docker_create_cmd("n", "img:tag", ["true"], None, None)
+    cmd = build_docker_create_cmd("n", "img:tag", ["true"], None, None, 3)
     assert "--env-file" not in cmd
     assert "--cpus" not in cmd and "--memory" not in cmd
 
@@ -82,9 +86,22 @@ def test_build_docker_run_cmd_shape():
     assert "--rm" not in cmd
     assert "-e AAICLICK_SQL_URL" in joined
     assert "u" not in cmd
+    assert "-e AAICLICK_CACHE_JOB_DIR=/tmp/aaiclick-cache/job" in joined
+    assert "-v" not in cmd
     assert joined.endswith(
         "aaiclick-job:abc python -m aaiclick.orchestration.execution.remote_result --task-id 1 --run-epoch 0"
     )
+
+
+# req: designs/orchestration/cache-layout
+def test_container_commands_mount_the_cache_volume(monkeypatch):
+    monkeypatch.setenv("AAICLICK_DOCKER_CACHE_DIR", "/host/c")
+    run = docker_worker._build_docker_run_cmd(_cmdtask(entry_type=ENTRY_MODULE), "img:tag", {}, None)
+    create = build_docker_create_cmd("n", "img:tag", ["true"], None, None, 1)
+    for cmd in (run, create):
+        mounts = [cmd[i + 1] for i, flag in enumerate(cmd) if flag == "-v"]
+        assert mounts == ["/host/c/global:/tmp/aaiclick-cache/global", "/host/c/jobs/1:/tmp/aaiclick-cache/job"]
+        assert cmd.index("-v") < cmd.index("img:tag")
 
 
 async def test_run_task_in_container_cancellation_flag_overrides_result(monkeypatch):

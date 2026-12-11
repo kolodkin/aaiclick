@@ -136,6 +136,45 @@ Constants live in `models.py`.
 <!-- req: task-claiming -->
 Atomically claims the oldest pending task whose dependencies are all satisfied, moving its job PENDING→RUNNING on first claim (per-backend strategy: [Deployment Modes](../architecture/topology.md#deployment-modes)).
 
+# Cache Directories
+
+**Implementation**: `aaiclick/orchestration/cache.py`
+
+What a task sees:
+[Cache directories](../user_guide/orchestration/runners.md#cache-directories).
+
+<!-- req: cache-layout -->
+One root per deployment, `AAICLICK_CACHE_DIR` on the worker, holding
+`global/` and `jobs/<job_id>/`. A task reaches its two folders per runner:
+
+| Runner     | The task's global and job folder                                                                    |
+|------------|-----------------------------------------------------------------------------------------------------|
+| subprocess | The worker's own paths                                                                              |
+| docker     | `<AAICLICK_DOCKER_CACHE_DIR>/global` and `/jobs/<job_id>`, bind-mounted                             |
+| kubernetes | Claim `AAICLICK_K8S_CACHE_PVC`, `subPath` `global` and `jobs/<job_id>`, in the `task` container only |
+
+- **Container paths are fixed**: `/tmp/aaiclick-cache/global` and
+  `/tmp/aaiclick-cache/job`. Both variables always carry them; with no cache
+  setting nothing is mounted and the cache lasts one container.
+- **The worker creates** the two scope folders before a container launch,
+  world-writable like the docker IO dir, so an image of any uid can write.
+  It must therefore see the root.
+- **Injection**: `execute_task` binds each cache parameter after resolving
+  kwargs, so a stored kwarg of that name never reaches the function. In a
+  container the path comes from the two variables; in a worker process from
+  the root and the job id, since tasks of several jobs share its environment.
+
+**Why `/tmp`:** it is writable for a non-root image when nothing is mounted,
+and outside `AAICLICK_IO_DIR`, which docker copies back whole.
+
+**Why operator config, not a job setting:** `--volume` stays off the per-job
+docker allowlist; a job choosing its mounts would own the worker host.
+
+<!-- req: cache-config-validation -->
+Worker startup raises `ValueError` naming the variable when
+`AAICLICK_DOCKER_CACHE_DIR` is not an absolute path free of `:` and `,`, or
+when a container runner has its cache setting and the root cannot be created.
+
 # Job Management
 
 **Implementation**: `aaiclick/orchestration/jobs/`

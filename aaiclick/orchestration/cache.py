@@ -33,6 +33,8 @@ CONTAINER_CACHE_GLOBAL = "/tmp/aaiclick-cache/global"
 CONTAINER_CACHE_JOB = "/tmp/aaiclick-cache/job"
 CONTAINER_CACHE_ENV = {ENV_CACHE_GLOBAL_DIR: CONTAINER_CACHE_GLOBAL, ENV_CACHE_JOB_DIR: CONTAINER_CACHE_JOB}
 
+CACHE_VOLUME = "aaiclick-cache"
+
 SCOPE_GLOBAL = "global"
 SCOPE_JOB = "job"
 CacheScope = Literal["global", "job"]
@@ -168,3 +170,74 @@ def bind_caches(func: Callable, job_id: int) -> dict[str, CacheDirectory]:
             path.mkdir(parents=True, exist_ok=True)
         bound[param] = type(request)(request.name, path=path)
     return bound
+
+
+def subprocess_cache_env(job_id: int) -> dict[str, str]:
+    """The two task variables for a process the worker spawns on its own host."""
+    dirs = host_scope_dirs(job_id)
+    return {ENV_CACHE_GLOBAL_DIR: str(dirs.global_dir), ENV_CACHE_JOB_DIR: str(dirs.job_dir)}
+
+
+def _container_cache_configured() -> bool:
+    return bool(os.environ.get(ENV_DOCKER_CACHE_DIR) or os.environ.get(ENV_K8S_CACHE_PVC))
+
+
+def prepare_host_scope_dirs(job_id: int) -> None:
+    """Create the job's two scope folders before a container launch, when a
+    cache volume is configured: a bind-mount or ``subPath`` source the
+    runtime creates itself would be root-owned and unwritable for the image."""
+    if _container_cache_configured():
+        for folder in host_scope_dirs(job_id):
+            make_shared_dir(folder)
+
+
+def docker_cache_flags(job_id: int) -> list[str]:
+    """``docker run`` / ``docker create`` flags: the two task variables, plus
+    one bind mount per scope when ``AAICLICK_DOCKER_CACHE_DIR`` is set."""
+    flags = [flag for var, path in CONTAINER_CACHE_ENV.items() for flag in ("-e", f"{var}={path}")]
+    host = (os.environ.get(ENV_DOCKER_CACHE_DIR) or "").rstrip("/")
+    if host:
+        flags += ["-v", f"{host}/global:{CONTAINER_CACHE_GLOBAL}", "-v", f"{host}/jobs/{job_id}:{CONTAINER_CACHE_JOB}"]
+    return flags
+
+
+class PodCache(NamedTuple):
+    """What a Pod's ``task`` container and spec gain for the cache."""
+
+    env: list[dict]
+    volume_mounts: list[dict]
+    volumes: list[dict]
+
+
+def pod_cache(job_id: int) -> PodCache:
+    """The two task variables, plus the claim ``AAICLICK_K8S_CACHE_PVC``
+    mounted once per scope by ``subPath`` when it is set."""
+    env = [{"name": var, "value": path} for var, path in CONTAINER_CACHE_ENV.items()]
+    claim = os.environ.get(ENV_K8S_CACHE_PVC)
+    if not claim:
+        return PodCache(env, [], [])
+    mounts = [
+        {"name": CACHE_VOLUME, "mountPath": CONTAINER_CACHE_GLOBAL, "subPath": "global"},
+        {"name": CACHE_VOLUME, "mountPath": CONTAINER_CACHE_JOB, "subPath": f"jobs/{job_id}"},
+    ]
+    return PodCache(env, mounts, [{"name": CACHE_VOLUME, "persistentVolumeClaim": {"claimName": claim}}])
+
+
+def validate_cache_config(container_cache: bool) -> None:
+    """Fail worker startup on an unusable cache setup.
+
+    Raises ``ValueError`` naming the variable: ``AAICLICK_DOCKER_CACHE_DIR``
+    when it is not an absolute path free of ``:`` and ``,`` (it goes into a
+    ``-v`` flag verbatim), and ``AAICLICK_CACHE_DIR`` when ``container_cache``
+    (this worker's runner mounts the cache) and the root cannot be created."""
+    docker_dir = os.environ.get(ENV_DOCKER_CACHE_DIR)
+    if docker_dir and (not docker_dir.startswith("/") or ":" in docker_dir or "," in docker_dir):
+        raise ValueError(f"{ENV_DOCKER_CACHE_DIR}={docker_dir!r} must be an absolute host path without ':' or ','")
+    if container_cache:
+        root = cache_root()
+        try:
+            root.mkdir(parents=True, exist_ok=True)
+        except OSError as e:
+            raise ValueError(f"{ENV_CACHE_DIR}: cache root {str(root)!r} cannot be created: {e}") from e
+        if not os.access(root, os.W_OK):
+            raise ValueError(f"{ENV_CACHE_DIR}: cache root {str(root)!r} is not writable by the worker")

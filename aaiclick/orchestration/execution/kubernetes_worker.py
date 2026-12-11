@@ -29,6 +29,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from ..cache import pod_cache, prepare_host_scope_dirs
 from ..kubernetes_config import KubernetesConfig
 from ..logging import last_task_log_time
 from ..models import Task
@@ -108,15 +109,19 @@ def _build_pod_manifest(
     per-attempt Secret ``env_secret`` so the database URLs (passwords included)
     never appear in the Pod spec. Shell and jvm Pods are built by
     :func:`build_shell_pod_manifest`."""
+    cache = pod_cache(job_id)
     container: dict = {
         "name": "task",
         "image": image_tag,
         "command": [*REMOTE_ENTRYPOINT, "--task-id", str(task_id), "--run-epoch", str(run_epoch)],
         "envFrom": [{"secretRef": {"name": env_secret}}],
+        "env": cache.env,
     }
+    if cache.volume_mounts:
+        container["volumeMounts"] = cache.volume_mounts
     if resources:
         container["resources"] = resources
-    return _pod_scaffold(
+    manifest = _pod_scaffold(
         name=name,
         namespace=namespace,
         labels=pod_labels(task_id, job_id, run_epoch),
@@ -124,6 +129,9 @@ def _build_pod_manifest(
         image_pull_secret=image_pull_secret,
         containers=[container],
     )
+    if cache.volumes:
+        manifest["spec"]["volumes"] = cache.volumes
+    return manifest
 
 
 # ---------------------------------------------------------------------------
@@ -268,12 +276,13 @@ def build_shell_pod_manifest(
     ``activeDeadlineSeconds``. All three share one ``emptyDir``; the helpers
     request no resources."""
     mount = [{"name": _IO_VOLUME, "mountPath": CONTAINER_IO_DIR}]
+    cache = pod_cache(job_id)
     task: dict = {
         "name": _TASK_CONTAINER,
         "image": image_tag,
         "args": command,
-        "env": [{"name": IO_DIR_ENV, "value": CONTAINER_IO_DIR}],
-        "volumeMounts": mount,
+        "env": [{"name": IO_DIR_ENV, "value": CONTAINER_IO_DIR}, *cache.env],
+        "volumeMounts": [*mount, *cache.volume_mounts],
     }
     if command_env_secret:
         task["envFrom"] = [{"secretRef": {"name": command_env_secret}}]
@@ -295,7 +304,7 @@ def build_shell_pod_manifest(
         containers=[task, io],
     )
     manifest["spec"]["initContainers"] = [io_in]
-    manifest["spec"]["volumes"] = [{"name": _IO_VOLUME, "emptyDir": {}}]
+    manifest["spec"]["volumes"] = [{"name": _IO_VOLUME, "emptyDir": {}}, *cache.volumes]
     manifest["spec"]["activeDeadlineSeconds"] = active_deadline
     return manifest
 
@@ -351,6 +360,7 @@ class _KubernetesShellVehicle:
 
     async def launch(self, task: Task, execution_worker_id: int) -> _ShellPodHandle:
         name = _pod_name(task.id, task.run_epoch)
+        prepare_host_scope_dirs(task.job_id)
         io_dir = await stage_in_json(task)
         handle = _ShellPodHandle(name, self._spec.namespace, task.id, task.job_id, task.run_epoch, io_dir)
         try:
@@ -418,6 +428,7 @@ class _KubernetesVehicle:
     async def launch(self, task: Task, execution_worker_id: int) -> _PodHandle:
         name = _pod_name(task.id, task.run_epoch)
         labels = pod_labels(task.id, task.job_id, task.run_epoch)
+        prepare_host_scope_dirs(task.job_id)
         try:
             manifest = _build_pod_manifest(
                 name=name,

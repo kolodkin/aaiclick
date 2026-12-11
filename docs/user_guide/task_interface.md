@@ -17,6 +17,8 @@ Design: [task_interface.md](https://github.com/kolodkin/aaiclick/blob/main/docs/
 | Your result (optional)     | `$AAICLICK_IO_DIR/out.json` — any JSON value            |
 | Your logs                  | stdout / stderr, as usual                               |
 | Success                    | exit code 0 (`out.json` is ignored on any other exit)   |
+| Job cache                  | `$AAICLICK_CACHE_JOB_DIR` — shared by this job's tasks  |
+| Global cache               | `$AAICLICK_CACHE_GLOBAL_DIR` — shared by every job      |
 
 <!-- req: in-json-plain -->
 `in.json` is plain JSON: upstream results have already been resolved into
@@ -33,6 +35,15 @@ fs.writeFileSync(`${dir}/out.json`, JSON.stringify(n * 2));
 ```bash
 # the same in bash
 jq '.n * 2' "$AAICLICK_IO_DIR/in.json" > "$AAICLICK_IO_DIR/out.json"
+```
+
+<!-- req: cache-env -->
+The two cache variables name the same folders Python tasks get as
+[`JobCache` and `GlobalCache`](orchestration/runners.md#cache-directories); a
+named cache is the folder `$VAR/<name>`. Create what you use:
+
+```bash
+mkdir -p "$AAICLICK_CACHE_GLOBAL_DIR/clip"
 ```
 
 <!-- req: same-files-every-runner -->
@@ -129,9 +140,9 @@ shell or jvm task's kwargs is rejected at commit, or at launch when an
 upstream returned one.
 
 <!-- req: container-env-isolation -->
-Inside a container or Pod the process sees only `command_env` and
-`AAICLICK_IO_DIR` on top of the image's env — never aaiclick's own database
-credentials. As a subprocess it inherits the worker's environment with
+Inside a container or Pod the process sees only `command_env`,
+`AAICLICK_IO_DIR` and the two cache variables on top of the image's env —
+never aaiclick's own database credentials. As a subprocess it inherits the worker's environment with
 `command_env` overlaid.
 
 # Kubernetes requirements
