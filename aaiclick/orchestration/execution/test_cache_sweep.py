@@ -4,23 +4,15 @@ import asyncio
 import logging
 from pathlib import Path
 
-import pytest
-
-from aaiclick.orchestration.cache import ENV_CACHE_DIR
 from aaiclick.orchestration.execution import cache_sweep
 from aaiclick.orchestration.execution.cache_sweep import job_cache_sweeper, sweep_job_caches
 from aaiclick.orchestration.execution.debug import ajob_test
 from aaiclick.orchestration.factories import create_job, create_task
 from aaiclick.orchestration.fixtures.cache_pipelines import cache_probe_pipeline
 from aaiclick.orchestration.models import JOB_COMPLETED
+from aaiclick.testing import until
 
 _PROBE = "aaiclick.orchestration.fixtures.cache_pipelines.probe"
-
-
-@pytest.fixture
-def cache_root(monkeypatch, tmp_path) -> Path:
-    monkeypatch.setenv(ENV_CACHE_DIR, str(tmp_path))
-    return tmp_path
 
 
 async def _finished_job_folder(cache_root: Path) -> Path:
@@ -60,7 +52,7 @@ async def test_undeletable_folder_warns_once(orch_ctx, cache_root, monkeypatch, 
         await sweep_job_caches(warned)
         await sweep_job_caches(warned)
 
-    assert finished.with_name(f".{finished.name}.removing").is_dir()
+    assert [p.name for p in finished.parent.glob(f".{finished.name}.*.removing")]
     assert [r.levelname for r in caplog.records] == ["WARNING"]
     assert finished.name in caplog.records[0].getMessage()
 
@@ -73,6 +65,17 @@ async def test_sweep_finishes_a_removal_an_earlier_sweep_started(orch_ctx, cache
     await sweep_job_caches(set())
 
     assert not interrupted.exists()
+
+
+# req: designs/orchestration/cache-sweep
+async def test_stuck_removal_does_not_block_the_next_one(orch_ctx, cache_root):
+    finished = await _finished_job_folder(cache_root)
+    stuck = finished.with_name(f".{finished.name}.removing")
+    (stuck / "undeletable").mkdir(parents=True)
+
+    await sweep_job_caches({stuck.name})
+
+    assert not finished.exists()
 
 
 # req: designs/orchestration/cache-sweep
@@ -89,8 +92,4 @@ async def test_two_workers_sweeping_one_root_do_not_warn(orch_ctx, cache_root, c
 async def test_sweeper_runs_while_the_worker_does(orch_ctx, cache_root):
     finished = await _finished_job_folder(cache_root)
     async with job_cache_sweeper(interval=0.01):
-        for _ in range(200):
-            if not finished.exists():
-                break
-            await asyncio.sleep(0.01)
-    assert not finished.exists()
+        await until(lambda: not finished.exists(), what="job cache swept")

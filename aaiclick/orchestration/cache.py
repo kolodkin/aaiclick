@@ -9,13 +9,14 @@ the fragments each runner adds to its launch command.
 
 from __future__ import annotations
 
+import functools
 import inspect
 import os
 import re
 from collections.abc import Callable
 from contextlib import suppress
 from pathlib import Path
-from typing import ClassVar, Literal, NamedTuple, get_type_hints
+from typing import NamedTuple
 
 from aaiclick.backend import get_root
 
@@ -36,9 +37,6 @@ CONTAINER_CACHE_ENV = {ENV_CACHE_GLOBAL_DIR: CONTAINER_CACHE_GLOBAL, ENV_CACHE_J
 
 CACHE_VOLUME = "aaiclick-cache"
 
-CacheScope = Literal["global", "job"]
-SCOPE_GLOBAL: CacheScope = "global"
-SCOPE_JOB: CacheScope = "job"
 
 _NAME = re.compile(r"[A-Za-z0-9._-]+")
 
@@ -50,8 +48,6 @@ class CacheDirectory:
     the folder ``clip`` of the global scope); the instance the task receives
     is bound to a real directory.
     """
-
-    scope: ClassVar[CacheScope]
 
     def __init__(self, name: str | None = None, *, path: Path | None = None) -> None:
         if type(self) is CacheDirectory:
@@ -78,13 +74,9 @@ class CacheDirectory:
 class GlobalCache(CacheDirectory):
     """Shared by every job, kept until an operator removes it."""
 
-    scope = SCOPE_GLOBAL
-
 
 class JobCache(CacheDirectory):
     """Shared by one job's tasks, removed after the job ends."""
-
-    scope = SCOPE_JOB
 
 
 class ScopeDirs(NamedTuple):
@@ -124,6 +116,8 @@ def make_shared_dir(path: Path) -> None:
     try:
         path.mkdir()
     except FileExistsError:
+        if not path.is_dir():
+            raise
         return
     path.chmod(0o777)
 
@@ -141,21 +135,23 @@ def make_scope_dir(path: Path) -> None:
 def _shared_with_containers() -> bool:
     """Whether folders created here are also written by container tasks of
     other uids: inside a container, or on a worker with a cache volume."""
-    return any(os.environ.get(var) for var in (ENV_CACHE_GLOBAL_DIR, ENV_DOCKER_CACHE_DIR, ENV_K8S_CACHE_PVC))
+    return bool(os.environ.get(ENV_CACHE_GLOBAL_DIR)) or _container_cache_configured()
 
 
+@functools.cache
 def cache_params(func: Callable) -> dict[str, CacheDirectory]:
     """The parameters of ``func`` the framework fills, by name: one whose
     default is a cache, or whose annotation is ``GlobalCache`` / ``JobCache``
     (the scope root). The value is the request, not yet bound."""
-    try:
-        hints = get_type_hints(func)
-    except Exception:
-        # An annotation that cannot be evaluated: caches carried by a default still count.
-        hints = {}
     found: dict[str, CacheDirectory] = {}
     for name, param in inspect.signature(func).parameters.items():
-        hint = hints.get(name)
+        hint = param.annotation
+        if isinstance(hint, str):
+            # Each on its own: one annotation that cannot be evaluated must not hide the others.
+            try:
+                hint = eval(hint, getattr(func, "__globals__", {}))
+            except Exception:
+                hint = None
         if isinstance(param.default, CacheDirectory):
             found[name] = param.default
         elif isinstance(hint, type) and issubclass(hint, CacheDirectory) and hint is not CacheDirectory:
@@ -173,14 +169,15 @@ def bind_caches(func: Callable, job_id: int) -> dict[str, CacheDirectory]:
     shared = _shared_with_containers()
     bound: dict[str, CacheDirectory] = {}
     for param, request in params.items():
-        scope_dir = dirs.global_dir if request.scope == SCOPE_GLOBAL else dirs.job_dir
+        scope_dir = dirs.global_dir if isinstance(request, GlobalCache) else dirs.job_dir
         path = scope_dir / request.name if request.name else scope_dir
         if shared:
             # A container of another job could point the name at any path of this host.
             if path.is_symlink():
                 raise RuntimeError(f"cache folder {str(path)!r} is a symlink; remove it")
             make_scope_dir(scope_dir)
-            make_shared_dir(path)
+            if request.name:
+                make_shared_dir(path)
         else:
             path.mkdir(parents=True, exist_ok=True)
         bound[param] = type(request)(request.name, path=path)
@@ -247,7 +244,7 @@ def validate_cache_config(container_cache: bool) -> None:
     (this worker's runner mounts the cache) and the root is not set, does not
     exist or is not writable: the worker must see the volume the tasks get."""
     docker_dir = os.environ.get(ENV_DOCKER_CACHE_DIR)
-    if docker_dir and (not docker_dir.startswith("/") or ":" in docker_dir or "," in docker_dir):
+    if docker_dir and (not docker_dir.strip("/") or docker_dir[0] != "/" or ":" in docker_dir or "," in docker_dir):
         raise ValueError(f"{ENV_DOCKER_CACHE_DIR}={docker_dir!r} must be an absolute host path without ':' or ','")
     if container_cache:
         if not os.environ.get(ENV_CACHE_DIR):

@@ -154,8 +154,8 @@ class TaskFactory:
         if args:
             raise ValueError("TaskFactory does not support positional arguments. Use keyword arguments instead.")
 
-        for name in kwargs.keys() & cache_params(self.func).keys():
-            raise TypeError(f"{name!r} is filled by the framework; do not pass it")
+        if clash := kwargs.keys() & cache_params(self.func).keys():
+            raise TypeError(f"{sorted(clash)[0]!r} is filled by the framework; do not pass it")
 
         # Collect upstream tasks for dependency creation
         upstream_tasks: list[Task | Group] = []

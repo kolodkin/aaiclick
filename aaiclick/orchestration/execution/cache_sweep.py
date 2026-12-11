@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import shutil
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 
@@ -23,15 +24,17 @@ SWEEP_INTERVAL = 60.0
 _REMOVING = ".removing"
 
 
-async def sweep_job_caches(warned: set[str]) -> None:
+async def sweep_job_caches(warned: set[str], leftovers: bool = True) -> None:
     """Remove ``<root>/jobs/<job_id>`` for every job that has ended.
 
     Only a folder whose job row is completed, failed or cancelled goes: one
     with no row may belong to another deployment sharing the root. Each is
-    renamed to ``.<job_id>.removing`` first and deleted under that name, so a
+    renamed to ``.<job_id>.<ns>.removing`` first and deleted under that name, so a
     job a user re-runs meanwhile starts on a new folder. What cannot be
     deleted (written by another uid) is logged once and its name added to
-    ``warned``, which later sweeps skip.
+    ``warned``, which later sweeps skip. ``leftovers`` also finishes removals
+    an earlier sweep started: a worker does that once, at start, so that it
+    does not delete under another worker that is mid-removal.
     """
     jobs_dir = cache_root() / "jobs"
     try:
@@ -46,10 +49,11 @@ async def sweep_job_caches(warned: set[str]) -> None:
                 select(Job.id).where(col(Job.id).in_(job_ids), col(Job.status).in_(TERMINAL_JOB_STATUSES))
             )
             finished = [row[0] for row in rows]
-    removing = {name for name in names if name.startswith(".") and name.endswith(_REMOVING)}
+    removing = {name for name in names if leftovers and name.startswith(".") and name.endswith(_REMOVING)}
     for job_id in finished:
-        name = f".{job_id}{_REMOVING}"
-        # Already gone (another worker took it), or an earlier removal of this job is stuck.
+        # A new name each time: a removal of this job that got stuck must not block the next.
+        name = f".{job_id}.{time.time_ns()}{_REMOVING}"
+        # Already gone: another worker took it.
         with suppress(OSError):
             (jobs_dir / str(job_id)).rename(jobs_dir / name)
             removing.add(name)
@@ -65,9 +69,11 @@ async def sweep_job_caches(warned: set[str]) -> None:
 
 async def _sweep_forever(interval: float) -> None:
     warned: set[str] = set()
+    leftovers = True
     while True:
         try:
-            await sweep_job_caches(warned)
+            await sweep_job_caches(warned, leftovers)
+            leftovers = False
         except Exception:
             # A database blip must not end the sweeper: the next tick retries.
             logger.exception("Job cache sweep failed")

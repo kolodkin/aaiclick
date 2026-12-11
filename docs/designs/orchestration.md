@@ -188,7 +188,7 @@ under `jobs/` whose job row is completed, failed or cancelled.
 
 - A folder with no job row, or with a non-numeric name, is left alone: another
   deployment may share the root.
-- A folder is renamed to `.<job_id>.removing` and deleted under that name, so
+- A folder is renamed to `.<job_id>.<ns>.removing` and deleted under that name, so
   a job re-run meanwhile starts on a new folder; a later sweep finishes a
   removal that was interrupted.
 - Removal is best effort: a folder the worker cannot delete, written by

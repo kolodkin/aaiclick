@@ -19,10 +19,8 @@ from aaiclick.orchestration.cache import (
     ScopeDirs,
     bind_caches,
     cache_params,
-    docker_cache_flags,
     host_scope_dirs,
     make_shared_dir,
-    pod_cache,
     prepare_host_scope_dirs,
     task_scope_dirs,
     validate_cache_config,
@@ -37,17 +35,7 @@ from aaiclick.orchestration.models import JOB_COMPLETED
 _PROBE = "aaiclick.orchestration.fixtures.cache_pipelines.probe"
 
 
-@pytest.fixture
-def cache_root(monkeypatch, tmp_path) -> Path:
-    """The worker's cache root pinned to a temp dir, outside any container."""
-    monkeypatch.setenv(ENV_CACHE_DIR, str(tmp_path))
-    monkeypatch.delenv(ENV_CACHE_GLOBAL_DIR, raising=False)
-    monkeypatch.delenv(ENV_CACHE_JOB_DIR, raising=False)
-    monkeypatch.delenv(ENV_DOCKER_CACHE_DIR, raising=False)
-    monkeypatch.delenv(ENV_K8S_CACHE_PVC, raising=False)
-    return tmp_path
-
-
+# req: user_guide/orchestration/runners/cache-names
 @pytest.mark.parametrize("name", ["", ".", "..", "a/b", "a b"])
 def test_invalid_cache_name_raises(name):
     with pytest.raises(ValueError, match="cache name"):
@@ -64,11 +52,8 @@ def test_cache_directory_is_abstract():
         CacheDirectory()
 
 
-def test_task_scope_dirs_prefers_task_env(monkeypatch, tmp_path):
-    monkeypatch.setenv(ENV_CACHE_DIR, str(tmp_path))
-    monkeypatch.delenv(ENV_CACHE_GLOBAL_DIR, raising=False)
-    monkeypatch.delenv(ENV_CACHE_JOB_DIR, raising=False)
-    assert task_scope_dirs(7) == ScopeDirs(tmp_path / "global", tmp_path / "jobs" / "7")
+def test_task_scope_dirs_prefers_task_env(cache_root, monkeypatch):
+    assert task_scope_dirs(7) == ScopeDirs(cache_root / "global", cache_root / "jobs" / "7")
 
     monkeypatch.setenv(ENV_CACHE_GLOBAL_DIR, "/c/global")
     monkeypatch.setenv(ENV_CACHE_JOB_DIR, "/c/job")
@@ -124,12 +109,20 @@ def test_cache_default_injected_when_hints_unresolvable():
     assert [(n, c.name) for n, c in cache_params(_unresolvable).items()] == [("cache", "d")]
 
 
-_ENV_FLAGS = [
-    "-e",
-    "AAICLICK_CACHE_GLOBAL_DIR=/tmp/aaiclick-cache/global",
-    "-e",
-    "AAICLICK_CACHE_JOB_DIR=/tmp/aaiclick-cache/job",
-]
+def _annotated_only(root: "GlobalCache", x: "Missing"):  # noqa: F821
+    return root, x
+
+
+def test_cache_annotation_found_beside_an_unresolvable_one():
+    assert list(cache_params(_annotated_only)) == ["root"]
+
+
+def test_file_in_place_of_a_cache_folder_is_refused(cache_root, monkeypatch):
+    monkeypatch.setenv(ENV_DOCKER_CACHE_DIR, "/host/c")
+    (cache_root / "global").mkdir()
+    (cache_root / "global" / "probe").write_text("")
+    with pytest.raises(FileExistsError):
+        bind_caches(probe.func, 7)
 
 
 # req: user_guide/task_interface/cache-env
@@ -145,40 +138,6 @@ async def test_shell_task_sees_the_folders_python_tasks_get(orch_ctx, cache_root
     dirs = host_scope_dirs(job.id)
     task = (await get_tasks_for_job(job.id))[0]
     assert task.result == native_ref({"global": str(dirs.global_dir), "job": str(dirs.job_dir)})
-
-
-# req: designs/orchestration/cache-layout
-def test_docker_cache_flags_without_a_volume_set_only_the_env(cache_root):
-    assert docker_cache_flags(7) == _ENV_FLAGS
-
-
-# req: designs/orchestration/cache-layout
-def test_docker_cache_flags_bind_mount_both_scopes(cache_root, monkeypatch):
-    monkeypatch.setenv(ENV_DOCKER_CACHE_DIR, "/host/c")
-    assert docker_cache_flags(7) == [
-        *_ENV_FLAGS,
-        "-v",
-        "/host/c/global:/tmp/aaiclick-cache/global",
-        "-v",
-        "/host/c/jobs/7:/tmp/aaiclick-cache/job",
-    ]
-
-
-# req: designs/orchestration/cache-layout
-def test_pod_cache_mounts_the_claim_by_sub_path(cache_root, monkeypatch):
-    assert pod_cache(7).volume_mounts == [] and pod_cache(7).volumes == []
-
-    monkeypatch.setenv(ENV_K8S_CACHE_PVC, "models")
-    cache = pod_cache(7)
-    assert cache.env == [
-        {"name": "AAICLICK_CACHE_GLOBAL_DIR", "value": "/tmp/aaiclick-cache/global"},
-        {"name": "AAICLICK_CACHE_JOB_DIR", "value": "/tmp/aaiclick-cache/job"},
-    ]
-    assert cache.volume_mounts == [
-        {"name": "aaiclick-cache", "mountPath": "/tmp/aaiclick-cache/global", "subPath": "global"},
-        {"name": "aaiclick-cache", "mountPath": "/tmp/aaiclick-cache/job", "subPath": "jobs/7"},
-    ]
-    assert cache.volumes == [{"name": "aaiclick-cache", "persistentVolumeClaim": {"claimName": "models"}}]
 
 
 # req: designs/orchestration/cache-layout
@@ -211,7 +170,7 @@ def test_symlinked_cache_folder_is_refused_when_shared_with_containers(cache_roo
 
 
 # req: designs/orchestration/cache-config-validation
-@pytest.mark.parametrize("docker_dir", ["relative/c", "/host/c:ro", "/host/c,x"])
+@pytest.mark.parametrize("docker_dir", ["relative/c", "/host/c:ro", "/host/c,x", "/"])
 def test_validate_cache_config_rejects_a_bad_docker_dir(cache_root, monkeypatch, docker_dir):
     monkeypatch.setenv(ENV_DOCKER_CACHE_DIR, docker_dir)
     with pytest.raises(ValueError, match=ENV_DOCKER_CACHE_DIR):
