@@ -117,7 +117,7 @@ def _split_origin(url: str) -> tuple[str, str]:
 def _is_s3_endpoint(url: str) -> bool:
     """True when *url* equals, or continues after a ``/``, a prefix listed in
     ``AAICLICK_S3_ENDPOINTS`` (comma-separated). An entry without a scheme
-    matches its host on both ``http`` and ``https``."""
+    matches any scheme."""
     scheme, rest = _split_origin(url)
     for entry in os.getenv(S3_ENDPOINTS_ENV, "").split(","):
         entry_scheme, prefix = _split_origin(entry.strip().rstrip("/"))

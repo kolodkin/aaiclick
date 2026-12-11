@@ -95,7 +95,7 @@ account.
 
 `AAICLICK_S3_ENDPOINTS` is a comma-separated list of URL prefixes, read by the
 aaiclick process on both backends. An entry without a scheme
-(`minio.internal`) matches that host on `http` and `https`. `connection=` names credentials only: on an
+(`minio.internal`) matches any scheme. `connection=` names credentials only: on an
 unmarked `http(s)://` URL it raises `ValueError`, as does a `storage` the URL
 cannot be (`storage="URL"` on `s3://`).
 
