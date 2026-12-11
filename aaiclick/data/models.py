@@ -11,6 +11,7 @@ from typing import Literal, NamedTuple, Optional
 from pydantic import ConfigDict
 
 from ..api_model import ApiModel
+from .url_utils import StorageType
 
 # ClickHouse column type literals
 ColumnType = Literal[
@@ -419,13 +420,18 @@ class Schema(ApiModel):
         table: ClickHouse table name (empty for blueprints, set for realized objects)
         engine: ClickHouse table engine. If None, uses context's engine setting.
         order_by: ORDER BY key for MergeTree-family engines. If None, defaults to tuple().
-        location: Bucket URL, or on chdb an absolute local path, of a located
-                  (read-only, file backed) Object. When set, the table is an
-                  ``S3`` / ``File`` engine pointer and ``engine`` / ``order_by``
-                  do not apply.
+        location: URL, or on chdb an absolute local path, of a located
+                  (read-only, file backed) Object. When set, the table is a
+                  pointer over the file and ``engine`` / ``order_by`` do not
+                  apply.
         format: ClickHouse format of the file(s) at ``location``.
         connection: ClickHouse named collection an ``az://`` ``location`` reads
                     through — a name, never a secret.
+        storage: What ``location`` is read as: ``"URL"`` (a public web
+                 file), ``"S3"``, ``"AZURE"`` or ``"FILE"``. ``create_object``
+                 infers ``None`` from ``location``.
+        ch_settings: ClickHouse settings applied to every read of a
+                     ``"URL"`` location.
     """
 
     fieldtype: str
@@ -436,6 +442,8 @@ class Schema(ApiModel):
     location: str | None = None
     format: str | None = None
     connection: str | None = None
+    storage: StorageType | None = None
+    ch_settings: dict[str, str | int] | None = None
 
 
 def build_order_by_clause(columns: list[str]) -> str:
