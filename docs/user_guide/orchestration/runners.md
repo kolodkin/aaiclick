@@ -268,3 +268,9 @@ one path segment of letters, digits, `.`, `_` and `-`; anything else raises
 
 To call a task function directly, as a test does, pass a bound one:
 `GlobalCache(path=tmp_path)`.
+
+<!-- req: cache-job-removed -->
+After a job completes, fails or is cancelled, its `JobCache` folder is removed
+within about a minute; aaiclick never removes the global cache. A task re-run
+in a finished job finds an empty job cache, so treat both scopes as possibly
+empty and refill what is missing.

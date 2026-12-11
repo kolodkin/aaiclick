@@ -1,0 +1,79 @@
+"""Tests for the worker-side sweep of finished jobs' cache folders."""
+
+import asyncio
+import logging
+from pathlib import Path
+
+import pytest
+
+from aaiclick.orchestration.cache import ENV_CACHE_DIR
+from aaiclick.orchestration.execution import cache_sweep
+from aaiclick.orchestration.execution.cache_sweep import job_cache_sweeper, sweep_job_caches
+from aaiclick.orchestration.execution.debug import ajob_test
+from aaiclick.orchestration.factories import create_job, create_task
+from aaiclick.orchestration.fixtures.cache_pipelines import cache_probe_pipeline
+from aaiclick.orchestration.models import JOB_COMPLETED
+
+_PROBE = "aaiclick.orchestration.fixtures.cache_pipelines.probe"
+
+
+@pytest.fixture
+def cache_root(monkeypatch, tmp_path) -> Path:
+    monkeypatch.setenv(ENV_CACHE_DIR, str(tmp_path))
+    return tmp_path
+
+
+async def _finished_job_folder(cache_root: Path) -> Path:
+    """Run a job that writes its job cache; return that job's folder."""
+    job = await ajob_test(cache_probe_pipeline)
+    assert job.status == JOB_COMPLETED, job.error
+    folder = cache_root / "jobs" / str(job.id)
+    assert (folder / "s").is_dir()
+    return folder
+
+
+# req: user_guide/orchestration/runners/cache-job-removed, designs/orchestration/cache-sweep
+async def test_sweep_removes_only_finished_jobs(orch_ctx, cache_root):
+    finished = await _finished_job_folder(cache_root)
+    pending_job = await create_job("cache_pending", create_task(_PROBE, name="cache_pending"))
+    jobs = cache_root / "jobs"
+    kept = [jobs / str(pending_job.id), jobs / "999999", jobs / "notes"]
+    for folder in kept:
+        folder.mkdir()
+    (jobs / "README").write_text("not a job")
+
+    await sweep_job_caches(set())
+
+    assert not finished.exists()
+    assert all(folder.is_dir() for folder in kept)
+    assert (jobs / "README").is_file()
+    assert (cache_root / "global" / "probe").is_dir()
+
+
+# req: designs/orchestration/cache-sweep
+async def test_undeletable_folder_warns_once(orch_ctx, cache_root, monkeypatch, caplog):
+    finished = await _finished_job_folder(cache_root)
+
+    def refuse(path):
+        raise PermissionError(13, "Permission denied", str(path))
+
+    monkeypatch.setattr(cache_sweep.shutil, "rmtree", refuse)
+    warned: set[int] = set()
+    with caplog.at_level(logging.WARNING, logger=cache_sweep.__name__):
+        await sweep_job_caches(warned)
+        await sweep_job_caches(warned)
+
+    assert finished.is_dir()
+    assert [r.levelname for r in caplog.records] == ["WARNING"]
+    assert str(finished) in caplog.records[0].getMessage()
+
+
+# req: designs/orchestration/cache-sweep
+async def test_sweeper_runs_while_the_worker_does(orch_ctx, cache_root):
+    finished = await _finished_job_folder(cache_root)
+    async with job_cache_sweeper(interval=0.01):
+        for _ in range(200):
+            if not finished.exists():
+                break
+            await asyncio.sleep(0.01)
+    assert not finished.exists()

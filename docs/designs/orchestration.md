@@ -175,6 +175,23 @@ Worker startup raises `ValueError` naming the variable when
 `AAICLICK_DOCKER_CACHE_DIR` is not an absolute path free of `:` and `,`, or
 when a container runner has its cache setting and the root cannot be created.
 
+## Job cache sweep
+
+**Implementation**: `aaiclick/orchestration/execution/cache_sweep.py`
+
+<!-- req: cache-sweep -->
+Every worker sweeps its own root at start and every 60 s, removing each folder
+under `jobs/` whose job row is completed, failed or cancelled.
+
+- A folder with no job row, or with a non-numeric name, is left alone: another
+  deployment may share the root.
+- Removal is best effort: a folder the worker cannot delete, written by
+  another uid, is logged once and skipped from then on.
+
+**Why the worker, not the background worker:** the worker always sees its own
+root, in local mode and with no volume configured too, and already needs it to
+create the scope folders.
+
 # Job Management
 
 **Implementation**: `aaiclick/orchestration/jobs/`
