@@ -157,8 +157,7 @@ The docker host root is `AAICLICK_DOCKER_CACHE_DIR`, else an explicitly set
 `AAICLICK_CACHE_DIR`.
 
 - **Container paths are fixed**: `/tmp/aaiclick-cache/global` and
-  `/tmp/aaiclick-cache/job`, always in the two variables. With no cache
-  setting nothing is mounted and the cache lasts one container.
+  `/tmp/aaiclick-cache/job`, always in the two variables, mounted or not.
 - **The worker creates** the two scope folders before a container launch,
   world-writable like the docker IO dir, so an image of any uid can write.
   It must therefore see the root. A task running in the worker does the same
@@ -175,11 +174,9 @@ and outside `AAICLICK_IO_DIR`, which docker copies back whole.
 **Why operator config, not a job setting:** `--volume` stays off the per-job
 docker allowlist; a job choosing its mounts would own the worker host.
 
-<!-- req: cache-config-validation -->
-Worker startup raises `ValueError` naming the variable when the docker host
-root is not an absolute path free of `:` and `,`, or when a container runner
-has its cache setting and `AAICLICK_CACHE_DIR` is unset, missing or not
-writable: the worker must see the volume the tasks get.
+Startup checks:
+[Cache volume](../user_guide/deployment.md#cache-volume). The host path goes
+into a `-v` flag verbatim, hence no `:` or `,`.
 
 ## Job cache sweep
 
@@ -187,7 +184,7 @@ writable: the worker must see the volume the tasks get.
 
 <!-- req: cache-sweep -->
 Every worker sweeps its own root at start and every 60 s, removing each folder
-under `jobs/` whose job row is completed, failed or cancelled.
+under `jobs/` whose job row has ended.
 
 - A folder with no job row, or with a non-numeric name, is left alone: another
   deployment may share the root.

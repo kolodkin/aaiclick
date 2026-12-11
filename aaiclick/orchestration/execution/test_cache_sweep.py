@@ -24,7 +24,7 @@ async def _finished_job_folder(cache_root: Path) -> Path:
     return folder
 
 
-# req: user_guide/orchestration/runners/cache-job-removed, designs/orchestration/cache-sweep
+# req: designs/orchestration/cache-sweep
 async def test_sweep_removes_only_finished_jobs(orch_ctx, cache_root):
     finished = await _finished_job_folder(cache_root)
     pending_job = await create_job("cache_pending", create_task(_PROBE, name="cache_pending"))
@@ -88,7 +88,7 @@ async def test_two_workers_sweeping_one_root_do_not_warn(orch_ctx, cache_root, c
     assert caplog.records == []
 
 
-# req: designs/orchestration/cache-sweep
+# req: user_guide/orchestration/runners/cache-job-removed
 async def test_sweeper_runs_while_the_worker_does(orch_ctx, cache_root):
     finished = await _finished_job_folder(cache_root)
     async with job_cache_sweeper(interval=0.01):

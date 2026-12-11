@@ -176,7 +176,7 @@ def test_symlinked_cache_folder_is_refused_when_shared_with_containers(cache_roo
         bind_caches(probe.func, 7)
 
 
-# req: designs/orchestration/cache-config-validation
+# req: user_guide/deployment/cache-config-validation
 @pytest.mark.parametrize("docker_dir", ["relative/c", "/host/c:ro", "/host/c,x", "/"])
 def test_validate_cache_config_rejects_a_bad_docker_dir(cache_root, monkeypatch, docker_dir):
     monkeypatch.setenv(ENV_DOCKER_CACHE_DIR, docker_dir)
@@ -184,14 +184,14 @@ def test_validate_cache_config_rejects_a_bad_docker_dir(cache_root, monkeypatch,
         validate_cache_config(container_cache=True)
 
 
-# req: designs/orchestration/cache-config-validation
+# req: user_guide/deployment/cache-config-validation
 def test_validate_cache_config_requires_an_explicit_root(cache_root, monkeypatch):
     monkeypatch.delenv(ENV_CACHE_DIR)
     with pytest.raises(ValueError, match=f"{ENV_CACHE_DIR} must be set"):
         validate_cache_config(container_cache=True)
 
 
-# req: designs/orchestration/cache-config-validation
+# req: user_guide/deployment/cache-config-validation
 def test_validate_cache_config_requires_the_root_to_exist(cache_root, monkeypatch):
     monkeypatch.setenv(ENV_CACHE_DIR, str(cache_root / "not-mounted"))
     with pytest.raises(ValueError, match=f"{ENV_CACHE_DIR}.*does not exist"):

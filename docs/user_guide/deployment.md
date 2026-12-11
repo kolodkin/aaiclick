@@ -232,7 +232,7 @@ helm upgrade aaiclick oci://ghcr.io/kolodkin/charts/aaiclick --version 1.4.2 -f 
 Task [cache directories](orchestration/runners.md#cache-directories) live
 under one root per deployment. In local mode and for tasks without an image
 that is `<AAICLICK_LOCAL_ROOT>/cache` on the worker's disk, with nothing to
-set up. Task containers need a volume, or their cache ends with the container:
+set up. Task containers need a volume:
 
 | Stack      | Enable                                                                            | Backing                                      |
 |------------|-----------------------------------------------------------------------------------|----------------------------------------------|
@@ -241,16 +241,14 @@ set up. Task containers need a volume, or their cache ends with the container:
 | Own worker | `AAICLICK_CACHE_DIR`, plus `AAICLICK_K8S_CACHE_PVC` on Kubernetes                 | The same, set by hand                        |
 
 <!-- req: cache-shared-across-containers -->
-With a volume, a file one task container writes to the global cache is there
-for every later container, whatever its job or image, and each job's
-containers share a job cache no other job sees.
+With a volume, the [scopes](orchestration/runners.md#cache-directories) hold
+across task containers, whatever their job or image.
 
 **Docker**: set `AAICLICK_CACHE_DIR` on the worker to a directory the worker
 and the Docker host see at the same path — a worker in a container mounts it
-there, as the compose file does. The worker refuses to start when it is
-missing or not writable; a non-root worker needs it created for its user
-first. When the two paths differ, also set `AAICLICK_DOCKER_CACHE_DIR` to the
-path on the Docker host:
+there, as the compose file does; a non-root worker needs it created for its
+user first. When the two paths differ, also set `AAICLICK_DOCKER_CACHE_DIR`
+to the path on the Docker host:
 
 ```bash
 # worker container started with -v /data/aaiclick:/cache
@@ -263,6 +261,11 @@ namespace, and the worker mounts the same claim at `AAICLICK_CACHE_DIR`. The
 chart's claim asks for `ReadWriteMany` and 20Gi, and survives
 `helm uninstall`. Task Pods on several nodes need `ReadWriteMany` storage
 (NFS, CephFS, EFS); `ReadWriteOnce` works only while they share one node.
+
+<!-- req: cache-config-validation -->
+With a cache volume set, the worker refuses to start, naming the variable,
+when `AAICLICK_CACHE_DIR` is unset, missing or not writable for it, or when
+the Docker host path is not absolute or holds `:` or `,`.
 
 # Workers
 

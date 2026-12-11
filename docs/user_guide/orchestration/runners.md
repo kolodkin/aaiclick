@@ -281,8 +281,8 @@ Limits:
   name and rename, as Hugging Face and pip caches already do.
 - **No eviction, no size limit.** The global cache grows until you delete
   from it.
-- **Removal runs as the worker.** It deletes a job's folder as its own user;
-  files it cannot delete stay, with one warning in its log.
+- **Removal runs as the worker.** Run it as root, or task images as its
+  user, or files those images leave in a job cache stay.
 
 !!! warning "Every task of the deployment can write both scopes"
     Shell and jvm containers included. A file one job leaves in the global
