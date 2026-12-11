@@ -1,5 +1,5 @@
 """
-aaiclick.data.blob_sql - ClickHouse sources over bucket URLs.
+aaiclick.data.blob_sql - ClickHouse sources over bucket and web URLs.
 
 See docs/architecture/security.md — "Credentials".
 
@@ -10,11 +10,15 @@ container = ..., blob_path = ..., format = ...)`` for ``az://``,
 ClickHouse's own identity. On chdb, S3 always does (the process env), and the
 Azure collection comes from AZURE_STORAGE_CONNECTION_STRING
 (``ensure_azure_connection`` in ``object_context/ch_client.py``).
+
+A public web URL has no credentials: ``url(<url>, <format>, <structure>)``
+(docs/designs/blob_storage.md — "Public URLs").
 """
 
 from aaiclick.backend import is_chdb
 
-from .sql_utils import quote_sql_literal
+from .models import ColumnInfo
+from .sql_utils import quote_identifier, quote_sql_literal
 from .url_utils import is_az_url, parse_az_url
 
 AZURE_CONNECTION_ENV = "AZURE_STORAGE_CONNECTION_STRING"
@@ -41,3 +45,16 @@ def blob_args(url: str, fmt: str, connection: str | None) -> str:
 def blob_function(url: str, fmt: str, connection: str | None) -> str:
     """The ClickHouse table function over a bucket URL."""
     return f"{'azureBlobStorage' if is_az_url(url) else 's3'}({blob_args(url, fmt, connection)})"
+
+
+def url_function(url: str, fmt: str, columns: dict[str, ColumnInfo] | None = None) -> str:
+    """The ClickHouse ``url()`` table function over a public web URL.
+
+    *columns* declares the structure, so ClickHouse does not re-infer it from
+    the file on every read.
+    """
+    args = f"{quote_sql_literal(url)}, '{fmt}'"
+    if columns is not None:
+        structure = ", ".join(f"{quote_identifier(name)} {info.ch_type()}" for name, info in columns.items())
+        args += f", {quote_sql_literal(structure)}"
+    return f"url({args})"
