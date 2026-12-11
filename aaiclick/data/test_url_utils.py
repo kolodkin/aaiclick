@@ -37,6 +37,8 @@ from aaiclick.data.url_utils import (
         ),
         pytest.param("https://hf.co/a.parquet", STORAGE_S3, None, STORAGE_S3, id="storage-s3"),
         pytest.param("https://acct.blob.core.windows.net/c/k", STORAGE_AZURE, None, STORAGE_AZURE, id="storage-azure"),
+        pytest.param("az://minio.internal/k", None, "minio.internal", STORAGE_S3, id="env-before-scheme"),
+        pytest.param("minio.internal/k", None, "minio.internal", STORAGE_FILE, id="env-skips-local-path"),
         pytest.param("s3://bucket/k", None, None, STORAGE_S3, id="s3-scheme"),
         pytest.param("az://c/k", None, None, STORAGE_AZURE, id="az-scheme"),
         pytest.param("/data/k.parquet", None, None, STORAGE_FILE, id="local-path"),

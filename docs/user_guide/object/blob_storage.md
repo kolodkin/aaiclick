@@ -72,8 +72,8 @@ inferred from the URL. The first match decides:
 | 2     | URL starts with an `AAICLICK_S3_ENDPOINTS` prefix | `"S3"`    |
 | 3     | URL starts with `s3://`                           | `"S3"`    |
 | 4     | URL starts with `az://`                           | `"AZURE"` |
-| 5     | Relative or absolute local path                   | `"FILE"`  |
-| 6     | Neither                                           | `"URL"`   |
+| 5     | URL starts with `http://` or `https://`           | `"URL"`   |
+| 6     | Everything else                                   | `"FILE"`  |
 
 An `http(s)://` URL takes `storage="URL"`, `"S3"` or `"AZURE"`.
 
