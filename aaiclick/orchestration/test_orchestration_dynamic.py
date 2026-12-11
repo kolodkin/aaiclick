@@ -101,7 +101,7 @@ async def read_x_pairs(values: Object) -> list:
 
 
 @task
-async def create_test_view(where: str | None, offset: int | None, limit: int | None) -> View:
+async def create_test_view(where: str | None, offset: int | None, limit: int | list | None) -> View:
     """A View over [10, 20, 30, 40, 50]; the map must see only the rows it selects."""
     data = await create_object_from_value([10, 20, 30, 40, 50], aai_id=True)
     return data.view(where=where, offset=offset, limit=limit, order_by="aai_id")
@@ -183,7 +183,7 @@ def map_renamed_view_pipeline():
 
 
 @job("test_map_view")
-def map_view_pipeline(where: str | None, offset: int | None, limit: int | None):
+def map_view_pipeline(where: str | None, offset: int | None, limit: int | list | None):
     data = create_test_view(where=where, offset=offset, limit=limit)
     return _map_then_read(data, scale, read_values, partition=1, kwargs={"factor": 2})
 
@@ -246,6 +246,8 @@ async def test_map_output(orch_ctx, pipeline, expected):
         pytest.param("value >= 30", None, None, [60, 80, 100], id="filtered"),
         pytest.param(None, 1, 3, [40, 60, 80], id="sliced"),
         pytest.param("value >= 20", 1, 2, [60, 80], id="filtered-and-sliced"),
+        # A per-group cut (a JSON param arrives as a list) keeps 10 and 30; slices must not drop it.
+        pytest.param(None, None, [1, "value % 30 = 0"], [20, 60], id="per-group"),
     ],
 )
 async def test_map_over_view_sees_only_its_rows(orch_ctx, where, offset, limit, expected):

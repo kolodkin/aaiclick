@@ -167,6 +167,17 @@ class Computed(NamedTuple):
     expression: str
 
 
+class LimitBy(NamedTuple):
+    """A per-group row cap: ClickHouse ``LIMIT limit BY by``."""
+
+    limit: int
+    by: str
+
+
+# What ``limit=`` accepts: a row count, or a per-group cap (a plain ``(n, expr)`` tuple converts to ``LimitBy``).
+LimitArg = int | LimitBy | tuple[int, str]
+
+
 class Branch(NamedTuple):
     """One condition/result pair in a ``multiIf`` chain.
 
@@ -454,6 +465,7 @@ class ViewSchema(Schema):
         where: WHERE clause constraint (or None)
         limit: LIMIT constraint (or None)
         offset: OFFSET constraint (or None)
+        limit_by: per-group ``LIMIT n BY expr``, applied before limit/offset (or None)
         selected_fields: List of selected column names (single-field=[name], multi-field=[...])
         computed_columns: Computed-column expressions added by ``with_columns(...)``.
         renamed_columns: Column renames added by ``rename(...)``, old name -> new name.
@@ -464,6 +476,7 @@ class ViewSchema(Schema):
     where: str | None = None
     limit: int | None = None
     offset: int | None = None
+    limit_by: LimitBy | None = None
     selected_fields: list[str] | None = None
     computed_columns: dict[str, "Computed"] | None = None
     renamed_columns: dict[str, str] | None = None
