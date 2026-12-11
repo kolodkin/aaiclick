@@ -18,14 +18,14 @@ guide: `docs/user_guide/object/blob_storage.md` — "Blob Storage". Deferred pie
 A *located* Object's table is a pointer over the file. `Schema` carries
 `location` and `format`; operators, views, joins and aggregations run SQL
 against the table name as for any Object, and computed results land in temp
-tables.
+tables. `Schema.storage` (user guide: "Public URLs") picks the pointer:
 
-| `Schema.storage` | Location                              | Pointer                                        |
-|------------------|---------------------------------------|------------------------------------------------|
-| `"S3"`           | `s3://`, or `http(s)://` marked S3    | `ENGINE = S3(url, format)`                     |
-| `"AZURE"`        | `az://`, or `http(s)://` marked Azure | `ENGINE = AzureBlobStorage`, [Azure](#azure)   |
-| `"URL"`          | Any other `http(s)://`                | View over `url()`, [Public URLs](#public-urls) |
-| `"FILE"`         | Local path (chdb only)                | `ENGINE = File(format, path)`                  |
+| `Schema.storage` | Pointer                                        |
+|------------------|------------------------------------------------|
+| `"S3"`           | `ENGINE = S3(url, format)`                     |
+| `"AZURE"`        | `ENGINE = AzureBlobStorage`, [Azure](#azure)   |
+| `"URL"`          | View over `url()`, [Public URLs](#public-urls) |
+| `"FILE"`         | `ENGINE = File(format, path)`                  |
 
 <!-- req: located-object-rules -->
 - **Schema**: `DESCRIBE` of the matching table function; the pointer keeps
@@ -47,9 +47,9 @@ tables.
 ## Public URLs
 
 <!-- req: public-url-pointer -->
-`resolve_storage` in `aaiclick/data/url_utils.py` infers every location's
-storage from its URL (user guide: "Public URLs") and `Schema.storage` records
-it; `create_object` fills a schema that names none by the same rule. An
+`resolve_storage` in `aaiclick/data/url_utils.py` applies the user guide's
+storage table and `Schema.storage` records the result; `create_object` fills
+a schema that names none. An
 `http(s)://` location read as `"AZURE"` is stored as `az://container/path`
 (`azure_location`), so every Azure pointer renders one way. A
 `"URL"` pointer is a view that declares the file's structure and carries
