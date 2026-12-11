@@ -19,7 +19,7 @@ from ..models import FIELDTYPE_ARRAY, FIELDTYPE_DICT, FLOAT_TYPES, INT_TYPES, Co
 from ..object_context import create_object, get_ch_client
 from ..object_context.ch_client import ensure_azure_connection
 from ..sql_utils import quote_identifier, quote_sql_literal, validate_where_expression
-from ..url_utils import STORAGE_URL, StorageType, is_az_url, is_url, resolve_storage, validate_location
+from ..url_utils import STORAGE_URL, StorageType, azure_location, is_az_url, is_url, resolve_storage, validate_location
 from . import object as object_module
 from ._url_retry import DEFAULT_BACKOFF_FACTOR, DEFAULT_RETRIES, with_url_retry
 
@@ -365,7 +365,7 @@ async def open_object_from_url(
 
     A plain ``http(s)://`` URL is a public web file. It is S3 instead when
     ``storage="S3"`` is passed or ``AAICLICK_S3_ENDPOINTS`` (comma-separated URL
-    prefixes) lists its endpoint. A public URL does not expand ``*`` globs,
+    prefixes) lists its endpoint, and Azure when ``storage="AZURE"`` is. A public URL does not expand ``*`` globs,
     and no URL may carry query parameters, so signed links are rejected.
 
     The Object is temporary (the pointer is dropped at context exit; the file
@@ -387,9 +387,11 @@ async def open_object_from_url(
             e.g. ``"lake"``: required for ``az://`` on a server, optional for
             S3. On chdb, S3 uses the process env and Azure
             ``AZURE_STORAGE_CONNECTION_STRING``. Not for a public URL.
-        storage: ``"URL"`` (a public web file) or ``"S3"`` for an
-            ``http(s)://`` URL. Inferred from the URL by default: S3 for an
+        storage: ``"URL"`` (a public web file), ``"S3"`` or ``"AZURE"`` for
+            an ``http(s)://`` URL. Inferred from the URL by default: S3 for an
             endpoint listed in ``AAICLICK_S3_ENDPOINTS``, else a public URL.
+            ``"AZURE"`` reads ``https://<account>/<container>/<path>`` as
+            ``az://<container>/<path>``; ``connection`` supplies the account.
         ch_settings: ClickHouse settings for every read of a public URL, e.g.
             ``{"max_http_get_redirects": 10}`` for a host that redirects.
 
@@ -408,6 +410,7 @@ async def open_object_from_url(
     if not is_url(url):
         url = str(Path(url).resolve())
     storage = resolve_storage(url, storage)
+    url = azure_location(url, storage)
     validate_location(url, connection, storage)
     if ch_settings and storage != STORAGE_URL:
         raise ValueError("ch_settings applies only to a public http(s):// URL")

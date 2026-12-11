@@ -130,7 +130,8 @@ def resolve_storage(url: str, storage: StorageType | None = None) -> StorageType
     """What a location is read as. The URL decides: ``az://`` is Azure, a path
     is a file, and ``http(s)://`` is S3 when ``AAICLICK_S3_ENDPOINTS`` lists
     its endpoint, else a public URL. *storage* overrides that for
-    ``http(s)://`` (``"URL"`` or ``"S3"``) and must agree with it elsewhere."""
+    ``http(s)://`` (``"URL"``, ``"S3"`` or ``"AZURE"``) and must agree with it
+    elsewhere."""
     if storage is not None and storage not in get_args(StorageType):
         raise ValueError(f"storage must be one of {list(get_args(StorageType))}, got {storage!r}")
     http = is_url(url) and urlparse(url).scheme in _HTTP_SCHEMES
@@ -144,9 +145,17 @@ def resolve_storage(url: str, storage: StorageType | None = None) -> StorageType
         inferred = STORAGE_S3
     if storage is None or storage == inferred:
         return inferred
-    if http and storage in (STORAGE_URL, STORAGE_S3):
+    if http and storage != STORAGE_FILE:
         return storage
     raise ValueError(f"storage={storage!r} does not fit {url!r}, which is {inferred!r}")
+
+
+def azure_location(url: str, storage: StorageType) -> str:
+    """*url* as ``az://container/path`` when an ``http(s)://`` URL is read as
+    Azure: the host names the account, which the connection supplies."""
+    if storage != STORAGE_AZURE or is_az_url(url):
+        return url
+    return f"{AZ_SCHEME}://{url.split('://', 1)[1].partition('/')[2]}"
 
 
 def validate_location(location: str, connection: str | None = None, storage: StorageType | None = None) -> None:

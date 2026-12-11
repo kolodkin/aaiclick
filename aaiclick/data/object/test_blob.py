@@ -473,6 +473,16 @@ async def test_type_s3_marks_an_unlisted_endpoint(ctx, bucket, monkeypatch):
     assert await (await open_object_from_url(url, storage="S3")).data() == SAMPLE_TABLE
 
 
+# req: user_guide/object/blob_storage/open-url-storage
+async def test_storage_azure_reads_an_https_url(ctx, container):
+    obj = await create_object_from_value(SAMPLE_TABLE)
+    url = await obj.export(container.url("open/https.parquet"), overwrite=True, connection=container.connection)
+    https = "https://account.blob.core.windows.net/" + url.removeprefix("az://")
+    opened = await open_object_from_url(https, storage="AZURE", connection=container.connection)
+    assert opened.schema.location == url
+    assert await opened.data() == SAMPLE_TABLE
+
+
 # req: designs/blob_storage/public-url-pointer
 async def test_create_object_types_an_http_location_like_open(ctx, bucket, monkeypatch):
     """A schema that names no type gets the one ``open_object_from_url`` would give it."""

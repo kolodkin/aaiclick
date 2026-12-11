@@ -13,6 +13,7 @@ from aaiclick.data.url_utils import (
     STORAGE_FILE,
     STORAGE_S3,
     STORAGE_URL,
+    azure_location,
     resolve_storage,
     validate_location,
 )
@@ -34,6 +35,7 @@ from aaiclick.data.url_utils import (
             "http://localhost:9100/b/k", STORAGE_URL, "http://localhost:9100", STORAGE_URL, id="storage-beats-env"
         ),
         pytest.param("https://hf.co/a.parquet", STORAGE_S3, None, STORAGE_S3, id="storage-s3"),
+        pytest.param("https://acct.blob.core.windows.net/c/k", STORAGE_AZURE, None, STORAGE_AZURE, id="storage-azure"),
         pytest.param("s3://bucket/k", None, None, STORAGE_S3, id="s3-scheme"),
         pytest.param("az://c/k", None, None, STORAGE_AZURE, id="az-scheme"),
         pytest.param("/data/k.parquet", None, None, STORAGE_FILE, id="local-path"),
@@ -54,13 +56,26 @@ def test_resolve_storage(monkeypatch, url, storage, endpoints, expected):
         pytest.param("s3://bucket/k", STORAGE_URL, id="url-on-s3-scheme"),
         pytest.param("az://c/k", STORAGE_S3, id="s3-on-az-scheme"),
         pytest.param("/data/k.parquet", STORAGE_S3, id="s3-on-local-path"),
-        pytest.param("https://x.test/a.parquet", STORAGE_AZURE, id="azure-on-http"),
         pytest.param("https://x.test/a.parquet", STORAGE_FILE, id="file-on-http"),
     ],
 )
 def test_storage_must_fit_the_url(url, storage):
     with pytest.raises(ValueError, match="does not fit"):
         resolve_storage(url, storage)
+
+
+@pytest.mark.parametrize(
+    "url, storage, expected",
+    [
+        pytest.param(
+            "https://acct.blob.core.windows.net/c/dir/k.parquet", STORAGE_AZURE, "az://c/dir/k.parquet", id="https"
+        ),
+        pytest.param("az://c/k", STORAGE_AZURE, "az://c/k", id="az-kept"),
+        pytest.param("https://x.test/c/k", STORAGE_S3, "https://x.test/c/k", id="other-storage-kept"),
+    ],
+)
+def test_azure_location(url, storage, expected):
+    assert azure_location(url, storage) == expected
 
 
 def test_storage_must_be_known():

@@ -64,12 +64,12 @@ images = await open_object_from_url(
 
 <!-- req: open-url-storage -->
 The storage is inferred from the URL: `s3://` is `"S3"`, `az://` is `"AZURE"`,
-a local path is `"FILE"`. An `http(s)://` URL is a public URL unless marked as
-S3; the first match decides:
+a local path is `"FILE"`. An `http(s)://` URL is a public URL unless marked
+otherwise; the first match decides:
 
 | Order | Condition                                         | `storage` |
 |-------|---------------------------------------------------|-----------|
-| 1     | `storage="S3"` or `storage="URL"` is passed       | As passed |
+| 1     | `storage=` is passed: `"URL"`, `"S3"`, `"AZURE"`  | As passed |
 | 2     | URL starts with an `AAICLICK_S3_ENDPOINTS` prefix | `"S3"`    |
 | 3     | Neither                                           | `"URL"`   |
 
@@ -80,7 +80,14 @@ export AAICLICK_S3_ENDPOINTS="http://localhost:9100,https://minio.internal"
 ```python
 daily = await open_object_from_url("http://localhost:9100/lake/daily.parquet")  # listed endpoint
 daily = await open_object_from_url("https://other.host/lake/daily.parquet", storage="S3")
+daily = await open_object_from_url(
+    "https://acct.blob.core.windows.net/reports/daily.parquet", storage="AZURE", connection="lake"
+)
 ```
+
+`storage="AZURE"` reads `https://<account>/<container>/<path>` as
+`az://<container>/<path>`: the host is dropped and `connection` supplies the
+account.
 
 `AAICLICK_S3_ENDPOINTS` is a comma-separated list of URL prefixes, read by the
 aaiclick process on both backends. An entry without a scheme

@@ -59,7 +59,7 @@ from ..scope import (
     name_from_table,
 )
 from ..sql_utils import naive_utc, quote_identifier, quote_sql_literal, settings_clause
-from ..url_utils import STORAGE_URL, is_az_url, is_url, resolve_storage, validate_location
+from ..url_utils import STORAGE_URL, azure_location, is_az_url, is_url, resolve_storage, validate_location
 from .arrow_ingest import (
     arrow_table_for_insert,
     infer_struct_array,
@@ -341,7 +341,9 @@ async def create_object(
     if schema.location is not None:
         if name is not None:
             raise ValueError("located objects cannot be named yet")
-        schema = schema.model_copy(update={"storage": resolve_storage(schema.location, schema.storage)})
+        storage = resolve_storage(schema.location, schema.storage)
+        schema = schema.model_copy(update={"storage": storage, "location": azure_location(schema.location, storage)})
+        assert schema.location is not None
         validate_location(schema.location, schema.connection, schema.storage)
         validate_format_name(schema.format)
         if schema.ch_settings and schema.storage != STORAGE_URL:

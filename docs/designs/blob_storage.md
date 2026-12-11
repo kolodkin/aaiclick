@@ -20,12 +20,12 @@ A *located* Object's table is a pointer over the file. `Schema` carries
 against the table name as for any Object, and computed results land in temp
 tables.
 
-| `Schema.storage` | Location                             | Pointer                                        |
-|------------------|--------------------------------------|------------------------------------------------|
-| `"S3"`           | `s3://`, or `http(s)://` marked S3   | `ENGINE = S3(url, format)`                     |
-| `"AZURE"`        | `az://`                              | `ENGINE = AzureBlobStorage`, [Azure](#azure)   |
-| `"URL"`          | Any other `http(s)://`               | View over `url()`, [Public URLs](#public-urls) |
-| `"FILE"`         | Local path (chdb only)               | `ENGINE = File(format, path)`                  |
+| `Schema.storage` | Location                              | Pointer                                        |
+|------------------|---------------------------------------|------------------------------------------------|
+| `"S3"`           | `s3://`, or `http(s)://` marked S3    | `ENGINE = S3(url, format)`                     |
+| `"AZURE"`        | `az://`, or `http(s)://` marked Azure | `ENGINE = AzureBlobStorage`, [Azure](#azure)   |
+| `"URL"`          | Any other `http(s)://`                | View over `url()`, [Public URLs](#public-urls) |
+| `"FILE"`         | Local path (chdb only)                | `ENGINE = File(format, path)`                  |
 
 <!-- req: located-object-rules -->
 - **Schema**: `DESCRIBE` of the matching table function; the pointer keeps
@@ -49,7 +49,9 @@ tables.
 <!-- req: public-url-pointer -->
 `resolve_storage` in `aaiclick/data/url_utils.py` infers every location's
 storage from its URL (user guide: "Public URLs") and `Schema.storage` records
-it; `create_object` fills a schema that names none by the same rule. A
+it; `create_object` fills a schema that names none by the same rule. An
+`http(s)://` location read as `"AZURE"` is stored as `az://container/path`
+(`azure_location`), so every Azure pointer renders one way. A
 `"URL"` pointer is a view that declares the file's structure and carries
 `Schema.ch_settings`:
 
