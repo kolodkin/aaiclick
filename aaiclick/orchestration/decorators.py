@@ -39,6 +39,7 @@ from typing import Any, overload
 from aaiclick.data.object import Object
 from aaiclick.data.object.refs import callable_ref, group_results_ref, upstream_ref
 
+from .cache import cache_params
 from .factories import _callable_to_string, create_task, new_job_row
 from .models import (
     RUN_MANUAL,
@@ -152,6 +153,9 @@ class TaskFactory:
         """
         if args:
             raise ValueError("TaskFactory does not support positional arguments. Use keyword arguments instead.")
+
+        if clash := kwargs.keys() & cache_params(self.func).keys():
+            raise TypeError(f"{sorted(clash)[0]!r} is filled by the framework; do not pass it")
 
         # Collect upstream tasks for dependency creation
         upstream_tasks: list[Task | Group] = []

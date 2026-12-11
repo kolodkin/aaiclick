@@ -53,7 +53,8 @@ def test_build_pod_manifest_shape():
     assert c["image"] == "reg/aaiclick-job:abc"
     assert c["resources"] == {"limits": {"cpu": "1"}}
     assert c["envFrom"] == [{"secretRef": {"name": "p"}}]
-    assert "env" not in c
+    assert c["env"] == _CACHE_ENV
+    assert "volumes" not in spec
     assert c["command"][-4:] == ["--task-id", "7", "--run-epoch", "2"]
 
 
@@ -81,6 +82,10 @@ def _vehicle():
 
 
 LABELS = {"aaiclick/managed": "true", "aaiclick/job-id": "3", "aaiclick/task-id": "7", "aaiclick/run-epoch": "2"}
+_CACHE_ENV = [
+    {"name": "AAICLICK_CACHE_GLOBAL_DIR", "value": "/tmp/aaiclick-cache/global"},
+    {"name": "AAICLICK_CACHE_JOB_DIR", "value": "/tmp/aaiclick-cache/job"},
+]
 
 
 def _fake_create(created: list[dict]):
@@ -176,13 +181,45 @@ def test_shell_pod_manifest_has_io_helpers_and_shared_volume(monkeypatch):
     assert all("resources" not in c for c in helpers)
     task = spec["containers"][0]
     assert task["image"] == "img" and task["args"] == ["sh", "-c", "x"] and "command" not in task
-    assert task["env"] == [{"name": "AAICLICK_IO_DIR", "value": "/aaiclick"}]
+    assert task["env"] == [{"name": "AAICLICK_IO_DIR", "value": "/aaiclick"}, *_CACHE_ENV]
     assert task["envFrom"] == [{"secretRef": {"name": "p"}}]
     assert "/aaiclick/in.ready" in spec["initContainers"][0]["command"][-1]
     assert task["resources"] == {"limits": {"cpu": "1"}}
     every = (*spec["initContainers"], *spec["containers"])
     assert all(c["volumeMounts"] == [{"name": "aaiclick-io", "mountPath": "/aaiclick"}] for c in every)
     assert spec["volumes"] == [{"name": "aaiclick-io", "emptyDir": {}}]
+
+
+# req: designs/orchestration/cache-layout
+def test_pod_manifests_mount_the_cache_claim_into_the_task_container_only(monkeypatch):
+    monkeypatch.setenv("AAICLICK_K8S_CACHE_PVC", "models")
+    common = {
+        "name": "p",
+        "namespace": "ns",
+        "image_tag": "img",
+        "task_id": 7,
+        "job_id": 3,
+        "run_epoch": 2,
+        "service_account": None,
+        "image_pull_secret": None,
+        "resources": None,
+    }
+    module = kw._build_pod_manifest(env_secret="p", **common)
+    shell = build_shell_pod_manifest(command=["true"], command_env_secret=None, active_deadline=90, **common)
+    claim = {"name": "aaiclick-cache", "persistentVolumeClaim": {"claimName": "models"}}
+    cache_mounts = [
+        {"name": "aaiclick-cache", "mountPath": "/tmp/aaiclick-cache/global", "subPath": "global"},
+        {"name": "aaiclick-cache", "mountPath": "/tmp/aaiclick-cache/job", "subPath": "jobs/3"},
+    ]
+
+    assert module["spec"]["volumes"] == [claim]
+    assert module["spec"]["containers"][0]["volumeMounts"] == cache_mounts
+
+    io_mount = {"name": "aaiclick-io", "mountPath": "/aaiclick"}
+    assert shell["spec"]["volumes"] == [{"name": "aaiclick-io", "emptyDir": {}}, claim]
+    task, io = shell["spec"]["containers"]
+    assert task["volumeMounts"] == [io_mount, *cache_mounts]
+    assert io["volumeMounts"] == [io_mount] == shell["spec"]["initContainers"][0]["volumeMounts"]
 
 
 def test_shell_pod_manifest_without_command_env_has_no_env_from():

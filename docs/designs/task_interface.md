@@ -45,8 +45,9 @@ Host side of the `in.json` / `out.json` exchange under `AAICLICK_IO_DIR`:
   keeps the Pod alive to read `out.json`. The host watches the `task`
   container; `activeDeadlineSeconds` bounds orphaned Pods. Needs `pods/exec`.
 - **Env**: `command_env` never goes on an argv (docker `--env-file`,
-  kubernetes per-attempt Secret). Containers get no aaiclick env; the
-  subprocess runner inherits the worker's.
+  kubernetes per-attempt Secret). Containers get no aaiclick env beyond the
+  two [cache variables](orchestration.md#cache-directories); the subprocess
+  runner inherits the worker's.
 
 ## Where it runs
 

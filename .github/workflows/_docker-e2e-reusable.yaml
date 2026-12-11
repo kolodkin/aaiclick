@@ -198,6 +198,9 @@ jobs:
       # build-arg time (see docker_build._aaiclick_version), so the test
       # runner only needs to point AAICLICK_PIP_INDEX_URL at the test pypi.
       # No version env var is plumbed into the test process.
+      - name: Create the task cache directory
+        run: mkdir -p "${{ runner.temp }}/aaiclick-cache"
+
       - name: Run docker e2e tests
         env:
           VIRTUAL_ENV: ${{ github.workspace }}/.venv
@@ -215,6 +218,8 @@ jobs:
           # worker resolves host-gateway to the bridge IP for buildkitd).
           AAICLICK_DOCKER_BUILD_ADD_HOST: "host.docker.internal:host-gateway"
           AAICLICK_DOCKER_RUN_ADD_HOST: "host.docker.internal:host-gateway"
+          # The worker's cache root; on the docker runner also the task containers' bind mount.
+          AAICLICK_CACHE_DIR: ${{ runner.temp }}/aaiclick-cache
         uses: ./.github/actions/run-pytest
         with:
           command: >-

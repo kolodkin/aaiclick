@@ -38,4 +38,28 @@ has "$err" "env.sqlUrl" noDatabase
 sum() { render --set devDependencies.enabled=true -s templates/server.yaml | grep "checksum/credentials"; }
 [ "$(sum)" = "$(sum)" ] || { echo "FAIL [checksum]: differs between identical renders" >&2; exit 1; }
 
+# Cache volume: off by default. Enabled, the chart creates the claim, mounts it
+# into the worker and names it for task Pods; an existing claim replaces it.
+out=$(render --set devDependencies.enabled=true)
+lacks "$out" "AAICLICK_K8S_CACHE_PVC" cacheOff
+lacks "$out" "kind: PersistentVolumeClaim" cacheOff
+
+out=$(render --set devDependencies.enabled=true --set cache.enabled=true)
+for s in "kind: PersistentVolumeClaim" "claimName: \"aaiclick-cache\"" "name: AAICLICK_K8S_CACHE_PVC" \
+         "value: \"aaiclick-cache\"" "name: AAICLICK_CACHE_DIR" "mountPath: \"/var/cache/aaiclick\"" \
+         "fsGroup: 1000" "ReadWriteMany" "storage: \"20Gi\""; do
+  has "$out" "$s" cacheOn
+done
+
+out=$(render --set devDependencies.enabled=true --set cache.enabled=true --set cache.existingClaim=mine)
+has "$out" "claimName: \"mine\"" cacheExistingClaim
+has "$out" "value: \"mine\"" cacheExistingClaim
+lacks "$out" "kind: PersistentVolumeClaim" cacheExistingClaim
+
+out=$(render --set devDependencies.enabled=true --set cache.enabled=true \
+      --set githubApp.appId=1 --set githubApp.secretName=k -s templates/worker.yaml)
+has "$out" "claimName: \"aaiclick-cache\"" cacheWithGithubApp
+has "$out" "secretName: \"k\"" cacheWithGithubApp
+[ "$(grep -c "fsGroup: 1000" <<<"$out")" = 1 ] || { echo "FAIL [cacheWithGithubApp]: fsGroup not rendered once" >&2; exit 1; }
+
 echo "chart checks passed"

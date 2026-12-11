@@ -84,3 +84,10 @@ The GitHub App ID for private-repo builds, or empty while githubApp is off.
 {{- end -}}
 {{- $app.appId | default "" -}}
 {{- end -}}
+
+{{/*
+Name of the cache claim: cache.existingClaim, or the one cache.yaml creates.
+*/}}
+{{- define "aaiclick.cacheClaim" -}}
+{{- .Values.cache.existingClaim | default "aaiclick-cache" -}}
+{{- end -}}

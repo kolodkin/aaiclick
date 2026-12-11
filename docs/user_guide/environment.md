@@ -57,12 +57,17 @@ A task that runs past `AAICLICK_TASK_TIMEOUT` fails with `Task timed out after
 | `AAICLICK_PASSTHROUGH_ENV`                                                                                            | Comma-separated names of worker variables copied into the containers and Pods that run Python tasks       | —                                                                            |
 | `AAICLICK_K8S_NAMESPACE`, `AAICLICK_K8S_SERVICE_ACCOUNT`, `AAICLICK_K8S_IMAGE_PULL_SECRET`                            | Where and as whom task Pods run (namespace default `default`)                                             | [Kubernetes dispatching worker](deployment.md#kubernetes-dispatching-worker) |
 | `AAICLICK_K8S_MAX_PENDING`, `AAICLICK_K8S_MAX_PENDING_TOTAL`, `AAICLICK_K8S_MAX_PODS`, `AAICLICK_K8S_PENDING_TIMEOUT` | Pod limits of the Kubernetes worker                                                                       | [Kubernetes mode](deployment.md#kubernetes-mode)                             |
+| `AAICLICK_CACHE_DIR`                                                                                                  | Root of the task cache as the worker sees it (default `<AAICLICK_LOCAL_ROOT>/cache`)                      | [Cache volume](deployment.md#cache-volume)                                   |
+| `AAICLICK_DOCKER_CACHE_DIR`                                                                                           | The cache root's path on the Docker host, when it differs from `AAICLICK_CACHE_DIR`                       | [Cache volume](deployment.md#cache-volume)                                   |
+| `AAICLICK_K8S_CACHE_PVC`                                                                                              | The claim mounted into task Pods as the cache                                                             | [Cache volume](deployment.md#cache-volume)                                   |
 | `AAICLICK_K8S_IO_IMAGE`                                                                                               | Helper image for shell and jvm Pods                                                                       | [Task Interface](task_interface.md#kubernetes-requirements)                  |
 
 # Set for you, and debugging
 
-| Variable            | Sets                                                                     | Described in                                     |
-|---------------------|--------------------------------------------------------------------------|--------------------------------------------------|
-| `AAICLICK_IO_DIR`   | Set by aaiclick for a task: the directory of `in.json` / `out.json`      | [Task Interface](task_interface.md#the-contract) |
-| `AAICLICK_DEBUG`    | `1` prints full tracebacks from the CLI                                  | [CLI](cli.md#errors)                             |
-| `AAICLICK_DEBUGGER` | `1` lets a debugger console reach the embedded chdb client in local mode | —                                                |
+| Variable                    | Sets                                                                     | Described in                                     |
+|-----------------------------|--------------------------------------------------------------------------|--------------------------------------------------|
+| `AAICLICK_IO_DIR`           | Set by aaiclick for a task: the directory of `in.json` / `out.json`      | [Task Interface](task_interface.md#the-contract) |
+| `AAICLICK_CACHE_GLOBAL_DIR` | Set by aaiclick for a task: its global cache folder                      | [Task Interface](task_interface.md#the-contract) |
+| `AAICLICK_CACHE_JOB_DIR`    | Set by aaiclick for a task: its job cache folder                         | [Task Interface](task_interface.md#the-contract) |
+| `AAICLICK_DEBUG`            | `1` prints full tracebacks from the CLI                                  | [CLI](cli.md#errors)                             |
+| `AAICLICK_DEBUGGER`         | `1` lets a debugger console reach the embedded chdb client in local mode | —                                                |

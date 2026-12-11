@@ -24,6 +24,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from ..cache import docker_cache_flags, prepare_host_scope_dirs
 from ..docker_config import add_host_flags, get_registry, resource_flags
 from ..models import Task
 from . import cli
@@ -86,12 +87,13 @@ def write_command_env_file(command_env: dict[str, str]) -> str:
 
 
 def build_docker_create_cmd(
-    name: str, image_tag: str, command: list[str], resources: dict | None, env_file: str | None
+    name: str, image_tag: str, command: list[str], resources: dict | None, env_file: str | None, job_id: int
 ) -> list[str]:
     """``docker create`` for a shell/jvm task: the job's resource flags
     (``resource_flags``), ``command_env`` from a private ``--env-file``
-    (on the argv the values would show in ``ps``), and ``AAICLICK_IO_DIR``
-    pointing at the in-container IO dir. No runner env reaches the image."""
+    (on the argv the values would show in ``ps``), ``AAICLICK_IO_DIR``
+    pointing at the in-container IO dir, and the cache variables and mounts
+    (``docker_cache_flags``). No runner env reaches the image."""
     argv = [
         _docker_bin(),
         "create",
@@ -102,7 +104,7 @@ def build_docker_create_cmd(
     ]
     if env_file is not None:
         argv.extend(["--env-file", env_file])
-    argv.extend(["-e", f"{IO_DIR_ENV}={CONTAINER_IO_DIR}", image_tag, *command])
+    argv.extend(["-e", f"{IO_DIR_ENV}={CONTAINER_IO_DIR}", *docker_cache_flags(job_id), image_tag, *command])
     return argv
 
 
@@ -135,6 +137,7 @@ def _build_docker_run_cmd(
         *add_host_flags("AAICLICK_DOCKER_RUN_ADD_HOST"),
         *resource_flags(resources),
         *_env_flags(env),
+        *docker_cache_flags(task.job_id),
     ]
     cmd.extend(
         [
@@ -238,6 +241,7 @@ class _DockerVehicle(TaskVehicle["_DockerHandle", "RunnerResult | None"]):
         self._resources = resources
 
     async def launch(self, task: Task, execution_worker_id: int) -> _DockerHandle:
+        prepare_host_scope_dirs(task.job_id)
         cmd = _build_docker_run_cmd(task, self._image_tag, self._env, self._resources)
         container_id = await _docker_run_detached(cmd, self._env)
         return _DockerHandle(container_id, task.id, task.run_epoch)
@@ -284,6 +288,7 @@ class _DockerShellVehicle(ShellVehicle["_ShellHandle"]):
 
     async def launch(self, task: Task, execution_worker_id: int) -> _ShellHandle:
         name = _shell_container_name(task)
+        prepare_host_scope_dirs(task.job_id)
         io_dir = await stage_in_json(task)
         # ``docker cp`` keeps the mode and makes root the owner, so the copied
         # dir is world-writable for images running as another user.
@@ -292,7 +297,7 @@ class _DockerShellVehicle(ShellVehicle["_ShellHandle"]):
         handle = _ShellHandle(name, io_dir, env_file)
         try:
             cmd = build_docker_create_cmd(
-                name, self._image_tag, self._dispatch.command or [], self._dispatch.resources, env_file
+                name, self._image_tag, self._dispatch.command or [], self._dispatch.resources, env_file, task.job_id
             )
             await cli.run(*cmd, stream=False)
             # ``<dir>/.`` copies the contents, creating the target dir when the image lacks it.
