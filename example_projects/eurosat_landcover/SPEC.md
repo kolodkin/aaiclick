@@ -13,7 +13,7 @@ load_dataset ─┬─► select_train ─┬─► embed ─► train_and_predi
 | `load_dataset`      | ClickHouse    | Reads the three Parquet splits via `url()`, tags each row with its `split`, one `concat`         |
 | `select_train`      | ClickHouse    | One hash-ordered view with `limit=(train_per_class, "label")` — exactly n tiles per class        |
 | `select_infer`      | ClickHouse    | Hash-ordered sample of the whole dataset, or every tile for `"all"`                              |
-| `embed`             | Python (CPU)  | Dedupes the needed tiles by filename in SQL, then CLIP-embeds each tile once                     |
+| `embed`             | Python (CPU)  | Reads the needed tiles from `dataset` by filename (no image copies), CLIP-embeds each once       |
 | `train_and_predict` | Python (CPU)  | Fits logistic regression; writes one prediction row per tile and role (`test`, `infer`)          |
 | `generate_report`   | ClickHouse    | Accuracy, per-class precision and recall, confused pairs and label errors via `group_by`, `join` |
 

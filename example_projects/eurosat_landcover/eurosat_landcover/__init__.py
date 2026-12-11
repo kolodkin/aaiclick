@@ -64,6 +64,9 @@ def _validate(train_per_class: int, infer_tiles: int | Literal["all"]) -> int | 
     return infer_tiles
 
 
+# The sample tables keep these columns only: the PNG bytes stay in ``dataset``.
+_ID_COLUMNS = ["filename", "label", "split"]
+
 # Rows pulled into Python per page — bounds image memory (the vectors are still held whole).
 _PAGE_ROWS = 2048
 
@@ -125,14 +128,16 @@ async def select_train(dataset: Object, train_per_class: int) -> Object:
 
     Hash order makes the pick deterministic yet spread across each class.
     """
-    sample = dataset.view(where="split = 'train'", order_by="cityHash64(filename)", limit=(train_per_class, "label"))
+    sample = dataset[_ID_COLUMNS].view(
+        where="split = 'train'", order_by="cityHash64(filename)", limit=(train_per_class, "label")
+    )
     return await sample.copy(name="train_sample", scope="job")
 
 
 @task
 async def select_infer(dataset: Object, infer_tiles: int | None) -> Object:
     """A deterministic sample of the whole dataset to infer labels for (every tile when ``None``)."""
-    sample = dataset.view(order_by="cityHash64(filename, 1)", limit=infer_tiles)
+    sample = dataset[_ID_COLUMNS].view(order_by="cityHash64(filename, 1)", limit=infer_tiles)
     return await sample.copy(name="infer_sample", scope="job")
 
 
@@ -140,16 +145,21 @@ async def select_infer(dataset: Object, infer_tiles: int | None) -> Object:
 async def embed(dataset: Object, train_sample: Object, infer_sample: Object) -> Object:
     """CLIP vectors for every tile the run needs, each tile embedded once.
 
-    The needed set — training sample, test split and inference sample — is
-    unioned and deduplicated by filename in ClickHouse. This is the one step
+    The needed tiles — training sample, test split and inference sample — are
+    read straight from ``dataset`` with a filename ``IN`` filter, so the PNG
+    bytes are never copied and each tile comes out once. This is the one step
     where pixels leave ClickHouse: PNG bytes come out base64-encoded (the
     Object API returns String columns as text, so raw binary would not decode),
     Pillow decodes them, and CLIP runs on CPU in batches.
     """
-    needed = await train_sample.concat(dataset.view(where="split = 'test'"), infer_sample)
-    encoded = needed.with_columns({"png_b64": Computed("String", "base64Encode(image.bytes)")})
-    # One row per filename: a test tile can also be in the inference sample.
-    unique = await encoded[["filename", "split", "label", "png_b64"]].view(limit=(1, "filename")).copy()
+    needed = await train_sample["filename"].concat(
+        dataset.view(where="split = 'test'")["filename"], infer_sample["filename"]
+    )
+    unique = (
+        dataset.with_isin("filename", needed, alias="needed")
+        .view(where="needed = 1")
+        .with_columns({"png_b64": Computed("String", "base64Encode(image.bytes)")})
+    )
 
     model = CLIPModel.from_pretrained(CLIP_MODEL).eval()
     processor = CLIPProcessor.from_pretrained(CLIP_MODEL)
