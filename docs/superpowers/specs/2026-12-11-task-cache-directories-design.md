@@ -90,7 +90,9 @@ async def anything(cache: GlobalCache) -> None: ...   # no default: the scope ro
 - Reading `.path` on an instance the framework has not bound raises
   `RuntimeError`. A test that calls the function directly passes a bound one:
   `GlobalCache(path=tmp_path)`.
-- Sync and async task functions are injected alike. `@job` functions are not.
+- Sync and async task functions are injected alike, and so is the entry
+  function of a `@job`, which runs as a task. Callbacks handed to operators
+  (`map`, `reduce`) are not tasks and are not injected.
 
 ## Shell and jvm
 
