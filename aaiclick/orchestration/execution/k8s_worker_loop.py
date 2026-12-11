@@ -44,6 +44,7 @@ from ..orch_context import get_sql_session
 from ..runner_config import ENTRY_MODULE
 from . import execution_worker as ew
 from . import kubernetes_worker as kw
+from .cache_sweep import job_cache_sweeper
 from .claiming import (
     RunKey,
     adopt_run,
@@ -539,7 +540,8 @@ async def k8s_worker_main_loop(
         signal.signal(signal.SIGINT, on_signal)
     try:
         with ch_refused("the kubernetes worker parent must not query ClickHouse through the shared client"):
-            return await reconciler.run()
+            async with job_cache_sweeper():
+                return await reconciler.run()
     finally:
         await deregister_execution_worker(execution_worker_id)
         logger.info("ExecutionWorker %s stopped (executed %s tasks)", execution_worker_id, reconciler.executed)

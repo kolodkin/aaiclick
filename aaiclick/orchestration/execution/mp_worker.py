@@ -27,6 +27,7 @@ from aaiclick.data.object_context.ch_client import ch_refused
 
 from ..models import Task
 from ..orch_context import get_sql_session, orch_context
+from .cache_sweep import job_cache_sweeper
 from .execution_worker import (
     POLL_INTERVAL,
     RunnerResult,
@@ -293,11 +294,12 @@ async def mp_worker_main_loop(
     from .dispatch import dispatch_execute  # noqa: PLC0415
 
     with ch_refused("the mp worker parent must not query ClickHouse — chdb belongs to the task's child process"):
-        return await _execution_worker_loop(
-            execute_fn=dispatch_execute,
-            execution_worker_id=execution_worker_id,
-            max_tasks=max_tasks,
-            install_signal_handlers=install_signal_handlers,
-            max_empty_polls=max_empty_polls,
-            mode_label="mp",
-        )
+        async with job_cache_sweeper():
+            return await _execution_worker_loop(
+                execute_fn=dispatch_execute,
+                execution_worker_id=execution_worker_id,
+                max_tasks=max_tasks,
+                install_signal_handlers=install_signal_handlers,
+                max_empty_polls=max_empty_polls,
+                mode_label="mp",
+            )

@@ -5,7 +5,17 @@ registered in ``aaiclick/conftest.py`` from ``aaiclick.testing``. This conftest 
 helpers: the polling-speed monkeypatches.
 """
 
+from pathlib import Path
+
 import pytest
+
+from aaiclick.orchestration.cache import (
+    ENV_CACHE_DIR,
+    ENV_CACHE_GLOBAL_DIR,
+    ENV_CACHE_JOB_DIR,
+    ENV_DOCKER_CACHE_DIR,
+    ENV_K8S_CACHE_PVC,
+)
 
 
 @pytest.fixture
@@ -23,3 +33,12 @@ def fast_poll(monkeypatch):
         "aaiclick.orchestration.execution.mp_worker.CHILD_POLL_INTERVAL",
         0.1,
     )
+
+
+@pytest.fixture
+def cache_root(monkeypatch, tmp_path) -> Path:
+    """The worker's cache root pinned to a temp dir, outside any container."""
+    monkeypatch.setenv(ENV_CACHE_DIR, str(tmp_path))
+    for var in (ENV_CACHE_GLOBAL_DIR, ENV_CACHE_JOB_DIR, ENV_DOCKER_CACHE_DIR, ENV_K8S_CACHE_PVC):
+        monkeypatch.delenv(var, raising=False)
+    return tmp_path

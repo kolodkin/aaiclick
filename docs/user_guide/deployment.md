@@ -112,16 +112,17 @@ docker compose exec server python -m aaiclick run-job my_pipeline --progress
 
 **Configure** (secrets in `.env`, the rest in `docker-compose.yaml`):
 
-| Key                                                         | Purpose                                                                                                                   |
-|-------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------|
-| `.env`: `AAICLICK_IMAGE_TAG`                                | Image tag for every aaiclick service — pin a release                                                                      |
-| `.env`: `AAICLICK_JWT_SECRET`                               | Token signing secret                                                                                                      |
-| `.env`: `AAICLICK_ADMIN_PASSWORD`                           | Seed admin password                                                                                                       |
-| `.env`: `AAICLICK_PG_PASSWORD`                              | PostgreSQL password, read by the service and every URL — use URL-safe characters (letters, digits, `-`, `_`)              |
-| `.env`: `AAICLICK_CH_PASSWORD`                              | ClickHouse password, same rule                                                                                            |
+| Key                                                         | Purpose                                                                                                                           |
+|-------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------|
+| `.env`: `AAICLICK_IMAGE_TAG`                                | Image tag for every aaiclick service — pin a release                                                                              |
+| `.env`: `AAICLICK_JWT_SECRET`                               | Token signing secret                                                                                                              |
+| `.env`: `AAICLICK_ADMIN_PASSWORD`                           | Seed admin password                                                                                                               |
+| `.env`: `AAICLICK_PG_PASSWORD`                              | PostgreSQL password, read by the service and every URL — use URL-safe characters (letters, digits, `-`, `_`)                      |
+| `.env`: `AAICLICK_CH_PASSWORD`                              | ClickHouse password, same rule                                                                                                    |
 | `worker.AAICLICK_REGISTRY`, `worker.AAICLICK_BUILDKIT_ADDR` | Preset to the stack's registry and rootless `buildkitd` — [Image source](orchestration/runners.md#image-source-docker-kubernetes) |
 | `worker.AAICLICK_GITHUB_APP_ID`, `_PEM_FILE`                | Commented out: GitHub App key for private-repo builds — [Image source](orchestration/runners.md#image-source-docker-kubernetes)   |
-| `server.AAICLICK_SANDBOX`                                   | Git remote that enables the [sandbox](sandbox.md) page                                                                    |
+| `worker.AAICLICK_CACHE_DIR`                                 | Commented out: a volume for task cache directories — [Cache volume](#cache-volume)                                                |
+| `server.AAICLICK_SANDBOX`                                   | Git remote that enables the [sandbox](sandbox.md) page                                                                            |
 
 Build steps run on `buildkitd`, never on the worker's Docker daemon, but can
 still reach host-published ports (Postgres, ClickHouse).
@@ -202,19 +203,20 @@ helm upgrade aaiclick oci://ghcr.io/kolodkin/charts/aaiclick --version 1.4.2 --r
 
 **Configure** (`values.yaml`, or `--set` / `--set-file` at install):
 
-| Key                                                                               | Purpose                                                                         |
-|-----------------------------------------------------------------------------------|---------------------------------------------------------------------------------|
-| `env.sqlUrl`, `env.chUrl`                                                         | Full URLs for managed databases; empty builds them from `devDependencies`       |
-| `env.registry`                                                                    | Registry the worker pushes `--build` images to; empty disables building         |
-| `githubApp.appId`, `githubApp.secretName`                                         | GitHub App key for private-repo builds; both or neither                         |
-| `auth.existingSecret`                                                             | Secret managed outside Helm holding every credential — use it in production     |
-| `auth.jwtSecret`, `auth.adminPassword`                                            | Evaluation overrides; empty values are generated                                |
-| `devDependencies.enabled` + `.postgres` / `.clickhouse`                           | In-chart dev databases without volumes; generated passwords also feed the URLs  |
-| `images.*`, `imagePullSecrets`                                                    | Image repositories and tags, pull secret for private registries                 |
-| `worker.replicas`, `server.replicas`                                              | Availability, not throughput — one worker already drives many Pods              |
-| `rbac.create`, `serviceAccount.name`                                              | The worker's Pod permissions                                                    |
-| `buildkit.networkPolicy`, `buildkit.insecureRegistries`                           | Block private ranges from build steps; allow plain-HTTP registries              |
-| `AAICLICK_K8S_MAX_PENDING`, `_MAX_PENDING_TOTAL`, `_MAX_PODS`, `_PENDING_TIMEOUT` | Pod limits above, as env on the worker Deployment                               |
+| Key                                                                                             | Purpose                                                                        |
+|-------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
+| `env.sqlUrl`, `env.chUrl`                                                                       | Full URLs for managed databases; empty builds them from `devDependencies`      |
+| `env.registry`                                                                                  | Registry the worker pushes `--build` images to; empty disables building        |
+| `githubApp.appId`, `githubApp.secretName`                                                       | GitHub App key for private-repo builds; both or neither                        |
+| `auth.existingSecret`                                                                           | Secret managed outside Helm holding every credential — use it in production    |
+| `auth.jwtSecret`, `auth.adminPassword`                                                          | Evaluation overrides; empty values are generated                               |
+| `devDependencies.enabled` + `.postgres` / `.clickhouse`                                         | In-chart dev databases without volumes; generated passwords also feed the URLs |
+| `images.*`, `imagePullSecrets`                                                                  | Image repositories and tags, pull secret for private registries                |
+| `worker.replicas`, `server.replicas`                                                            | Availability, not throughput — one worker already drives many Pods             |
+| `cache.enabled`, `cache.existingClaim`, `cache.size`, `cache.storageClass`, `cache.accessModes` | A volume for task cache directories — [Cache volume](#cache-volume)            |
+| `rbac.create`, `serviceAccount.name`                                                            | The worker's Pod permissions                                                   |
+| `buildkit.networkPolicy`, `buildkit.insecureRegistries`                                         | Block private ranges from build steps; allow plain-HTTP registries             |
+| `AAICLICK_K8S_MAX_PENDING`, `_MAX_PENDING_TOTAL`, `_MAX_PODS`, `_PENDING_TIMEOUT`               | Pod limits above, as env on the worker Deployment                              |
 
 **Upgrading from `k8s init`**: earlier releases copied the chart into your
 project. Delete the `images.*.tag` lines from that `values.yaml`, then
@@ -224,6 +226,46 @@ generation, so the databases keep their passwords:
 ```bash
 helm upgrade aaiclick oci://ghcr.io/kolodkin/charts/aaiclick --version 1.4.2 -f aaiclick-chart/values.yaml
 ```
+
+# Cache volume
+
+Task [cache directories](orchestration/runners.md#cache-directories) live
+under one root per deployment. In local mode and for tasks without an image
+that is `<AAICLICK_LOCAL_ROOT>/cache` on the worker's disk, with nothing to
+set up. Task containers need a volume:
+
+| Stack      | Enable                                                                            | Backing                                      |
+|------------|-----------------------------------------------------------------------------------|----------------------------------------------|
+| Compose    | Uncomment the worker's cache volume and its `AAICLICK_CACHE_DIR` line             | The host directory `/var/lib/aaiclick/cache` |
+| Helm       | `--set cache.enabled=true`, or `cache.existingClaim=<name>` for your own claim    | A PersistentVolumeClaim                      |
+| Own worker | `AAICLICK_CACHE_DIR`, plus `AAICLICK_K8S_CACHE_PVC` on Kubernetes                 | The same, set by hand                        |
+
+<!-- req: cache-shared-across-containers -->
+With a volume, the [scopes](orchestration/runners.md#cache-directories) hold
+across task containers, whatever their job or image.
+
+**Docker**: set `AAICLICK_CACHE_DIR` on the worker to a directory the worker
+and the Docker host see at the same path — a worker in a container mounts it
+there, as the compose file does; a non-root worker needs it created for its
+user first. When the two paths differ, also set `AAICLICK_DOCKER_CACHE_DIR`
+to the path on the Docker host:
+
+```bash
+# worker container started with -v /data/aaiclick:/cache
+AAICLICK_CACHE_DIR=/cache
+AAICLICK_DOCKER_CACHE_DIR=/data/aaiclick
+```
+
+**Kubernetes**: `AAICLICK_K8S_CACHE_PVC` names a claim in the task Pods'
+namespace, and the worker mounts the same claim at `AAICLICK_CACHE_DIR`. The
+chart's claim asks for `ReadWriteMany` and 20Gi, and survives
+`helm uninstall`. Task Pods on several nodes need `ReadWriteMany` storage
+(NFS, CephFS, EFS); `ReadWriteOnce` works only while they share one node.
+
+<!-- req: cache-config-validation -->
+With a cache volume set, the worker refuses to start, naming the variable,
+when `AAICLICK_CACHE_DIR` is unset, missing or not writable for it, or when
+the Docker host path is not absolute or holds `:` or `,`.
 
 # Workers
 

@@ -12,6 +12,8 @@ from __future__ import annotations
 import os
 from typing import Literal, cast
 
+from ..cache import ENV_K8S_CACHE_PVC, docker_host_cache_dir, validate_cache_config
+
 # --- worker runner: how this worker launches container tasks ---------------
 RUNNER_DOCKER = "docker"
 RUNNER_KUBERNETES = "kubernetes"
@@ -37,10 +39,17 @@ def get_worker_runner() -> WorkerRunner | None:
 def validate_worker_runner() -> None:
     """Fail worker startup on an inconsistent runner env.
 
-    Raises ``ValueError`` for an unknown ``AAICLICK_RUNNER`` value, and for
+    Raises ``ValueError`` for an unknown ``AAICLICK_RUNNER`` value, for
     ``kubernetes`` combined with ``AAICLICK_LOCAL_BUILD`` — a locally built
-    image lives only in this host's daemon, which the cluster cannot pull."""
+    image lives only in this host's daemon, which the cluster cannot pull —
+    and for an unusable cache setup (``validate_cache_config``)."""
     runner = get_worker_runner()
+    validate_cache_config(
+        container_cache=bool(
+            (runner == RUNNER_DOCKER and docker_host_cache_dir())
+            or (runner == RUNNER_KUBERNETES and os.environ.get(ENV_K8S_CACHE_PVC))
+        )
+    )
     if runner == RUNNER_KUBERNETES and os.environ.get("AAICLICK_LOCAL_BUILD"):
         raise ValueError(
             f"{ENV_WORKER_RUNNER}=kubernetes cannot be combined with AAICLICK_LOCAL_BUILD: "
