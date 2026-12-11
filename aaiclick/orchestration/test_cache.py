@@ -17,6 +17,7 @@ from aaiclick.orchestration.cache import (
     CacheDirectory,
     GlobalCache,
     ScopeDirs,
+    bind_caches,
     cache_params,
     docker_cache_flags,
     host_scope_dirs,
@@ -192,23 +193,44 @@ def test_worker_creates_world_writable_scope_folders_for_containers(cache_root, 
         assert stat.S_IMODE(folder.stat().st_mode) == 0o777
 
 
+# req: designs/orchestration/cache-layout
+def test_scope_roots_stay_writable_for_containers_after_a_worker_side_task(cache_root, monkeypatch):
+    monkeypatch.setenv(ENV_DOCKER_CACHE_DIR, "/host/c")
+    bind_caches(probe.func, 7)
+    prepare_host_scope_dirs(7)
+    for folder in (cache_root / "global", cache_root / "jobs" / "7"):
+        assert stat.S_IMODE(folder.stat().st_mode) == 0o777
+
+
+def test_symlinked_cache_folder_is_refused_when_shared_with_containers(cache_root, monkeypatch, tmp_path_factory):
+    monkeypatch.setenv(ENV_DOCKER_CACHE_DIR, "/host/c")
+    (cache_root / "global").mkdir()
+    (cache_root / "global" / "probe").symlink_to(tmp_path_factory.mktemp("outside"))
+    with pytest.raises(RuntimeError, match="symlink"):
+        bind_caches(probe.func, 7)
+
+
 # req: designs/orchestration/cache-config-validation
-@pytest.mark.parametrize(
-    "docker_dir, root_is_file, variable",
-    [
-        pytest.param("relative/c", False, ENV_DOCKER_CACHE_DIR, id="relative"),
-        pytest.param("/host/c:ro", False, ENV_DOCKER_CACHE_DIR, id="colon"),
-        pytest.param("/host/c,x", False, ENV_DOCKER_CACHE_DIR, id="comma"),
-        pytest.param("/host/c", True, ENV_CACHE_DIR, id="root-not-creatable"),
-    ],
-)
-def test_validate_cache_config_rejects(cache_root, monkeypatch, docker_dir, root_is_file, variable):
+@pytest.mark.parametrize("docker_dir", ["relative/c", "/host/c:ro", "/host/c,x"])
+def test_validate_cache_config_rejects_a_bad_docker_dir(cache_root, monkeypatch, docker_dir):
     monkeypatch.setenv(ENV_DOCKER_CACHE_DIR, docker_dir)
-    if root_is_file:
-        (cache_root / "file").write_text("")
-        monkeypatch.setenv(ENV_CACHE_DIR, str(cache_root / "file" / "cache"))
-    with pytest.raises(ValueError, match=variable):
+    with pytest.raises(ValueError, match=ENV_DOCKER_CACHE_DIR):
         validate_cache_config(container_cache=True)
+
+
+# req: designs/orchestration/cache-config-validation
+def test_validate_cache_config_requires_an_explicit_root(cache_root, monkeypatch):
+    monkeypatch.delenv(ENV_CACHE_DIR)
+    with pytest.raises(ValueError, match=f"{ENV_CACHE_DIR} must be set"):
+        validate_cache_config(container_cache=True)
+
+
+# req: designs/orchestration/cache-config-validation
+def test_validate_cache_config_requires_the_root_to_exist(cache_root, monkeypatch):
+    monkeypatch.setenv(ENV_CACHE_DIR, str(cache_root / "not-mounted"))
+    with pytest.raises(ValueError, match=f"{ENV_CACHE_DIR}.*does not exist"):
+        validate_cache_config(container_cache=True)
+    assert not (cache_root / "not-mounted").exists()
 
 
 def test_validate_cache_config_accepts_a_usable_setup(cache_root, monkeypatch):

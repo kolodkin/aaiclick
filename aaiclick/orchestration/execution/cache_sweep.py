@@ -20,44 +20,51 @@ from ..orch_context import get_sql_session
 logger = logging.getLogger(__name__)
 
 SWEEP_INTERVAL = 60.0
+_REMOVING = ".removing"
 
 
-async def sweep_job_caches(warned: set[int]) -> None:
+async def sweep_job_caches(warned: set[str]) -> None:
     """Remove ``<root>/jobs/<job_id>`` for every job that has ended.
 
     Only a folder whose job row is completed, failed or cancelled goes: one
-    with no row may belong to another deployment sharing the root. A folder
-    that cannot be removed (written by another uid) is logged once and its id
-    added to ``warned``, which later sweeps skip.
+    with no row may belong to another deployment sharing the root. Each is
+    renamed to ``.<job_id>.removing`` first and deleted under that name, so a
+    job a user re-runs meanwhile starts on a new folder. What cannot be
+    deleted (written by another uid) is logged once and its name added to
+    ``warned``, which later sweeps skip.
     """
     jobs_dir = cache_root() / "jobs"
     try:
         names = [entry.name for entry in jobs_dir.iterdir()]
     except OSError:
         return
-    job_ids = {int(name) for name in names if name.isascii() and name.isdigit()} - warned
-    if not job_ids:
-        return
-    async with get_sql_session() as session:
-        rows = await session.execute(
-            select(Job.id).where(col(Job.id).in_(job_ids), col(Job.status).in_(TERMINAL_JOB_STATUSES))
-        )
-        finished = [row[0] for row in rows]
+    job_ids = {int(name) for name in names if name.isascii() and name.isdigit()}
+    finished: list[int] = []
+    if job_ids:
+        async with get_sql_session() as session:
+            rows = await session.execute(
+                select(Job.id).where(col(Job.id).in_(job_ids), col(Job.status).in_(TERMINAL_JOB_STATUSES))
+            )
+            finished = [row[0] for row in rows]
+    removing = {name for name in names if name.startswith(".") and name.endswith(_REMOVING)}
     for job_id in finished:
-        folder = jobs_dir / str(job_id)
-        try:
-            await asyncio.to_thread(shutil.rmtree, folder)
-        except OSError as e:
-            warned.add(job_id)
+        name = f".{job_id}{_REMOVING}"
+        # Already gone (another worker took it), or an earlier removal of this job is stuck.
+        with suppress(OSError):
+            (jobs_dir / str(job_id)).rename(jobs_dir / name)
+            removing.add(name)
+    for name in sorted(removing - warned):
+        folder = jobs_dir / name
+        await asyncio.to_thread(shutil.rmtree, folder, True)
+        if folder.exists():
+            warned.add(name)
             logger.warning(
-                "Job cache %s was not removed (%s); run the worker as root or task images as the worker's uid",
-                folder,
-                e,
+                "Job cache %s was not removed; run the worker as root or task images as the worker's uid", folder
             )
 
 
 async def _sweep_forever(interval: float) -> None:
-    warned: set[int] = set()
+    warned: set[str] = set()
     while True:
         try:
             await sweep_job_caches(warned)

@@ -112,15 +112,19 @@ async def run_shell_command_env_flow(job_name: str, cwd: Path) -> Task:
 
 
 async def run_cache_flow(job_name: str, user_repo: UserRepo) -> None:
-    """Two jobs probe the global cache from their own containers: the first
-    creates the marker, the second finds it, and each starts on an empty job
-    cache. A shell container on another image then reads the same marker."""
+    """Two jobs, each probing the caches from two parallel containers: exactly
+    one of the four creates the global marker, and every probe sees the file
+    its own job's entry task left in a job cache that started empty. A shell
+    container on another image then reads the same global marker."""
     marker = uuid.uuid4().hex
     kwargs = json.dumps({"marker": marker})
-    for suffix, created in (("a", True), ("b", False)):
-        tasks = await run_build_job(f"{job_name}_{suffix}", "sample_jobs.cache_probe", user_repo, "--kwargs", kwargs)
-        probe = next(t for t in tasks if t.entrypoint == "sample_jobs.cache_probe")
-        assert probe.result == native_ref({"created": created, "job_fresh": True}), probe.result
+    for suffix, created in (("a", [False, True]), ("b", [False, False])):
+        tasks = await run_build_job(
+            f"{job_name}_{suffix}", "sample_jobs.cache_entry_task", user_repo, "--kwargs", kwargs
+        )
+        probes = [t.result for t in tasks if t.entrypoint == "sample_jobs.cache_probe"]
+        expected = [native_ref({"created": c, "job_shared": True}) for c in created]
+        assert sorted(probes, key=str) == sorted(expected, key=str), probes
 
     shell_job = f"{job_name}_shell"
     command = (

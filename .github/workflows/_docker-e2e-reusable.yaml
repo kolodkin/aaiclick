@@ -198,6 +198,9 @@ jobs:
       # build-arg time (see docker_build._aaiclick_version), so the test
       # runner only needs to point AAICLICK_PIP_INDEX_URL at the test pypi.
       # No version env var is plumbed into the test process.
+      - name: Create the task cache directory
+        run: mkdir -p "${{ runner.temp }}/aaiclick-cache"
+
       - name: Run docker e2e tests
         env:
           VIRTUAL_ENV: ${{ github.workspace }}/.venv

@@ -13,6 +13,7 @@ import inspect
 import os
 import re
 from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
 from typing import ClassVar, Literal, NamedTuple, get_type_hints
 
@@ -127,6 +128,16 @@ def make_shared_dir(path: Path) -> None:
     path.chmod(0o777)
 
 
+def make_scope_dir(path: Path) -> None:
+    """Create a scope root world-writable, and open up one made earlier with
+    the default mode. Unlike a named folder, no task container can replace a
+    scope root (it is the mount point), so ``chmod`` on an existing one is safe."""
+    make_shared_dir(path)
+    # Another uid's folder: a mount seen from inside a container.
+    with suppress(OSError):
+        path.chmod(0o777)
+
+
 def _shared_with_containers() -> bool:
     """Whether folders created here are also written by container tasks of
     other uids: inside a container, or on a worker with a cache volume."""
@@ -159,12 +170,16 @@ def bind_caches(func: Callable, job_id: int) -> dict[str, CacheDirectory]:
     if not params:
         return {}
     dirs = task_scope_dirs(job_id)
+    shared = _shared_with_containers()
     bound: dict[str, CacheDirectory] = {}
     for param, request in params.items():
-        path = dirs.global_dir if request.scope == SCOPE_GLOBAL else dirs.job_dir
-        if request.name:
-            path = path / request.name
-        if _shared_with_containers():
+        scope_dir = dirs.global_dir if request.scope == SCOPE_GLOBAL else dirs.job_dir
+        path = scope_dir / request.name if request.name else scope_dir
+        if shared:
+            # A container of another job could point the name at any path of this host.
+            if path.is_symlink():
+                raise RuntimeError(f"cache folder {str(path)!r} is a symlink; remove it")
+            make_scope_dir(scope_dir)
             make_shared_dir(path)
         else:
             path.mkdir(parents=True, exist_ok=True)
@@ -188,7 +203,7 @@ def prepare_host_scope_dirs(job_id: int) -> None:
     runtime creates itself would be root-owned and unwritable for the image."""
     if _container_cache_configured():
         for folder in host_scope_dirs(job_id):
-            make_shared_dir(folder)
+            make_scope_dir(folder)
 
 
 def docker_cache_flags(job_id: int) -> list[str]:
@@ -229,15 +244,16 @@ def validate_cache_config(container_cache: bool) -> None:
     Raises ``ValueError`` naming the variable: ``AAICLICK_DOCKER_CACHE_DIR``
     when it is not an absolute path free of ``:`` and ``,`` (it goes into a
     ``-v`` flag verbatim), and ``AAICLICK_CACHE_DIR`` when ``container_cache``
-    (this worker's runner mounts the cache) and the root cannot be created."""
+    (this worker's runner mounts the cache) and the root is not set, does not
+    exist or is not writable: the worker must see the volume the tasks get."""
     docker_dir = os.environ.get(ENV_DOCKER_CACHE_DIR)
     if docker_dir and (not docker_dir.startswith("/") or ":" in docker_dir or "," in docker_dir):
         raise ValueError(f"{ENV_DOCKER_CACHE_DIR}={docker_dir!r} must be an absolute host path without ':' or ','")
     if container_cache:
+        if not os.environ.get(ENV_CACHE_DIR):
+            raise ValueError(f"{ENV_CACHE_DIR} must be set to where this worker sees the task cache volume")
         root = cache_root()
-        try:
-            root.mkdir(parents=True, exist_ok=True)
-        except OSError as e:
-            raise ValueError(f"{ENV_CACHE_DIR}: cache root {str(root)!r} cannot be created: {e}") from e
+        if not root.is_dir():
+            raise ValueError(f"{ENV_CACHE_DIR}: cache root {str(root)!r} does not exist; mount the cache volume there")
         if not os.access(root, os.W_OK):
             raise ValueError(f"{ENV_CACHE_DIR}: cache root {str(root)!r} is not writable by the worker")

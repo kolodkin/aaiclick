@@ -247,12 +247,9 @@ containers share a job cache no other job sees.
 
 **Docker**: `AAICLICK_DOCKER_CACHE_DIR` is the root's path on the Docker
 host, and `AAICLICK_CACHE_DIR` the same directory as the worker sees it — a
-worker in a container mounts it. Create it writable for the worker before
-`up`, or Docker creates it as root and the worker refuses to start:
-
-```bash
-sudo install -d -o 1000 -g 1000 /var/lib/aaiclick/cache
-```
+worker in a container mounts it, as the compose file does. The worker refuses
+to start when `AAICLICK_CACHE_DIR` is unset, missing or not writable for it;
+a non-root worker needs the directory created for its user first.
 
 **Kubernetes**: `AAICLICK_K8S_CACHE_PVC` names a claim in the task Pods'
 namespace, and the worker mounts the same claim at `AAICLICK_CACHE_DIR`. The

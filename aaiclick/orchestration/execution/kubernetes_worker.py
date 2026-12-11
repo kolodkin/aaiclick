@@ -266,8 +266,8 @@ def build_shell_pod_manifest(
     """Manifest of a shell/jvm Pod on the file data plane.
 
     ``task`` runs the user's argv with only ``command_env`` (from the
-    per-attempt Secret, ``envFrom``) and ``AAICLICK_IO_DIR`` — never the
-    runner env, so no aaiclick secrets reach a vanilla image. The argv goes
+    per-attempt Secret, ``envFrom``), ``AAICLICK_IO_DIR`` and the two cache
+    paths — never the runner env, so no aaiclick secrets reach a vanilla image. The argv goes
     through ``args`` so it follows the image's ENTRYPOINT — as ``docker create
     <image> <argv>`` does, and what the jvm shim ENTRYPOINT relies on. Init
     container ``io-in`` holds the Pod

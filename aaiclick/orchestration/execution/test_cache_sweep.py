@@ -53,19 +53,36 @@ async def test_sweep_removes_only_finished_jobs(orch_ctx, cache_root):
 # req: designs/orchestration/cache-sweep
 async def test_undeletable_folder_warns_once(orch_ctx, cache_root, monkeypatch, caplog):
     finished = await _finished_job_folder(cache_root)
-
-    def refuse(path):
-        raise PermissionError(13, "Permission denied", str(path))
-
-    monkeypatch.setattr(cache_sweep.shutil, "rmtree", refuse)
-    warned: set[int] = set()
+    # rmtree(ignore_errors=True) leaves what it cannot delete and returns.
+    monkeypatch.setattr(cache_sweep.shutil, "rmtree", lambda path, ignore_errors: None)
+    warned: set[str] = set()
     with caplog.at_level(logging.WARNING, logger=cache_sweep.__name__):
         await sweep_job_caches(warned)
         await sweep_job_caches(warned)
 
-    assert finished.is_dir()
+    assert finished.with_name(f".{finished.name}.removing").is_dir()
     assert [r.levelname for r in caplog.records] == ["WARNING"]
-    assert str(finished) in caplog.records[0].getMessage()
+    assert finished.name in caplog.records[0].getMessage()
+
+
+# req: designs/orchestration/cache-sweep
+async def test_sweep_finishes_a_removal_an_earlier_sweep_started(orch_ctx, cache_root):
+    interrupted = cache_root / "jobs" / ".5.removing"
+    (interrupted / "tiles").mkdir(parents=True)
+
+    await sweep_job_caches(set())
+
+    assert not interrupted.exists()
+
+
+# req: designs/orchestration/cache-sweep
+async def test_two_workers_sweeping_one_root_do_not_warn(orch_ctx, cache_root, caplog):
+    finished = await _finished_job_folder(cache_root)
+    with caplog.at_level(logging.WARNING, logger=cache_sweep.__name__):
+        await asyncio.gather(*(sweep_job_caches(set()) for _ in range(4)))
+
+    assert not any(cache_root.joinpath("jobs").iterdir()), finished
+    assert caplog.records == []
 
 
 # req: designs/orchestration/cache-sweep
