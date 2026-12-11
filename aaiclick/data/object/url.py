@@ -13,13 +13,13 @@ from __future__ import annotations
 from pathlib import Path
 from urllib.parse import urlparse
 
-from ..blob_sql import blob_function
+from ..blob_sql import blob_function, url_function
 from ..formats import FORMAT_AUTO, JSON_BLOB_FORMATS, format_for_extension, validate_format_name
 from ..models import FIELDTYPE_ARRAY, FIELDTYPE_DICT, FLOAT_TYPES, INT_TYPES, ColumnInfo, Schema, parse_ch_type
 from ..object_context import create_object, get_ch_client
 from ..object_context.ch_client import ensure_azure_connection
 from ..sql_utils import quote_identifier, quote_sql_literal, validate_where_expression
-from ..url_utils import is_az_url, is_url, validate_location
+from ..url_utils import STORAGE_URL, StorageType, azure_location, is_az_url, is_url, resolve_storage, validate_location
 from . import object as object_module
 from ._url_retry import DEFAULT_BACKOFF_FACTOR, DEFAULT_RETRIES, with_url_retry
 
@@ -352,15 +352,21 @@ async def open_object_from_url(
     format: str | None = None,
     column_types: dict[str, ColumnInfo] | None = None,
     connection: str | None = None,
+    storage: StorageType | None = None,
+    ch_settings: dict[str, str | int] | None = None,
 ) -> object_module.Object:
     """
-    Open a file in object storage, or on local disk, as a read-only Object,
-    queried in place.
+    Open a file on the web, in object storage or on local disk as a read-only
+    Object, queried in place.
 
-    Nothing is copied: the Object's table is a ClickHouse ``S3`` (or, for a
-    local path, ``File``) engine pointer over ``url``, so operators, views and
-    aggregations read the file directly. The located counterpart of
-    ``create_object_from_url``, which ingests.
+    Nothing is copied: the Object's table is a ClickHouse pointer over ``url``,
+    so operators, views and aggregations read the file directly. The located
+    counterpart of ``create_object_from_url``, which ingests.
+
+    A plain ``http(s)://`` URL is a public web file. It is S3 instead when
+    ``storage="S3"`` is passed or ``AAICLICK_S3_ENDPOINTS`` (comma-separated URL
+    prefixes) lists its endpoint, and Azure when ``storage="AZURE"`` is. A public URL does not expand ``*`` globs,
+    and no URL may carry query parameters, so signed links are rejected.
 
     The Object is temporary (the pointer is dropped at context exit; the file
     is never touched) and read-only: ``insert`` and ``insert_from_url`` raise.
@@ -368,8 +374,10 @@ async def open_object_from_url(
 
     Args:
         url: ``http(s)://``, ``s3://`` or ``az://`` URL of the file, or a local path
-            (chdb backend only). Globs are passed through.
-        columns: Columns to expose. Defaults to every column in the file.
+            (chdb backend only). Globs are passed through to object storage.
+        columns: Columns to expose. Defaults to every column in the file. A
+            format read by position, such as a headerless CSV, cannot be
+            narrowed: the open raises ClickHouse's error.
         format: Any ClickHouse input format, e.g. ``"Parquet"``. Defaults to
             the format the URL's extension names; for an extension aaiclick
             does not map, ClickHouse detects the format itself.
@@ -378,14 +386,21 @@ async def open_object_from_url(
         connection: ClickHouse named collection holding the credentials,
             e.g. ``"lake"``: required for ``az://`` on a server, optional for
             S3. On chdb, S3 uses the process env and Azure
-            ``AZURE_STORAGE_CONNECTION_STRING``.
+            ``AZURE_STORAGE_CONNECTION_STRING``. Not for a public URL.
+        storage: ``"URL"`` (a public web file), ``"S3"`` or ``"AZURE"`` for
+            an ``http(s)://`` URL. Inferred from the URL by default: S3 for an
+            endpoint listed in ``AAICLICK_S3_ENDPOINTS``, else a public URL.
+            ``"AZURE"`` reads ``https://<account>/<container>/<path>`` as
+            ``az://<container>/<path>``; ``connection`` supplies the account.
+        ch_settings: ClickHouse settings for every read of a public URL, e.g.
+            ``{"max_http_get_redirects": 10}`` for a host that redirects.
 
     Returns:
         Object: array-shaped when the only column is ``value`` (the shape an
         exported array has), dict-shaped otherwise.
 
     Raises:
-        ValueError: If the URL, columns or format are invalid.
+        ValueError: If the URL, columns, format, storage or settings are invalid.
 
     Examples:
         >>> url = await daily.export("s3://lake/reports/daily.parquet")
@@ -394,7 +409,11 @@ async def open_object_from_url(
     """
     if not is_url(url):
         url = str(Path(url).resolve())
-    validate_location(url, connection)
+    storage = resolve_storage(url, storage)
+    url = azure_location(url, storage)
+    validate_location(url, connection, storage)
+    if ch_settings and storage != STORAGE_URL:
+        raise ValueError("ch_settings applies only to a public http(s):// URL")
     if columns is not None:
         _validate_url_columns(columns)
     if format is None:
@@ -404,14 +423,20 @@ async def open_object_from_url(
             format = FORMAT_AUTO
     validate_format_name(format)
 
+    narrowed = columns is not None and column_types is None
     if column_types is None:
         select = ", ".join(quote_identifier(c) for c in columns) if columns else "*"
         if is_az_url(url):
             connection = await ensure_azure_connection(connection)
-        source = (
-            blob_function(url, format, connection) if is_url(url) else f"file({quote_sql_literal(url)}, '{format}')"
+        if storage == STORAGE_URL:
+            source = url_function(url, format)
+        elif is_url(url):
+            source = blob_function(url, format, connection)
+        else:
+            source = f"file({quote_sql_literal(url)}, '{format}')"
+        described = await get_ch_client().query(
+            f"DESCRIBE (SELECT {select} FROM {source} LIMIT 0)", settings=ch_settings or {}
         )
-        described = await get_ch_client().query(f"DESCRIBE (SELECT {select} FROM {source} LIMIT 0)")
         column_types = {row[0]: parse_ch_type(row[1]) for row in described.result_rows}
     names = columns or list(column_types)
     if missing := [name for name in names if name not in column_types]:
@@ -426,5 +451,12 @@ async def open_object_from_url(
         location=url,
         format=format,
         connection=connection,
+        storage=storage,
+        ch_settings=ch_settings or None,
     )
-    return await create_object(schema)
+    obj = await create_object(schema)
+    if narrowed:
+        # A format read by position (a headerless CSV) cannot be narrowed, and
+        # ClickHouse only says so on a read: make that read part of the open.
+        await get_ch_client().command(f"SELECT * FROM {obj.table} LIMIT 1 FORMAT Null")
+    return obj

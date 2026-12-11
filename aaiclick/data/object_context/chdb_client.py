@@ -27,7 +27,7 @@ except ImportError as e:
     raise ImportError("The embedded chdb backend is not in aaiclick-client. Install with: pip install aaiclick") from e
 
 from aaiclick.backend import get_chdb_data_path
-from aaiclick.data.sql_utils import quote_identifier, quote_sql_literal
+from aaiclick.data.sql_utils import quote_identifier, quote_sql_literal, settings_clause
 
 from .arrow_types import ch_type_to_pa
 
@@ -38,24 +38,11 @@ def _with_settings(query: str, settings: dict | None) -> str:
     """Append a SETTINGS clause to a query for chdb.
 
     chdb does not accept settings as keyword arguments, so they must be
-    embedded directly in the SQL. Integer/float values are unquoted;
-    strings are single-quoted. The clause starts a new line so a query
+    embedded directly in the SQL. The clause starts a new line so a query
     ending in a ``--`` comment cannot swallow it.
     """
-    if not settings:
-        return query
-    parts = []
-    for key, val in settings.items():
-        # The name is inlined unquoted, so it must not be able to carry SQL.
-        if not key.isidentifier():
-            raise ValueError(f"Invalid ClickHouse setting name {key!r}")
-        if isinstance(val, bool):
-            parts.append(f"{key}={1 if val else 0}")
-        elif isinstance(val, (int, float)):
-            parts.append(f"{key}={val}")
-        else:
-            parts.append(f"{key}={quote_sql_literal(str(val))}")
-    return f"{query}\nSETTINGS {', '.join(parts)}"
+    clause = settings_clause(settings)
+    return f"{query}\n{clause}" if clause else query
 
 
 def _serialize_param(value: object) -> object:

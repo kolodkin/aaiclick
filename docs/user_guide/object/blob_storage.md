@@ -4,8 +4,8 @@ Blob Storage
 # Blob Storage
 
 <!-- req: open-object-from-url -->
-`open_object_from_url` opens a file in S3-compatible storage as an Object and
-queries it in place — nothing is ingested. With `export` it lets one job hand
+`open_object_from_url` opens a file in object storage or on the web as an
+Object and queries it in place — nothing is ingested. With `export` it lets one job hand
 a result to the next as a plain URL:
 
 ```python
@@ -24,16 +24,72 @@ await daily.view(where="country = 'US'")["revenue"].sum().data()
   extension ClickHouse detects it from the content.
 - **CSV / TSV headers**: ClickHouse detects a header row; a headerless file
   exposes columns as `c1`, `c2`, …. Detection cannot tell a header from data
-  when every column is a string — pass `format="CSVWithNames"` there.
+  when every column is a string — pass `format="CSVWithNames"` there. A
+  headerless file is read by position, so `columns=` cannot narrow it: the
+  open raises.
 - **Read-only**: `insert` and `insert_from_url` raise.
 - **Temporary**: the Object is a pointer dropped at context exit; the file is
   never touched.
 - **Shape**: a dict Object, or an array when the file's only column is
   `value` (what an exported array has).
-- **URLs**: `s3://bucket/key` for AWS, `http(s)://host/bucket/key` for
-  S3-compatible servers such as MinIO, `az://container/path` for
-  [Azure](#azure). Globs pass through to ClickHouse; userinfo and query
-  parameters (signed URLs) are rejected.
+- **URLs**: `s3://bucket/key` for AWS, `az://container/path` for
+  [Azure](#azure), `http(s)://...` for a [public URL](#public-urls) or an
+  S3-compatible server such as MinIO. Globs pass through to object storage;
+  userinfo and query parameters (signed URLs) are rejected.
+
+## Public URLs
+
+<!-- req: open-public-url -->
+A plain `http(s)://` URL is a public web file, read in place like any other
+located Object:
+
+```python
+movies = await open_object_from_url("https://example.com/data/movies.parquet")
+await movies.view(where="year >= 2000").group_by("genre").count().data()
+```
+
+A public URL takes no `connection` and does not expand `*` globs.
+
+<!-- req: open-public-url-redirects -->
+`ch_settings` are ClickHouse settings applied to every read of the Object.
+ClickHouse follows no redirects by default, so a host that redirects to a CDN,
+as Hugging Face does, needs:
+
+```python
+images = await open_object_from_url(
+    "https://huggingface.co/api/datasets/blanchon/EuroSAT_RGB/parquet/default/test/0.parquet",
+    ch_settings={"max_http_get_redirects": 10},
+)
+```
+
+<!-- req: open-url-storage -->
+An explicit `storage=` decides how the URL is read; without one the storage is
+inferred from the URL. The first match decides:
+
+| Order | Condition                                         | `storage` |
+|-------|---------------------------------------------------|-----------|
+| 1     | `storage=` is passed                              | As passed |
+| 2     | URL starts with an `AAICLICK_S3_ENDPOINTS` prefix | `"S3"`    |
+| 3     | URL starts with `s3://`                           | `"S3"`    |
+| 4     | URL starts with `az://`                           | `"AZURE"` |
+| 5     | URL starts with `http://` or `https://`           | `"URL"`   |
+| 6     | Everything else                                   | `"FILE"`  |
+
+An `http(s)://` URL takes `storage="URL"`, `"S3"` or `"AZURE"`.
+
+```bash
+export AAICLICK_S3_ENDPOINTS="http://localhost:9100,https://minio.internal"
+```
+
+`storage="AZURE"` reads `https://<account>/<container>/<path>` as
+`az://<container>/<path>`: the host is dropped and `connection` supplies the
+account.
+
+`AAICLICK_S3_ENDPOINTS` is a comma-separated list of URL prefixes, read by the
+aaiclick process on both backends. An entry without a scheme
+(`minio.internal`) matches any scheme. `connection=` names credentials only: on an
+unmarked `http(s)://` URL it raises `ValueError`, as does a `storage` the URL
+cannot be (`storage="URL"` on `s3://`).
 
 ## Local files
 
