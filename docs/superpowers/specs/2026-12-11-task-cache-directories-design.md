@@ -37,7 +37,8 @@ kubernetes runners.
   allowlist (`DOCKER_RESOURCE_FLAGS`); the backing volume is operator config
   on the worker.
 - aaiclick credentials reaching a shell or jvm container. The two new
-  variables are paths only.
+  variables are paths only. The shared write path is a separate, accepted
+  risk ([Trust](#trust)).
 - A cache a task must be able to rely on. Either scope may be empty at any
   time; a task repopulates what it does not find.
 
@@ -199,6 +200,20 @@ One cache root per deployment:
   the anti-goal above, stated in the user guide.
 - **Global scope**: never removed by aaiclick. An operator deletes a named
   folder when no task is using it; the volume's size is the limit.
+
+# Trust
+
+Decided by the user: both scopes are shared and writable from every tier.
+
+- Shell and jvm containers hold no aaiclick credentials, yet they write the
+  same folders a credentialed Python task reads. A file planted by a
+  third-party image can run in that task if it is loaded in a format that
+  executes code, as pickle model weights do.
+- Any job can write what every other job reads from the global scope.
+- The cache is off until an operator configures a volume. The user guide
+  carries a warning at the setup step: enable it only where the jobs and
+  images trust each other, and prefer formats that do not execute on load
+  (safetensors).
 
 # Concurrent writers
 
