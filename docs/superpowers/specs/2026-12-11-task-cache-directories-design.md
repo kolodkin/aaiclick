@@ -128,7 +128,7 @@ One cache root per deployment:
 
 | Setting                     | Read by            | Meaning                                                                 |
 |-----------------------------|--------------------|-------------------------------------------------------------------------|
-| `AAICLICK_CACHE_DIR`        | worker, background | The root as that process sees it. Default `<AAICLICK_LOCAL_ROOT>/cache` |
+| `AAICLICK_CACHE_DIR`        | every worker       | The root as the worker sees it. Default `<AAICLICK_LOCAL_ROOT>/cache`   |
 | `AAICLICK_DOCKER_CACHE_DIR` | docker worker      | The same directory as the docker daemon's host sees it. Unset: no mount |
 | `AAICLICK_K8S_CACHE_PVC`    | kubernetes worker  | PersistentVolumeClaim holding the root. Unset: no mount                 |
 
@@ -143,10 +143,16 @@ One cache root per deployment:
   mounted or not, so an unconfigured deployment degrades to a cache that lasts
   one container. `/tmp` because it is writable for a non-root image without a
   mount, and outside `AAICLICK_IO_DIR`, which docker copies back whole.
-- **The worker owns the root.** Before launching a container task it creates
-  `global/` and `jobs/<job_id>/` under `AAICLICK_CACHE_DIR`, world-writable
-  like the docker IO dir, so an image running as any uid can write. This is
-  why the worker must see the root even when only containers use it.
+- **The worker owns the root**: it creates the scope directories and removes
+  job folders ([Lifetime](#lifetime)). The background worker never touches the
+  cache, so it needs no mount. Before launching a container task the worker
+  creates `global/` and `jobs/<job_id>/` under `AAICLICK_CACHE_DIR`,
+  world-writable like the docker IO dir, so an image running as any uid can
+  write. This is why the worker must see the root even when only containers
+  use it.
+- **Named folders** created by the Python types are world-writable too. What
+  a tool creates below them belongs to the uid that wrote it: tasks that
+  write one named cache should run as one uid; any uid can read.
 - **Python resolution**: inside a container the injected path comes from the
   two variables; in a subprocess or in-process task it is computed from
   `AAICLICK_CACHE_DIR` and the task's job id, because tasks of different jobs
@@ -161,27 +167,34 @@ One cache root per deployment:
 
 ## Deployment
 
-- **Compose**: one host directory mounted into `worker` and `background` at
-  the same path, and the three settings pointing at it. Shipped commented out,
+- **Compose**: one host directory mounted into `worker` at the same path as
+  on the host, and the two settings pointing at it. Shipped commented out,
   like the GitHub App key.
 - **Helm**: a `cache` block (`enabled`, `existingClaim`, `size`,
   `storageClass`, `accessModes`, default `ReadWriteMany`). Enabled, the chart
-  creates the claim unless `existingClaim` names one, mounts it into worker
-  and background at `AAICLICK_CACHE_DIR`, sets `AAICLICK_K8S_CACHE_PVC`, and
-  sets `fsGroup` so the non-root worker can write.
+  creates the claim unless `existingClaim` names one, mounts it into the
+  worker at `AAICLICK_CACHE_DIR`, sets `AAICLICK_K8S_CACHE_PVC`, and sets
+  `fsGroup` so the non-root worker can write.
 - **Kubernetes storage**: aaiclick only mounts the claim and adds no affinity.
   `ReadWriteMany` storage serves a multi-node cluster. `ReadWriteOnce` works
-  when worker, background and task Pods share one node (kind, minikube, a
-  single-node cluster).
+  when the worker and the task Pods share one node (k3s, kind, a single-node
+  cluster).
 
 # Lifetime
 
-- **Job scope**: a background cleanup pass lists `<root>/jobs/`, and removes
-  every directory whose job is completed, failed or cancelled, or has no row.
-  It runs in the existing cleanup loop, so removal follows the job's end by at
-  most one poll interval and covers crashed and cancelled jobs the same way.
-  A missing `jobs/` directory is a no-op. Local mode is covered because the
-  local runtime runs the same background worker.
+- **Job scope**: every worker, local mode included, sweeps its own root on a
+  timer (60 s): it lists `<root>/jobs/` and removes each directory whose job
+  row is completed, failed or cancelled. Crashed and cancelled jobs are
+  covered the same way; several workers on one root is safe, removal is
+  idempotent. A missing `jobs/` directory is a no-op.
+- **A directory with no job row is left alone**: it may belong to another
+  deployment pointed at the same root.
+- **Removal is best effort.** A folder a task wrote as a uid the worker cannot
+  delete for (a root shell image under a non-root worker) stays; the worker
+  logs one warning per folder, not one per sweep. The compose worker runs as
+  root, and the aaiclick images share the Helm worker's uid, so the default
+  stacks remove everything Python tasks write. The user guide states the rule:
+  run the worker as root or task images as the worker's uid.
 - **Re-running a task of a finished job** finds an empty job cache. That is
   the anti-goal above, stated in the user guide.
 - **Global scope**: never removed by aaiclick. An operator deletes a named
@@ -217,10 +230,11 @@ Per the `vmodel` skill, each statement below gets a `req` marker and a test.
 |------------------|-----------------------------------------------------------------------------------------------------------|
 | Unit             | Name validation; unbound `.path`; caller-passed cache rejected                                            |
 | Job, local mode  | Two jobs see one global folder and different job folders; named folder exists; job folder gone after the job ends, global kept |
+| Unit, sweep      | Rowless and running-job folders kept; an undeletable folder warns once                                    |
 | Unit, runners    | `docker run` / `docker create` flags and both Pod manifests, with and without the setting                 |
 | Shell, subprocess | Both variables set and pointing at the same folders the Python types resolve                             |
 | Docker e2e       | One job with two parallel container tasks, then a second job: across all four tasks exactly one creates the marker file (`O_EXCL`), the rest find it |
-| Kubernetes e2e   | The same proof on a claim in the kind cluster                                                             |
+| Kubernetes e2e   | The same proof on a hostPath-backed claim in the k3s cluster (the worker runs on the runner host)         |
 
 The e2e suites configure the cache in their existing workflows
 (`_docker-e2e-reusable.yaml`, `_kubernetes-e2e-reusable.yaml`).
@@ -235,3 +249,5 @@ The e2e suites configure the cache in their existing workflows
 - Whether a container gets its two variables through the runner env, the Pod
   spec or the env-file, as long as shell and jvm containers gain nothing else.
 - The exact Helm template shape and the e2e fixture tasks.
+- Where the sweep timer hangs in the worker loops, as long as every worker
+  kind runs it.
