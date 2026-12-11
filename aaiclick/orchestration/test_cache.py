@@ -100,8 +100,12 @@ async def test_stored_kwarg_does_not_override_cache(orch_ctx, cache_root):
     assert (await _probe_result(job))["global"] == str(cache_root / "global" / "probe")
 
 
-def _unresolvable(x: "Missing", cache: "GlobalCache" = GlobalCache("d")):  # noqa: F821
+# Annotations set at runtime: a name no checker can resolve, as in a task module with a broken import.
+def _unresolvable(x, cache=GlobalCache("d")):
     return x, cache
+
+
+_unresolvable.__annotations__ = {"x": "Missing", "cache": "GlobalCache"}
 
 
 def test_cache_default_injected_when_hints_unresolvable():
@@ -109,8 +113,11 @@ def test_cache_default_injected_when_hints_unresolvable():
     assert [(n, c.name) for n, c in cache_params(_unresolvable).items()] == [("cache", "d")]
 
 
-def _annotated_only(root: "GlobalCache", x: "Missing"):  # noqa: F821
+def _annotated_only(root, x):
     return root, x
+
+
+_annotated_only.__annotations__ = {"root": "GlobalCache", "x": "Missing"}
 
 
 def test_cache_annotation_found_beside_an_unresolvable_one():
