@@ -46,6 +46,8 @@ jobs:
             --set devDependencies.enabled=true \
             --set images.server.tag="${{ inputs.image_tag }}" \
             --set images.worker.tag="${{ inputs.image_tag }}" \
+            --set cache.enabled=true \
+            --set "cache.accessModes={ReadWriteOnce}" \
             --wait --timeout 15m
 
       - name: "Smoke: server health via port-forward"
@@ -82,6 +84,36 @@ jobs:
           done
           echo "job did not complete in time" >&2
           exit 1
+
+      # The chart's cache claim, mounted into task Pods: a file one job's Pod
+      # writes to the global cache is there for the next job's Pod. k3s's
+      # local-path storage is single-node, hence ReadWriteOnce above.
+      - name: "Smoke: task Pods share the cache volume"
+        env:
+          IMAGE: ghcr.io/kolodkin/aaiclick:${{ inputs.image_tag }}
+        run: |
+          run_shell_job() {  # name, command
+            kubectl exec deploy/aaiclick-server -- \
+              python -m aaiclick register-job shell.placeholder --name "$1" --image "$IMAGE"
+            kubectl exec deploy/aaiclick-server -- \
+              python -m aaiclick run-job "$1" --entry-type shell --command "$2"
+            for i in $(seq 1 60); do
+              STATUS=$(kubectl exec deploy/aaiclick-server -- \
+                python -m aaiclick job list --json \
+                | NAME="$1" python3 -c "import json,os,sys; m=[j for j in json.load(sys.stdin)['items'] if j.get('name')==os.environ['NAME']]; print(m[0]['status'] if m else 'MISSING')")
+              echo "$1 status: $STATUS"
+              case "$STATUS" in
+                COMPLETED) return 0 ;;
+                FAILED|CANCELLED) echo "$1 ended $STATUS" >&2; return 1 ;;
+              esac
+              sleep 5
+            done
+            echo "$1 did not complete in time" >&2
+            return 1
+          }
+          MARKER='os.environ["AAICLICK_CACHE_GLOBAL_DIR"] + "/helm-smoke"'
+          run_shell_job helm-cache-write "python -c 'import os; open($MARKER, \"w\").close()'"
+          run_shell_job helm-cache-read "python -c 'import os, sys; sys.exit(0 if os.path.exists($MARKER) else 3)'"
 
       # A regenerated password would lock the server out of the existing
       # database: the upgrade must keep every stored credential.
