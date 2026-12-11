@@ -40,10 +40,11 @@ jq '.n * 2' "$AAICLICK_IO_DIR/in.json" > "$AAICLICK_IO_DIR/out.json"
 <!-- req: cache-env -->
 The two cache variables name the same folders Python tasks get as
 [`JobCache` and `GlobalCache`](orchestration/runners.md#cache-directories); a
-named cache is the folder `$VAR/<name>`. Create what you use:
+named cache is the folder `$VAR/<name>`. Create what you use, writable for
+tasks of other users:
 
 ```bash
-mkdir -p "$AAICLICK_CACHE_GLOBAL_DIR/clip"
+mkdir -p -m 777 "$AAICLICK_CACHE_GLOBAL_DIR/clip"
 ```
 
 <!-- req: same-files-every-runner -->
@@ -142,7 +143,8 @@ upstream returned one.
 <!-- req: container-env-isolation -->
 Inside a container or Pod the process sees only `command_env`,
 `AAICLICK_IO_DIR` and the two cache variables on top of the image's env —
-never aaiclick's own database credentials. As a subprocess it inherits the worker's environment with
+never aaiclick's own database credentials. As a subprocess it inherits the
+worker's environment with
 `command_env` overlaid.
 
 # Kubernetes requirements

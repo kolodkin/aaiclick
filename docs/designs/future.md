@@ -89,10 +89,7 @@ pins, ephemeral-table ownership, oplog).
 ## Cache Eviction and Locks
 
 [Cache directories](orchestration.md#cache-directories) have no size limit, no
-eviction and no lock: the global cache grows until an operator deletes from
-it, and concurrent writers rely on their tool's own rename-into-place.
-
-Candidates: a size cap with least-recently-used eviction per named folder,
+eviction and no lock. Candidates: a size cap with least-recently-used eviction per named folder,
 and a `cache.lock()` helper for tools that write in place.
 
 **When to revisit**: when a deployment's global cache fills its volume, or a

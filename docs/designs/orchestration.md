@@ -154,18 +154,17 @@ One root per deployment, `AAICLICK_CACHE_DIR` on the worker, holding
 | kubernetes | Claim `AAICLICK_K8S_CACHE_PVC`, `subPath` `global` and `jobs/<job_id>`, in the `task` container only |
 
 The docker host root is `AAICLICK_DOCKER_CACHE_DIR`, else an explicitly set
-`AAICLICK_CACHE_DIR`: unset, the default root is private to the worker and
-nothing is mounted.
+`AAICLICK_CACHE_DIR`.
 
 - **Container paths are fixed**: `/tmp/aaiclick-cache/global` and
-  `/tmp/aaiclick-cache/job`. Both variables always carry them; with no cache
+  `/tmp/aaiclick-cache/job`, always in the two variables. With no cache
   setting nothing is mounted and the cache lasts one container.
 - **The worker creates** the two scope folders before a container launch,
   world-writable like the docker IO dir, so an image of any uid can write.
   It must therefore see the root. A task running in the worker does the same
   for its scope, and refuses a named folder that is a symlink: a container
   could point it anywhere on the worker's host.
-- **Injection**: `execute_task` binds each cache parameter after resolving
+- **Injection**: the runner binds each cache parameter after resolving
   kwargs, so a stored kwarg of that name never reaches the function. In a
   container the path comes from the two variables; in a worker process from
   the root and the job id, since tasks of several jobs share its environment.
@@ -177,10 +176,10 @@ and outside `AAICLICK_IO_DIR`, which docker copies back whole.
 docker allowlist; a job choosing its mounts would own the worker host.
 
 <!-- req: cache-config-validation -->
-Worker startup raises `ValueError` naming the variable when
-the docker host root is not an absolute path free of `:` and `,`, or
-when a container runner has its cache setting and `AAICLICK_CACHE_DIR` is
-unset, missing or not writable: the worker must see the volume the tasks get.
+Worker startup raises `ValueError` naming the variable when the docker host
+root is not an absolute path free of `:` and `,`, or when a container runner
+has its cache setting and `AAICLICK_CACHE_DIR` is unset, missing or not
+writable: the worker must see the volume the tasks get.
 
 ## Job cache sweep
 
@@ -192,9 +191,9 @@ under `jobs/` whose job row is completed, failed or cancelled.
 
 - A folder with no job row, or with a non-numeric name, is left alone: another
   deployment may share the root.
-- A folder is renamed to `.<job_id>.<ns>.removing` and deleted under that name, so
-  a job re-run meanwhile starts on a new folder; a later sweep finishes a
-  removal that was interrupted.
+- A folder is renamed to `.<job_id>.<ns>.removing` and deleted under that
+  name, so a job re-run meanwhile starts on a new folder; a worker's first
+  sweep finishes removals that were interrupted.
 - Removal is best effort: a folder the worker cannot delete, written by
   another uid, is logged once and skipped from then on.
 
