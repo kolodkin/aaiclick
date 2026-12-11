@@ -66,14 +66,14 @@ images = await open_object_from_url(
 An explicit `storage=` decides how the URL is read; without one the storage is
 inferred from the URL. The first match decides:
 
-| Order | Condition                                                      | `storage` |
-|-------|----------------------------------------------------------------|-----------|
-| 1     | `storage=` is passed                                           | As passed |
-| 2     | `http(s)://` URL starts with an `AAICLICK_S3_ENDPOINTS` prefix | `"S3"`    |
-| 3     | URL starts with `s3://`                                        | `"S3"`    |
-| 4     | URL starts with `az://`                                        | `"AZURE"` |
-| 5     | Relative or absolute local path                                | `"FILE"`  |
-| 6     | Neither                                                        | `"URL"`   |
+| Order | Condition                                         | `storage` |
+|-------|---------------------------------------------------|-----------|
+| 1     | `storage=` is passed                              | As passed |
+| 2     | URL starts with an `AAICLICK_S3_ENDPOINTS` prefix | `"S3"`    |
+| 3     | URL starts with `s3://`                           | `"S3"`    |
+| 4     | URL starts with `az://`                           | `"AZURE"` |
+| 5     | Relative or absolute local path                   | `"FILE"`  |
+| 6     | Neither                                           | `"URL"`   |
 
 An `http(s)://` URL takes `storage="URL"`, `"S3"` or `"AZURE"`.
 
