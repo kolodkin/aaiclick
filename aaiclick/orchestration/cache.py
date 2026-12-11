@@ -35,9 +35,9 @@ CONTAINER_CACHE_ENV = {ENV_CACHE_GLOBAL_DIR: CONTAINER_CACHE_GLOBAL, ENV_CACHE_J
 
 CACHE_VOLUME = "aaiclick-cache"
 
-SCOPE_GLOBAL = "global"
-SCOPE_JOB = "job"
 CacheScope = Literal["global", "job"]
+SCOPE_GLOBAL: CacheScope = "global"
+SCOPE_JOB: CacheScope = "job"
 
 _NAME = re.compile(r"[A-Za-z0-9._-]+")
 
