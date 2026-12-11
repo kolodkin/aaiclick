@@ -63,6 +63,7 @@ from aaiclick.log_models import STDERR_STREAM, STDOUT_STREAM, LogStream
 from aaiclick.snowflake import get_snowflake_id
 
 from ...datetime_utils import utc_now
+from ..cache import bind_caches, subprocess_cache_env
 from ..decorators import JobFactory, TaskFactory
 from ..dependency_graph import successor_edges
 from ..docker_config import check_child_build_remote
@@ -383,6 +384,7 @@ async def execute_task(task: Task, shell_spec: ShellSpec | None = None) -> Any:
                 run_id=run_id,
             ):
                 kwargs = await deserialize_task_params(task.kwargs, task.job_id)
+                kwargs.update(bind_caches(func, task.job_id))
                 if inspect.iscoroutinefunction(func):
                     result = await func(**kwargs)
                 else:
@@ -530,7 +532,8 @@ async def execute_shell_task(task: Task, spec: ShellSpec | None = None) -> Any:
     io_dir = await stage_in_json(task)
     try:
         run_id = await register_run(task.id)
-        proc = await start_shell_process(spec.argv, {**(spec.env or {}), IO_DIR_ENV: str(io_dir)})
+        env = {**(spec.env or {}), IO_DIR_ENV: str(io_dir), **subprocess_cache_env(task.job_id)}
+        proc = await start_shell_process(spec.argv, env)
         await pump_process_output(proc, task.id, task.job_id, run_id, record_exit=True)
         if proc.returncode != 0:
             raise RuntimeError(f"exit {proc.returncode}")

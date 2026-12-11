@@ -51,6 +51,22 @@ background:
   replicas: 1
   resources: {}
 
+# Cache directories for tasks (docs/user_guide/orchestration/runners.md
+# "Cache directories"): one volume mounted into the worker and into every task
+# Pod, so model weights and the like are downloaded once. A multi-node cluster
+# needs ReadWriteMany storage; ReadWriteOnce works when the worker and the
+# task Pods share one node. The worker (uid 1000) must be able to write it.
+cache:
+  enabled: false
+  # Use a claim you created instead of the chart's `aaiclick-cache`.
+  existingClaim: ""
+  size: 20Gi
+  storageClass: ""  # empty: the cluster default
+  accessModes:
+    - ReadWriteMany
+  # Where the worker sees the volume.
+  mountPath: /var/cache/aaiclick
+
 # Private GitHub repos for --build (docs/user_guide/orchestration/runners.md): the
 # worker clones with a GitHub App key. Create the Secret yourself:
 #   kubectl create secret generic aaiclick-github-app --from-file=github-app.pem=<key>

@@ -22,6 +22,7 @@ import pytest
 from job_wait import run_worker_until_all_done, start_worker_loop, stop_worker_loop, wait_for_job_by_name
 from runner_flow import (
     aaiclick_cli,
+    run_cache_flow,
     run_child_build_flow,
     run_jvm_fanout_flow,
     run_jvm_flow,
@@ -66,6 +67,14 @@ async def test_kubernetes_runner_jvm_task(orch_ctx, kubernetes_e2e_user_repo, jv
 async def test_kubernetes_runner_jvm_fanout(orch_ctx, kubernetes_e2e_user_repo, jvm_task_image):
     """A jvm task returning a typed ``TaskResult`` of jvm children."""
     await run_jvm_fanout_flow("kubernetes_e2e_jvm_fanout", kubernetes_e2e_user_repo, jvm_task_image)
+
+
+# req: user_guide/deployment/cache-shared-across-containers
+@pytest.mark.kubernetes_e2e
+async def test_kubernetes_runner_cache(orch_ctx, kubernetes_e2e_user_repo):
+    """Pods of two jobs and of a second image share the global cache on the
+    mounted claim."""
+    await run_cache_flow("k8s_e2e_cache", kubernetes_e2e_user_repo)
 
 
 @pytest.mark.kubernetes_e2e

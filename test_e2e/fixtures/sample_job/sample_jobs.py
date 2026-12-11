@@ -18,7 +18,7 @@ import os
 
 from aaiclick import Object, create_object_from_value
 from aaiclick.data.object.refs import upstream_ref
-from aaiclick.orchestration import task, tasks_list
+from aaiclick.orchestration import GlobalCache, JobCache, task, tasks_list
 from aaiclick.orchestration.factories import create_task
 
 # Class name of the @AaiTask method in the ``jvm_task`` fixture image.
@@ -47,6 +47,30 @@ async def compute_sum(data: Object) -> dict:
     can assert the Objects flowed through ClickHouse correctly."""
     summed = await data.sum()
     return {"total": await summed.data()}
+
+
+@task
+async def cache_probe(
+    marker: str, cache: GlobalCache = GlobalCache("e2e"), scratch: JobCache = JobCache("e2e")
+) -> dict:
+    """Report whether this container created ``marker`` in the global cache
+    and sees the file its job's entry task left in the job cache."""
+    try:
+        os.close(os.open(cache.path / marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+        created = True
+    except FileExistsError:
+        created = False
+    return {"created": created, "job_shared": (scratch.path / marker).exists()}
+
+
+@task
+async def cache_entry_task(marker: str, scratch: JobCache = JobCache("e2e")):
+    """Leave ``marker`` in a job cache that must start empty, then probe both
+    caches from two parallel containers."""
+    if any(scratch.path.iterdir()):
+        raise RuntimeError("the job cache holds another job's files")
+    (scratch.path / marker).touch()
+    return tasks_list(cache_probe(marker=marker), cache_probe(marker=marker))
 
 
 @task

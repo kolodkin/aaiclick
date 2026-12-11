@@ -11,6 +11,7 @@ import json
 import shlex
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 
 from job_wait import run_worker_until_done
@@ -108,6 +109,31 @@ async def run_shell_command_env_flow(job_name: str, cwd: Path) -> Task:
     assert tasks[0].status == TASK_COMPLETED, tasks[0].error
     assert tasks[0].result == native_ref({"k": "v"}), tasks[0].result
     return tasks[0]
+
+
+async def run_cache_flow(job_name: str, user_repo: UserRepo) -> None:
+    """Two jobs, each probing the caches from two parallel containers: exactly
+    one of the four creates the global marker, and every probe sees the file
+    its own job's entry task left in a job cache that started empty. A shell
+    container on another image then reads the same global marker."""
+    marker = uuid.uuid4().hex
+    kwargs = json.dumps({"marker": marker})
+    for suffix, created in (("a", [False, True]), ("b", [False, False])):
+        tasks = await run_build_job(
+            f"{job_name}_{suffix}", "sample_jobs.cache_entry_task", user_repo, "--kwargs", kwargs
+        )
+        probes = [t.result for t in tasks if t.entrypoint == "sample_jobs.cache_probe"]
+        expected = [native_ref({"created": c, "job_shared": True}) for c in created]
+        assert sorted(probes, key=str) == sorted(expected, key=str), probes
+
+    shell_job = f"{job_name}_shell"
+    command = (
+        """python -c "import os, sys; """
+        f"""sys.exit(0 if os.path.exists(os.environ['AAICLICK_CACHE_GLOBAL_DIR'] + '/e2e/{marker}') else 3)" """
+    )
+    submit_shell_job(shell_job, command, user_repo.worktree)
+    completed = await run_worker_until_done(shell_job)
+    assert completed.status == JOB_COMPLETED, completed.error
 
 
 # Writes argv[1] to out.json: the parent returns it as its child DAG.

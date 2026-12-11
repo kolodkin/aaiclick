@@ -40,6 +40,7 @@ from ..models import (
 )
 from ..orch_context import get_sql_session
 from ..runner_config import ENTRY_MODULE, EntryType, ImageSourceT
+from .cache_sweep import job_cache_sweeper
 from .claiming import (
     check_run_aborted,
     claim_next_task,
@@ -806,11 +807,12 @@ async def execution_worker_main_loop(
     Returns:
         int: Number of tasks executed
     """
-    return await _execution_worker_loop(
-        execute_fn=_execute_in_process,
-        execution_worker_id=execution_worker_id,
-        max_tasks=max_tasks,
-        install_signal_handlers=install_signal_handlers,
-        max_empty_polls=max_empty_polls,
-        stop=stop,
-    )
+    async with job_cache_sweeper():
+        return await _execution_worker_loop(
+            execute_fn=_execute_in_process,
+            execution_worker_id=execution_worker_id,
+            max_tasks=max_tasks,
+            install_signal_handlers=install_signal_handlers,
+            max_empty_polls=max_empty_polls,
+            stop=stop,
+        )

@@ -27,6 +27,7 @@ import pytest
 from job_wait import run_worker_until_done
 from runner_flow import (
     run_build_job,
+    run_cache_flow,
     run_child_build_flow,
     run_jvm_fanout_flow,
     run_jvm_flow,
@@ -120,6 +121,14 @@ async def test_docker_runner_shell_nonzero_fails(orch_ctx, tmp_path):
         await bg_worker.stop()
 
     assert completed.status == JOB_FAILED, completed.status
+
+
+# req: user_guide/deployment/cache-shared-across-containers
+@pytest.mark.docker_e2e
+async def test_docker_runner_cache(orch_ctx, docker_e2e_user_repo):
+    """Containers of two jobs and of a second image share the global cache
+    on the bind-mounted host directory."""
+    await run_cache_flow("docker_e2e_cache", docker_e2e_user_repo)
 
 
 # req: user_guide/sandbox/submission-lifecycle

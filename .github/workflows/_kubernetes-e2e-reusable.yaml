@@ -67,6 +67,32 @@ jobs:
         with:
           k3s-args: --service-node-port-range=5000-32767
 
+      # The worker runs on the runner, so a hostPath volume is the one root it
+      # and the task Pods both see.
+      - name: Create the task cache volume
+        run: |
+          sudo install -d -m 777 /tmp/aaiclick-cache
+          kubectl apply -f - <<'EOF'
+          apiVersion: v1
+          kind: PersistentVolume
+          metadata: { name: aaiclick-cache }
+          spec:
+            capacity: { storage: 1Gi }
+            accessModes: [ReadWriteMany]
+            storageClassName: ""
+            persistentVolumeReclaimPolicy: Retain
+            hostPath: { path: /tmp/aaiclick-cache }
+          ---
+          apiVersion: v1
+          kind: PersistentVolumeClaim
+          metadata: { name: aaiclick-cache }
+          spec:
+            accessModes: [ReadWriteMany]
+            storageClassName: ""
+            volumeName: aaiclick-cache
+            resources: { requests: { storage: 1Gi } }
+          EOF
+
       - name: Deploy dependency services (Helm)
         run: |
           helm install aaiclick-e2e ./test_e2e/kubernetes/chart \
@@ -161,6 +187,8 @@ jobs:
           AAICLICK_PIP_INDEX_URL: "http://host.docker.internal:8080/simple/"
           AAICLICK_PIP_TRUSTED_HOST: "host.docker.internal"
           AAICLICK_DOCKER_BUILD_ADD_HOST: "host.docker.internal:host-gateway"
+          AAICLICK_CACHE_DIR: /tmp/aaiclick-cache
+          AAICLICK_K8S_CACHE_PVC: aaiclick-cache
         uses: ./.github/actions/run-pytest
         with:
           command: >-

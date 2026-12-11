@@ -264,6 +264,9 @@ The concurrency limits (`AAICLICK_K8S_MAX_PENDING`, `…_MAX_PENDING_TOTAL`,
 `…_MAX_PODS`, `…_PENDING_TIMEOUT`) sit beside them, see
 [Capacity gate](#capacity-gate).
 
+`AAICLICK_K8S_CACHE_PVC` names the claim mounted into task Pods:
+[Cache Directories](orchestration.md#cache-directories).
+
 <!-- req: job-resources -->
 `resources` is the one per-job setting: a nullable JSON column
 on `RegisteredJob` (default) and `Job` (per-run snapshot: `run_job` kwarg →
