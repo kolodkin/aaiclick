@@ -13,11 +13,13 @@ separate train / predict steps are the point.
 - Training and inference are separate tasks joined by a stored model.
 - `embed` (~90% of run time) runs as parallel tasks, one per chunk.
 - Inference never scores a tile the model was fitted on.
+- CLIP weights are downloaded once and shared by every `embed_part` task and every later job.
 
 # Non-goals
 
-- Task cache directories (`docs/designs/future.md` "Task Cache Directories"). Each `embed_part`
-  loads CLIP itself; this project becomes that feature's first consumer later.
+- A cache volume for container runners: the script uses the subprocess runner, where the cache
+  is a folder under `~/.aaiclick`.
+- The trained model on disk: it stays a ClickHouse Object.
 - A speed-up on a single machine.
 - Keeping a local-mode script: one mode per project.
 
@@ -53,6 +55,14 @@ load_dataset ─► select_train ─► select_infer ─► needed_tiles ─► 
 | `generate_report` | small     | Summary names the chunk count; sections unchanged                                               |
 
 The job function builds the `embed_part` tasks in a loop and passes the list to `collect_vectors`.
+
+# CLIP weights cache
+
+`embed_part` declares `cache: GlobalCache = GlobalCache("clip")`
+(`docs/user_guide/orchestration/runners.md` "Cache directories") and loads the model and the
+processor with `cache_dir=cache.path` and `use_safetensors=True` — the global cache is writable
+by every task, so pickled weights are not loaded from it. Chunks that start cold at the same time
+rely on Hugging Face's own download lock.
 
 # Job parameters
 
@@ -95,9 +105,12 @@ starts `${WORKERS:-4}` execution workers, since a worker runs one task at a time
 
 - Prediction stays in numpy, not SQL: a tiles × classes join is not in the Object API.
 - Paging (`_pages`) is removed: a chunk is the memory bound, and `train` pulls only training rows.
+- Only the CLIP weights use a cache directory; the model stays an Object, as decided earlier.
 - No thread cap on CLIP: correct on separate machines; on one machine workers contend for cores.
 
 # Left to the builder
 
 - How `collect_vectors` handles `embed_chunks = 1`.
 - Wording of the report's summary lines.
+- Confirm `openai/clip-vit-base-patch32` ships safetensors weights; if not, say so before loading
+  the pickled file.
