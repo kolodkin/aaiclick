@@ -150,8 +150,12 @@ One root per deployment, `AAICLICK_CACHE_DIR` on the worker, holding
 | Runner     | The task's global and job folder                                                                    |
 |------------|-----------------------------------------------------------------------------------------------------|
 | subprocess | The worker's own paths                                                                              |
-| docker     | `<AAICLICK_DOCKER_CACHE_DIR>/global` and `/jobs/<job_id>`, bind-mounted                             |
+| docker     | `<host root>/global` and `/jobs/<job_id>`, bind-mounted                                             |
 | kubernetes | Claim `AAICLICK_K8S_CACHE_PVC`, `subPath` `global` and `jobs/<job_id>`, in the `task` container only |
+
+The docker host root is `AAICLICK_DOCKER_CACHE_DIR`, else an explicitly set
+`AAICLICK_CACHE_DIR`: unset, the default root is private to the worker and
+nothing is mounted.
 
 - **Container paths are fixed**: `/tmp/aaiclick-cache/global` and
   `/tmp/aaiclick-cache/job`. Both variables always carry them; with no cache
@@ -174,7 +178,7 @@ docker allowlist; a job choosing its mounts would own the worker host.
 
 <!-- req: cache-config-validation -->
 Worker startup raises `ValueError` naming the variable when
-`AAICLICK_DOCKER_CACHE_DIR` is not an absolute path free of `:` and `,`, or
+the docker host root is not an absolute path free of `:` and `,`, or
 when a container runner has its cache setting and `AAICLICK_CACHE_DIR` is
 unset, missing or not writable: the worker must see the volume the tasks get.
 

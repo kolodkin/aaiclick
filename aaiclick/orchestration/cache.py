@@ -23,6 +23,8 @@ from aaiclick.backend import get_root
 # --- worker settings ---------------------------------------------------------
 ENV_CACHE_DIR = "AAICLICK_CACHE_DIR"
 ENV_DOCKER_CACHE_DIR = "AAICLICK_DOCKER_CACHE_DIR"
+# Owned by execution/runner_env.py, which imports this module.
+_ENV_RUNNER = "AAICLICK_RUNNER"
 ENV_K8S_CACHE_PVC = "AAICLICK_K8S_CACHE_PVC"
 
 # --- set for a task ----------------------------------------------------------
@@ -190,8 +192,18 @@ def subprocess_cache_env(job_id: int) -> dict[str, str]:
     return {ENV_CACHE_GLOBAL_DIR: str(dirs.global_dir), ENV_CACHE_JOB_DIR: str(dirs.job_dir)}
 
 
+def docker_host_cache_dir() -> str | None:
+    """The cache root as the Docker host sees it: ``AAICLICK_DOCKER_CACHE_DIR``,
+    else an explicitly set ``AAICLICK_CACHE_DIR`` on the docker runner (the
+    worker and the daemon then see it at one path)."""
+    explicit = os.environ.get(ENV_DOCKER_CACHE_DIR)
+    if explicit or os.environ.get(_ENV_RUNNER) != "docker":
+        return explicit or None
+    return os.environ.get(ENV_CACHE_DIR) or None
+
+
 def _container_cache_configured() -> bool:
-    return bool(os.environ.get(ENV_DOCKER_CACHE_DIR) or os.environ.get(ENV_K8S_CACHE_PVC))
+    return bool(docker_host_cache_dir() or os.environ.get(ENV_K8S_CACHE_PVC))
 
 
 def prepare_host_scope_dirs(job_id: int) -> None:
@@ -207,7 +219,7 @@ def docker_cache_flags(job_id: int) -> list[str]:
     """``docker run`` / ``docker create`` flags: the two task variables, plus
     one bind mount per scope when ``AAICLICK_DOCKER_CACHE_DIR`` is set."""
     flags = [flag for var, path in CONTAINER_CACHE_ENV.items() for flag in ("-e", f"{var}={path}")]
-    host = (os.environ.get(ENV_DOCKER_CACHE_DIR) or "").rstrip("/")
+    host = (docker_host_cache_dir() or "").rstrip("/")
     if host:
         flags += ["-v", f"{host}/global:{CONTAINER_CACHE_GLOBAL}", "-v", f"{host}/jobs/{job_id}:{CONTAINER_CACHE_JOB}"]
     return flags
@@ -243,9 +255,12 @@ def validate_cache_config(container_cache: bool) -> None:
     ``-v`` flag verbatim), and ``AAICLICK_CACHE_DIR`` when ``container_cache``
     (this worker's runner mounts the cache) and the root is not set, does not
     exist or is not writable: the worker must see the volume the tasks get."""
-    docker_dir = os.environ.get(ENV_DOCKER_CACHE_DIR)
+    docker_dir = docker_host_cache_dir()
     if docker_dir and (not docker_dir.strip("/") or docker_dir[0] != "/" or ":" in docker_dir or "," in docker_dir):
-        raise ValueError(f"{ENV_DOCKER_CACHE_DIR}={docker_dir!r} must be an absolute host path without ':' or ','")
+        raise ValueError(
+            f"{ENV_DOCKER_CACHE_DIR} (or {ENV_CACHE_DIR} in its place) is {docker_dir!r}: "
+            "it must be an absolute host path without ':' or ','"
+        )
     if container_cache:
         if not os.environ.get(ENV_CACHE_DIR):
             raise ValueError(f"{ENV_CACHE_DIR} must be set to where this worker sees the task cache volume")

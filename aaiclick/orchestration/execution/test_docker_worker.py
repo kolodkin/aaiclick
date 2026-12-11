@@ -94,8 +94,20 @@ def test_build_docker_run_cmd_shape():
 
 
 # req: designs/orchestration/cache-layout
-def test_container_commands_mount_the_cache_volume(monkeypatch):
-    monkeypatch.setenv("AAICLICK_DOCKER_CACHE_DIR", "/host/c")
+@pytest.mark.parametrize(
+    "env",
+    [
+        pytest.param({"AAICLICK_DOCKER_CACHE_DIR": "/host/c"}, id="host-path"),
+        pytest.param({"AAICLICK_RUNNER": "docker", "AAICLICK_CACHE_DIR": "/host/c"}, id="worker-root-alone"),
+        pytest.param(
+            {"AAICLICK_RUNNER": "docker", "AAICLICK_CACHE_DIR": "/worker/c", "AAICLICK_DOCKER_CACHE_DIR": "/host/c"},
+            id="host-path-wins",
+        ),
+    ],
+)
+def test_container_commands_mount_the_cache_volume(monkeypatch, env):
+    for var, value in env.items():
+        monkeypatch.setenv(var, value)
     run = docker_worker._build_docker_run_cmd(_cmdtask(entry_type=ENTRY_MODULE), "img:tag", {}, None)
     create = build_docker_create_cmd("n", "img:tag", ["true"], None, None, 1)
     for cmd in (run, create):

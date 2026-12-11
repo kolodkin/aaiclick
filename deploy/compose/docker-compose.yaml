@@ -130,7 +130,7 @@ services:
       # - ./secrets/github-app.pem:/run/secrets/github-app.pem:ro
       # Cache directories for tasks (docs/user_guide/orchestration/runners.md
       # "Cache directories"): one host directory, mounted here at the same
-      # path, and uncomment the two AAICLICK_*CACHE_DIR lines below.
+      # path, and uncomment the AAICLICK_CACHE_DIR line below.
       # - /var/lib/aaiclick/cache:/var/lib/aaiclick/cache
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -148,7 +148,6 @@ services:
       # AAICLICK_GITHUB_APP_ID: "..."
       # AAICLICK_GITHUB_APP_PEM_FILE: /run/secrets/github-app.pem
       # AAICLICK_CACHE_DIR: /var/lib/aaiclick/cache
-      # AAICLICK_DOCKER_CACHE_DIR: /var/lib/aaiclick/cache
     depends_on:
       migrate:
         condition: service_completed_successfully

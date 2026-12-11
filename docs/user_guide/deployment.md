@@ -121,7 +121,7 @@ docker compose exec server python -m aaiclick run-job my_pipeline --progress
 | `.env`: `AAICLICK_CH_PASSWORD`                              | ClickHouse password, same rule                                                                                                    |
 | `worker.AAICLICK_REGISTRY`, `worker.AAICLICK_BUILDKIT_ADDR` | Preset to the stack's registry and rootless `buildkitd` — [Image source](orchestration/runners.md#image-source-docker-kubernetes) |
 | `worker.AAICLICK_GITHUB_APP_ID`, `_PEM_FILE`                | Commented out: GitHub App key for private-repo builds — [Image source](orchestration/runners.md#image-source-docker-kubernetes)   |
-| `worker.AAICLICK_CACHE_DIR`, `_DOCKER_CACHE_DIR`            | Commented out: a volume for task cache directories — [Cache volume](#cache-volume)                                                |
+| `worker.AAICLICK_CACHE_DIR`                                 | Commented out: a volume for task cache directories — [Cache volume](#cache-volume)                                                |
 | `server.AAICLICK_SANDBOX`                                   | Git remote that enables the [sandbox](sandbox.md) page                                                                            |
 
 Build steps run on `buildkitd`, never on the worker's Docker daemon, but can
@@ -236,20 +236,27 @@ set up. Task containers need a volume, or their cache ends with the container:
 
 | Stack      | Enable                                                                            | Backing                                      |
 |------------|-----------------------------------------------------------------------------------|----------------------------------------------|
-| Compose    | Uncomment the worker's cache volume and its two `AAICLICK_*CACHE_DIR` lines       | The host directory `/var/lib/aaiclick/cache` |
+| Compose    | Uncomment the worker's cache volume and its `AAICLICK_CACHE_DIR` line             | The host directory `/var/lib/aaiclick/cache` |
 | Helm       | `--set cache.enabled=true`, or `cache.existingClaim=<name>` for your own claim    | A PersistentVolumeClaim                      |
-| Own worker | `AAICLICK_CACHE_DIR` plus `AAICLICK_DOCKER_CACHE_DIR` or `AAICLICK_K8S_CACHE_PVC` | The same, set by hand                        |
+| Own worker | `AAICLICK_CACHE_DIR`, plus `AAICLICK_K8S_CACHE_PVC` on Kubernetes                 | The same, set by hand                        |
 
 <!-- req: cache-shared-across-containers -->
 With a volume, a file one task container writes to the global cache is there
 for every later container, whatever its job or image, and each job's
 containers share a job cache no other job sees.
 
-**Docker**: `AAICLICK_DOCKER_CACHE_DIR` is the root's path on the Docker
-host, and `AAICLICK_CACHE_DIR` the same directory as the worker sees it — a
-worker in a container mounts it, as the compose file does. The worker refuses
-to start when `AAICLICK_CACHE_DIR` is unset, missing or not writable for it;
-a non-root worker needs the directory created for its user first.
+**Docker**: set `AAICLICK_CACHE_DIR` on the worker to a directory the worker
+and the Docker host see at the same path — a worker in a container mounts it
+there, as the compose file does. The worker refuses to start when it is
+missing or not writable; a non-root worker needs it created for its user
+first. When the two paths differ, also set `AAICLICK_DOCKER_CACHE_DIR` to the
+path on the Docker host:
+
+```bash
+# worker container started with -v /data/aaiclick:/cache
+AAICLICK_CACHE_DIR=/cache
+AAICLICK_DOCKER_CACHE_DIR=/data/aaiclick
+```
 
 **Kubernetes**: `AAICLICK_K8S_CACHE_PVC` names a claim in the task Pods'
 namespace, and the worker mounts the same claim at `AAICLICK_CACHE_DIR`. The

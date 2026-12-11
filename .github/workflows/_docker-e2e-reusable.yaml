@@ -218,9 +218,8 @@ jobs:
           # worker resolves host-gateway to the bridge IP for buildkitd).
           AAICLICK_DOCKER_BUILD_ADD_HOST: "host.docker.internal:host-gateway"
           AAICLICK_DOCKER_RUN_ADD_HOST: "host.docker.internal:host-gateway"
-          # One host directory: the worker's cache root and the task containers' bind mount.
+          # The worker's cache root; on the docker runner also the task containers' bind mount.
           AAICLICK_CACHE_DIR: ${{ runner.temp }}/aaiclick-cache
-          AAICLICK_DOCKER_CACHE_DIR: ${{ runner.temp }}/aaiclick-cache
         uses: ./.github/actions/run-pytest
         with:
           command: >-
