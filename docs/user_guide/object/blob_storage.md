@@ -81,14 +81,6 @@ An `http(s)://` URL takes `storage="URL"`, `"S3"` or `"AZURE"`.
 export AAICLICK_S3_ENDPOINTS="http://localhost:9100,https://minio.internal"
 ```
 
-```python
-daily = await open_object_from_url("http://localhost:9100/lake/daily.parquet")  # listed endpoint
-daily = await open_object_from_url("https://other.host/lake/daily.parquet", storage="S3")
-daily = await open_object_from_url(
-    "https://acct.blob.core.windows.net/reports/daily.parquet", storage="AZURE", connection="lake"
-)
-```
-
 `storage="AZURE"` reads `https://<account>/<container>/<path>` as
 `az://<container>/<path>`: the host is dropped and `connection` supplies the
 account.
