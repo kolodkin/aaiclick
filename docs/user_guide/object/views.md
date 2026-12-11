@@ -6,6 +6,16 @@ Views and copy()
 <!-- req: views -->
 Read-only filtered projection of an Object — same table, no data copy. Created via `obj.view(where=..., limit=..., offset=..., order_by=...)`. Supports all read operations; cannot `insert()`. See `examples/view_examples.py`.
 
+## Top N per Group: `limit=(n, expr)`
+
+<!-- req: limit-by -->
+`limit` also takes `(n, expr)` or `LimitBy(n, expr)`: keep the first `n` rows for each distinct value of `expr`, in `order_by` order — ClickHouse's `LIMIT n BY expr`, one pass over the table. A row `limit` or `offset`, on the same view, a chained one or `data()`, applies to the per-group result. `copy()`, `concat()` and `map()` keep the cut.
+
+```python
+# Three highest scores per team
+top = obj.view(order_by="score DESC", limit=(3, "team"))
+```
+
 ## Chained WHERE Clauses
 
 <!-- req: chained-where -->

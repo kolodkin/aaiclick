@@ -52,6 +52,7 @@ from .models import (
     FieldSpec,
     GroupByInfo,
     GroupByOpType,
+    LimitBy,
     QueryInfo,
     QueryStats,
     Schema,

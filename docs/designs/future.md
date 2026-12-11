@@ -353,3 +353,10 @@ Independent of ADBC, an Arrow-native read path is worth adding: the chdb
 client already fetches an Arrow table and transposes it into row tuples, and
 clickhouse-connect has `query_arrow`. An `Object.to_arrow()` / `to_polars()`
 would skip the Python-list round trip on both backends.
+
+## Binary-Safe Object Data
+
+`.data()` returns `String` columns as text, so binary content — PNG bytes from a Parquet image
+struct, for example — raises `UnicodeDecodeError` on read. `eurosat_landcover` works around it
+with `base64Encode(...)` in a `Computed` column. A binary-safe read (a per-column `bytes` option,
+or returning `bytes` for non-UTF-8 values) would drop the round trip.

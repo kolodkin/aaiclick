@@ -22,7 +22,8 @@ from aaiclick import (
     open_object,
 )
 from aaiclick.data import Computed
-from aaiclick.data.models import ViewSchema
+from aaiclick.data.models import LimitBy, ViewSchema
+from aaiclick.data.object import View
 from aaiclick.data.object_context import get_ch_client
 from aaiclick.data.object_context.lifecycle import get_data_lifecycle
 
@@ -163,6 +164,15 @@ async def test_view_schema_all_constraints(ctx):
     assert schema.offset == 1
     assert schema.order_by == "value DESC"
     assert schema.selected_fields is None
+
+
+async def test_view_schema_limit_by_round_trips(ctx):
+    """A per-group limit survives ViewSchema's JSON round trip as a LimitBy."""
+    obj = await create_object_from_value([1, 2, 3, 4])
+    schema = obj.view(limit=(2, "value % 2")).schema
+    assert schema.limit_by == LimitBy(2, "value % 2")
+    restored = View.from_schema(obj, ViewSchema.model_validate(schema.model_dump(mode="json")))
+    assert restored.limit_by == LimitBy(2, "value % 2")
 
 
 async def test_object_returns_schema(ctx):

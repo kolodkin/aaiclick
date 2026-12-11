@@ -21,6 +21,7 @@ on:
           - cyber_threat_feeds
           - chdb_benchmark
           - movie_plot_rag
+          - eurosat_landcover
   workflow_call:
     inputs:
       project:
