@@ -30,11 +30,15 @@ deliberate local run can override with `CLAUDEAI_ALLOW_LOCAL=1`.
 ## Start
 
 ```bash
-claudeai/run.sh
+claudeai/run.sh                              # all services, then migrations
+claudeai/run.sh --clickhouse --postgres      # only the services the task needs
 ```
 
-Idempotently starts (reusing anything already up), with the same credentials as
-the CI services in `.github/workflows/_test-reusable.yaml`:
+Flags: `--clickhouse`, `--postgres`, `--minio`, `--azurite` — e.g. only
+`--azurite` for a spike that needs an Azure endpoint. Migrations run only when
+both databases are picked (or no flag is given). Idempotently starts (reusing
+anything already up), with the same credentials as the CI services in
+`.github/workflows/_test-reusable.yaml`:
 
 1. **ClickHouse** — `:8123` (`default`/`click123`)
 2. **PostgreSQL** — `:5432` (`aaiclick`/`secret`, db `aaiclick`)
@@ -46,13 +50,13 @@ the CI services in `.github/workflows/_test-reusable.yaml`:
    `docker/clickhouse/test/`
 5. **Migrations** — `aaiclick migrate upgrade head` against both
 
-Prints `[run] all services up` on success. A failure exits non-zero with a
+Prints `[run] up: <services>` on success. A failure exits non-zero with a
 `[<svc>] error:` line pointing at its log under `.cache/`.
 
 ## Use
 
 `env.sh` is all or nothing: it points tests at every service, Azurite included,
-so run `claudeai/run.sh` first each session. With it sourced, a stopped service
+so run `claudeai/run.sh` (no flags) first each session. With it sourced, a stopped service
 fails its tests instead of falling back (e.g. `test_blob.py` no longer starts
 its own Azurite).
 
@@ -80,7 +84,7 @@ curl --aws-sigv4 aws:amz:us-east-1:s3 --user minioadmin:minioadmin http://localh
 ## Stop
 
 ```bash
-claudeai/run.sh stop
+claudeai/run.sh stop [--<svc> ...]   # all, or only these
 ```
 
 ## If a service won't start
