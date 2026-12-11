@@ -19,6 +19,7 @@ from aaiclick.data.url_utils import (
 )
 
 
+# req: user_guide/object/blob_storage/open-url-storage
 @pytest.mark.parametrize(
     "url, storage, endpoints, expected",
     [
@@ -50,6 +51,7 @@ def test_resolve_storage(monkeypatch, url, storage, endpoints, expected):
     assert resolve_storage(url, storage) == expected
 
 
+# req: user_guide/object/blob_storage/open-url-storage
 @pytest.mark.parametrize(
     "url, storage",
     [
@@ -78,6 +80,7 @@ def test_azure_location(url, storage, expected):
     assert azure_location(url, storage) == expected
 
 
+# req: user_guide/object/blob_storage/open-url-storage
 def test_storage_must_be_known():
     with pytest.raises(ValueError, match="storage must be"):
         resolve_storage("https://x.test/a.parquet", "GCS")  # type: ignore[arg-type]
@@ -93,8 +96,8 @@ def test_connection_rejected_on_public_url():
     [
         # On ``url()`` a bare ``?`` is a query string, not a glob, so it could carry a keyless token.
         pytest.param("https://x.test/a.parquet?download", "query", id="valueless-query"),
-        pytest.param("s3://bucket/a.parquet", "http", id="s3-scheme-typed-url"),
-        pytest.param("/data/a.parquet", "http", id="local-path-typed-url"),
+        pytest.param("s3://bucket/a.parquet", "http", id="url-storage-on-s3-scheme"),
+        pytest.param("/data/a.parquet", "http", id="url-storage-on-local-path"),
     ],
 )
 def test_public_url_location_rejected(location, match):

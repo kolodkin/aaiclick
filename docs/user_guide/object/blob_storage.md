@@ -63,15 +63,18 @@ images = await open_object_from_url(
 ```
 
 <!-- req: open-url-storage -->
-The storage is inferred from the URL: `s3://` is `"S3"`, `az://` is `"AZURE"`,
-a local path is `"FILE"`. An `http(s)://` URL is a public URL unless marked
-otherwise; the first match decides:
+An explicit `storage=` decides how the URL is read. Without one, the storage
+is inferred from the URL:
 
-| Order | Condition                                         | `storage` |
-|-------|---------------------------------------------------|-----------|
-| 1     | `storage=` is passed: `"URL"`, `"S3"`, `"AZURE"`  | As passed |
-| 2     | URL starts with an `AAICLICK_S3_ENDPOINTS` prefix | `"S3"`    |
-| 3     | Neither                                           | `"URL"`   |
+| URL                                               | Inferred `storage` |
+|---------------------------------------------------|--------------------|
+| `s3://`                                           | `"S3"`             |
+| `az://`                                           | `"AZURE"`          |
+| Local path                                        | `"FILE"`           |
+| `http(s)://` on an `AAICLICK_S3_ENDPOINTS` prefix | `"S3"`             |
+| Any other `http(s)://`                            | `"URL"`            |
+
+An `http(s)://` URL takes `storage="URL"`, `"S3"` or `"AZURE"`.
 
 ```bash
 export AAICLICK_S3_ENDPOINTS="http://localhost:9100,https://minio.internal"

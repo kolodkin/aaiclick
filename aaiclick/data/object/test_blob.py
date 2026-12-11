@@ -466,7 +466,7 @@ async def test_urls_carrying_credentials_are_rejected(ctx, url, match):
 
 
 # req: user_guide/object/blob_storage/open-url-storage
-async def test_type_s3_marks_an_unlisted_endpoint(ctx, bucket, monkeypatch):
+async def test_storage_s3_marks_an_unlisted_endpoint(ctx, bucket, monkeypatch):
     obj = await create_object_from_value(SAMPLE_TABLE)
     url = await obj.export(bucket.url("open/typed.parquet"), overwrite=True)
     monkeypatch.delenv(S3_ENDPOINTS_ENV)
