@@ -63,6 +63,7 @@ from aaiclick.log_models import STDERR_STREAM, STDOUT_STREAM, LogStream
 from aaiclick.snowflake import get_snowflake_id
 
 from ...datetime_utils import utc_now
+from ..cache import bind_caches
 from ..decorators import JobFactory, TaskFactory
 from ..dependency_graph import successor_edges
 from ..docker_config import check_child_build_remote
@@ -383,6 +384,7 @@ async def execute_task(task: Task, shell_spec: ShellSpec | None = None) -> Any:
                 run_id=run_id,
             ):
                 kwargs = await deserialize_task_params(task.kwargs, task.job_id)
+                kwargs.update(bind_caches(func, task.job_id))
                 if inspect.iscoroutinefunction(func):
                     result = await func(**kwargs)
                 else:

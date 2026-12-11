@@ -9,10 +9,12 @@ the fragments each runner adds to its launch command.
 
 from __future__ import annotations
 
+import inspect
 import os
 import re
+from collections.abc import Callable
 from pathlib import Path
-from typing import ClassVar, Literal, NamedTuple
+from typing import ClassVar, Literal, NamedTuple, get_type_hints
 
 from aaiclick.backend import get_root
 
@@ -121,3 +123,48 @@ def make_shared_dir(path: Path) -> None:
     except FileExistsError:
         return
     path.chmod(0o777)
+
+
+def _shared_with_containers() -> bool:
+    """Whether folders created here are also written by container tasks of
+    other uids: inside a container, or on a worker with a cache volume."""
+    return any(os.environ.get(var) for var in (ENV_CACHE_GLOBAL_DIR, ENV_DOCKER_CACHE_DIR, ENV_K8S_CACHE_PVC))
+
+
+def cache_params(func: Callable) -> dict[str, CacheDirectory]:
+    """The parameters of ``func`` the framework fills, by name: one whose
+    default is a cache, or whose annotation is ``GlobalCache`` / ``JobCache``
+    (the scope root). The value is the request, not yet bound."""
+    try:
+        hints = get_type_hints(func)
+    except Exception:
+        # An annotation that cannot be evaluated: caches carried by a default still count.
+        hints = {}
+    found: dict[str, CacheDirectory] = {}
+    for name, param in inspect.signature(func).parameters.items():
+        hint = hints.get(name)
+        if isinstance(param.default, CacheDirectory):
+            found[name] = param.default
+        elif isinstance(hint, type) and issubclass(hint, CacheDirectory) and hint is not CacheDirectory:
+            found[name] = hint()
+    return found
+
+
+def bind_caches(func: Callable, job_id: int) -> dict[str, CacheDirectory]:
+    """Kwargs for the cache parameters of ``func``, each bound to its
+    directory, which is created here."""
+    params = cache_params(func)
+    if not params:
+        return {}
+    dirs = task_scope_dirs(job_id)
+    bound: dict[str, CacheDirectory] = {}
+    for param, request in params.items():
+        path = dirs.global_dir if request.scope == SCOPE_GLOBAL else dirs.job_dir
+        if request.name:
+            path = path / request.name
+        if _shared_with_containers():
+            make_shared_dir(path)
+        else:
+            path.mkdir(parents=True, exist_ok=True)
+        bound[param] = type(request)(request.name, path=path)
+    return bound

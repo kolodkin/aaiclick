@@ -229,3 +229,42 @@ python -m aaiclick run-job <name> --entry-type shell --command 'python main.py' 
 
 The environment the command sees:
 [Task Interface](../task_interface.md#what-a-task-can-and-cannot-receive).
+
+## Cache directories
+
+A task gets two folders that outlive its process or container, for files it
+should not download or compute twice: model weights, datasets, package caches.
+
+<!-- req: cache-scopes -->
+| Type          | Folder                              | Lifetime                |
+|---------------|-------------------------------------|-------------------------|
+| `GlobalCache` | One, shared by the tasks of all jobs | Kept until you remove it |
+| `JobCache`    | One per job, shared by its tasks    | Removed after the job ends |
+
+<!-- req: cache-injection -->
+Declare a parameter with one of the two types and the framework fills it in;
+callers pass nothing, and passing a value raises `TypeError`. `cache.path` is
+a `pathlib.Path` to a folder that already exists.
+
+```python
+from aaiclick.orchestration import GlobalCache, JobCache, task
+
+@task
+async def embed_part(chunk: Object, cache: GlobalCache = GlobalCache("clip")) -> Object:
+    model = CLIPModel.from_pretrained(CLIP_MODEL, cache_dir=cache.path)
+    ...
+
+@task
+async def tile(scene: str, scratch: JobCache = JobCache("tiles")) -> str:
+    (scratch.path / scene).write_bytes(...)
+    ...
+```
+
+<!-- req: cache-names -->
+A default such as `GlobalCache("clip")` selects the folder `clip` inside the
+scope; without a default the parameter is the scope's own folder. A name is
+one path segment of letters, digits, `.`, `_` and `-`; anything else raises
+`ValueError`.
+
+To call a task function directly, as a test does, pass a bound one:
+`GlobalCache(path=tmp_path)`.
