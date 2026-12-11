@@ -240,6 +240,11 @@ set up. Task containers need a volume, or their cache ends with the container:
 | Helm       | `--set cache.enabled=true`, or `cache.existingClaim=<name>` for your own claim    | A PersistentVolumeClaim                      |
 | Own worker | `AAICLICK_CACHE_DIR` plus `AAICLICK_DOCKER_CACHE_DIR` or `AAICLICK_K8S_CACHE_PVC` | The same, set by hand                        |
 
+<!-- req: cache-shared-across-containers -->
+With a volume, a file one task container writes to the global cache is there
+for every later container, whatever its job or image, and each job's
+containers share a job cache no other job sees.
+
 **Docker**: `AAICLICK_DOCKER_CACHE_DIR` is the root's path on the Docker
 host, and `AAICLICK_CACHE_DIR` the same directory as the worker sees it — a
 worker in a container mounts it. Create it writable for the worker before
