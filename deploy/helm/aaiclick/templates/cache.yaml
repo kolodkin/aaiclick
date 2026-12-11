@@ -1,0 +1,19 @@
+{{- if and .Values.cache.enabled (not .Values.cache.existingClaim) }}
+# Cache volume shared by the worker and the task Pods it creates
+# (AAICLICK_K8S_CACHE_PVC). Kept on uninstall: it holds downloaded weights.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: aaiclick-cache
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes:
+    {{- toYaml .Values.cache.accessModes | nindent 4 }}
+  {{- with .Values.cache.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.cache.size | quote }}
+{{- end }}

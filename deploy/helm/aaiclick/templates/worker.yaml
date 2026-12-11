@@ -26,9 +26,9 @@ spec:
         {{- include "aaiclick.credentialsChecksum" . | nindent 8 }}
     spec:
       serviceAccountName: {{ .Values.serviceAccount.name }}
-      {{- if $githubAppId }}
+      {{- if or $githubAppId .Values.cache.enabled }}
       # The image runs as non-root aaiclick (gid 1000), which could not read
-      # a root-owned Secret file.
+      # a root-owned Secret file or write a root-owned cache volume.
       securityContext:
         fsGroup: 1000
       {{- end }}
@@ -69,6 +69,12 @@ spec:
             - name: AAICLICK_REGISTRY
               value: {{ .Values.env.registry | quote }}
             {{- end }}
+            {{- if .Values.cache.enabled }}
+            - name: AAICLICK_CACHE_DIR
+              value: {{ .Values.cache.mountPath | quote }}
+            - name: AAICLICK_K8S_CACHE_PVC
+              value: {{ include "aaiclick.cacheClaim" . | quote }}
+            {{- end }}
             {{- if $githubAppId }}
             - name: AAICLICK_GITHUB_APP_ID
               value: {{ $githubAppId | quote }}
@@ -77,16 +83,29 @@ spec:
             {{- end }}
           resources:
             {{- toYaml .Values.worker.resources | nindent 12 }}
-          {{- if $githubAppId }}
+          {{- if or $githubAppId .Values.cache.enabled }}
           volumeMounts:
+            {{- if $githubAppId }}
             - name: github-app
               mountPath: /run/secrets/github-app
               readOnly: true
+            {{- end }}
+            {{- if .Values.cache.enabled }}
+            - name: cache
+              mountPath: {{ .Values.cache.mountPath | quote }}
+            {{- end }}
           {{- end }}
-      {{- if $githubAppId }}
+      {{- if or $githubAppId .Values.cache.enabled }}
       volumes:
+        {{- if $githubAppId }}
         - name: github-app
           secret:
             secretName: {{ .Values.githubApp.secretName | quote }}
             defaultMode: 0440
+        {{- end }}
+        {{- if .Values.cache.enabled }}
+        - name: cache
+          persistentVolumeClaim:
+            claimName: {{ include "aaiclick.cacheClaim" . | quote }}
+        {{- end }}
       {{- end }}

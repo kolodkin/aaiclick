@@ -236,10 +236,10 @@ A task gets two folders that outlive its process or container, for files it
 should not download or compute twice: model weights, datasets, package caches.
 
 <!-- req: cache-scopes -->
-| Type          | Folder                              | Lifetime                |
-|---------------|-------------------------------------|-------------------------|
-| `GlobalCache` | One, shared by the tasks of all jobs | Kept until you remove it |
-| `JobCache`    | One per job, shared by its tasks    | Removed after the job ends |
+| Type          | Folder                               | Lifetime                   |
+|---------------|--------------------------------------|----------------------------|
+| `GlobalCache` | One, shared by the tasks of all jobs | Kept until you remove it   |
+| `JobCache`    | One per job, shared by its tasks     | Removed after the job ends |
 
 <!-- req: cache-injection -->
 Declare a parameter with one of the two types and the framework fills it in;
@@ -274,3 +274,20 @@ After a job completes, fails or is cancelled, its `JobCache` folder is removed
 within about a minute; aaiclick never removes the global cache. A task re-run
 in a finished job finds an empty job cache, so treat both scopes as possibly
 empty and refill what is missing.
+
+Limits:
+
+- **No lock.** Tasks write one folder at the same time; write to a temporary
+  name and rename, as Hugging Face and pip caches already do.
+- **No eviction, no size limit.** The global cache grows until you delete
+  from it.
+- **Removal runs as the worker.** It deletes a job's folder as its own user;
+  files it cannot delete stay, with one warning in its log.
+
+!!! warning "Every task of the deployment can write both scopes"
+    Shell and jvm containers included. A file one job leaves in the global
+    cache is read by the next, so load only formats that cannot run code
+    (`safetensors`, not pickled weights) or files you verify by checksum.
+
+On the docker and kubernetes runners the folders last one container until an
+operator adds a volume: [Cache volume](../deployment.md#cache-volume).

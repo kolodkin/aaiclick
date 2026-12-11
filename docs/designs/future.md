@@ -86,30 +86,25 @@ Unsupported. Shell and jvm tasks speak the Task Interface's file data plane
 runner that owns the ClickHouse dependency and the lifecycle (refcounts,
 pins, ephemeral-table ownership, oplog).
 
-## Task Cache Directories
+## Cache Eviction and Locks
 
-Tasks have no cache that outlives their process or container, so a container
-task re-downloads model weights, datasets or package caches on every run
-(e.g. Ollama weights for an LLM step). Add two cache scopes a task reads and
-writes by path:
+[Cache directories](orchestration.md#cache-directories) have no size limit, no
+eviction and no lock: the global cache grows until an operator deletes from
+it, and concurrent writers rely on their tool's own rename-into-place.
 
-| Scope  | Lifetime                                           | Example                          |
-|--------|----------------------------------------------------|----------------------------------|
-| job    | Shared by a job's tasks, dropped when the job ends | intermediate files between tasks |
-| global | Shared by every job, kept until evicted            | model weights, HF / pip caches   |
+Candidates: a size cap with least-recently-used eviction per named folder,
+and a `cache.lock()` helper for tools that write in place.
 
-| Runner     | Backing                                                 |
-|------------|---------------------------------------------------------|
-| subprocess | Directories under `~/.aaiclick` (`AAICLICK_LOCAL_ROOT`) |
-| docker     | Host directories bind-mounted into the container        |
-| kubernetes | PersistentVolumeClaims mounted into the Pod             |
+**When to revisit**: when a deployment's global cache fills its volume, or a
+task corrupts a cache entry another task is writing.
 
-Open points: how a task names the paths (env vars vs. a helper), concurrent
-writers to one global entry, eviction and size limits, and ReadWriteMany
-storage or node affinity on Kubernetes.
+## Java Cache Parameter
 
-**When to revisit**: when an example project or user job runs a container task
-with a large download it should not repeat.
+A jvm task reads its cache folders from `AAICLICK_CACHE_GLOBAL_DIR` and
+`AAICLICK_CACHE_JOB_DIR`; the Java SDK has no typed parameter like Python's
+`GlobalCache`.
+
+**When to revisit**: when a jvm task uses a cache directory.
 
 ## Protect Upstream Outputs on Re-run
 
