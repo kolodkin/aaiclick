@@ -33,8 +33,9 @@ async def nearest(
 | `scope`    | `None`     | Lifetime of a named result; must be `None` when `name` is `None`.                                                |
 
 <!-- req: nearest-arguments -->
-`on` missing or not a float vector on either side, `k` out of range, or an unknown `metric` raise
-`ValueError` before any SQL runs.
+`on` missing or not a float vector on either side, `k` out of range, an unknown `metric`, a query
+side with no column besides the vector, or a carried column starting with `__` raise `ValueError`
+before any SQL runs.
 
 ```python
 questions = await create_object_from_value({"q": ["q1", "q2"], "vec": [[1.0, 0.0], [0.0, 1.0]]})
@@ -79,8 +80,8 @@ Vectors of different lengths fail with ClickHouse's `SIZES_OF_ARRAYS_DONT_MATCH`
 <!-- req: nearest-self-search -->
 `objs.nearest(on="vec", k=5)` searches the same Object and skips each row's match with itself; an
 identical duplicate row is still a neighbour at distance 0. Every column then exists on both
-sides, so `suffixes` defaults to `True` (`title_l`, `title_r`). A View with `limit` / `offset` needs an
-`order_by`, and every column must be sortable (no `Map`).
+sides, so `suffixes` defaults to `True` (`title_l`, `title_r`). A View with `limit` / `offset` is copied
+first so both sides see the same rows, and every column must be sortable (no `Map`).
 
 ```python
 movies = await create_object_from_value({"title": ["A", "B", "C"], "vec": [[1.0, 0.0], [0.9, 0.1], [0.0, 1.0]]})

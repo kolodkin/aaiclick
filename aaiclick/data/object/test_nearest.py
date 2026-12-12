@@ -94,10 +94,10 @@ async def test_nearest_self_search_skips_own_row(ctx):
 
 
 # req: user_guide/object/nearest/nearest-self-search
-async def test_nearest_self_search_on_unordered_limit_raises(ctx):
-    movies = await create_object_from_value({"title": ["A", "B"], "vec": [[1.0, 0.0], [0.0, 1.0]]})
-    with pytest.raises(ValueError, match="needs an explicit order_by"):
-        await movies.view(limit=1).nearest(on="vec")
+async def test_nearest_self_search_on_limited_view(ctx):
+    movies = await create_object_from_value({"title": ["A", "B", "C"], "vec": [[1.0, 0.0], [0.9, 0.1], [0.0, 1.0]]})
+    nn = await movies.view(order_by="title", limit=2).nearest(on="vec", k=5)
+    assert [(r["title_l"], r["title_r"]) for r in await _records(nn, "title_l")] == [("A", "B"), ("B", "A")]
 
 
 # req: user_guide/object/nearest/nearest-self-search
@@ -105,6 +105,20 @@ async def test_nearest_explicit_same_object_finds_itself(ctx):
     movies = await create_object_from_value({"title": ["A", "B"], "vec": [[1.0, 0.0], [0.0, 1.0]]})
     nn = await movies.nearest(movies, on="vec", k=1, suffixes=True)
     assert [(r["title_l"], r["title_r"]) for r in await _records(nn, "title_l")] == [("A", "A"), ("B", "B")]
+
+
+# req: user_guide/object/nearest/nearest-arguments
+@pytest.mark.parametrize(
+    "query, match",
+    [
+        pytest.param({"vec": [[1.0, 0.0]]}, "needs a column besides", id="vector-only-query"),
+        pytest.param({"__n": ["x"], "vec": [[1.0, 0.0]]}, "start with '__'", id="internal-name"),
+    ],
+)
+async def test_nearest_query_column_errors(ctx, query, match):
+    docs = await create_object_from_value(DOCS)
+    with pytest.raises(ValueError, match=match):
+        await (await create_object_from_value(query)).nearest(docs, on="vec")
 
 
 async def test_nearest_view_narrows_candidates(ctx):
@@ -123,6 +137,7 @@ async def test_nearest_view_narrows_candidates(ctx):
         pytest.param({"on": "doc"}, "must be Array", id="not-a-vector"),
         pytest.param({"on": "vec", "k": 0}, "k must be", id="k-zero"),
         pytest.param({"on": "vec", "k": 10**8}, "k must be", id="k-too-large"),
+        pytest.param({"on": "vec", "k": True}, "k must be", id="k-bool"),
         pytest.param({"on": "vec", "metric": "dot"}, "unknown metric", id="unknown-metric"),
     ],
 )

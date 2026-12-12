@@ -41,7 +41,10 @@ def _payload_columns(columns: dict[str, ColumnInfo], on: str, side: str) -> dict
         raise ValueError(f"nearest: vector column {on!r} not found in {side} columns {sorted(columns)}")
     if col.array != 1 or col.nullable or col.type not in VECTOR_ELEMENT_TYPES:
         raise ValueError(f"nearest: {side} column {on!r} must be Array(Float32) or Array(Float64), got {col.ch_type()}")
-    return {name: info for name, info in columns.items() if name not in (on, AAI_ID_COLUMN)}
+    carried = {name: info for name, info in columns.items() if name not in (on, AAI_ID_COLUMN)}
+    if internal := sorted(name for name in carried if name.startswith("__")):
+        raise ValueError(f"nearest: {side} columns {internal} start with '__', reserved for the query; rename first")
+    return carried
 
 
 def build_nearest_schema(
@@ -109,13 +112,15 @@ async def nearest_objects_db(
     if metric not in METRIC_FUNCTIONS:
         raise ValueError(f"nearest: unknown metric={metric!r}; expected one of {sorted(METRIC_FUNCTIONS)}")
     try:
-        k = operator.index(k)  # accepts NumPy integers
+        k = 0 if isinstance(k, bool) else operator.index(k)  # accepts NumPy integers
     except TypeError:
         k = 0
     if not 1 <= k <= MAX_K:
         raise ValueError(f"nearest: k must be an integer between 1 and {MAX_K}")
 
     left_cols = _payload_columns(query.columns, on, "query")
+    if not left_cols:
+        raise ValueError(f"nearest: the query side needs a column besides {on!r} to tell its rows apart")
     if other is None:
         right_cols = left_cols
         suffixes = True if suffixes is None else suffixes

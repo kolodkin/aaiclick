@@ -1195,13 +1195,14 @@ class Object:
                 ``rank`` / ``distance``.
         """
         self.checkstale()
+        query = self
         if other is not None:
             other.checkstale()
-        elif (self.limit, self.offset, self.limit_by) != (None, None, None) and self._explicit_order_by is None:
-            # Self search reads the rows twice; an unordered LIMIT may pick different rows each time.
-            raise ValueError("nearest: self search on a View with limit / offset needs an explicit order_by")
+        elif (self.limit, self.offset, self.limit_by) != (None, None, None):
+            # Self search reads the rows twice; a LIMIT may pick different rows each time, so fix them first.
+            query = await self.copy()
         return await nearest_module.nearest_objects_db(
-            self._get_ingest_query_info(),
+            query._get_ingest_query_info(),
             other._get_ingest_query_info() if other is not None else None,
             on=on,
             k=k,
@@ -2132,7 +2133,7 @@ class Object:
         if isinstance(col_b, str):
             b_sql, name = quote_identifier(col_b), alias or f"{col_a}_{col_b}_{suffix}"
         else:
-            if not col_b:
+            if len(col_b) == 0:
                 raise ValueError(f"with_{suffix}_distance: the constant vector must not be empty")
             b_sql, name = "[" + ", ".join(repr(float(v)) for v in col_b) + "]", alias or f"{col_a}_{suffix}"
         expr = f"CAST({func}({quote_identifier(col_a)}, {b_sql}) AS Float64)"

@@ -374,3 +374,10 @@ async def test_distance_helpers(ctx, helper, col_b, expected_col, expected):
     obj = await create_object_from_value({"a": [[3.0, 4.0], [1.0, 0.0]], "b": [[6.0, 8.0], [0.0, 1.0]]})
     result = await helper(obj, "a", col_b).data()
     assert result[expected_col] == pytest.approx(expected)
+
+
+# req: user_guide/object/views/domain-helpers
+async def test_distance_helper_empty_constant_raises(ctx):
+    obj = await create_object_from_value({"a": [[3.0, 4.0]]})
+    with pytest.raises(ValueError, match="must not be empty"):
+        obj.with_l2_distance("a", [])
