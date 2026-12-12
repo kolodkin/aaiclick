@@ -27,8 +27,6 @@ CLASS_NAMES = [
     "SeaLake",
 ]
 
-MODEL_FILE = "model.npz"
-
 CLIP_MODEL = "openai/clip-vit-base-patch32"
 EMBED_BATCH_SIZE = 128
 

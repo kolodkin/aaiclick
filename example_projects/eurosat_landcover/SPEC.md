@@ -17,8 +17,8 @@ load_dataset ─► select_train ─► select_infer ─► needed_tiles ─┬�
 | `needed_tiles`    | ClickHouse    | Filenames to embed: training sample, test split, inference sample                                |
 | `embed_part`      | Python (CPU)  | CLIP-embeds the needed tiles where `cityHash64(filename, 2) % embed_chunks` is its chunk         |
 | `collect_vectors` | ClickHouse    | Concats the chunks into `vectors`                                                                |
-| `train`           | Python (CPU)  | Fits logistic regression on the training vectors; writes `model.npz` to the job cache            |
-| `predict`         | Python (CPU)  | Loads `model.npz`; one prediction row per tile and role (`test`, `infer`)                        |
+| `train`           | Python (CPU)  | Fits logistic regression on the training vectors; writes a 10-row `model` Object                 |
+| `predict`         | Python (CPU)  | Reads `model`; one prediction     row per tile and role (`test`, `infer`)                        |
 | `generate_report` | ClickHouse    | Accuracy, per-class precision and recall, confused pairs and label errors via `group_by`, `join` |
 
 # Why logistic regression in Python
@@ -56,20 +56,27 @@ the vector column.
 Each chunk loads CLIP in its own process. On one machine the workers share its cores:
 `eurosat_landcover.sh` sets `OMP_NUM_THREADS` to cores ÷ `WORKERS`, without which four tasks on
 four cores ran over four times slower than one. Chunks add little speed on a single machine; they
-pay off when the workers run on several. Across machines, `train` and `predict` must see one job cache: point every
-worker's `AAICLICK_CACHE_DIR` at a shared folder.
+pay off when the workers run on several.
 
-# Why the model is a file in the job cache
+# Why the CLIP weights are in the global cache
 
-`train` and `predict` are separate tasks so inference runs without refitting. The model is 10
-classes × 512 weights plus intercepts, saved as raw arrays in `JobCache("model")` and loaded with
-`allow_pickle=False`: every task of a deployment can write the cache, so nothing loaded from it
-may run code. `train` asserts that the arrays alone reproduce scikit-learn's probabilities. The
-folder goes with the job, and spans machines only where an operator mounts a cache volume; a
-10-row ClickHouse Object would work everywhere, but would not show the cache between tasks.
+The ~600 MB of CLIP weights are the same for every chunk and every job, and they are files that
+`from_pretrained` reads, not data to query. `embed_part` loads them from `GlobalCache("clip")`
+(`cache_dir=cache.path`), so the first task on a machine downloads them and every later chunk and
+job reads them from disk. A job-scoped cache would be removed after each job and download them
+again on every run. Tasks that start cold at the same time rely on Hugging Face's own download lock.
+
+# Why the model is a ClickHouse Object
+
+`train` and `predict` are separate tasks so inference runs without refitting. The model is one
+row per class — `label`, 512 `weights`, `bias` — in a job-scoped `model` Object, so `predict`
+runs on any worker that reaches ClickHouse, with no shared folder between hosts, and the model
+shows in lineage like every other result. `train` asserts that these numbers alone reproduce
+scikit-learn's probabilities. A job-cache file would suit a large opaque model, such as a
+fine-tuned network; this one fits a table.
 
 # Reading the images
 
-PNG bytes stay in ClickHouse until `embed` reads them as `base64Encode(image.bytes)`: `.data()`
+PNG bytes stay in ClickHouse until `embed_part` reads them as `base64Encode(image.bytes)`: `.data()`
 returns `String` columns as text, so raw bytes would not decode. See "Binary-Safe Object Data" in
 `docs/designs/future.md`.

@@ -10,7 +10,7 @@ work, Python does the two steps SQL does badly.
   tasks, weights in the global clip cache, PNG bytes read as base64)
 - Vector Storage (embeddings as Array(Float32) columns in ClickHouse)
 - Training and Inference as separate tasks (scikit-learn logistic regression;
-  the model handed over as raw arrays in the job cache)
+  the model handed over as a 10-row Object)
 - SQL-side Evaluation (accuracy, confusion and label-error candidates via
   group_by / join)
 
@@ -35,7 +35,7 @@ from transformers import CLIPModel, CLIPProcessor
 from aaiclick import ORIENT_DICT, create_object_from_url, create_object_from_value
 from aaiclick.data.models import Computed, FieldSpec
 from aaiclick.data.object import Object
-from aaiclick.orchestration import GlobalCache, JobCache, job, task
+from aaiclick.orchestration import GlobalCache, job, task
 
 from .constants import (
     CLASS_NAMES,
@@ -43,7 +43,6 @@ from .constants import (
     EMBED_BATCH_SIZE,
     MAX_EMBED_CHUNKS,
     MAX_TRAIN_PER_CLASS,
-    MODEL_FILE,
     REDIRECTS,
     ROLE_INFER,
     ROLE_TEST,
@@ -200,47 +199,39 @@ async def collect_vectors(parts: list[Object]) -> Object:
 
 
 @task
-async def train(vectors: Object, train_sample: Object, cache: JobCache = JobCache("model")) -> str:
-    """Fit logistic regression on the training vectors; save it to the job cache.
+async def train(vectors: Object, train_sample: Object) -> Object:
+    """Fit logistic regression on the training vectors; store it as a ``model`` Object.
 
     The classifier is the second step SQL does badly: 5,130 weights fitted in
-    seconds. It is saved as raw arrays (``classes``, ``coef``, ``intercept``),
-    not a pickle: every task of the deployment can write the cache, so
-    ``predict`` loads nothing that could run code. Returns the file name, so
-    ``predict`` waits for it.
+    seconds. It is stored as one row per class (``label``, ``weights``,
+    ``bias``), so ``predict`` can run on any worker that reaches ClickHouse.
     """
     trained = vectors.with_isin("filename", train_sample["filename"], alias="trained").view(where="trained = 1")
     rows = await _rows(trained, ["label", "embedding"])
     x, y = np.array(rows["embedding"], dtype=np.float32), np.array(rows["label"])
     classifier = LogisticRegression(max_iter=3000, C=10).fit(x, y)
-    # The saved arrays alone must give the estimator's own probabilities.
+    # The stored rows alone must give the estimator's own probabilities.
     assert np.allclose(
         _probabilities(x, classifier.coef_, classifier.intercept_), classifier.predict_proba(x), atol=1e-6
     )
-
-    partial = cache.path / f"{MODEL_FILE}.partial.npz"
-    np.savez(partial, classes=classifier.classes_, coef=classifier.coef_, intercept=classifier.intercept_)
-    partial.rename(cache.path / MODEL_FILE)
-    return MODEL_FILE
+    model = {
+        "label": classifier.classes_.tolist(),
+        "weights": classifier.coef_.tolist(),
+        "bias": classifier.intercept_.tolist(),
+    }
+    return await create_object_from_value(model, name="model", scope="job")
 
 
 @task
-async def predict(
-    vectors: Object, infer_sample: Object, model_file: str, cache: JobCache = JobCache("model")
-) -> Object:
-    """Score the test split and the inference sample with the saved model.
+async def predict(vectors: Object, infer_sample: Object, model: Object) -> Object:
+    """Score the test split and the inference sample with the stored model.
 
     One row per tile and role: a test tile that is also in the inference
     sample gets a row for each.
     """
-    path = cache.path / model_file
-    if not path.exists():
-        raise FileNotFoundError(
-            f"{path} not found: train wrote it on another worker host, or the job cache is gone. "
-            "Workers on several hosts need AAICLICK_CACHE_DIR on a shared folder; re-run the job."
-        )
-    with np.load(path, allow_pickle=False) as saved:
-        classes, coef, intercept = saved["classes"], saved["coef"], saved["intercept"]
+    stored = await model.view(order_by="label").data(orient=ORIENT_DICT)
+    classes = np.array(stored["label"])
+    coef, intercept = np.array(stored["weights"]), np.array(stored["bias"])
 
     inferred = vectors.with_isin("filename", infer_sample["filename"], alias="inferred")
     roles: dict[Role, Object] = {
@@ -294,8 +285,8 @@ def eurosat_landcover_pipeline(
     needed = needed_tiles(dataset=dataset, train_sample=train_sample, infer_sample=infer_sample)
     parts = [embed_part(dataset=dataset, needed=needed, chunk=i, chunks=embed_chunks) for i in range(embed_chunks)]
     vectors = collect_vectors(parts=parts)
-    model_file = train(vectors=vectors, train_sample=train_sample)
-    predictions = predict(vectors=vectors, infer_sample=infer_sample, model_file=model_file)
+    model = train(vectors=vectors, train_sample=train_sample)
+    predictions = predict(vectors=vectors, infer_sample=infer_sample, model=model)
     return generate_report(
         train_sample=train_sample,
         vectors=vectors,
