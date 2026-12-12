@@ -23,7 +23,8 @@ FROM (
 ```
 
 - `__aai_row` numbers query rows because `aai_id` is optional; any unique numbering works here.
-- The tuple sorts by distance, then by the carried `other` columns — the deterministic tie rule.
+- The tuple sorts by distance, then by the carried `other` columns, which gives the
+  [tie rule](../user_guide/object/nearest.md#result).
 - Result columns and collisions come from `build_join_schema` with `how="cross"`.
 
 <!-- req: self-search-row-identity -->
@@ -45,8 +46,6 @@ all variants return identical neighbours:
 | `other` as one array, `arrayPartialSort` per query row           | —      | 12 GB at 2k rows |
 | NumPy: normalize, matmul, `argpartition`                         | 0.25 s | —                |
 
-- **`groupArraySorted`**: holds `k` neighbours per query row, not every pair; `LIMIT k BY` sorts all pairs.
+- **`groupArraySorted` over `LIMIT k BY`**: `LIMIT k BY` sorts all `|Q| × |R|` pairs.
 - **Distance math dominates**: the cross join alone is 0.1 s; the 27M distances 16.5–19.7 s for
   any of `cosineDistance`, `L2Distance`, `dotProduct`.
-- **No vector similarity index**: it serves `ORDER BY dist(vec, <constant>) LIMIT k` — one query
-  vector per statement, approximate — not a per-row join.
