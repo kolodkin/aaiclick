@@ -4,33 +4,31 @@ Nearest Neighbours
 # nearest()
 
 For each row, finds the `k` rows of another Object whose vector column is closest — exact
-k-nearest-neighbour search for retrieval, recommendation, entity matching, or classifying by the
-labels of the closest examples.
+k-nearest-neighbour search.
+
+| Use case               | `self`           | `other`           | Then                              |
+|------------------------|------------------|-------------------|-----------------------------------|
+| Retrieval / RAG        | questions        | document chunks   | feed the top `k` chunks to an LLM |
+| Recommendation         | users            | items             | show the top `k` items            |
+| Entity matching        | new records      | known records     | link when `distance` is small     |
+| Classification by vote | unlabelled items | labelled examples | `group_by` the item and label     |
+| Similar items          | items            | omitted           | see [Self search](#self-search)   |
 
 ```python
 async def nearest(
     self,
     other: Object | None = None,
     *,
-    on: str,
-    k: int = 5,
+    on: str,                                   # Array(Float32) or Array(Float64), same name on both sides
+    k: int = 5,                                # 1 to 16,777,215
     metric: Literal["cosine", "l2"] = "cosine",
-    suffixes: tuple[str, str] | bool | None = None,
+    suffixes: tuple[str, str] | bool | None = None,  # column collisions, as in join()
     name: str | None = None,
     scope: Literal["temp_named", "job", "global"] | None = None,
 ) -> Object
 ```
 
-| Argument   | Default    | Purpose                                                                                                          |
-|------------|------------|------------------------------------------------------------------------------------------------------------------|
-| `self`     | —          | Query rows; each gets its own `k` neighbours. A View's `where` / `limit` pick which rows are queried.             |
-| `other`    | `None`     | Object or View searched for neighbours. A View's `where` narrows the candidates. `None` searches `self`.         |
-| `on`       | required   | Vector column, `Array(Float32)` or `Array(Float64)`, under this name on both sides. Rename first if names differ. |
-| `k`        | `5`        | Neighbours kept per row, 1 to 16,777,215.                                                                        |
-| `metric`   | `"cosine"` | `"cosine"`: `1 - cos θ`, 0 = same direction. `"l2"`: Euclidean distance. Smaller is closer.                      |
-| `suffixes` | `None`     | Non-vector column collisions, as in [`join()`](join.md#column-semantics).                                        |
-| `name`     | `None`     | Optional result table name, as in `join()`.                                                                      |
-| `scope`    | `None`     | Lifetime of a named result; must be `None` when `name` is `None`.                                                |
+Either side may be a View: its `where` / `limit` pick the query rows or the candidates.
 
 <!-- req: nearest-arguments -->
 `on` missing or not a float vector on either side, `k` out of range, an unknown `metric`, a query
