@@ -22,7 +22,8 @@ would otherwise dominate build time:
   `ubuntu-24.04-arm` runner. Each leg serves the wheel artifact from a local
   pypiserver, builds the three images natively in FROM order (the base
   through `.github/actions/build-base-image`), and pushes per-arch digests to
-  GHCR.
+  GHCR. Each image is pushed before the next builds FROM it: the build
+  resolves its base on GHCR, where a retried version's old tag would win.
 - A merge job (matrix over the three images) assembles each multi-arch
   `vX.Y.Z-rc` manifest with `docker buildx imagetools create`.
 
