@@ -36,8 +36,10 @@ from aaiclick.data.object import Object
 from aaiclick.orchestration import GlobalCache, job, task
 
 from .constants import (
+    CLASS_NAMES,
     CLIP_MODEL,
     EMBED_BATCH_SIZE,
+    MAX_EMBED_CHUNKS,
     MAX_TRAIN_PER_CLASS,
     REDIRECTS,
     ROLE_INFER,
@@ -49,18 +51,25 @@ from .constants import (
 from .report import generate_report
 
 
-def _validate(train_per_class: int, infer_tiles: int | Literal["all"]) -> int | None:
+def _check_int(name: str, value: object, upper: int) -> None:
+    """Raise ``ValueError`` unless ``value`` is an int (not a bool) in ``1..upper``."""
+    if isinstance(value, bool) or not isinstance(value, int) or not (1 <= value <= upper):
+        raise ValueError(f"{name} must be an integer in 1–{upper:,}, got {value!r}")
+
+
+def _validate(train_per_class: int, infer_tiles: int | Literal["all"], embed_chunks: int) -> int | None:
     """Check the job params; return the inference row limit (``None`` for ``"all"``)."""
-    if (
-        isinstance(train_per_class, bool)
-        or not isinstance(train_per_class, int)
-        or not (1 <= train_per_class <= MAX_TRAIN_PER_CLASS)
-    ):
-        raise ValueError(f"train_per_class must be an integer in 1–{MAX_TRAIN_PER_CLASS:,}, got {train_per_class!r}")
+    _check_int("train_per_class", train_per_class, MAX_TRAIN_PER_CLASS)
+    _check_int("embed_chunks", embed_chunks, MAX_EMBED_CHUNKS)
     if infer_tiles == "all":
         return None
-    if isinstance(infer_tiles, bool) or not isinstance(infer_tiles, int) or not (1 <= infer_tiles <= TOTAL_TILES):
-        raise ValueError(f'infer_tiles must be an integer in 1–{TOTAL_TILES:,} or "all", got {infer_tiles!r}')
+    # Inference never sees a training tile, so the training sample is off the top.
+    untrained = TOTAL_TILES - len(CLASS_NAMES) * train_per_class
+    if isinstance(infer_tiles, bool) or not isinstance(infer_tiles, int) or not (1 <= infer_tiles <= untrained):
+        raise ValueError(
+            f'infer_tiles must be an integer in 1–{untrained:,} (tiles not used for training) or "all", '
+            f"got {infer_tiles!r}"
+        )
     return infer_tiles
 
 
@@ -135,50 +144,63 @@ async def select_train(dataset: Object, train_per_class: int) -> Object:
 
 
 @task
-async def select_infer(dataset: Object, infer_tiles: int | None) -> Object:
-    """A deterministic sample of the whole dataset to infer labels for (every tile when ``None``)."""
-    sample = dataset[_ID_COLUMNS].view(order_by="cityHash64(filename, 1)", limit=infer_tiles)
+async def select_infer(dataset: Object, train_sample: Object, infer_tiles: int | None) -> Object:
+    """A deterministic sample of the tiles not used for training (all of them when ``None``)."""
+    untrained = dataset.with_isin("filename", train_sample["filename"], alias="trained").view(where="trained = 0")
+    sample = untrained[_ID_COLUMNS].view(order_by="cityHash64(filename, 1)", limit=infer_tiles)
     return await sample.copy(name="infer_sample", scope="job")
 
 
 @task
-async def embed(
-    dataset: Object, train_sample: Object, infer_sample: Object, cache: GlobalCache = GlobalCache("clip")
-) -> Object:
-    """CLIP vectors for every tile the run needs, each tile embedded once.
-
-    The needed tiles — training sample, test split and inference sample — are
-    read straight from ``dataset`` with a filename ``IN`` filter, so the PNG
-    bytes are never copied and each tile comes out once. This is the one step
-    where pixels leave ClickHouse: PNG bytes come out base64-encoded (the
-    Object API returns String columns as text, so raw binary would not decode),
-    Pillow decodes them, and CLIP runs on CPU in batches. The weights live in
-    the global ``clip`` cache, so later runs and jobs skip the download.
-    """
-    needed = await train_sample["filename"].concat(
-        dataset.view(where="split = 'test'")["filename"], infer_sample["filename"]
+async def needed_tiles(dataset: Object, train_sample: Object, infer_sample: Object) -> Object:
+    """Filenames to embed: training sample, test split and inference sample (a tile may repeat)."""
+    return await train_sample["filename"].concat(
+        dataset.view(where="split = 'test'")["filename"], infer_sample["filename"], name="needed", scope="job"
     )
-    unique = (
+
+
+@task
+async def embed_part(
+    dataset: Object, needed: Object, chunk: int, chunks: int, cache: GlobalCache = GlobalCache("clip")
+) -> Object:
+    """CLIP vectors for this chunk's share of the needed tiles, each tile embedded once.
+
+    A tile belongs to chunk ``cityHash64(filename, 2) % chunks``, so the chunks
+    are disjoint and together cover every needed tile. The tiles are read
+    straight from ``dataset`` with a filename ``IN`` filter, so the PNG bytes
+    are never copied. This is the one step where pixels leave ClickHouse: PNG
+    bytes come out base64-encoded (the Object API returns String columns as
+    text, so raw binary would not decode), Pillow decodes them, and CLIP runs
+    on CPU in batches. The weights live in the global ``clip`` cache, so later
+    chunks, runs and jobs skip the download.
+    """
+    tiles = (
         dataset.with_isin("filename", needed, alias="needed")
-        .view(where="needed = 1")
+        .view(where=f"needed = 1 AND cityHash64(filename, 2) % {chunks} = {chunk}", order_by="filename")
         .with_columns({"png_b64": Computed("String", "base64Encode(image.bytes)")})
     )
+    # The chunk is the memory bound: raise embed_chunks to hold fewer images at once.
+    rows = await tiles[["filename", "split", "label", "png_b64"]].data(orient=ORIENT_DICT)
 
     model = CLIPModel.from_pretrained(CLIP_MODEL, cache_dir=cache.path).eval()
     processor = CLIPProcessor.from_pretrained(CLIP_MODEL, cache_dir=cache.path)
-    columns: dict[str, list] = {"filename": [], "split": [], "label": [], "embedding": []}
     started = time.perf_counter()
-    async for page in _pages(unique, ["filename", "split", "label", "png_b64"]):
-        images = [Image.open(io.BytesIO(base64.b64decode(b))).convert("RGB") for b in page["png_b64"]]
-        for i in range(0, len(images), EMBED_BATCH_SIZE):
-            columns["embedding"].extend(_image_vectors(model, processor, images[i : i + EMBED_BATCH_SIZE]).tolist())
-        for col in ("filename", "split", "label"):
-            columns[col].extend(page[col])
-    print(f"Embedded {len(columns['filename']):,} tiles in {time.perf_counter() - started:.0f}s ({CLIP_MODEL})")
+    images = [Image.open(io.BytesIO(base64.b64decode(b))).convert("RGB") for b in rows.pop("png_b64")]
+    rows["embedding"] = [
+        vec
+        for i in range(0, len(images), EMBED_BATCH_SIZE)
+        for vec in _image_vectors(model, processor, images[i : i + EMBED_BATCH_SIZE]).tolist()
+    ]
+    print(f"Embedded {len(images):,} tiles in {time.perf_counter() - started:.0f}s (chunk {chunk + 1}/{chunks})")
+    return await create_object_from_value(rows, fields={"embedding": FieldSpec(type="Float32")})
 
-    return await create_object_from_value(
-        columns, name="vectors", scope="job", fields={"embedding": FieldSpec(type="Float32")}
-    )
+
+@task
+async def collect_vectors(parts: list[Object]) -> Object:
+    """All chunks' vectors in one ``vectors`` Object."""
+    if len(parts) == 1:
+        return await parts[0].copy(name="vectors", scope="job")
+    return await parts[0].concat(*parts[1:], name="vectors", scope="job")
 
 
 @task
@@ -226,27 +248,37 @@ async def train_and_predict(vectors: Object, train_sample: Object, infer_sample:
 def eurosat_landcover_pipeline(
     train_per_class: int = 100,
     infer_tiles: int | Literal["all"] = 5000,
+    embed_chunks: int = 4,
 ):
     """
     EuroSAT Land-Cover Pipeline.
 
     Trains logistic regression on CLIP vectors of ``train_per_class`` tiles per
     class, measures accuracy on the official test split, and infers labels for
-    ``infer_tiles`` tiles of the whole dataset (``"all"`` for every tile).
+    ``infer_tiles`` tiles the model was not trained on (``"all"`` for every
+    one). CLIP embedding, the slow step, runs as ``embed_chunks`` parallel tasks.
 
     Params are checked here, when the job is created, so a bad value fails in
     seconds rather than after the downloads.
 
     Args:
         train_per_class: Training tiles per class from the train split (1–1,195).
-        infer_tiles: Tiles to infer labels for (1–27,000), or ``"all"``.
+        infer_tiles: Tiles to infer labels for (1 to 27,000 minus the training
+            tiles), or ``"all"``.
+        embed_chunks: Parallel embed tasks (1–32).
     """
-    infer_limit = _validate(train_per_class, infer_tiles)
+    infer_limit = _validate(train_per_class, infer_tiles, embed_chunks)
     dataset = load_dataset()
     train_sample = select_train(dataset=dataset, train_per_class=train_per_class)
-    infer_sample = select_infer(dataset=dataset, infer_tiles=infer_limit)
-    vectors = embed(dataset=dataset, train_sample=train_sample, infer_sample=infer_sample)
+    infer_sample = select_infer(dataset=dataset, train_sample=train_sample, infer_tiles=infer_limit)
+    needed = needed_tiles(dataset=dataset, train_sample=train_sample, infer_sample=infer_sample)
+    parts = [embed_part(dataset=dataset, needed=needed, chunk=i, chunks=embed_chunks) for i in range(embed_chunks)]
+    vectors = collect_vectors(parts=parts)
     predictions = train_and_predict(vectors=vectors, train_sample=train_sample, infer_sample=infer_sample)
     return generate_report(
-        train_sample=train_sample, vectors=vectors, predictions=predictions, train_per_class=train_per_class
+        train_sample=train_sample,
+        vectors=vectors,
+        predictions=predictions,
+        train_per_class=train_per_class,
+        embed_chunks=embed_chunks,
     )
