@@ -10,7 +10,7 @@ in exactly one [deployment mode](deployment.md#deployment-modes):
 | Basic Worker       | Distributed |
 | chdb Benchmark     | Local       |
 | Cyber Threat Feeds | Local       |
-| EuroSAT Land-Cover | Local       |
+| EuroSAT Land-Cover | Distributed |
 | Movie Plot RAG     | Local       |
 | NYC Taxi Pipeline  | Distributed |
 
