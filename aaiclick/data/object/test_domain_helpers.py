@@ -353,3 +353,31 @@ async def test_with_bucket_group_by(ctx):
     assert pairs[0] == 150  # scores 5, 8
     assert pairs[1] == 350  # scores 15, 12
     assert pairs[2] == 550  # scores 25, 22
+
+
+# =============================================================================
+# Vector distances: with_cosine_distance, with_l2_distance
+# =============================================================================
+
+
+# req: user_guide/object/views/domain-helpers
+@pytest.mark.parametrize(
+    "helper, col_b, expected_col, expected",
+    [
+        pytest.param(Object.with_cosine_distance, "b", "a_b_cosine", [0.0, 1.0], id="cosine-columns"),
+        pytest.param(Object.with_l2_distance, "b", "a_b_l2", [5.0, math.sqrt(2)], id="l2-columns"),
+        pytest.param(Object.with_cosine_distance, [0.0, 1.0], "a_cosine", [0.2, 1.0], id="cosine-constant"),
+        pytest.param(Object.with_l2_distance, [0.0, 0.0], "a_l2", [5.0, 1.0], id="l2-constant"),
+    ],
+)
+async def test_distance_helpers(ctx, helper, col_b, expected_col, expected):
+    obj = await create_object_from_value({"a": [[3.0, 4.0], [1.0, 0.0]], "b": [[6.0, 8.0], [0.0, 1.0]]})
+    result = await helper(obj, "a", col_b).data()
+    assert result[expected_col] == pytest.approx(expected)
+
+
+# req: user_guide/object/views/domain-helpers
+async def test_distance_helper_empty_constant_raises(ctx):
+    obj = await create_object_from_value({"a": [[3.0, 4.0]]})
+    with pytest.raises(ValueError, match="must not be empty"):
+        obj.with_l2_distance("a", [])
