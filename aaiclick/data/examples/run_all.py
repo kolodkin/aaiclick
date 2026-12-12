@@ -11,6 +11,7 @@ from .dict_selectors import amain as selectors_example
 from .explode import amain as explode_example
 from .group_by import amain as group_by_example
 from .isin import amain as isin_example
+from .nearest import amain as nearest_example
 from .nested_arrays import amain as nested_arrays_example
 from .nullable import amain as nullable_example
 from .order_by import amain as order_by_example
@@ -30,6 +31,7 @@ EXAMPLES = [
     ("Group By", group_by_example),
     ("Isin", isin_example),
     ("Join", basic_join_example),
+    ("Nearest", nearest_example),
     ("Nullable Columns", nullable_example),
     ("Dict Selectors", selectors_example),
     ("Aggregation Table", aggregation_table_example),

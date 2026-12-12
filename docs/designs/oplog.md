@@ -32,6 +32,7 @@ enqueues the `table_registry` row the same way.
 | Aggregations, `nunique`, `group_by` | `"sum"`, `"group_by"`, … | `{"source": ...}`                                            |
 | `isin`                              | `"isin"`                 | `{"source": ..., "other": ...}`                              |
 | `join`                              | `"join"`                 | `left`, `right`, `left_on`, `right_on`, `how`                |
+| `nearest`                           | `"nearest"`              | `left`, `right`, `on`, `k`, `metric`                         |
 | `concat`                            | `"concat"`               | `{"source_0": ..., "source_1": ..., ...}`                    |
 | `insert`                            | `"insert"`               | `{"source": ..., "target": ...}`                             |
 | `copy()`                            | `"copy"`                 | `{"source": ...}`                                            |
