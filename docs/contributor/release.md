@@ -22,7 +22,8 @@ would otherwise dominate build time:
   `ubuntu-24.04-arm` runner. Each leg serves the wheel artifact from a local
   pypiserver, builds the three images natively in FROM order (the base
   through `.github/actions/build-base-image`), and pushes per-arch digests to
-  GHCR.
+  GHCR. Each image is pushed before the next builds FROM it: the build
+  resolves its base on GHCR, where a retried version's old tag would win.
 - A merge job (matrix over the three images) assembles each multi-arch
   `vX.Y.Z-rc` manifest with `docker buildx imagetools create`.
 
@@ -53,16 +54,6 @@ success; failed releases keep them for debugging.
 After `promote-images`, so the chart never names an image tag that does not
 exist yet: `helm package deploy/helm/aaiclick --version X.Y.Z --app-version
 vX.Y.Z`, then `helm push` to `oci://ghcr.io/kolodkin/charts`.
-
-## Failed release
-
-Until 1.x, a failed release is not retried: release the next patch version.
-A version that failed partway may stay broken (e.g. the `aaiclick` meta
-package on PyPI pinning an `aaiclick-client` that never uploaded).
-
-A retry is unsafe: the derived images build `FROM` the base `-rc-<arch>` tag
-resolved on GHCR, where the failed attempt's tag still points at the old
-build.
 
 # Java publishing
 
