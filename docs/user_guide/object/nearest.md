@@ -102,7 +102,7 @@ itself at rank 1.
   statements.
 - **No approximate search**: ClickHouse's vector similarity index serves one constant query
   vector per statement, not a per-row join.
-- **Self search copies `self`** once into a temporary table.
+- **Self search sorts `self`** once to tell rows apart, so every column must be sortable (no `Map`).
 
 For heavy workloads, run NumPy or FAISS in a Python task on the vectors.
 

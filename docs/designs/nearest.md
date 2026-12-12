@@ -22,15 +22,15 @@ FROM (
 ) ARRAY JOIN __top AS __n, arrayEnumerate(__top) AS __rank
 ```
 
-- `__aai_row` numbers query rows because `aai_id` is optional.
+- `__aai_row` numbers query rows because `aai_id` is optional; any unique numbering works here.
 - The tuple sorts by distance, then by the carried `other` columns — the deterministic tie rule.
 - Result columns and collisions come from `build_join_schema` with `how="cross"`.
 
-<!-- req: self-search-temp-table -->
-Self search (`other=None`) first copies `self` into a Memory temp table with `__aai_row`, then
-joins it with itself and drops pairs with equal `__aai_row`: a Memory table has no row id stable
-across two reads. The oplog records the same SQL over the live source (`emit_result`'s `oplog_sql`);
-it numbers each side on its own read, so it describes the operation but is not replay-stable.
+<!-- req: self-search-row-identity -->
+Self search (`other=None`) reads `self` on both sides and drops pairs with equal `__aai_row`. Read
+order differs between two reads, so both sides number rows by value —
+`row_number() OVER (ORDER BY <every column>)` — which depends only on the data. Identical rows
+get interchangeable numbers. The statement that runs is the one the oplog records.
 
 # Why
 

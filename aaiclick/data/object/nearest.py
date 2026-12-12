@@ -13,8 +13,6 @@ from __future__ import annotations
 from functools import partial
 from typing import Literal
 
-from aaiclick.snowflake import get_snowflake_id
-
 from ..models import AAI_ID_COLUMN, ColumnInfo, IngestQueryInfo, Schema
 from ..scope import NamedScope
 from ..sql_utils import quote_identifier
@@ -130,24 +128,14 @@ async def nearest_objects_db(
         "oplog_op": "nearest",
         "oplog_kwargs": oplog_kwargs,
     }
-    numbering = f"SELECT *, rowNumberInAllBlocks() AS {_ROW_ID} FROM {query.source}"
-    numbered = f"({numbering})"
     select = partial(_nearest_select, jschema=jschema, on=on, k=k, metric=metric)
 
     if other is not None:
+        numbered = f"(SELECT *, rowNumberInAllBlocks() AS {_ROW_ID} FROM {query.source})"
         return await emit_result(jschema.schema, select(numbered, other.source, skip_self=False), ch_client, **emit)
 
-    # Self search reads the query rows twice; Memory tables have no row id stable
-    # across two reads, so number them once into a temp table both sides share.
-    temp = f"tmp_{get_snowflake_id()}"
-    try:
-        await ch_client.command(f"CREATE TABLE {temp} ENGINE = Memory AS {numbering}")
-        return await emit_result(
-            jschema.schema,
-            select(temp, temp, skip_self=True),
-            ch_client,
-            oplog_sql=select(numbered, numbered, skip_self=True),
-            **emit,
-        )
-    finally:
-        await ch_client.command(f"DROP TABLE IF EXISTS {temp}")
+    # Self search reads the rows twice and must recognise a row as itself, so number
+    # them by their own values: read order differs between reads, a sort does not.
+    by_values = ", ".join(map(quote_identifier, query.columns))
+    numbered = f"(SELECT *, row_number() OVER (ORDER BY {by_values}) AS {_ROW_ID} FROM {query.source})"
+    return await emit_result(jschema.schema, select(numbered, numbered, skip_self=True), ch_client, **emit)

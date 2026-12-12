@@ -189,11 +189,11 @@ def test_node_kinds_persistent_target_is_a_target():
     assert graph.node_kinds() == {"p_raw": "input", "p_total": "target"}
 
 
-# req: designs/nearest/self-search-temp-table
+# req: designs/nearest/self-search-row-identity
 async def test_nearest_self_search_records_sql_over_live_source(derived):
-    """Self search runs on a temp table; the oplog records SQL against the live source instead."""
+    """Self search numbers rows by value, so the recorded SQL reads the live source on both sides."""
     async with lineage_context():
         [node] = [n for n in await backward_oplog(derived.near_self) if n.table == derived.near_self]
 
     assert node.sql_template is not None
-    assert derived.queries in node.sql_template and "tmp_" not in node.sql_template
+    assert node.sql_template.count(derived.queries) == 2 and "row_number() OVER" in node.sql_template
