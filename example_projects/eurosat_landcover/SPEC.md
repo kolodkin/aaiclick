@@ -18,7 +18,7 @@ load_dataset ─► select_train ─► select_infer ─► needed_tiles ─┬�
 | `embed_part`      | Python (CPU)  | CLIP-embeds the needed tiles where `cityHash64(filename, 2) % embed_chunks` is its chunk         |
 | `collect_vectors` | ClickHouse    | Concats the chunks into `vectors`                                                                |
 | `train`           | Python (CPU)  | Fits logistic regression on the training vectors; writes a 10-row `model` Object                 |
-| `predict`         | Python (CPU)  | Reads `model`; one prediction     row per tile and role (`test`, `infer`)                        |
+| `predict`         | Python (CPU)  | Reads `model`; one prediction row per tile and role (`test`, `infer`)                            |
 | `generate_report` | ClickHouse    | Accuracy, per-class precision and recall, confused pairs and label errors via `group_by`, `join` |
 
 # Why logistic regression in Python
@@ -41,7 +41,7 @@ seconds in Python, so the classifier lives there and everything around it stays 
 
 # Why ClickHouse tables, not Storage Objects
 
-The job writes back to ClickHouse twice — vectors, then predictions. Objects opened with
+The job writes back to ClickHouse at every step — samples, vectors, model, predictions. Objects opened with
 `open_object_from_url` are read-only, so each write would become an export round trip; at
 ~20–180 MB there is nothing to gain from leaving the data in files.
 

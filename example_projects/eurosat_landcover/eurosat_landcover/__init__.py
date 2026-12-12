@@ -174,19 +174,18 @@ async def embed_part(
         .view(where=f"needed = 1 AND cityHash64(filename, 2) % {chunks} = {chunk}", order_by="filename")
         .with_columns({"png_b64": Computed("String", "base64Encode(image.bytes)")})
     )
-    # The chunk is the memory bound: raise embed_chunks to hold fewer images at once.
+    # The chunk bounds the base64 text held at once; images are decoded one batch at a time.
     rows = await tiles[["filename", "split", "label", "png_b64"]].data(orient=ORIENT_DICT)
 
     model = CLIPModel.from_pretrained(CLIP_MODEL, cache_dir=cache.path).eval()
     processor = CLIPProcessor.from_pretrained(CLIP_MODEL, cache_dir=cache.path)
     started = time.perf_counter()
-    images = [Image.open(io.BytesIO(base64.b64decode(b))).convert("RGB") for b in rows.pop("png_b64")]
-    rows["embedding"] = [
-        vec
-        for i in range(0, len(images), EMBED_BATCH_SIZE)
-        for vec in _image_vectors(model, processor, images[i : i + EMBED_BATCH_SIZE]).tolist()
-    ]
-    print(f"Embedded {len(images):,} tiles in {time.perf_counter() - started:.0f}s (chunk {chunk + 1}/{chunks})")
+    pngs = rows.pop("png_b64")
+    rows["embedding"] = []
+    for i in range(0, len(pngs), EMBED_BATCH_SIZE):
+        images = [Image.open(io.BytesIO(base64.b64decode(b))).convert("RGB") for b in pngs[i : i + EMBED_BATCH_SIZE]]
+        rows["embedding"].extend(_image_vectors(model, processor, images).tolist())
+    print(f"Embedded {len(pngs):,} tiles in {time.perf_counter() - started:.0f}s (chunk {chunk + 1}/{chunks})")
     return await create_object_from_value(rows, fields={"embedding": FieldSpec(type="Float32")})
 
 
@@ -211,9 +210,10 @@ async def train(vectors: Object, train_sample: Object) -> Object:
     x, y = np.array(rows["embedding"], dtype=np.float32), np.array(rows["label"])
     classifier = LogisticRegression(max_iter=3000, C=10).fit(x, y)
     # The stored rows alone must give the estimator's own probabilities.
-    assert np.allclose(
+    if not np.allclose(
         _probabilities(x, classifier.coef_, classifier.intercept_), classifier.predict_proba(x), atol=1e-6
-    )
+    ):
+        raise RuntimeError("label/weights/bias do not reproduce predict_proba: is the regression still multinomial?")
     model = {
         "label": classifier.classes_.tolist(),
         "weights": classifier.coef_.tolist(),
@@ -269,7 +269,7 @@ def eurosat_landcover_pipeline(
     ``infer_tiles`` tiles the model was not trained on (``"all"`` for every
     one). CLIP embedding, the slow step, runs as ``embed_chunks`` parallel tasks.
 
-    Params are checked here, when the job is created, so a bad value fails in
+    Params are checked here, in the job's entry task, so a bad value fails in
     seconds rather than after the downloads.
 
     Args:

@@ -17,9 +17,11 @@ PYTHON="${PYTHON:-uv run python}"
 $PYTHON -m aaiclick migrate upgrade head
 
 WORKERS="${WORKERS:-4}"
+[[ $WORKERS =~ ^[1-9][0-9]*$ ]] || { echo "WORKERS must be a whole number >= 1, got '$WORKERS'" >&2; exit 2; }
+CORES="$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN)"
 # The workers share this machine's cores: without a cap each CLIP task starts one
 # torch thread per core, and the oversubscribed threads run several times slower.
-export OMP_NUM_THREADS="${OMP_NUM_THREADS:-$(( $(nproc) / WORKERS > 0 ? $(nproc) / WORKERS : 1 ))}"
+export OMP_NUM_THREADS="${OMP_NUM_THREADS:-$(( CORES / WORKERS > 0 ? CORES / WORKERS : 1 ))}"
 
 $PYTHON -m aaiclick background start & PIDS=($!)
 # A worker runs one task at a time, so one worker per embed chunk runs them together.
