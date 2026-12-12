@@ -7,6 +7,23 @@ Planned work across aaiclick, ordered by priority.
 
 Items deferred until preconditions are met.
 
+## Per-Row Nearest Neighbours
+
+Deferred until a real use case needs it; reexamine then. Draft: `docs/drafts/nearest.md`.
+
+`query.nearest(other, on="vec", k=5, metric="cosine")` — for each query row, the `k` closest
+rows of `other` with `rank` and `distance`, in one statement (cross join + `groupArraySorted(k)`),
+no `|Q| × |R|` table. Measured 27k × 1k × 512-dim: 27 s, 0.33 GB, against 29 s / 1.7 GB for
+today's cross join recipe and 0.25 s for NumPy. Open: ClickHouse's fit for heavy kNN versus a
+Python task with NumPy / FAISS; eurosat_landcover does not need it.
+
+Related gaps, same trigger:
+
+- **Row-wise distance operators** — `cosine_distance` / `l2_distance` between two row-aligned
+  vector columns; today a raw `Computed("Float32", "cosineDistance(a, b)")`.
+- **Self search** — `objs.nearest(objs, …)` that skips each row's own match; needs a stable row
+  id, which Memory-engine Objects lack across two reads.
+
 ## Changelog
 
 Deferred until the v1.0.0 release. `docs/changelog.md` — version history in
