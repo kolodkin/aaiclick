@@ -6,17 +6,19 @@ work, Python does the two steps SQL does badly.
 
 - URL Data Loading (create_object_from_url, three Parquet splits, one concat)
 - SQL-side Sampling (per-class views + concat; hash-ordered inference sample)
-- Local Image Embeddings (CLIP ViT-B/32 on CPU, PNG bytes read as base64)
+- Parallel Image Embeddings (CLIP ViT-B/32 on CPU in embed_chunks static
+  tasks, weights in the global clip cache, PNG bytes read as base64)
 - Vector Storage (embeddings as Array(Float32) columns in ClickHouse)
-- Classification (scikit-learn logistic regression on the stored vectors)
+- Training and Inference as separate tasks (scikit-learn logistic regression;
+  the model handed over as raw arrays in the job cache)
 - SQL-side Evaluation (accuracy, confusion and label-error candidates via
   group_by / join)
 
 Data source: blanchon/EuroSAT_RGB (Hugging Face Parquet) — 27,000 Sentinel-2
 tiles, 64x64 RGB, 10 land-cover classes.
 
-Usage (local mode — the whole DAG in-process on embedded chdb + SQLite):
-    python -m eurosat_landcover --params '{"train_per_class": 400, "infer_tiles": "all"}'
+Usage (distributed mode — ClickHouse + PostgreSQL, several execution workers):
+    ./eurosat_landcover.sh --set embed_chunks=8 --set infer_tiles=all
 """
 
 import base64
