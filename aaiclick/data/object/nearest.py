@@ -10,6 +10,7 @@ rows. The ``|Q| × |R|`` pairs are never stored.
 
 from __future__ import annotations
 
+import operator
 from functools import partial
 from typing import Literal
 
@@ -56,6 +57,9 @@ def build_nearest_schema(
         jschema = build_join_schema(left_cols, right_cols, JoinKeys(left=[], right=[]), "cross", suffixes)
     except ValueError as e:
         raise ValueError(str(e).replace("join:", "nearest:", 1)) from None
+    for reserved in (RANK_COLUMN, DISTANCE_COLUMN):
+        if reserved in jschema.schema.columns:
+            raise ValueError(f"nearest: suffixed column {reserved!r} collides with the result column; rename first")
     columns = {
         **jschema.schema.columns,
         RANK_COLUMN: ColumnInfo("UInt32"),
@@ -104,8 +108,12 @@ async def nearest_objects_db(
     """Materialize the ``k`` nearest rows of ``other`` (or of ``query`` itself) per query row."""
     if metric not in METRIC_FUNCTIONS:
         raise ValueError(f"nearest: unknown metric={metric!r}; expected one of {sorted(METRIC_FUNCTIONS)}")
-    if isinstance(k, bool) or not isinstance(k, int) or not 1 <= k <= MAX_K:
-        raise ValueError(f"nearest: k must be an integer between 1 and {MAX_K}, got {k!r}")
+    try:
+        k = operator.index(k)  # accepts NumPy integers
+    except TypeError:
+        k = 0
+    if not 1 <= k <= MAX_K:
+        raise ValueError(f"nearest: k must be an integer between 1 and {MAX_K}")
 
     left_cols = _payload_columns(query.columns, on, "query")
     if other is None:

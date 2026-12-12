@@ -79,7 +79,8 @@ Vectors of different lengths fail with ClickHouse's `SIZES_OF_ARRAYS_DONT_MATCH`
 <!-- req: nearest-self-search -->
 `objs.nearest(on="vec", k=5)` searches the same Object and skips each row's match with itself; an
 identical duplicate row is still a neighbour at distance 0. Every column then exists on both
-sides, so `suffixes` defaults to `True` (`title_l`, `title_r`).
+sides, so `suffixes` defaults to `True` (`title_l`, `title_r`). A View with `limit` / `offset` needs an
+`order_by`, and every column must be sortable (no `Map`).
 
 ```python
 movies = await create_object_from_value({"title": ["A", "B", "C"], "vec": [[1.0, 0.0], [0.9, 0.1], [0.0, 1.0]]})
@@ -96,13 +97,12 @@ itself at rank 1.
 
 - **Exact, brute force**: every query row is compared with every `other` row — about 100× slower
   than an in-RAM NumPy matrix product ([measurements](../../designs/nearest.md#why)).
-- **`other` must fit in memory**: ClickHouse holds the right side of the join in RAM. Query rows
-  stream, so `self` can be larger.
+- **Memory**: ClickHouse holds `other` (the right side of the join) in RAM, plus `k` neighbours
+  with their carried columns per query row until the statement ends.
 - **One server**: a single `nearest()` runs on one ClickHouse server; workers split tasks, not
   statements.
 - **No approximate search**: ClickHouse's vector similarity index serves one constant query
   vector per statement, not a per-row join.
-- **Self search sorts `self`** once to tell rows apart, so every column must be sortable (no `Map`).
 
 For heavy workloads, run NumPy or FAISS in a Python task on the vectors.
 

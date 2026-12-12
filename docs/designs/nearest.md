@@ -45,7 +45,7 @@ all variants return identical neighbours:
 | `other` as one array, `arrayPartialSort` per query row           | —      | 12 GB at 2k rows |
 | NumPy: normalize, matmul, `argpartition`                         | 0.25 s | —                |
 
-- **`groupArraySorted`**: memory bounded by `k` per query row; `LIMIT k BY` sorts all pairs.
+- **`groupArraySorted`**: holds `k` neighbours per query row, not every pair; `LIMIT k BY` sorts all pairs.
 - **Distance math dominates**: the cross join alone is 0.1 s; the 27M distances 16.5–19.7 s for
   any of `cosineDistance`, `L2Distance`, `dotProduct`.
 - **No vector similarity index**: it serves `ORDER BY dist(vec, <constant>) LIMIT k` — one query

@@ -33,6 +33,9 @@ async def test_nearest_rank_column_collision_raises(ctx):
     with pytest.raises(ValueError, match="'rank' collides"):
         # self search suffixes every column, which must not hide the reserved name
         await questions.nearest(on="vec")
+    ran = await create_object_from_value({"ran": [1, 2], "vec": QUESTIONS["vec"]})
+    with pytest.raises(ValueError, match="'rank' collides"):
+        await ran.nearest(on="vec", suffixes=("k", "_r"))
 
 
 # req: user_guide/object/nearest/nearest-metrics
@@ -88,6 +91,13 @@ async def test_nearest_self_search_skips_own_row(ctx):
         ("B", "A", 0.0061),
         ("C", "B", 0.8896),
     ]
+
+
+# req: user_guide/object/nearest/nearest-self-search
+async def test_nearest_self_search_on_unordered_limit_raises(ctx):
+    movies = await create_object_from_value({"title": ["A", "B"], "vec": [[1.0, 0.0], [0.0, 1.0]]})
+    with pytest.raises(ValueError, match="needs an explicit order_by"):
+        await movies.view(limit=1).nearest(on="vec")
 
 
 # req: user_guide/object/nearest/nearest-self-search
