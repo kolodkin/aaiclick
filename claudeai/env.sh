@@ -14,3 +14,5 @@ export AWS_SECRET_ACCESS_KEY=minioadmin
 export AAICLICK_S3_ENDPOINTS=http://localhost:9100
 # Azurite on :10000: test_blob.py shares it instead of starting its own via npx.
 export AAICLICK_TEST_AZURITE_ENDPOINT=http://127.0.0.1:10000
+# k3s from `claudeai/run.sh --k3s`; its kubectl is .cache/k3s/kubectl.
+export KUBECONFIG="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.cache/k3s/kubeconfig.yaml"

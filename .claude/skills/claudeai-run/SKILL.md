@@ -1,6 +1,6 @@
 ---
 name: claudeai-run
-description: Start the local ClickHouse, PostgreSQL, MinIO (S3) and Azurite (Azure Blob) services the distributed-backend and blob-storage tests need by running claudeai/run.sh. Use at the start of a new session, whenever the services are down (e.g. after a container suspend/resume), or when a test or spike needs an S3 or Azure endpoint.
+description: Start the local ClickHouse, PostgreSQL, MinIO (S3) and Azurite (Azure Blob) services the distributed-backend and blob-storage tests need by running claudeai/run.sh. Use at the start of a new session, whenever the services are down (e.g. after a container suspend/resume), or when a test or spike needs an S3 or Azure endpoint or a Kubernetes cluster (opt-in `--k3s`).
 disable-model-invocation: true
 ---
 
@@ -32,6 +32,7 @@ deliberate local run can override with `CLAUDEAI_ALLOW_LOCAL=1`.
 ```bash
 claudeai/run.sh                              # all services, then migrations
 claudeai/run.sh --clickhouse --postgres      # only the services the task needs
+claudeai/run.sh --k3s                        # opt-in: a k3s cluster (never started by default)
 ```
 
 Flags: `--clickhouse`, `--postgres`, `--minio`, `--azurite` — e.g. only
@@ -49,6 +50,12 @@ anything already up), with the same credentials as the CI services in
    ClickHouse gets the `s3_test` / `azurite_test` named collections from
    `docker/clickhouse/test/`
 5. **Migrations** — `aaiclick migrate upgrade head` against both
+6. **k3s** (`--k3s` only) — single-node cluster flagged like
+   `.github/actions/setup-k3s` (traefik off, NodePorts 5000–32767,
+   `localhost:5000` mirror); `kubectl` is `.cache/k3s/kubectl`, `env.sh`
+   exports `KUBECONFIG`. Opt-in because the e2e chart's NodePorts take
+   `:5432` / `:8123`. Docker Hub pulls may hit `429` (shared egress IP);
+   `registry.k8s.io` images pull fine
 
 Prints `[run] up: <services>` on success. A failure exits non-zero with a
 `[<svc>] error:` line pointing at its log under `.cache/`.
@@ -91,7 +98,7 @@ claudeai/run.sh stop [--<svc> ...]   # all, or only these
 
 `run.sh` installs whatever binary or cluster is missing (fresh container). To
 start over, stop the services, delete `.cache/clickhouse`,
-`.cache/postgres`, `.cache/minio` or `.cache/azurite`, then re-run.
+`.cache/postgres`, `.cache/minio`, `.cache/azurite` or `.cache/k3s`, then re-run.
 
 Per-service logs: `.cache/clickhouse.log`, `.cache/postgres/postgres.log`,
-`.cache/minio.log`, `.cache/azurite.log`, `.cache/migrate.log`.
+`.cache/minio.log`, `.cache/azurite.log`, `.cache/migrate.log`, `.cache/k3s.log`.

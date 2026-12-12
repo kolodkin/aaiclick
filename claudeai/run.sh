@@ -11,6 +11,7 @@
 #   claudeai/run.sh --<svc> ...        # start only these, e.g. --minio --azurite;
 #                                      # migrates when clickhouse and postgres are both picked
 #   claudeai/run.sh stop [--<svc> ...] # stop all, or only these
+#   claudeai/run.sh --k3s              # opt-in only: a k3s cluster
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_guard.sh"
@@ -18,24 +19,27 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # One entry per claudeai/setup_<svc>.sh; stopped in reverse order.
 services=(clickhouse postgres minio azurite)
+# Opt-in by flag: the e2e chart's NodePorts take :5432 and :8123.
+optional=(k3s)
 
-usage() { echo "usage: $0 [start|stop] [--<svc> ...]; svc: ${services[*]}" >&2; exit 2; }
+usage() { echo "usage: $0 [start|stop] [--<svc> ...]; svc: ${services[*]} ${optional[*]}" >&2; exit 2; }
 
 action=start picked=()
 for arg in "$@"; do
   case "$arg" in
     start|stop) action="$arg" ;;
-    --?*) [[ " ${services[*]} " == *" ${arg#--} "* ]] || usage; picked+=("${arg#--}") ;;
+    --?*) [[ " ${services[*]} ${optional[*]} " == *" ${arg#--} "* ]] || usage; picked+=("${arg#--}") ;;
     *) usage ;;
   esac
 done
 # Filter rather than copy, so a repeated flag does not start a service twice.
 if ((${#picked[@]})); then
-  all=("${services[@]}") services=()
+  all=("${services[@]}" "${optional[@]}") services=()
   for svc in "${all[@]}"; do [[ " ${picked[*]} " == *" $svc "* ]] && services+=("$svc"); done
 fi
 
 if [ "$action" = stop ]; then
+  ((${#picked[@]})) || services+=("${optional[@]}")
   for ((i = ${#services[@]} - 1; i >= 0; i--)); do "$here/setup_${services[i]}.sh" stop || true; done
   echo "[run] stopped: ${services[*]}"
   exit 0
