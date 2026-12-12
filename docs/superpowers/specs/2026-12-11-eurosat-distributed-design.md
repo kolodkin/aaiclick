@@ -59,10 +59,12 @@ The job function builds the `embed_part` tasks in a loop and passes the list to 
 # CLIP weights cache
 
 `embed_part` keeps what `embed` has today: `cache: GlobalCache = GlobalCache("clip")`
-(`docs/user_guide/orchestration/runners.md` "Cache directories") and loads the model and the
-processor with `cache_dir=cache.path` and `use_safetensors=True` — the global cache is writable
-by every task, so pickled weights are not loaded from it. Chunks that start cold at the same time
-rely on Hugging Face's own download lock.
+(`docs/user_guide/orchestration/runners.md` "Cache directories"), with the model and the
+processor loaded from `cache_dir=cache.path`. Chunks that start cold at the same time rely on
+Hugging Face's own download lock.
+
+`openai/clip-vit-base-patch32` publishes no safetensors file, so the weights stay the pickled
+`pytorch_model.bin` that main already loads.
 
 # Job parameters
 
@@ -115,5 +117,3 @@ starts `${WORKERS:-4}` execution workers, since a worker runs one task at a time
 
 - How `collect_vectors` handles `embed_chunks = 1`.
 - Wording of the report's summary lines.
-- Confirm `openai/clip-vit-base-patch32` ships safetensors weights; if not, say so before loading
-  the pickled file.
