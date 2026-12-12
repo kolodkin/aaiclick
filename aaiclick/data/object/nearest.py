@@ -28,6 +28,8 @@ METRIC_FUNCTIONS: dict[str, str] = {METRIC_COSINE: "cosineDistance", METRIC_L2: 
 RANK_COLUMN = "rank"
 DISTANCE_COLUMN = "distance"
 VECTOR_ELEMENT_TYPES = ("Float32", "Float64")
+# groupArraySorted rejects a larger limit.
+MAX_K = 16_777_215
 
 _ROW_ID = "__aai_row"
 
@@ -48,10 +50,13 @@ def build_nearest_schema(
     suffixes: SuffixesArg,
 ):
     """Result schema: carried columns as ``join(how="cross")``, then ``rank`` and ``distance``."""
-    jschema = build_join_schema(left_cols, right_cols, JoinKeys(left=[], right=[]), "cross", suffixes)
     for reserved in (RANK_COLUMN, DISTANCE_COLUMN):
-        if reserved in jschema.schema.columns:
+        if reserved in left_cols or reserved in right_cols:
             raise ValueError(f"nearest: result column {reserved!r} collides with a source column; rename it first")
+    try:
+        jschema = build_join_schema(left_cols, right_cols, JoinKeys(left=[], right=[]), "cross", suffixes)
+    except ValueError as e:
+        raise ValueError(str(e).replace("join:", "nearest:", 1)) from None
     columns = {
         **jschema.schema.columns,
         RANK_COLUMN: ColumnInfo("UInt32"),
@@ -100,8 +105,8 @@ async def nearest_objects_db(
     """Materialize the ``k`` nearest rows of ``other`` (or of ``query`` itself) per query row."""
     if metric not in METRIC_FUNCTIONS:
         raise ValueError(f"nearest: unknown metric={metric!r}; expected one of {sorted(METRIC_FUNCTIONS)}")
-    if isinstance(k, bool) or not isinstance(k, int) or k < 1:
-        raise ValueError(f"nearest: k must be an integer >= 1, got {k!r}")
+    if isinstance(k, bool) or not isinstance(k, int) or not 1 <= k <= MAX_K:
+        raise ValueError(f"nearest: k must be an integer between 1 and {MAX_K}, got {k!r}")
 
     left_cols = _payload_columns(query.columns, on, "query")
     if other is None:
@@ -133,8 +138,8 @@ async def nearest_objects_db(
     # Self search reads the query rows twice; Memory tables have no row id stable
     # across two reads, so number them once into a temp table both sides share.
     temp = f"tmp_{get_snowflake_id()}"
-    await ch_client.command(f"CREATE TABLE {temp} ENGINE = Memory AS {numbered[1:-1]}")
     try:
+        await ch_client.command(f"CREATE TABLE {temp} ENGINE = Memory AS {numbered[1:-1]}")
         select = _nearest_select(temp, temp, jschema=jschema, on=on, k=k, metric=metric, skip_self=True)
         logged = _nearest_select(numbered, numbered, jschema=jschema, on=on, k=k, metric=metric, skip_self=True)
         return await emit_result(jschema.schema, select, ch_client, oplog_sql=logged, **emit)

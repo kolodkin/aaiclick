@@ -26,14 +26,14 @@ async def nearest(
 | `self`     | —          | Query rows; each gets its own `k` neighbours. A View's `where` / `limit` pick which rows are queried.             |
 | `other`    | `None`     | Object or View searched for neighbours. A View's `where` narrows the candidates. `None` searches `self`.         |
 | `on`       | required   | Vector column, `Array(Float32)` or `Array(Float64)`, under this name on both sides. Rename first if names differ. |
-| `k`        | `5`        | Neighbours kept per row, `>= 1`.                                                                                 |
+| `k`        | `5`        | Neighbours kept per row, 1 to 16,777,215.                                                                        |
 | `metric`   | `"cosine"` | `"cosine"`: `1 - cos θ`, 0 = same direction. `"l2"`: Euclidean distance. Smaller is closer.                      |
 | `suffixes` | `None`     | Non-vector column collisions, as in [`join()`](join.md#column-semantics).                                        |
 | `name`     | `None`     | Optional result table name, as in `join()`.                                                                      |
 | `scope`    | `None`     | Lifetime of a named result; must be `None` when `name` is `None`.                                                |
 
 <!-- req: nearest-arguments -->
-`on` missing or not a float vector on either side, `k < 1`, or an unknown `metric` raise
+`on` missing or not a float vector on either side, `k` out of range, or an unknown `metric` raise
 `ValueError` before any SQL runs.
 
 ```python
@@ -60,8 +60,8 @@ named `rank` or `distance` raises `ValueError`. Rows have no intrinsic order.
 `metric="cosine"` uses ClickHouse `cosineDistance`, `metric="l2"` uses `L2Distance`.
 
 <!-- req: nearest-ties -->
-Ties at the `k`-th place keep the `other` rows with the smallest column values, in column order,
-so repeated runs return the same rows.
+Ties at the `k`-th place keep the `other` rows with the smallest column values, in column order
+(`NULL` sorts first), so repeated runs return the same rows.
 
 # Edge cases
 

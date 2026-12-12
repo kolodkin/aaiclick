@@ -30,9 +30,9 @@ async def test_nearest_result(ctx):
 # req: user_guide/object/nearest/nearest-result
 async def test_nearest_rank_column_collision_raises(ctx):
     questions = await create_object_from_value({**QUESTIONS, "rank": [1, 2]})
-    docs = await create_object_from_value(DOCS)
     with pytest.raises(ValueError, match="'rank' collides"):
-        await questions.nearest(docs, on="vec")
+        # self search suffixes every column, which must not hide the reserved name
+        await questions.nearest(on="vec")
 
 
 # req: user_guide/object/nearest/nearest-metrics
@@ -112,6 +112,7 @@ async def test_nearest_view_narrows_candidates(ctx):
         pytest.param({"on": "missing"}, "not found", id="missing-column"),
         pytest.param({"on": "doc"}, "must be Array", id="not-a-vector"),
         pytest.param({"on": "vec", "k": 0}, "k must be", id="k-zero"),
+        pytest.param({"on": "vec", "k": 10**8}, "k must be", id="k-too-large"),
         pytest.param({"on": "vec", "metric": "dot"}, "unknown metric", id="unknown-metric"),
     ],
 )

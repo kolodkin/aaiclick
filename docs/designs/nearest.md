@@ -28,7 +28,8 @@ FROM (
 
 Self search (`other=None`) first copies `self` into a Memory temp table with `__aai_row`, then
 joins it with itself and drops pairs with equal `__aai_row`: a Memory table has no row id stable
-across two reads. The oplog records the same SQL over the live source (`emit_result`'s `oplog_sql`).
+across two reads. The oplog records the same SQL over the live source (`emit_result`'s `oplog_sql`);
+it numbers each side on its own read, so it describes the operation but is not replay-stable.
 
 # Why
 
