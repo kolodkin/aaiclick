@@ -3,9 +3,19 @@ Object.nearest() — per-row k-nearest-neighbour search
 
 # Intent
 
-For each row of a query Object, find the `k` rows of a reference Object whose vector column is
-closest, returning their distance and columns. Motivation: eurosat_landcover's "5 nearest
-labelled tiles, majority vote" (83.4%) is listed as "Per-tile top-k — not in the Object API".
+General exact k-nearest-neighbour search over embedding columns: for each row of one Object,
+find the `k` rows of another Object whose vector column is closest, with distance and columns.
+
+| Use case                  | Query side       | `other`              | Then                          |
+|---------------------------|------------------|----------------------|-------------------------------|
+| kNN classification        | unlabelled items | labelled examples    | majority vote of `label`      |
+| Retrieval / RAG           | questions        | document chunks      | feed top-k chunks to an LLM   |
+| Recommendation            | users            | items                | show top-k items              |
+| Entity matching           | new records      | known records        | link when `distance` is small |
+
+Today none of these fit the Object API without a `|Q| × |R|` cross join. One example among
+many: eurosat_landcover's SPEC lists "5 nearest labelled tiles, majority vote" (83.4%) as
+"Per-tile top-k — not in the Object API"; its numbers are used for the baseline below.
 
 Non-goals: approximate search, vector indexes, beating NumPy on speed, self search that skips the row itself.
 
@@ -52,18 +62,18 @@ async def nearest(
 ```
 
 ```python
-tiles  = await create_object_from_value({"tile": ["t1", "t2"], "vec": [[1.0, 0.0], [0.0, 1.0]]})
-labels = await create_object_from_value({"label": ["a", "b", "c"],
-                                         "vec": [[1.0, 0.1], [0.1, 1.0], [-1.0, 0.0]]})
-nn = await tiles.nearest(labels, on="vec", k=2)
+questions = await create_object_from_value({"q": ["q1", "q2"], "vec": [[1.0, 0.0], [0.0, 1.0]]})
+docs      = await create_object_from_value({"doc": ["a", "b", "c"],
+                                            "vec": [[1.0, 0.1], [0.1, 1.0], [-1.0, 0.0]]})
+nn = await questions.nearest(docs, on="vec", k=2)
 await nn.data(orient="records")
-# → t1: a (rank 1, 0.005), b (rank 2, 0.900); t2: b (rank 1, 0.005), a (rank 2, 0.900)
+# → q1: a (rank 1, 0.005), b (rank 2, 0.900); q2: b (rank 1, 0.005), a (rank 2, 0.900)
 ```
 
 | Argument    | Type / default                        | Meaning                                                                                                                                      |
 |-------------|---------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------|
 | `self`      | `Object` or `View`                    | Query side: every row gets its own `k` neighbours. A View's `where` / `limit` restrict which rows are queried.                                |
-| `other`     | `Object` or `View`, required          | Rows searched for neighbours, named as in `join()`. A View's `where` restricts the candidates (e.g. only labelled tiles). |
+| `other`     | `Object` or `View`, required          | Rows searched for neighbours, named as in `join()`. A View's `where` restricts the candidates (e.g. only labelled rows). |
 | `on`        | `str`, required                       | Vector column, present under this name on both sides, typed `Array(Float32)` or `Array(Float64)`. Rename first if the names differ.          |
 | `k`         | `int`, `5`                            | Neighbours kept per query row, `>= 1`. Fewer come back when the reference has fewer usable rows.                                             |
 | `metric`    | `"cosine"` \| `"l2"`, `"cosine"`      | Distance function: `"cosine"` → `cosineDistance` (`1 - cos θ`, 0 = same direction), `"l2"` → `L2Distance` (Euclidean). Smaller = closer.    |
@@ -71,16 +81,16 @@ await nn.data(orient="records")
 | `name`      | `str` \| `None`, `None`               | Optional result table name, as in `join()` / `create_object`.                                                                                |
 | `scope`     | `"temp_named"` \| `"job"` \| `"global"` \| `None`, `None` | Lifetime of a named result; must be `None` when `name` is `None`.                                                 |
 
-Raw SQL equivalent of the `tiles.nearest(labels, …)` example (`tiles` → `t_tiles`, `labels` → `t_labels`):
+Raw SQL equivalent of the example (`questions` → `t_questions`, `docs` → `t_docs`):
 
 ```sql
-INSERT INTO t_result (tile, label, rank, distance)
-SELECT tile, n.2 AS label, rank, n.1 AS distance
+INSERT INTO t_result (q, doc, rank, distance)
+SELECT q, n.2 AS doc, rank, n.1 AS distance
 FROM (
-    SELECT any(l.tile) AS tile,
-           groupArraySortedIf(2)((cosineDistance(l.vec, r.vec) AS d, r.label), NOT isNaN(d)) AS top
-    FROM (SELECT *, rowNumberInAllBlocks() AS __q FROM t_tiles) AS l
-    CROSS JOIN t_labels AS r
+    SELECT any(l.q) AS q,
+           groupArraySortedIf(2)((cosineDistance(l.vec, r.vec) AS d, r.doc), NOT isNaN(d)) AS top
+    FROM (SELECT *, rowNumberInAllBlocks() AS __q FROM t_questions) AS l
+    CROSS JOIN t_docs AS r
     WHERE notEmpty(l.vec) AND notEmpty(r.vec)
     GROUP BY l.__q
 )
@@ -89,12 +99,12 @@ ARRAY JOIN top AS n, arrayEnumerate(top) AS rank
 
 Verified on chdb 26.9:
 
-| tile | label | rank | distance |
-|------|-------|------|----------|
-| t1   | a     | 1    | 0.00496  |
-| t1   | b     | 2    | 0.90050  |
-| t2   | b     | 1    | 0.00496  |
-| t2   | a     | 2    | 0.90050  |
+| q  | doc | rank | distance |
+|----|-----|------|----------|
+| q1 | a   | 1    | 0.00496  |
+| q1 | b   | 2    | 0.90050  |
+| q2 | b   | 1    | 0.00496  |
+| q2 | a   | 2    | 0.90050  |
 
 # Result
 
@@ -158,7 +168,8 @@ in chdb 26.9 and server 26.10. Tests run on both via the existing CI matrix.
 
 - `docs/user_guide/object/nearest.md` with req markers, in mkdocs nav; tests in
   `aaiclick/data/object/test_nearest.py` linked via the vmodel skill.
-- `aaiclick/data/examples/nearest.py` with `# →` comments, registered in `run_all.py`.
+- `aaiclick/data/examples/nearest.py`: a generic retrieval + kNN-vote example (not EuroSAT) with
+  `# →` comments, registered in `run_all.py`.
 - `docs/designs/future.md`: entry for row-wise distance operators (`cosine_distance`, `l2_distance`
   between two row-aligned vector columns) — a separate gap from `nearest()` — and self search
   that skips each row's own match.
