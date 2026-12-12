@@ -56,7 +56,8 @@ the vector column.
 Each chunk loads CLIP in its own process. On one machine the workers share its cores:
 `eurosat_landcover.sh` sets `OMP_NUM_THREADS` to cores ÷ `WORKERS`, without which four tasks on
 four cores ran over four times slower than one. Chunks add little speed on a single machine; they
-pay off when the workers run on several.
+pay off when the workers run on several. Across machines, `train` and `predict` must see one job cache: point every
+worker's `AAICLICK_CACHE_DIR` at a shared folder.
 
 # Why the model is a file in the job cache
 

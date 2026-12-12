@@ -235,7 +235,10 @@ async def predict(
     """
     path = cache.path / model_file
     if not path.exists():
-        raise FileNotFoundError(f"{path} is missing: the job cache was emptied; re-run train")
+        raise FileNotFoundError(
+            f"{path} not found: train wrote it on another worker host, or the job cache is gone. "
+            "Workers on several hosts need AAICLICK_CACHE_DIR on a shared folder; re-run the job."
+        )
     with np.load(path, allow_pickle=False) as saved:
         classes, coef, intercept = saved["classes"], saved["coef"], saved["intercept"]
 
