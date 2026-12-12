@@ -515,6 +515,8 @@ jobs:
 
       # Retag the exact multi-arch manifests every gate tested — no rebuild,
       # no wait-for-PyPI. Tested digests ARE the published digests.
+      # Never delete the -rc package versions: GHCR versions are per digest,
+      # so deleting one also deletes the vX.Y.Z and latest tags on it.
       - name: Promote rc manifest
         run: |
           REF="ghcr.io/kolodkin/${{ matrix.image }}"
@@ -523,22 +525,6 @@ jobs:
             TAGS+=(-t "${REF}:latest")
           fi
           docker buildx imagetools create "${TAGS[@]}" "${REF}:${{ inputs.tag }}-rc"
-
-      # Best-effort: GITHUB_TOKEN may lack package-version delete rights;
-      # leftover -rc tags are harmless and useful for debugging.
-      - name: Clean up rc tags
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          for suffix in rc rc-amd64 rc-arm64; do
-            TAG="${{ inputs.tag }}-${suffix}"
-            VERSION_ID=$(gh api "/user/packages/container/${{ matrix.image }}/versions" --paginate \
-              --jq ".[] | select(.metadata.container.tags[]? == \"${TAG}\") | .id" | head -n1)
-            if [ -n "$VERSION_ID" ]; then
-              gh api -X DELETE "/user/packages/container/${{ matrix.image }}/versions/${VERSION_ID}" || true
-            fi
-          done
 
   # After promote-images, so the chart never names an image tag that does
   # not exist yet. Chart version is lockstep with aaiclick (vX.Y.Z → X.Y.Z).
