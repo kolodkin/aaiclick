@@ -29,7 +29,7 @@ Measured during design on one seeded sample: CLIP ViT-B/32 vectors, 3,000 test-s
 | Approach                                               | Accuracy | Where it would run                     |
 |--------------------------------------------------------|----------|----------------------------------------|
 | Logistic regression (scikit-learn) on CLIP vectors     | 90.4%    | Python, seconds                        |
-| 5 nearest labelled tiles, majority vote                | 83.4%    | Per-tile top-k — not in the Object API |
+| 5 nearest labelled tiles, majority vote                | 83.4%    | ClickHouse, `Object.nearest()`         |
 | Class average: nearest of 10 mean vectors              | 77.8%    | ClickHouse, `Computed` expressions     |
 | ClickHouse `stochasticLogisticRegression`, one-vs-rest | 76.9%    | Raw SQL, one argument per dimension    |
 | CLIP zero-shot from text prompts, no labels            | 40.6%    | Python                                 |

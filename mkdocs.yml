@@ -88,6 +88,7 @@ nav:
         - Export: user_guide/object/export.md
         - Blob Storage: user_guide/object/blob_storage.md
         - Join: user_guide/object/join.md
+        - Nearest Neighbours: user_guide/object/nearest.md
         - Views and copy(): user_guide/object/views.md
       - Ingest: user_guide/ingest.md
       - ObjectContext: user_guide/object_context.md
@@ -135,6 +136,7 @@ nav:
       - Nested Arrays: examples/nested_arrays.md
       - Nullable Columns: examples/nullable.md
       - Join: examples/basic_join.md
+      - Nearest Neighbours: examples/nearest.md
       - Membership (isin): examples/isin.md
       - Row Order: examples/order_by.md
     - Orchestration:
