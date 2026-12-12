@@ -298,15 +298,15 @@ both backends; a remote ClickHouse reaches it through
 `system.settings` and skips unless the profile opts in, so it runs in the
 dedicated `Blob storage dist` CI job — which starts ClickHouse with the
 `users.d` file mounted and fails on a skip — and skips in the jobs that use
-stock service containers. `claudeai/run.sh` uses the same `users.d` file and
-starts a real MinIO for manual checks.
+stock service containers. `claudeai/run.sh --clickhouse` uses the same `users.d` file, and
+`--minio` starts a real MinIO for manual checks.
 
 Its `store` fixture runs the shared export / open tests against S3 and Azure.
 Azure uses Azurite, Microsoft's Azure Storage emulator: started with `npx`
 locally (chdb, connection string in the env), or the container the
 `Blob storage dist` job runs, whose ClickHouse mounts `docker/clickhouse/test/`
-to define and grant the `azurite_test` collection. `claudeai/run.sh` starts
-Azurite on `:10000` and loads the same collections, so the module runs on
+to define and grant the `azurite_test` collection. `claudeai/run.sh --azurite`
+starts Azurite on `:10000` (ClickHouse loads the same collections), so the module runs on
 both backends in a cloud session.
 
 # Viewer tests

@@ -1,49 +1,51 @@
 #!/usr/bin/env bash
-# Start (or `stop`) the local distributed-backend services the CI test jobs
-# use: ClickHouse on :8123, PostgreSQL on :5432, MinIO (S3) on :9100 and
-# Azurite (Azure Blob) on :10000, then apply migrations. Each
+# Start (or `stop`) the local services the CI test jobs use. Each is opt-in:
+# pass a flag per service the task needs (no flags prints the list). Each
 # claudeai/setup_<svc>.sh reuses a running server, installs under .cache/ when
 # missing, then starts it. Processes do not survive a container resume, so run
 # this each session.
 #
 # Usage:
-#   claudeai/run.sh                    # start all, then migrate
-#   claudeai/run.sh --<svc> ...        # start only these, e.g. --minio --azurite;
-#                                      # migrates when clickhouse and postgres are both picked
+#   claudeai/run.sh --<svc> ...        # e.g. --clickhouse --postgres
 #   claudeai/run.sh stop [--<svc> ...] # stop all, or only these
-#   claudeai/run.sh --k3s              # opt-in only: a k3s cluster
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_guard.sh"
-. "$here/env.sh"
 
 # One entry per claudeai/setup_<svc>.sh; stopped in reverse order.
-services=(clickhouse postgres minio azurite)
-# Opt-in by flag: the e2e chart's NodePorts take :5432 and :8123.
-optional=(k3s)
+services=(clickhouse postgres minio azurite k3s)
 
-usage() { echo "usage: $0 [start|stop] [--<svc> ...]; svc: ${services[*]} ${optional[*]}" >&2; exit 2; }
+usage() {
+  cat >&2 <<EOF
+usage: $0 [start|stop] --<svc> ...   (stop without flags stops all)
+  --clickhouse --postgres  :8123 / :5432, distributed-backend tests; both picked -> migrations
+  --minio                  :9100, S3 for manual blob checks (tests use in-process moto)
+  --azurite                :10000, Azure Blob emulator shared by test_blob.py
+  --k3s                    k3s cluster + Helm (claudeai/k8s_e2e.sh); its e2e chart takes :5432 / :8123
+EOF
+  exit 2
+}
 
 action=start picked=()
 for arg in "$@"; do
   case "$arg" in
     start|stop) action="$arg" ;;
-    --?*) [[ " ${services[*]} ${optional[*]} " == *" ${arg#--} "* ]] || usage; picked+=("${arg#--}") ;;
+    --?*) [[ " ${services[*]} " == *" ${arg#--} "* ]] || usage; picked+=("${arg#--}") ;;
     *) usage ;;
   esac
 done
 # Filter rather than copy, so a repeated flag does not start a service twice.
 if ((${#picked[@]})); then
-  all=("${services[@]}" "${optional[@]}") services=()
+  all=("${services[@]}") services=()
   for svc in "${all[@]}"; do [[ " ${picked[*]} " == *" $svc "* ]] && services+=("$svc"); done
 fi
 
 if [ "$action" = stop ]; then
-  ((${#picked[@]})) || services+=("${optional[@]}")
   for ((i = ${#services[@]} - 1; i >= 0; i--)); do "$here/setup_${services[i]}.sh" stop || true; done
   echo "[run] stopped: ${services[*]}"
   exit 0
 fi
+((${#picked[@]})) || usage
 
 # Independent, so start them together; each logs with its own [svc] prefix.
 pids=()
@@ -58,7 +60,8 @@ echo "[run] up: ${services[*]}"
 
 cache="$here/../.cache"
 mkdir -p "$cache"
-
+# After the start: env.sh exports only the endpoints that answer.
+. "$here/env.sh"
 (cd "$here/.." && uv run --frozen python -m aaiclick migrate upgrade head >"$cache/migrate.log" 2>&1) \
   || { echo "[migrate] error: see $cache/migrate.log" >&2; exit 1; }
 echo "[migrate] schema at head — source claudeai/env.sh to point tests at them"
