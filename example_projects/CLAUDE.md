@@ -60,11 +60,12 @@ example_projects/<name>/
 - The nested `<name>/` folder is the Python package — the outer folder is the project directory
 - `<name>.sh` is the user-facing entry point — `cd`s to its own directory, then runs the project
 - Shell scripts use `PYTHON="${PYTHON:-uv run python}"` for dual-mode support (monorepo or standalone)
-- `pyproject.toml` depends on `aaiclick` for local mode or `aaiclick-client` for distributed, both sourced from this checkout
-  through a uv path source on the monorepo checkout — never a PyPI release:
+- `pyproject.toml` depends on `aaiclick-client[local]` (adds chdb + aiosqlite) for local mode or plain
+  `aaiclick-client` for distributed — never the `aaiclick` meta-package, whose server extra no example
+  uses. It is sourced from the monorepo checkout through a uv path source, never a PyPI release:
   ```toml
   [tool.uv.sources]
-  aaiclick = { path = "../..", editable = true }
+  aaiclick-client = { path = "../..", editable = true }
   ```
   `uv run python` from the project directory therefore always exercises this tree; CI runs each
   project the same way, with no root sync.
@@ -86,9 +87,9 @@ example_projects/<name>/
 Projects can be copied out of the monorepo and run independently:
 
 1. Copy the `<name>/` project directory
-2. Delete the `[tool.uv.sources]` `aaiclick` line (it points at the monorepo) so `uv` resolves a
+2. Delete the `[tool.uv.sources]` `aaiclick-client` line (it points at the monorepo) so `uv` resolves a
    PyPI release, and `uv lock`
-3. `uv sync`, then `./name.sh`
+3. `uv sync`, then `./<name>.sh`
 
 ## Task Return Values
 
