@@ -134,7 +134,9 @@ async def _inference_section(infer: Object) -> None:
 
 
 @task
-async def generate_report(train_sample: Object, vectors: Object, predictions: Object, train_per_class: int) -> None:
+async def generate_report(
+    train_sample: Object, vectors: Object, predictions: Object, train_per_class: int, embed_chunks: int
+) -> None:
     """Print the run report as markdown."""
     test = predictions.view(where=f"role = '{ROLE_TEST}'")
     infer = predictions.view(where=f"role = '{ROLE_INFER}'")
@@ -144,7 +146,7 @@ async def generate_report(train_sample: Object, vectors: Object, predictions: Ob
     print(f"- Training tiles: {await _count(train_sample):,} ({train_per_class} per class, train split)")
     print(f"- Test tiles: {await _count(test):,} (test split)")
     print(f"- Inferred tiles: {await _count(infer):,}")
-    print(f"- Embedded tiles: {await _count(vectors):,} (each once)")
+    print(f"- Embedded tiles: {await _count(vectors):,} (each once, in {embed_chunks} chunks)")
     print(f"- Model: {CLIP_MODEL} + logistic regression\n")
 
     await _test_section(test)

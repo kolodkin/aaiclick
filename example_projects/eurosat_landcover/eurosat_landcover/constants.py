@@ -34,6 +34,9 @@ EMBED_BATCH_SIZE = 128
 MAX_TRAIN_PER_CLASS = 1195
 TOTAL_TILES = 27000
 
+# Upper bound on parallel embed tasks; each one loads CLIP (~600 MB) in its own process.
+MAX_EMBED_CHUNKS = 32
+
 # A disagreement predicted above this confidence is reported as a possible label error.
 CONFIDENT = 0.95
 
