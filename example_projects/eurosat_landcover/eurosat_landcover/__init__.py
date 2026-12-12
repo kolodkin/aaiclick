@@ -33,7 +33,7 @@ from transformers import CLIPModel, CLIPProcessor
 from aaiclick import ORIENT_DICT, create_object_from_url, create_object_from_value
 from aaiclick.data.models import Computed, FieldSpec
 from aaiclick.data.object import Object
-from aaiclick.orchestration import GlobalCache, job, task
+from aaiclick.orchestration import GlobalCache, JobCache, job, task
 
 from .constants import (
     CLASS_NAMES,
@@ -41,6 +41,7 @@ from .constants import (
     EMBED_BATCH_SIZE,
     MAX_EMBED_CHUNKS,
     MAX_TRAIN_PER_CLASS,
+    MODEL_FILE,
     REDIRECTS,
     ROLE_INFER,
     ROLE_TEST,
@@ -76,25 +77,18 @@ def _validate(train_per_class: int, infer_tiles: int | Literal["all"], embed_chu
 # The sample tables keep these columns only: the PNG bytes stay in ``dataset``.
 _ID_COLUMNS = ["filename", "label", "split"]
 
-# Rows pulled into Python per page — bounds image memory (the vectors are still held whole).
-_PAGE_ROWS = 2048
+
+async def _rows(obj: Object, columns: list[str]) -> dict[str, list]:
+    """``obj``'s ``columns`` as column lists, in filename order."""
+    return await obj[columns].view(order_by="filename").data(orient=ORIENT_DICT)
 
 
-async def _pages(obj: Object, columns: list[str]):
-    """Yield ``obj`` as column dicts of at most ``_PAGE_ROWS`` rows, in filename order."""
-    total = await obj["filename"].count().data()
-    for offset in range(0, total, _PAGE_ROWS):
-        page = await obj[columns].view(order_by="filename", limit=_PAGE_ROWS, offset=offset).data(orient=ORIENT_DICT)
-        # A single selected column comes back as a plain list.
-        yield page if isinstance(page, dict) else {columns[0]: page}
-
-
-async def _filenames(obj: Object) -> list[str]:
-    """Every filename in ``obj``, in filename order."""
-    names: list[str] = []
-    async for page in _pages(obj, ["filename"]):
-        names.extend(page["filename"])
-    return names
+def _probabilities(vectors: np.ndarray, coef: np.ndarray, intercept: np.ndarray) -> np.ndarray:
+    """Class probabilities of a multinomial logistic regression: softmax of ``vectors · coefᵀ + intercept``."""
+    scores = vectors @ coef.T + intercept
+    scores -= scores.max(axis=1, keepdims=True)
+    exp = np.exp(scores)
+    return exp / exp.sum(axis=1, keepdims=True)
 
 
 def _image_vectors(model: CLIPModel, processor: CLIPProcessor, images: list[Image.Image]) -> np.ndarray:
@@ -204,39 +198,60 @@ async def collect_vectors(parts: list[Object]) -> Object:
 
 
 @task
-async def train_and_predict(vectors: Object, train_sample: Object, infer_sample: Object) -> Object:
-    """Fit logistic regression on the training vectors; predict the test split and the inference sample.
+async def train(vectors: Object, train_sample: Object, cache: JobCache = JobCache("model")) -> str:
+    """Fit logistic regression on the training vectors; save it to the job cache.
 
     The classifier is the second step SQL does badly: 5,130 weights fitted in
-    seconds. It never leaves this task — only its predictions are written
-    back, one row per tile and role (a test tile that is also in the
-    inference sample gets a row for each).
+    seconds. It is saved as raw arrays (``classes``, ``coef``, ``intercept``),
+    not a pickle: every task of the deployment can write the cache, so
+    ``predict`` loads nothing that could run code. Returns the file name, so
+    ``predict`` waits for it.
     """
-    by_name: dict[str, tuple[str, int, list[float]]] = {}
-    async for page in _pages(vectors, ["filename", "split", "label", "embedding"]):
-        for name, split, label, vec in zip(
-            page["filename"], page["split"], page["label"], page["embedding"], strict=True
-        ):
-            by_name[name] = (split, label, vec)
-
-    train_names = await _filenames(train_sample)
-    classifier = LogisticRegression(max_iter=3000, C=10).fit(
-        np.array([by_name[n][2] for n in train_names]), np.array([by_name[n][1] for n in train_names])
+    trained = vectors.with_isin("filename", train_sample["filename"], alias="trained").view(where="trained = 1")
+    rows = await _rows(trained, ["label", "embedding"])
+    x, y = np.array(rows["embedding"], dtype=np.float32), np.array(rows["label"])
+    classifier = LogisticRegression(max_iter=3000, C=10).fit(x, y)
+    # The saved arrays alone must give the estimator's own probabilities.
+    assert np.allclose(
+        _probabilities(x, classifier.coef_, classifier.intercept_), classifier.predict_proba(x), atol=1e-6
     )
 
-    roles: dict[Role, list[str]] = {
-        ROLE_TEST: [n for n, (split, _, _) in by_name.items() if split == "test"],
-        ROLE_INFER: await _filenames(infer_sample),
+    partial = cache.path / f"{MODEL_FILE}.partial.npz"
+    np.savez(partial, classes=classifier.classes_, coef=classifier.coef_, intercept=classifier.intercept_)
+    partial.rename(cache.path / MODEL_FILE)
+    return MODEL_FILE
+
+
+@task
+async def predict(
+    vectors: Object, infer_sample: Object, model_file: str, cache: JobCache = JobCache("model")
+) -> Object:
+    """Score the test split and the inference sample with the saved model.
+
+    One row per tile and role: a test tile that is also in the inference
+    sample gets a row for each.
+    """
+    path = cache.path / model_file
+    if not path.exists():
+        raise FileNotFoundError(f"{path} is missing: the job cache was emptied; re-run train")
+    with np.load(path, allow_pickle=False) as saved:
+        classes, coef, intercept = saved["classes"], saved["coef"], saved["intercept"]
+
+    inferred = vectors.with_isin("filename", infer_sample["filename"], alias="inferred")
+    roles: dict[Role, Object] = {
+        ROLE_TEST: vectors.view(where="split = 'test'"),
+        ROLE_INFER: inferred.view(where="inferred = 1"),
     }
-    rows: dict[str, list] = {"filename": [], "role": [], "label": [], "predicted": [], "confidence": []}
-    for role, names in roles.items():
-        proba = classifier.predict_proba(np.array([by_name[n][2] for n in names]))
-        rows["filename"].extend(names)
-        rows["role"].extend([role] * len(names))
-        rows["label"].extend(by_name[n][1] for n in names)
-        rows["predicted"].extend(classifier.classes_[proba.argmax(1)].tolist())
-        rows["confidence"].extend(proba.max(1).round(4).tolist())
-    return await create_object_from_value(rows, name="predictions", scope="job")
+    out: dict[str, list] = {"filename": [], "role": [], "label": [], "predicted": [], "confidence": []}
+    for role, tiles in roles.items():
+        rows = await _rows(tiles, ["filename", "label", "embedding"])
+        proba = _probabilities(np.array(rows["embedding"], dtype=np.float32), coef, intercept)
+        out["filename"].extend(rows["filename"])
+        out["role"].extend([role] * len(rows["filename"]))
+        out["label"].extend(rows["label"])
+        out["predicted"].extend(classes[proba.argmax(1)].tolist())
+        out["confidence"].extend(proba.max(1).round(4).tolist())
+    return await create_object_from_value(out, name="predictions", scope="job")
 
 
 # =============================================================================
@@ -274,7 +289,8 @@ def eurosat_landcover_pipeline(
     needed = needed_tiles(dataset=dataset, train_sample=train_sample, infer_sample=infer_sample)
     parts = [embed_part(dataset=dataset, needed=needed, chunk=i, chunks=embed_chunks) for i in range(embed_chunks)]
     vectors = collect_vectors(parts=parts)
-    predictions = train_and_predict(vectors=vectors, train_sample=train_sample, infer_sample=infer_sample)
+    model_file = train(vectors=vectors, train_sample=train_sample)
+    predictions = predict(vectors=vectors, infer_sample=infer_sample, model_file=model_file)
     return generate_report(
         train_sample=train_sample,
         vectors=vectors,
