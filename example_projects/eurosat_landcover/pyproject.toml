@@ -1,12 +1,10 @@
 [project]
 name = "eurosat-landcover"
 version = "0.1.0"
-description = "Satellite land-cover classification: CLIP vectors and predictions in ClickHouse, logistic regression in Python"
+description = "Distributed satellite land-cover classification: parallel CLIP embedding, vectors and predictions in ClickHouse, logistic regression in Python"
 requires-python = ">=3.11"
 
 dependencies = [
-    "aaiclick",
-    # Listed so its source below applies: uv honours sources for direct dependencies only.
     "aaiclick-client",
     "pillow>=10.0",
     "scikit-learn>=1.4",
@@ -19,7 +17,6 @@ dependencies = [
 # CPU-only torch keeps the install a few hundred MB instead of multi-GB CUDA wheels.
 [tool.uv.sources]
 # The monorepo checkout, not a PyPI release — examples always exercise this tree.
-aaiclick = { path = "../../meta" }
 aaiclick-client = { path = "../..", editable = true }
 torch = { index = "pytorch-cpu" }
 

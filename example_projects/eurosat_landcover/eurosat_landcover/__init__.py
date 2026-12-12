@@ -6,17 +6,19 @@ work, Python does the two steps SQL does badly.
 
 - URL Data Loading (create_object_from_url, three Parquet splits, one concat)
 - SQL-side Sampling (per-class views + concat; hash-ordered inference sample)
-- Local Image Embeddings (CLIP ViT-B/32 on CPU, PNG bytes read as base64)
+- Parallel Image Embeddings (CLIP ViT-B/32 on CPU in embed_chunks static
+  tasks, weights in the global clip cache, PNG bytes read as base64)
 - Vector Storage (embeddings as Array(Float32) columns in ClickHouse)
-- Classification (scikit-learn logistic regression on the stored vectors)
+- Training and Inference as separate tasks (scikit-learn logistic regression;
+  the model handed over as a 10-row Object)
 - SQL-side Evaluation (accuracy, confusion and label-error candidates via
   group_by / join)
 
 Data source: blanchon/EuroSAT_RGB (Hugging Face Parquet) — 27,000 Sentinel-2
 tiles, 64x64 RGB, 10 land-cover classes.
 
-Usage (local mode — the whole DAG in-process on embedded chdb + SQLite):
-    python -m eurosat_landcover --params '{"train_per_class": 400, "infer_tiles": "all"}'
+Usage (distributed mode — ClickHouse + PostgreSQL, several execution workers):
+    ./eurosat_landcover.sh --set embed_chunks=8 --set infer_tiles=all
 """
 
 import base64
@@ -36,8 +38,10 @@ from aaiclick.data.object import Object
 from aaiclick.orchestration import GlobalCache, job, task
 
 from .constants import (
+    CLASS_NAMES,
     CLIP_MODEL,
     EMBED_BATCH_SIZE,
+    MAX_EMBED_CHUNKS,
     MAX_TRAIN_PER_CLASS,
     REDIRECTS,
     ROLE_INFER,
@@ -49,43 +53,26 @@ from .constants import (
 from .report import generate_report
 
 
-def _validate(train_per_class: int, infer_tiles: int | Literal["all"]) -> int | None:
+def _check_int(name: str, value: object, upper: int, alternatives: str = "") -> None:
+    """Raise ``ValueError`` unless ``value`` is an int (not a bool) in ``1..upper``."""
+    if isinstance(value, bool) or not isinstance(value, int) or not (1 <= value <= upper):
+        raise ValueError(f"{name} must be an integer in 1–{upper:,}{alternatives}, got {value!r}")
+
+
+def _validate(train_per_class: int, infer_tiles: int | Literal["all"], embed_chunks: int) -> int | None:
     """Check the job params; return the inference row limit (``None`` for ``"all"``)."""
-    if (
-        isinstance(train_per_class, bool)
-        or not isinstance(train_per_class, int)
-        or not (1 <= train_per_class <= MAX_TRAIN_PER_CLASS)
-    ):
-        raise ValueError(f"train_per_class must be an integer in 1–{MAX_TRAIN_PER_CLASS:,}, got {train_per_class!r}")
+    _check_int("train_per_class", train_per_class, MAX_TRAIN_PER_CLASS)
+    _check_int("embed_chunks", embed_chunks, MAX_EMBED_CHUNKS)
     if infer_tiles == "all":
         return None
-    if isinstance(infer_tiles, bool) or not isinstance(infer_tiles, int) or not (1 <= infer_tiles <= TOTAL_TILES):
-        raise ValueError(f'infer_tiles must be an integer in 1–{TOTAL_TILES:,} or "all", got {infer_tiles!r}')
+    # Inference never sees a training tile, so the training sample is off the top.
+    untrained = TOTAL_TILES - len(CLASS_NAMES) * train_per_class
+    _check_int("infer_tiles", infer_tiles, untrained, ' (tiles not used for training) or "all"')
     return infer_tiles
 
 
 # The sample tables keep these columns only: the PNG bytes stay in ``dataset``.
 _ID_COLUMNS = ["filename", "label", "split"]
-
-# Rows pulled into Python per page — bounds image memory (the vectors are still held whole).
-_PAGE_ROWS = 2048
-
-
-async def _pages(obj: Object, columns: list[str]):
-    """Yield ``obj`` as column dicts of at most ``_PAGE_ROWS`` rows, in filename order."""
-    total = await obj["filename"].count().data()
-    for offset in range(0, total, _PAGE_ROWS):
-        page = await obj[columns].view(order_by="filename", limit=_PAGE_ROWS, offset=offset).data(orient=ORIENT_DICT)
-        # A single selected column comes back as a plain list.
-        yield page if isinstance(page, dict) else {columns[0]: page}
-
-
-async def _filenames(obj: Object) -> list[str]:
-    """Every filename in ``obj``, in filename order."""
-    names: list[str] = []
-    async for page in _pages(obj, ["filename"]):
-        names.extend(page["filename"])
-    return names
 
 
 def _image_vectors(model: CLIPModel, processor: CLIPProcessor, images: list[Image.Image]) -> np.ndarray:
@@ -135,86 +122,116 @@ async def select_train(dataset: Object, train_per_class: int) -> Object:
 
 
 @task
-async def select_infer(dataset: Object, infer_tiles: int | None) -> Object:
-    """A deterministic sample of the whole dataset to infer labels for (every tile when ``None``)."""
-    sample = dataset[_ID_COLUMNS].view(order_by="cityHash64(filename, 1)", limit=infer_tiles)
+async def select_infer(dataset: Object, train_sample: Object, infer_tiles: int | None) -> Object:
+    """A deterministic sample of the tiles not used for training (all of them when ``None``)."""
+    untrained = dataset.with_isin("filename", train_sample["filename"], alias="trained").view(where="trained = 0")
+    sample = untrained[_ID_COLUMNS].view(order_by="cityHash64(filename, 1)", limit=infer_tiles)
     return await sample.copy(name="infer_sample", scope="job")
 
 
 @task
-async def embed(
-    dataset: Object, train_sample: Object, infer_sample: Object, cache: GlobalCache = GlobalCache("clip")
-) -> Object:
-    """CLIP vectors for every tile the run needs, each tile embedded once.
-
-    The needed tiles — training sample, test split and inference sample — are
-    read straight from ``dataset`` with a filename ``IN`` filter, so the PNG
-    bytes are never copied and each tile comes out once. This is the one step
-    where pixels leave ClickHouse: PNG bytes come out base64-encoded (the
-    Object API returns String columns as text, so raw binary would not decode),
-    Pillow decodes them, and CLIP runs on CPU in batches. The weights live in
-    the global ``clip`` cache, so later runs and jobs skip the download.
-    """
-    needed = await train_sample["filename"].concat(
-        dataset.view(where="split = 'test'")["filename"], infer_sample["filename"]
-    )
-    unique = (
-        dataset.with_isin("filename", needed, alias="needed")
-        .view(where="needed = 1")
-        .with_columns({"png_b64": Computed("String", "base64Encode(image.bytes)")})
-    )
-
-    model = CLIPModel.from_pretrained(CLIP_MODEL, cache_dir=cache.path).eval()
-    processor = CLIPProcessor.from_pretrained(CLIP_MODEL, cache_dir=cache.path)
-    columns: dict[str, list] = {"filename": [], "split": [], "label": [], "embedding": []}
-    started = time.perf_counter()
-    async for page in _pages(unique, ["filename", "split", "label", "png_b64"]):
-        images = [Image.open(io.BytesIO(base64.b64decode(b))).convert("RGB") for b in page["png_b64"]]
-        for i in range(0, len(images), EMBED_BATCH_SIZE):
-            columns["embedding"].extend(_image_vectors(model, processor, images[i : i + EMBED_BATCH_SIZE]).tolist())
-        for col in ("filename", "split", "label"):
-            columns[col].extend(page[col])
-    print(f"Embedded {len(columns['filename']):,} tiles in {time.perf_counter() - started:.0f}s ({CLIP_MODEL})")
-
-    return await create_object_from_value(
-        columns, name="vectors", scope="job", fields={"embedding": FieldSpec(type="Float32")}
+async def needed_tiles(dataset: Object, train_sample: Object, infer_sample: Object) -> Object:
+    """Filenames to embed: training sample, test split and inference sample (a tile may repeat)."""
+    return await train_sample["filename"].concat(
+        dataset.view(where="split = 'test'")["filename"], infer_sample["filename"], name="needed", scope="job"
     )
 
 
 @task
-async def train_and_predict(vectors: Object, train_sample: Object, infer_sample: Object) -> Object:
-    """Fit logistic regression on the training vectors; predict the test split and the inference sample.
+async def embed_part(
+    dataset: Object, needed: Object, chunk: int, chunks: int, cache: GlobalCache = GlobalCache("clip")
+) -> Object:
+    """CLIP vectors for this chunk's share of the needed tiles, each tile embedded once.
+
+    A tile belongs to chunk ``cityHash64(filename, 2) % chunks``, so the chunks
+    are disjoint and together cover every needed tile. The tiles are read
+    straight from ``dataset`` with a filename ``IN`` filter, so the PNG bytes
+    are never copied. This is the one step where pixels leave ClickHouse: PNG
+    bytes come out base64-encoded (the Object API returns String columns as
+    text, so raw binary would not decode), Pillow decodes them, and CLIP runs
+    on CPU in batches. The weights live in the global ``clip`` cache, so later
+    chunks, runs and jobs skip the download.
+    """
+    tiles = (
+        dataset.with_isin("filename", needed, alias="needed")
+        .view(where=f"needed = 1 AND cityHash64(filename, 2) % {chunks} = {chunk}")
+        .with_columns({"png_b64": Computed("String", "base64Encode(image.bytes)")})
+    )
+    # The chunk bounds the base64 text held at once; images are decoded one batch at a time.
+    rows = await tiles[["filename", "split", "label", "png_b64"]].data(orient=ORIENT_DICT)
+
+    model = CLIPModel.from_pretrained(CLIP_MODEL, cache_dir=cache.path).eval()
+    processor = CLIPProcessor.from_pretrained(CLIP_MODEL, cache_dir=cache.path)
+    started = time.perf_counter()
+    pngs = rows.pop("png_b64")
+    rows["embedding"] = []
+    for i in range(0, len(pngs), EMBED_BATCH_SIZE):
+        images = [Image.open(io.BytesIO(base64.b64decode(b))).convert("RGB") for b in pngs[i : i + EMBED_BATCH_SIZE]]
+        rows["embedding"].extend(_image_vectors(model, processor, images).tolist())
+    print(f"Embedded {len(pngs):,} tiles in {time.perf_counter() - started:.0f}s (chunk {chunk + 1}/{chunks})")
+    return await create_object_from_value(rows, fields={"embedding": FieldSpec(type="Float32")})
+
+
+@task
+async def collect_vectors(parts: list[Object]) -> Object:
+    """All chunks' vectors in one ``vectors`` Object."""
+    if len(parts) == 1:
+        return await parts[0].copy(name="vectors", scope="job")
+    return await parts[0].concat(*parts[1:], name="vectors", scope="job")
+
+
+@task
+async def train(vectors: Object, train_sample: Object) -> Object:
+    """Fit logistic regression on the training vectors; store it as a ``model`` Object.
 
     The classifier is the second step SQL does badly: 5,130 weights fitted in
-    seconds. It never leaves this task — only its predictions are written
-    back, one row per tile and role (a test tile that is also in the
-    inference sample gets a row for each).
+    seconds. It is stored as one row per class (``label``, ``weights``,
+    ``bias``), so ``predict`` can run on any worker that reaches ClickHouse.
     """
-    by_name: dict[str, tuple[str, int, list[float]]] = {}
-    async for page in _pages(vectors, ["filename", "split", "label", "embedding"]):
-        for name, split, label, vec in zip(
-            page["filename"], page["split"], page["label"], page["embedding"], strict=True
-        ):
-            by_name[name] = (split, label, vec)
-
-    train_names = await _filenames(train_sample)
+    trained = vectors.with_isin("filename", train_sample["filename"], alias="trained").view(where="trained = 1")
+    rows = await trained[["label", "embedding"]].data(orient=ORIENT_DICT)
     classifier = LogisticRegression(max_iter=3000, C=10).fit(
-        np.array([by_name[n][2] for n in train_names]), np.array([by_name[n][1] for n in train_names])
+        np.array(rows["embedding"], dtype=np.float32), np.array(rows["label"])
     )
-
-    roles: dict[Role, list[str]] = {
-        ROLE_TEST: [n for n, (split, _, _) in by_name.items() if split == "test"],
-        ROLE_INFER: await _filenames(infer_sample),
+    model = {
+        "label": classifier.classes_.tolist(),
+        "weights": classifier.coef_.tolist(),
+        "bias": classifier.intercept_.tolist(),
     }
-    rows: dict[str, list] = {"filename": [], "role": [], "label": [], "predicted": [], "confidence": []}
-    for role, names in roles.items():
-        proba = classifier.predict_proba(np.array([by_name[n][2] for n in names]))
-        rows["filename"].extend(names)
-        rows["role"].extend([role] * len(names))
-        rows["label"].extend(by_name[n][1] for n in names)
-        rows["predicted"].extend(classifier.classes_[proba.argmax(1)].tolist())
-        rows["confidence"].extend(proba.max(1).round(4).tolist())
-    return await create_object_from_value(rows, name="predictions", scope="job")
+    return await create_object_from_value(model, name="model", scope="job")
+
+
+@task
+async def predict(vectors: Object, infer_sample: Object, model: Object) -> Object:
+    """Score the test split and the inference sample with the stored model.
+
+    One row per tile and role: a test tile that is also in the inference
+    sample gets a row for each.
+    """
+    stored = await model.data(orient=ORIENT_DICT)
+    # A fitted estimator is its classes and weights: restore them and let scikit-learn score.
+    classifier = LogisticRegression()
+    classifier.classes_ = np.array(stored["label"])
+    classifier.coef_, classifier.intercept_ = np.array(stored["weights"]), np.array(stored["bias"])
+
+    # One read and one scoring pass: with infer_tiles="all" every test tile is also inferred.
+    flagged = vectors.with_isin("filename", infer_sample["filename"], alias="inferred")
+    tiles = flagged.view(where="split = 'test' OR inferred = 1")
+    rows = await tiles[["filename", "split", "inferred", "label", "embedding"]].data(orient=ORIENT_DICT)
+    proba = classifier.predict_proba(np.array(rows["embedding"], dtype=np.float32))
+    predicted, confidence = classifier.classes_[proba.argmax(1)], proba.max(1).round(4)
+    in_role: dict[Role, np.ndarray] = {
+        ROLE_TEST: np.array(rows["split"]) == "test",
+        ROLE_INFER: np.array(rows["inferred"]) == 1,
+    }
+    out: dict[str, list] = {"filename": [], "role": [], "label": [], "predicted": [], "confidence": []}
+    for role, mask in in_role.items():
+        out["filename"].extend(np.array(rows["filename"])[mask].tolist())
+        out["role"].extend([role] * int(mask.sum()))
+        out["label"].extend(np.array(rows["label"])[mask].tolist())
+        out["predicted"].extend(predicted[mask].tolist())
+        out["confidence"].extend(confidence[mask].tolist())
+    return await create_object_from_value(out, name="predictions", scope="job")
 
 
 # =============================================================================
@@ -226,27 +243,38 @@ async def train_and_predict(vectors: Object, train_sample: Object, infer_sample:
 def eurosat_landcover_pipeline(
     train_per_class: int = 100,
     infer_tiles: int | Literal["all"] = 5000,
+    embed_chunks: int = 4,
 ):
     """
     EuroSAT Land-Cover Pipeline.
 
     Trains logistic regression on CLIP vectors of ``train_per_class`` tiles per
     class, measures accuracy on the official test split, and infers labels for
-    ``infer_tiles`` tiles of the whole dataset (``"all"`` for every tile).
+    ``infer_tiles`` tiles the model was not trained on (``"all"`` for every
+    one). CLIP embedding, the slow step, runs as ``embed_chunks`` parallel tasks.
 
-    Params are checked here, when the job is created, so a bad value fails in
+    Params are checked here, in the job's entry task, so a bad value fails in
     seconds rather than after the downloads.
 
     Args:
         train_per_class: Training tiles per class from the train split (1–1,195).
-        infer_tiles: Tiles to infer labels for (1–27,000), or ``"all"``.
+        infer_tiles: Tiles to infer labels for (1 to 27,000 minus the training
+            tiles), or ``"all"``.
+        embed_chunks: Parallel embed tasks (1–32).
     """
-    infer_limit = _validate(train_per_class, infer_tiles)
+    infer_limit = _validate(train_per_class, infer_tiles, embed_chunks)
     dataset = load_dataset()
     train_sample = select_train(dataset=dataset, train_per_class=train_per_class)
-    infer_sample = select_infer(dataset=dataset, infer_tiles=infer_limit)
-    vectors = embed(dataset=dataset, train_sample=train_sample, infer_sample=infer_sample)
-    predictions = train_and_predict(vectors=vectors, train_sample=train_sample, infer_sample=infer_sample)
+    infer_sample = select_infer(dataset=dataset, train_sample=train_sample, infer_tiles=infer_limit)
+    needed = needed_tiles(dataset=dataset, train_sample=train_sample, infer_sample=infer_sample)
+    parts = [embed_part(dataset=dataset, needed=needed, chunk=i, chunks=embed_chunks) for i in range(embed_chunks)]
+    vectors = collect_vectors(parts=parts)
+    model = train(vectors=vectors, train_sample=train_sample)
+    predictions = predict(vectors=vectors, infer_sample=infer_sample, model=model)
     return generate_report(
-        train_sample=train_sample, vectors=vectors, predictions=predictions, train_per_class=train_per_class
+        train_sample=train_sample,
+        vectors=vectors,
+        predictions=predictions,
+        train_per_class=train_per_class,
+        embed_chunks=embed_chunks,
     )
