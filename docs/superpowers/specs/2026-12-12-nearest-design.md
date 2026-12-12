@@ -56,16 +56,44 @@ labels = await create_object_from_value({"label": ["a", "b", "c"],
                                          "vec": [[1.0, 0.1], [0.1, 1.0], [-1.0, 0.0]]})
 nn = await tiles.nearest(labels, on="vec", k=2)
 await nn.data(orient="records")
-# → [{"tile": "t1", "label": "a", "rank": 1, "distance": 0.005}, {"tile": "t1", "label": "b", "rank": 2, ...}, ...]
+# → t1: a (rank 1, 0.005), b (rank 2, 0.900); t2: b (rank 1, 0.005), a (rank 2, 0.900)
 ```
 
-| Argument    | Meaning                                                                    |
-|-------------|----------------------------------------------------------------------------|
-| `reference` | Object (or View) searched for neighbours.                                  |
-| `on`        | Vector column, same name on both sides; rename first if names differ.      |
-| `k`         | Neighbours per query row, `>= 1`.                                          |
-| `metric`    | `"cosine"` → `cosineDistance`, `"l2"` → `L2Distance`.                      |
-| `suffixes`  | Same rules as `join()` for colliding non-vector columns.                   |
+| Argument    | Type / default                        | Meaning                                                                                                                                      |
+|-------------|---------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------|
+| `self`      | `Object` or `View`                    | Query side: every row gets its own `k` neighbours. A View's `where` / `limit` restrict which rows are queried.                                |
+| `reference` | `Object` or `View`, required          | Rows searched for neighbours. A View's `where` restricts the candidates (e.g. only labelled tiles).                                          |
+| `on`        | `str`, required                       | Vector column, present under this name on both sides, typed `Array(Float32)` or `Array(Float64)`. Rename first if the names differ.          |
+| `k`         | `int`, `5`                            | Neighbours kept per query row, `>= 1`. Fewer come back when the reference has fewer usable rows.                                             |
+| `metric`    | `"cosine"` \| `"l2"`, `"cosine"`      | Distance function: `"cosine"` → `cosineDistance` (`1 - cos θ`, 0 = same direction), `"l2"` → `L2Distance` (Euclidean). Smaller = closer.    |
+| `suffixes`  | `tuple[str, str]` \| `bool` \| `None`, `None` | Same as `join()`: a non-vector column on both sides raises `ValueError` unless `True` (`("_l", "_r")`) or a custom pair is given.  |
+| `name`      | `str` \| `None`, `None`               | Optional result table name, as in `join()` / `create_object`.                                                                                |
+| `scope`     | `"temp_named"` \| `"job"` \| `"global"` \| `None`, `None` | Lifetime of a named result; must be `None` when `name` is `None`.                                                 |
+
+Raw SQL equivalent of the example above (`tiles` → `t_tiles`, `labels` → `t_labels`):
+
+```sql
+INSERT INTO t_result (tile, label, rank, distance)
+SELECT tile, n.2 AS label, rank, n.1 AS distance
+FROM (
+    SELECT any(l.tile) AS tile,
+           groupArraySortedIf(2)((cosineDistance(l.vec, r.vec) AS d, r.label), NOT isNaN(d)) AS top
+    FROM (SELECT *, rowNumberInAllBlocks() AS __q FROM t_tiles) AS l
+    CROSS JOIN t_labels AS r
+    WHERE notEmpty(l.vec) AND notEmpty(r.vec)
+    GROUP BY l.__q
+)
+ARRAY JOIN top AS n, arrayEnumerate(top) AS rank
+```
+
+Verified on chdb 26.9:
+
+| tile | label | rank | distance |
+|------|-------|------|----------|
+| t1   | a     | 1    | 0.00496  |
+| t1   | b     | 2    | 0.90050  |
+| t2   | b     | 1    | 0.00496  |
+| t2   | a     | 2    | 0.90050  |
 
 # Result
 
@@ -83,12 +111,11 @@ A new dict Object, one row per (query row, neighbour):
 ```sql
 SELECT q.<left cols>, t.2 …, rank, t.1 AS distance FROM (
     SELECT any(l.c1) AS c1, …,
-           groupArraySortedIf(k)((d, r.c1, r.c2, …), NOT isNaN(d)) AS top
+           groupArraySortedIf(k)((<dist>(l.<on>, r.<on>) AS d, r.c1, r.c2, …), NOT isNaN(d)) AS top
     FROM (SELECT *, rowNumberInAllBlocks() AS __q FROM <query>) AS l
     CROSS JOIN <reference> AS r
     WHERE notEmpty(l.<on>) AND notEmpty(r.<on>)
     GROUP BY l.__q
-    -- d := cosineDistance(l.<on>, r.<on>)
 ) ARRAY JOIN top AS t, arrayEnumerate(top) AS rank
 ```
 
