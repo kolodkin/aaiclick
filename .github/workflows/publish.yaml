@@ -191,18 +191,21 @@ jobs:
           version: ${{ inputs.tag }}
           tag: ${{ env.IMAGE_PREFIX }}/aaiclick:${{ env.ARCH_TAG }}
 
+      # Push each image before building FROM it: the build resolves BASE_REF
+      # on GHCR, so a tag left by an earlier attempt at this version would
+      # otherwise become the base of the derived images.
       - name: Build derived rc images & push all three
         run: |
+          docker push "${IMAGE_PREFIX}/aaiclick:${ARCH_TAG}"
           docker build -f docker/docker.Dockerfile \
             --build-arg BASE_REF="${IMAGE_PREFIX}/aaiclick:${ARCH_TAG}" \
             --build-arg TARGETARCH="${{ matrix.platform }}" \
             -t "${IMAGE_PREFIX}/aaiclick-docker:${ARCH_TAG}" docker/
+          docker push "${IMAGE_PREFIX}/aaiclick-docker:${ARCH_TAG}"
           docker build -f docker/kubectl.Dockerfile \
             --build-arg BASE_REF="${IMAGE_PREFIX}/aaiclick-docker:${ARCH_TAG}" \
             --build-arg TARGETARCH="${{ matrix.platform }}" \
             -t "${IMAGE_PREFIX}/aaiclick-kubectl:${ARCH_TAG}" docker/
-          docker push "${IMAGE_PREFIX}/aaiclick:${ARCH_TAG}"
-          docker push "${IMAGE_PREFIX}/aaiclick-docker:${ARCH_TAG}"
           docker push "${IMAGE_PREFIX}/aaiclick-kubectl:${ARCH_TAG}"
 
   merge-rc-images:
