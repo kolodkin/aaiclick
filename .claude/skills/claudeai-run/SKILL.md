@@ -52,10 +52,10 @@ anything already up), with the same credentials as the CI services in
 5. **Migrations** — `aaiclick migrate upgrade head` against both
 6. **k3s** (`--k3s` only) — single-node cluster flagged like
    `.github/actions/setup-k3s` (traefik off, NodePorts 5000–32767,
-   `localhost:5000` mirror); `kubectl` is `.cache/k3s/kubectl`, `env.sh`
-   exports `KUBECONFIG`. Opt-in because the e2e chart's NodePorts take
-   `:5432` / `:8123`. Docker Hub pulls may hit `429` (shared egress IP);
-   `registry.k8s.io` images pull fine
+   `localhost:5000` mirror); `kubectl` and the pinned `helm` are in
+   `.cache/k3s/`, `env.sh` exports `KUBECONFIG`. docker.io pulls go to
+   `mirror.gcr.io` first (Docker Hub `429`s the shared egress IP). Opt-in
+   because the e2e chart's NodePorts take `:5432` / `:8123`
 
 Prints `[run] up: <services>` on success. A failure exits non-zero with a
 `[<svc>] error:` line pointing at its log under `.cache/`.
