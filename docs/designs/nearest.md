@@ -26,6 +26,7 @@ FROM (
 - The tuple sorts by distance, then by the carried `other` columns — the deterministic tie rule.
 - Result columns and collisions come from `build_join_schema` with `how="cross"`.
 
+<!-- req: self-search-temp-table -->
 Self search (`other=None`) first copies `self` into a Memory temp table with `__aai_row`, then
 joins it with itself and drops pairs with equal `__aai_row`: a Memory table has no row id stable
 across two reads. The oplog records the same SQL over the live source (`emit_result`'s `oplog_sql`);

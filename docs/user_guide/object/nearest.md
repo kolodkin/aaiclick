@@ -94,16 +94,15 @@ itself at rank 1.
 
 `nearest()` is the convenient default for moderate sizes, not a vector database:
 
-- **Exact, brute force**: every query row is compared with every `other` row. 27,000 × 1,000
-  512-dim vectors take ~27 s on 4 cores with ~0.3 GB peak memory; NumPy does the same in-RAM
-  matrix product in ~0.25 s.
+- **Exact, brute force**: every query row is compared with every `other` row — about 100× slower
+  than an in-RAM NumPy matrix product ([measurements](../../designs/nearest.md#why)).
 - **`other` must fit in memory**: ClickHouse holds the right side of the join in RAM. Query rows
   stream, so `self` can be larger.
 - **One server**: a single `nearest()` runs on one ClickHouse server; workers split tasks, not
   statements.
 - **No approximate search**: ClickHouse's vector similarity index serves one constant query
   vector per statement, not a per-row join.
-- **Self search copies `self`** once into a temporary table to number its rows.
+- **Self search copies `self`** once into a temporary table.
 
 For heavy workloads, run NumPy or FAISS in a Python task on the vectors.
 

@@ -189,6 +189,7 @@ def test_node_kinds_persistent_target_is_a_target():
     assert graph.node_kinds() == {"p_raw": "input", "p_total": "target"}
 
 
+# req: designs/nearest/self-search-temp-table
 async def test_nearest_self_search_records_sql_over_live_source(derived):
     """Self search runs on a temp table; the oplog records SQL against the live source instead."""
     async with lineage_context():

@@ -10,6 +10,7 @@ rows. The ``|Q| × |R|`` pairs are never stored.
 
 from __future__ import annotations
 
+from functools import partial
 from typing import Literal
 
 from aaiclick.snowflake import get_snowflake_id
@@ -129,19 +130,24 @@ async def nearest_objects_db(
         "oplog_op": "nearest",
         "oplog_kwargs": oplog_kwargs,
     }
-    numbered = f"(SELECT *, rowNumberInAllBlocks() AS {_ROW_ID} FROM {query.source})"
+    numbering = f"SELECT *, rowNumberInAllBlocks() AS {_ROW_ID} FROM {query.source}"
+    numbered = f"({numbering})"
+    select = partial(_nearest_select, jschema=jschema, on=on, k=k, metric=metric)
 
     if other is not None:
-        select = _nearest_select(numbered, other.source, jschema=jschema, on=on, k=k, metric=metric, skip_self=False)
-        return await emit_result(jschema.schema, select, ch_client, **emit)
+        return await emit_result(jschema.schema, select(numbered, other.source, skip_self=False), ch_client, **emit)
 
     # Self search reads the query rows twice; Memory tables have no row id stable
     # across two reads, so number them once into a temp table both sides share.
     temp = f"tmp_{get_snowflake_id()}"
     try:
-        await ch_client.command(f"CREATE TABLE {temp} ENGINE = Memory AS {numbered[1:-1]}")
-        select = _nearest_select(temp, temp, jschema=jschema, on=on, k=k, metric=metric, skip_self=True)
-        logged = _nearest_select(numbered, numbered, jschema=jschema, on=on, k=k, metric=metric, skip_self=True)
-        return await emit_result(jschema.schema, select, ch_client, oplog_sql=logged, **emit)
+        await ch_client.command(f"CREATE TABLE {temp} ENGINE = Memory AS {numbering}")
+        return await emit_result(
+            jschema.schema,
+            select(temp, temp, skip_self=True),
+            ch_client,
+            oplog_sql=select(numbered, numbered, skip_self=True),
+            **emit,
+        )
     finally:
         await ch_client.command(f"DROP TABLE IF EXISTS {temp}")
