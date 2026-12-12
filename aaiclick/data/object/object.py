@@ -67,6 +67,7 @@ from ..sql_utils import quote_identifier, quote_sql_literal, validate_where_expr
 from ..url_utils import is_url, validate_blob_url, validate_connection
 from . import data_extraction, ingest, operators
 from . import join as join_module
+from . import nearest as nearest_module
 from ._url_retry import DEFAULT_BACKOFF_FACTOR, DEFAULT_RETRIES, with_url_retry
 from .literals import literal_query_info, operand_type
 from .refs import ObjectRef, ViewRef
@@ -1157,6 +1158,57 @@ class Object:
             scope=scope,
         )
 
+    async def nearest(
+        self,
+        other: Object | None = None,
+        *,
+        on: str,
+        k: int = 5,
+        metric: nearest_module.NearestMetric = "cosine",
+        suffixes: join_module.SuffixesArg = None,
+        name: str | None = None,
+        scope: NamedScope | None = None,
+    ) -> Object:
+        """For each row, the ``k`` rows of ``other`` whose vector column is closest.
+
+        Exact search in one statement; the ``|self| × |other|`` pairs are never
+        stored. Fits moderate sizes: ``other`` must fit in memory.
+
+        Args:
+            other: Object or View searched for neighbours. ``None`` searches
+                ``self``, skipping each row's match with itself.
+            on: Vector column, ``Array(Float32)`` or ``Array(Float64)``, under
+                this name on both sides.
+            k: Neighbours kept per row, ``>= 1``.
+            metric: ``"cosine"`` (``cosineDistance``) or ``"l2"`` (``L2Distance``).
+            suffixes: As in ``join()``. Defaults to ``True`` when ``other`` is ``None``.
+            name: Optional result table name, as in ``join()``.
+            scope: Lifetime tier for the named result, as in ``join()``.
+
+        Returns:
+            Object: dict Object, one row per (row, neighbour): the non-vector
+            columns of both sides, ``rank`` (1 = closest) and ``distance``.
+
+        Raises:
+            ValueError: Missing or non-vector ``on``, ``k < 1``, unknown
+                ``metric``, column collision, or a source column named
+                ``rank`` / ``distance``.
+        """
+        self.checkstale()
+        if other is not None:
+            other.checkstale()
+        return await nearest_module.nearest_objects_db(
+            self._get_ingest_query_info(),
+            other._get_ingest_query_info() if other is not None else None,
+            on=on,
+            k=k,
+            metric=metric,
+            suffixes=suffixes,
+            ch_client=self.ch_client,
+            name=name,
+            scope=scope,
+        )
+
     async def insert(self, *args: Self | ValueType) -> None:
         """
         Insert multiple objects or values into this object in place.
@@ -2050,6 +2102,36 @@ class Object:
         """
         name = alias or f"{column}_{to_type.lower()}"
         return self.with_columns({name: cast(column, to_type, nullable=nullable)})
+
+    def with_cosine_distance(self, col_a: str, col_b: str | Sequence[float], *, alias: str | None = None) -> View:
+        """Cosine distance (``1 - cos θ``) between a vector column and a column or a constant vector.
+
+        Args:
+            col_a: ``Array(Float32)`` / ``Array(Float64)`` column.
+            col_b: Second vector column name, or a constant vector such as ``[0.1, 0.9]``.
+            alias: Result column name (default: ``'{col_a}_{col_b}_cosine'``, ``'{col_a}_cosine'`` for a constant).
+        """
+        return self._with_distance("cosineDistance", "cosine", col_a, col_b, alias)
+
+    def with_l2_distance(self, col_a: str, col_b: str | Sequence[float], *, alias: str | None = None) -> View:
+        """Euclidean distance between a vector column and a column or a constant vector.
+
+        Args:
+            col_a: ``Array(Float32)`` / ``Array(Float64)`` column.
+            col_b: Second vector column name, or a constant vector such as ``[0.1, 0.9]``.
+            alias: Result column name (default: ``'{col_a}_{col_b}_l2'``, ``'{col_a}_l2'`` for a constant).
+        """
+        return self._with_distance("L2Distance", "l2", col_a, col_b, alias)
+
+    def _with_distance(
+        self, func: str, suffix: str, col_a: str, col_b: str | Sequence[float], alias: str | None
+    ) -> View:
+        if isinstance(col_b, str):
+            b_sql, name = quote_identifier(col_b), alias or f"{col_a}_{col_b}_{suffix}"
+        else:
+            b_sql, name = "[" + ", ".join(repr(float(v)) for v in col_b) + "]", alias or f"{col_a}_{suffix}"
+        expr = f"CAST({func}({quote_identifier(col_a)}, {b_sql}) AS Float64)"
+        return self._with_columns_trusted({name: Computed("Float64", expr)})
 
     def with_isin(
         self,

@@ -88,6 +88,7 @@ nav:
         - Export: user_guide/object/export.md
         - Blob Storage: user_guide/object/blob_storage.md
         - Join: user_guide/object/join.md
+        - Nearest Neighbours: user_guide/object/nearest.md
         - Views and copy(): user_guide/object/views.md
       - Ingest: user_guide/ingest.md
       - ObjectContext: user_guide/object_context.md

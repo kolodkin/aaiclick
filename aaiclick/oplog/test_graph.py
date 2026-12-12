@@ -80,16 +80,26 @@ class DerivedTables(NamedTuple):
     sales: str
     total: str
     joined: str
+    queries: str
+    docs: str
+    near: str
+    near_self: str
 
 
 @pytest.fixture(scope="module")
 async def derived(orch_shared_ctx) -> DerivedTables:
-    """group_by and join results, built once so the module-scoped context stays read-only in tests."""
+    """group_by, join and nearest results, built once so the module-scoped context stays read-only in tests."""
     async with task_scope(task_id=2, job_id=1, run_id=101):
         sales = await create_object_from_value({"k": ["a", "b"], "v": [1, 2]})
         total = await sales.group_by("k").sum("v")
         joined = await sales.join(total, on="k", how="inner", suffixes=True)
-        return DerivedTables(sales.table, total.table, joined.table)
+        queries = await create_object_from_value({"q": ["q1", "q2"], "vec": [[1.0, 0.0], [0.0, 1.0]]})
+        docs = await create_object_from_value({"doc": ["a", "b"], "vec": [[1.0, 0.1], [0.1, 1.0]]})
+        near = await queries.nearest(docs, on="vec", k=1)
+        near_self = await queries.nearest(on="vec", k=1)
+        return DerivedTables(
+            sales.table, total.table, joined.table, queries.table, docs.table, near.table, near_self.table
+        )
 
 
 # req: designs/oplog/instrumentation-points
@@ -99,6 +109,9 @@ async def derived(orch_shared_ctx) -> DerivedTables:
         pytest.param("total", "group_by", ("sales",), id="group_by"),
         # join also records ``how`` and the key lists; only table-shaped values become sources
         pytest.param("joined", "join", ("sales", "total"), id="join"),
+        # nearest also records on / k / metric
+        pytest.param("near", "nearest", ("queries", "docs"), id="nearest"),
+        pytest.param("near_self", "nearest", ("queries",), id="nearest-self"),
     ],
 )
 async def test_parameters_are_not_lineage_sources(derived, target, operation, sources):
@@ -111,7 +124,7 @@ async def test_parameters_are_not_lineage_sources(derived, target, operation, so
     assert {(e.source, e.target) for e in graph.edges if e.operation == operation} == {
         (s, target_table) for s in source_tables
     }
-    assert graph.sources <= graph.tables and not graph.sources - {derived.sales, derived.total}
+    assert graph.sources <= graph.tables and not graph.sources - set(derived)
 
 
 async def test_forward_oplog(pipeline):
@@ -174,3 +187,12 @@ def test_node_kinds_persistent_target_is_a_target():
     persistent table the graph produces and nothing consumes is still the target."""
     graph = OplogGraph(nodes=[OplogNode(table="p_total", operation="sum", kwargs={"input": "p_raw"})], edges=[])
     assert graph.node_kinds() == {"p_raw": "input", "p_total": "target"}
+
+
+async def test_nearest_self_search_records_sql_over_live_source(derived):
+    """Self search runs on a temp table; the oplog records SQL against the live source instead."""
+    async with lineage_context():
+        [node] = [n for n in await backward_oplog(derived.near_self) if n.table == derived.near_self]
+
+    assert node.sql_template is not None
+    assert derived.queries in node.sql_template and "tmp_" not in node.sql_template
