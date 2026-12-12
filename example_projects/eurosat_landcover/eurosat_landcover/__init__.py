@@ -33,7 +33,7 @@ from transformers import CLIPModel, CLIPProcessor
 from aaiclick import ORIENT_DICT, create_object_from_url, create_object_from_value
 from aaiclick.data.models import Computed, FieldSpec
 from aaiclick.data.object import Object
-from aaiclick.orchestration import job, task
+from aaiclick.orchestration import GlobalCache, job, task
 
 from .constants import (
     CLIP_MODEL,
@@ -142,7 +142,9 @@ async def select_infer(dataset: Object, infer_tiles: int | None) -> Object:
 
 
 @task
-async def embed(dataset: Object, train_sample: Object, infer_sample: Object) -> Object:
+async def embed(
+    dataset: Object, train_sample: Object, infer_sample: Object, cache: GlobalCache = GlobalCache("clip")
+) -> Object:
     """CLIP vectors for every tile the run needs, each tile embedded once.
 
     The needed tiles — training sample, test split and inference sample — are
@@ -150,7 +152,8 @@ async def embed(dataset: Object, train_sample: Object, infer_sample: Object) -> 
     bytes are never copied and each tile comes out once. This is the one step
     where pixels leave ClickHouse: PNG bytes come out base64-encoded (the
     Object API returns String columns as text, so raw binary would not decode),
-    Pillow decodes them, and CLIP runs on CPU in batches.
+    Pillow decodes them, and CLIP runs on CPU in batches. The weights live in
+    the global ``clip`` cache, so later runs and jobs skip the download.
     """
     needed = await train_sample["filename"].concat(
         dataset.view(where="split = 'test'")["filename"], infer_sample["filename"]
@@ -161,8 +164,8 @@ async def embed(dataset: Object, train_sample: Object, infer_sample: Object) -> 
         .with_columns({"png_b64": Computed("String", "base64Encode(image.bytes)")})
     )
 
-    model = CLIPModel.from_pretrained(CLIP_MODEL).eval()
-    processor = CLIPProcessor.from_pretrained(CLIP_MODEL)
+    model = CLIPModel.from_pretrained(CLIP_MODEL, cache_dir=cache.path).eval()
+    processor = CLIPProcessor.from_pretrained(CLIP_MODEL, cache_dir=cache.path)
     columns: dict[str, list] = {"filename": [], "split": [], "label": [], "embedding": []}
     started = time.perf_counter()
     async for page in _pages(unique, ["filename", "split", "label", "png_b64"]):
