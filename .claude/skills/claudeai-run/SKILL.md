@@ -88,6 +88,24 @@ List a bucket without `mc`:
 curl --aws-sigv4 aws:amz:us-east-1:s3 --user minioadmin:minioadmin http://localhost:9100/aaiclick-test/
 ```
 
+## Kubernetes e2e suite
+
+`claudeai/k8s_e2e.sh` runs `test_e2e/kubernetes/` like
+`_kubernetes-e2e-reusable.yaml`: k3s, the e2e chart, dockerd, buildkitd, the
+git daemon, wheel + base image, migrations, then pytest. Needs the local
+ClickHouse / Postgres stopped (the chart's NodePorts take their ports).
+
+```bash
+claudeai/k8s_e2e.sh              # all but the JVM tests (~10 min)
+claudeai/k8s_e2e.sh -k smoke     # pytest args replace the default -k "not jvm"
+claudeai/k8s_e2e.sh stop
+```
+
+Build containers don't trust the session proxy's CA, so the script copies every
+wheel the images install into the in-cluster pypiserver; the JVM tests need
+Maven Central from inside `docker build` and stay skipped. Logs:
+`.cache/k8s-e2e/*.log`.
+
 ## Stop
 
 ```bash
