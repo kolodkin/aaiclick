@@ -53,10 +53,10 @@ from .constants import (
 from .report import generate_report
 
 
-def _check_int(name: str, value: object, upper: int) -> None:
+def _check_int(name: str, value: object, upper: int, alternatives: str = "") -> None:
     """Raise ``ValueError`` unless ``value`` is an int (not a bool) in ``1..upper``."""
     if isinstance(value, bool) or not isinstance(value, int) or not (1 <= value <= upper):
-        raise ValueError(f"{name} must be an integer in 1–{upper:,}, got {value!r}")
+        raise ValueError(f"{name} must be an integer in 1–{upper:,}{alternatives}, got {value!r}")
 
 
 def _validate(train_per_class: int, infer_tiles: int | Literal["all"], embed_chunks: int) -> int | None:
@@ -67,29 +67,12 @@ def _validate(train_per_class: int, infer_tiles: int | Literal["all"], embed_chu
         return None
     # Inference never sees a training tile, so the training sample is off the top.
     untrained = TOTAL_TILES - len(CLASS_NAMES) * train_per_class
-    if isinstance(infer_tiles, bool) or not isinstance(infer_tiles, int) or not (1 <= infer_tiles <= untrained):
-        raise ValueError(
-            f'infer_tiles must be an integer in 1–{untrained:,} (tiles not used for training) or "all", '
-            f"got {infer_tiles!r}"
-        )
+    _check_int("infer_tiles", infer_tiles, untrained, ' (tiles not used for training) or "all"')
     return infer_tiles
 
 
 # The sample tables keep these columns only: the PNG bytes stay in ``dataset``.
 _ID_COLUMNS = ["filename", "label", "split"]
-
-
-async def _rows(obj: Object, columns: list[str]) -> dict[str, list]:
-    """``obj``'s ``columns`` as column lists, in filename order."""
-    return await obj[columns].view(order_by="filename").data(orient=ORIENT_DICT)
-
-
-def _probabilities(vectors: np.ndarray, coef: np.ndarray, intercept: np.ndarray) -> np.ndarray:
-    """Class probabilities of a multinomial logistic regression: softmax of ``vectors · coefᵀ + intercept``."""
-    scores = vectors @ coef.T + intercept
-    scores -= scores.max(axis=1, keepdims=True)
-    exp = np.exp(scores)
-    return exp / exp.sum(axis=1, keepdims=True)
 
 
 def _image_vectors(model: CLIPModel, processor: CLIPProcessor, images: list[Image.Image]) -> np.ndarray:
@@ -171,7 +154,7 @@ async def embed_part(
     """
     tiles = (
         dataset.with_isin("filename", needed, alias="needed")
-        .view(where=f"needed = 1 AND cityHash64(filename, 2) % {chunks} = {chunk}", order_by="filename")
+        .view(where=f"needed = 1 AND cityHash64(filename, 2) % {chunks} = {chunk}")
         .with_columns({"png_b64": Computed("String", "base64Encode(image.bytes)")})
     )
     # The chunk bounds the base64 text held at once; images are decoded one batch at a time.
@@ -206,14 +189,10 @@ async def train(vectors: Object, train_sample: Object) -> Object:
     ``bias``), so ``predict`` can run on any worker that reaches ClickHouse.
     """
     trained = vectors.with_isin("filename", train_sample["filename"], alias="trained").view(where="trained = 1")
-    rows = await _rows(trained, ["label", "embedding"])
-    x, y = np.array(rows["embedding"], dtype=np.float32), np.array(rows["label"])
-    classifier = LogisticRegression(max_iter=3000, C=10).fit(x, y)
-    # The stored rows alone must give the estimator's own probabilities.
-    if not np.allclose(
-        _probabilities(x, classifier.coef_, classifier.intercept_), classifier.predict_proba(x), atol=1e-6
-    ):
-        raise RuntimeError("label/weights/bias do not reproduce predict_proba: is the regression still multinomial?")
+    rows = await trained[["label", "embedding"]].data(orient=ORIENT_DICT)
+    classifier = LogisticRegression(max_iter=3000, C=10).fit(
+        np.array(rows["embedding"], dtype=np.float32), np.array(rows["label"])
+    )
     model = {
         "label": classifier.classes_.tolist(),
         "weights": classifier.coef_.tolist(),
@@ -229,24 +208,29 @@ async def predict(vectors: Object, infer_sample: Object, model: Object) -> Objec
     One row per tile and role: a test tile that is also in the inference
     sample gets a row for each.
     """
-    stored = await model.view(order_by="label").data(orient=ORIENT_DICT)
-    classes = np.array(stored["label"])
-    coef, intercept = np.array(stored["weights"]), np.array(stored["bias"])
+    stored = await model.data(orient=ORIENT_DICT)
+    # A fitted estimator is its classes and weights: restore them and let scikit-learn score.
+    classifier = LogisticRegression()
+    classifier.classes_ = np.array(stored["label"])
+    classifier.coef_, classifier.intercept_ = np.array(stored["weights"]), np.array(stored["bias"])
 
-    inferred = vectors.with_isin("filename", infer_sample["filename"], alias="inferred")
-    roles: dict[Role, Object] = {
-        ROLE_TEST: vectors.view(where="split = 'test'"),
-        ROLE_INFER: inferred.view(where="inferred = 1"),
+    # One read and one scoring pass: with infer_tiles="all" every test tile is also inferred.
+    flagged = vectors.with_isin("filename", infer_sample["filename"], alias="inferred")
+    tiles = flagged.view(where="split = 'test' OR inferred = 1")
+    rows = await tiles[["filename", "split", "inferred", "label", "embedding"]].data(orient=ORIENT_DICT)
+    proba = classifier.predict_proba(np.array(rows["embedding"], dtype=np.float32))
+    predicted, confidence = classifier.classes_[proba.argmax(1)], proba.max(1).round(4)
+    in_role: dict[Role, np.ndarray] = {
+        ROLE_TEST: np.array(rows["split"]) == "test",
+        ROLE_INFER: np.array(rows["inferred"]) == 1,
     }
     out: dict[str, list] = {"filename": [], "role": [], "label": [], "predicted": [], "confidence": []}
-    for role, tiles in roles.items():
-        rows = await _rows(tiles, ["filename", "label", "embedding"])
-        proba = _probabilities(np.array(rows["embedding"], dtype=np.float32), coef, intercept)
-        out["filename"].extend(rows["filename"])
-        out["role"].extend([role] * len(rows["filename"]))
-        out["label"].extend(rows["label"])
-        out["predicted"].extend(classes[proba.argmax(1)].tolist())
-        out["confidence"].extend(proba.max(1).round(4).tolist())
+    for role, mask in in_role.items():
+        out["filename"].extend(np.array(rows["filename"])[mask].tolist())
+        out["role"].extend([role] * int(mask.sum()))
+        out["label"].extend(np.array(rows["label"])[mask].tolist())
+        out["predicted"].extend(predicted[mask].tolist())
+        out["confidence"].extend(confidence[mask].tolist())
     return await create_object_from_value(out, name="predictions", scope="job")
 
 
