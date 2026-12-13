@@ -50,9 +50,11 @@ def test_build_docker_create_cmd_sets_io_dir_and_env_file():
     assert cmd[-3:] == ["img:tag", "echo", "hi"]
 
 
-def test_build_docker_create_cmd_without_env_file():
+# req: user_guide/orchestration/runners/default-resources
+def test_build_docker_create_cmd_without_env_file_or_resources():
     cmd = build_docker_create_cmd("n", "img:tag", ["true"], None, None, 3)
     assert "--env-file" not in cmd
+    assert cmd[cmd.index("--cpus") + 1] == "1" and cmd[cmd.index("--memory") + 1] == "1g"
 
 
 def test_write_command_env_file_rejects_newline():

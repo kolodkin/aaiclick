@@ -329,18 +329,20 @@ DOCKER_RESOURCE_FLAGS = frozenset(
 
 
 DEFAULT_DOCKER_RESOURCES = {"cpus": "1", "memory": "1g"}
-# docker rejects ``--cpus`` alongside either of these.
-_CPU_CFS_FLAGS = frozenset({"cpu-period", "cpu-quota"})
+# A default yields to any of its keys: docker rejects ``--cpus`` beside a CFS
+# flag, and a 1g ``--memory`` can fall outside reservation < memory <= swap.
+_DEFAULT_YIELDS_TO = {
+    "cpus": frozenset({"cpus", "cpu-period", "cpu-quota"}),
+    "memory": frozenset({"memory", "memory-reservation", "memory-swap"}),
+}
 
 
 def resource_flags(resources: dict | None) -> list[str]:
-    """``--key value`` for each ``resources`` entry over
-    ``DEFAULT_DOCKER_RESOURCES``, verbatim. Keys must be in
-    ``DOCKER_RESOURCE_FLAGS`` and values scalar, else ``ValueError``."""
+    """``--key value`` for each ``resources`` entry, plus each
+    ``DEFAULT_DOCKER_RESOURCES`` entry none of whose keys is set, verbatim. Keys
+    must be in ``DOCKER_RESOURCE_FLAGS`` and values scalar, else ``ValueError``."""
     resources = resources or {}
-    defaults = DEFAULT_DOCKER_RESOURCES
-    if _CPU_CFS_FLAGS & resources.keys():
-        defaults = {k: v for k, v in defaults.items() if k != "cpus"}
+    defaults = {k: v for k, v in DEFAULT_DOCKER_RESOURCES.items() if not _DEFAULT_YIELDS_TO[k] & resources.keys()}
     flags: list[str] = []
     for key, value in {**defaults, **resources}.items():
         if key not in DOCKER_RESOURCE_FLAGS:
