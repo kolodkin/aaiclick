@@ -208,11 +208,10 @@ A container task gets **1 CPU and 1 GiB** unless its `resources` set them.
 
 - **Docker** adds `--cpus 1` unless `cpus`, `cpu-period` or `cpu-quota` is set,
   and `--memory 1g` unless `memory`, `memory-reservation` or `memory-swap` is.
-  Both are hard caps; `0` lifts one.
+  Both are hard caps.
 - **Kubernetes** adds `requests: {cpu: "1", memory: "1Gi"}` with no limit, so
   the Pod is scheduled with room but never throttled. A key set under
-  `requests` or `limits` replaces its default, since Kubernetes requests the
-  limit.
+  `requests` or `limits` replaces its default.
 
 <!-- req: docker-resource-flags -->
 - **Docker** accepts resource flags only (`cpus`, `memory`, `gpus`, …); any
