@@ -328,11 +328,21 @@ DOCKER_RESOURCE_FLAGS = frozenset(
 )
 
 
+DEFAULT_DOCKER_RESOURCES = {"cpus": "1", "memory": "1g"}
+# docker rejects ``--cpus`` alongside either of these.
+_CPU_CFS_FLAGS = frozenset({"cpu-period", "cpu-quota"})
+
+
 def resource_flags(resources: dict | None) -> list[str]:
-    """``--key value`` for each ``resources`` entry, verbatim. Keys must be in
+    """``--key value`` for each ``resources`` entry over
+    ``DEFAULT_DOCKER_RESOURCES``, verbatim. Keys must be in
     ``DOCKER_RESOURCE_FLAGS`` and values scalar, else ``ValueError``."""
+    resources = resources or {}
+    defaults = DEFAULT_DOCKER_RESOURCES
+    if _CPU_CFS_FLAGS & resources.keys():
+        defaults = {k: v for k, v in defaults.items() if k != "cpus"}
     flags: list[str] = []
-    for key, value in (resources or {}).items():
+    for key, value in {**defaults, **resources}.items():
         if key not in DOCKER_RESOURCE_FLAGS:
             raise ValueError(
                 f"resources.{key!r} is not a docker resource flag; expected one of {sorted(DOCKER_RESOURCE_FLAGS)}"

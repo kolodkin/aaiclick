@@ -203,6 +203,17 @@ run_job(name, image="python:3.12", resources={"cpus": "1.5", "memory": "512m"})
 run_job(name, image="python:3.12", resources={"limits": {"cpu": "500m", "memory": "512Mi"}})
 ```
 
+<!-- req: default-resources -->
+A container task with no `resources` key for CPU or memory gets **1 CPU and
+1 GiB**. A job's own keys override the default one by one.
+
+- **Docker** adds `--cpus 1 --memory 1g`, a hard cap (`0` lifts it). Setting
+  `cpu-period` or `cpu-quota` drops the `cpus` default, since docker rejects
+  both together.
+- **Kubernetes** adds `requests: {cpu: "1", memory: "1Gi"}` with no limit, so
+  the Pod is scheduled with room but never throttled. A key set under `limits`
+  drops its default request, since Kubernetes then requests the limit.
+
 <!-- req: docker-resource-flags -->
 - **Docker** accepts resource flags only (`cpus`, `memory`, `gpus`, …); any
   other key fails the task with the allowed list. `0` means unlimited, and

@@ -221,13 +221,15 @@ def test_compute_image_tag(monkeypatch, dockerfile, suffix):
     assert compute_image_tag(source) == f"aaiclick-job:{'b' * 40}{suffix}"
 
 
-# req: user_guide/orchestration/runners/docker-resource-flags
+# req: user_guide/orchestration/runners/docker-resource-flags, user_guide/orchestration/runners/default-resources
 @pytest.mark.parametrize(
     "resources, expected",
     [
-        pytest.param(None, [], id="none"),
+        pytest.param(None, ["--cpus", "1", "--memory", "1g"], id="default"),
         pytest.param({"cpus": "1.5", "memory": "512m"}, ["--cpus", "1.5", "--memory", "512m"], id="passthrough"),
-        pytest.param({"cpu-shares": 512}, ["--cpu-shares", "512"], id="json-number"),
+        pytest.param({"cpus": 0}, ["--cpus", "0", "--memory", "1g"], id="override-one-key"),
+        pytest.param({"cpu-shares": 512}, ["--cpus", "1", "--memory", "1g", "--cpu-shares", "512"], id="json-number"),
+        pytest.param({"cpu-quota": 50000}, ["--memory", "1g", "--cpu-quota", "50000"], id="cpu-quota-drops-cpus"),
     ],
 )
 def test_resource_flags(resources, expected):

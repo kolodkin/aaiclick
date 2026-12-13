@@ -53,7 +53,6 @@ def test_build_docker_create_cmd_sets_io_dir_and_env_file():
 def test_build_docker_create_cmd_without_env_file():
     cmd = build_docker_create_cmd("n", "img:tag", ["true"], None, None, 3)
     assert "--env-file" not in cmd
-    assert "--cpus" not in cmd and "--memory" not in cmd
 
 
 def test_write_command_env_file_rejects_newline():
