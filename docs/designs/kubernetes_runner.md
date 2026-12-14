@@ -274,7 +274,9 @@ registration default → `None`), exposed on the Python API, `RegisterJobRequest
 and `RunJobRequest`, and checked to be a mapping at submission. It rides on the
 job's dispatch record, not the Pod config, and is runner-shaped: the Pod
 container `resources` here, `docker run` flags on docker
-([Resources](../user_guide/orchestration/runners.md#resources)).
+([Resources](../user_guide/orchestration/runners.md#resources)). The column
+keeps only what the job set; the default is merged when the Pod manifest or
+`docker run` argv is built, so a new default reaches registered jobs.
 
 <!-- req: resolved-at-dispatch -->
 Both are resolved on the **worker at dispatch** — the runner is picked from the

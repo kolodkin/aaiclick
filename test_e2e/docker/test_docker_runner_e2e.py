@@ -39,7 +39,16 @@ from sandbox_e2e import run_sandbox_submission
 
 from aaiclick.data.object.refs import native_ref
 from aaiclick.orchestration.background.background_worker import BackgroundWorker
-from aaiclick.orchestration.models import JOB_FAILED
+from aaiclick.orchestration.jobs.queries import get_tasks_for_job
+from aaiclick.orchestration.models import JOB_COMPLETED, JOB_FAILED
+
+# The container's own cgroup v2 limits, returned as the task's result.
+READ_CGROUP_LIMITS = (
+    """python -c "import json, os; d = os.environ['AAICLICK_IO_DIR']; """
+    """r = lambda f: open('/sys/fs/cgroup/' + f).read().split(); """
+    """json.dump({'_aaiclick_type': 'native', 'value': {'cpu': r('cpu.max'), 'memory': r('memory.max')}}, """
+    """open(d + '/out.json', 'w'))" """
+)
 
 
 @pytest.mark.docker_e2e
@@ -121,6 +130,20 @@ async def test_docker_runner_shell_nonzero_fails(orch_ctx, tmp_path):
         await bg_worker.stop()
 
     assert completed.status == JOB_FAILED, completed.status
+
+
+# req: user_guide/orchestration/runners/default-resources
+@pytest.mark.docker_e2e
+async def test_docker_runner_default_resources(orch_ctx, tmp_path):
+    """A task with no ``resources`` runs capped at 1 CPU and 1 GiB."""
+    job_name = "docker_e2e_default_resources"
+    submit_shell_job(job_name, READ_CGROUP_LIMITS, tmp_path)
+
+    completed = await run_worker_until_done(job_name)
+    assert completed.status == JOB_COMPLETED, completed.error
+    (task,) = await get_tasks_for_job(completed.id)
+    # cpu.max is "<quota> <period>": a full period of quota is one CPU.
+    assert task.result == native_ref({"cpu": ["100000", "100000"], "memory": [str(2**30)]}), task.result
 
 
 # req: user_guide/deployment/cache-shared-across-containers

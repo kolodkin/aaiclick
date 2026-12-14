@@ -203,6 +203,17 @@ run_job(name, image="python:3.12", resources={"cpus": "1.5", "memory": "512m"})
 run_job(name, image="python:3.12", resources={"limits": {"cpu": "500m", "memory": "512Mi"}})
 ```
 
+<!-- req: default-resources -->
+Every task the docker or kubernetes runner launches (module, shell or jvm)
+gets **1 CPU and 1 GiB** unless its `resources` set them.
+
+- **Docker** adds `--cpus 1` unless `cpus`, `cpu-period`, `cpu-quota` or
+  `cpuset-cpus` is set, and `--memory 1g` unless `memory` or
+  `memory-reservation` is. Both are hard caps.
+- **Kubernetes** adds `requests: {cpu: "1", memory: "1Gi"}` with no limit, so
+  the Pod is scheduled with room but never throttled. A key set under
+  `requests` or `limits` replaces its default.
+
 <!-- req: docker-resource-flags -->
 - **Docker** accepts resource flags only (`cpus`, `memory`, `gpus`, …); any
   other key fails the task with the allowed list. `0` means unlimited, and

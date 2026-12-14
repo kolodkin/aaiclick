@@ -88,6 +88,19 @@ def _pod_name(task_id: int, run_epoch: int) -> str:
     return f"aaiclick-task-{task_id}-{run_epoch}"
 
 
+DEFAULT_POD_REQUESTS = {"cpu": "1", "memory": "1Gi"}
+
+
+def pod_resources(resources: dict | None) -> dict:
+    """The job's container ``resources`` over ``DEFAULT_POD_REQUESTS``. A key
+    under ``limits`` drops its default request: Kubernetes requests the limit,
+    and a default above it would be rejected."""
+    resources = resources or {}
+    limits = resources.get("limits") or {}
+    requests = {k: v for k, v in DEFAULT_POD_REQUESTS.items() if k not in limits}
+    return {**resources, "requests": {**requests, **(resources.get("requests") or {})}}
+
+
 def _build_pod_manifest(
     *,
     name: str,
@@ -119,8 +132,7 @@ def _build_pod_manifest(
     }
     if cache.volume_mounts:
         container["volumeMounts"] = cache.volume_mounts
-    if resources:
-        container["resources"] = resources
+    container["resources"] = pod_resources(resources)
     manifest = _pod_scaffold(
         name=name,
         namespace=namespace,
@@ -286,8 +298,7 @@ def build_shell_pod_manifest(
     }
     if command_env_secret:
         task["envFrom"] = [{"secretRef": {"name": command_env_secret}}]
-    if resources:
-        task["resources"] = resources
+    task["resources"] = pod_resources(resources)
     io_in = {
         "name": _IO_IN_CONTAINER,
         "image": io_image(),
