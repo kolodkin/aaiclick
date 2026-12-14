@@ -334,10 +334,11 @@ class _DockerDefault(NamedTuple):
 
 
 # A default yields to any of its keys: docker rejects ``--cpus`` beside a CFS
-# flag, and a 1g ``--memory`` can fall outside reservation < memory <= swap.
+# flag, a pinned cpuset asks for its own cores, and a 1g ``--memory`` can sit
+# below a reservation. ``memory-swap`` keeps it: docker needs ``--memory`` there.
 DOCKER_DEFAULTS = {
-    "cpus": _DockerDefault("1", frozenset({"cpus", "cpu-period", "cpu-quota"})),
-    "memory": _DockerDefault("1g", frozenset({"memory", "memory-reservation", "memory-swap"})),
+    "cpus": _DockerDefault("1", frozenset({"cpus", "cpu-period", "cpu-quota", "cpuset-cpus"})),
+    "memory": _DockerDefault("1g", frozenset({"memory", "memory-reservation"})),
 }
 
 

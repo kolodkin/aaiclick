@@ -233,7 +233,10 @@ def test_compute_image_tag(monkeypatch, dockerfile, suffix):
         pytest.param(
             {"memory-reservation": "2g"}, ["--cpus", "1", "--memory-reservation", "2g"], id="reservation-drops-memory"
         ),
-        pytest.param({"memory-swap": "512m"}, ["--cpus", "1", "--memory-swap", "512m"], id="swap-drops-memory"),
+        pytest.param({"cpuset-cpus": "0-3"}, ["--memory", "1g", "--cpuset-cpus", "0-3"], id="cpuset-drops-cpus"),
+        pytest.param(
+            {"memory-swap": "2g"}, ["--cpus", "1", "--memory", "1g", "--memory-swap", "2g"], id="swap-keeps-memory"
+        ),
     ],
 )
 def test_resource_flags(resources, expected):
