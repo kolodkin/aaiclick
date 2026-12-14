@@ -227,7 +227,7 @@ def test_compute_image_tag(monkeypatch, dockerfile, suffix):
     [
         pytest.param(None, ["--cpus", "1", "--memory", "1g"], id="default"),
         pytest.param({"cpus": "1.5", "memory": "512m"}, ["--cpus", "1.5", "--memory", "512m"], id="passthrough"),
-        pytest.param({"cpus": 0}, ["--memory", "1g", "--cpus", "0"], id="override-one-key"),
+        pytest.param({"cpus": 0}, ["--cpus", "0", "--memory", "1g"], id="override-one-key"),
         pytest.param({"cpu-shares": 512}, ["--cpus", "1", "--memory", "1g", "--cpu-shares", "512"], id="json-number"),
         pytest.param({"cpu-quota": 50000}, ["--memory", "1g", "--cpu-quota", "50000"], id="cpu-quota-drops-cpus"),
         pytest.param(
