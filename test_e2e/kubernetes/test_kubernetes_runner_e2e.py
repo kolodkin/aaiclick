@@ -101,8 +101,8 @@ async def test_kubernetes_runner_sandbox_submission(orch_ctx, sandbox_remote, tm
 # ---------------------------------------------------------------------------
 
 
-async def _managed_pods() -> dict[str, str]:
-    """``{pod name: phase}`` of the aaiclick task Pods in the namespace."""
+async def _live_pod_items() -> list[dict]:
+    """The aaiclick task Pods in the namespace, as ``kubectl get -o json`` items."""
     proc = await asyncio.create_subprocess_exec(
         "kubectl",
         "get",
@@ -116,13 +116,14 @@ async def _managed_pods() -> dict[str, str]:
     )
     out, _ = await proc.communicate()
     if proc.returncode != 0:
-        return {}
+        return []
     # A Pod being deleted keeps its phase until the grace period ends; it is not live.
-    return {
-        item["metadata"]["name"]: item["status"].get("phase", "")
-        for item in json.loads(out)["items"]
-        if "deletionTimestamp" not in item["metadata"]
-    }
+    return [item for item in json.loads(out)["items"] if "deletionTimestamp" not in item["metadata"]]
+
+
+async def _managed_pods() -> dict[str, str]:
+    """``{pod name: phase}`` of the aaiclick task Pods in the namespace."""
+    return {item["metadata"]["name"]: item["status"].get("phase", "") for item in await _live_pod_items()}
 
 
 async def _peak_pod_count(stop: asyncio.Event) -> int:
@@ -133,9 +134,9 @@ async def _peak_pod_count(stop: asyncio.Event) -> int:
     return peak
 
 
-async def _until(predicate, timeout: float = 300.0, what: str = "condition") -> None:
+async def _until(predicate, timeout: float = 300.0, what: str = "condition"):
     try:
-        await until(predicate, timeout, interval=1.0, what=what)
+        return await until(predicate, timeout, interval=1.0, what=what)
     except AssertionError as e:
         raise AssertionError(f"{e}; pods={await _managed_pods()}") from None
 
@@ -234,6 +235,38 @@ async def test_worker_restart_adopts_pods(orch_ctx, kubernetes_e2e_user_repo, tm
 
 async def _two_pods_running() -> bool:
     return len([p for p in (await _managed_pods()).values() if p == "Running"]) >= 2
+
+
+_DEFAULT_RESOURCES_COMMAND = ["sleep", "20"]
+
+
+async def _task_container_resources() -> dict | None:
+    """``resources`` of the live ``task`` container running ``_DEFAULT_RESOURCES_COMMAND``."""
+    for item in await _live_pod_items():
+        for container in item["spec"]["containers"]:
+            if container["name"] == "task" and container.get("args") == _DEFAULT_RESOURCES_COMMAND:
+                return container.get("resources", {})
+    return None
+
+
+# req: user_guide/orchestration/runners/default-resources
+@pytest.mark.kubernetes_e2e
+async def test_kubernetes_runner_default_requests(orch_ctx, tmp_path):
+    """A task with no ``resources`` runs in a Pod requesting 1 CPU and 1Gi,
+    with no limit."""
+    job_name = "k8s_e2e_default_requests"
+    submit_shell_job(job_name, " ".join(_DEFAULT_RESOURCES_COMMAND), tmp_path)
+
+    worker = await register_execution_worker()
+    loop = start_worker_loop(max_tasks=1, execution_worker_id=worker.id)
+    try:
+        resources = await _until(_task_container_resources, what="default-resources Pod")
+        completed = await wait_for_job_by_name(job_name)
+    finally:
+        await stop_worker_loop(loop, worker.id)
+
+    assert completed.status == JOB_COMPLETED, completed.error
+    assert resources == {"requests": {"cpu": "1", "memory": "1Gi"}}, resources
 
 
 # req: user_guide/deployment/worker-drives-many-pods
