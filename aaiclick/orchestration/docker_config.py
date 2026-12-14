@@ -328,11 +328,29 @@ DOCKER_RESOURCE_FLAGS = frozenset(
 )
 
 
+class _DockerDefault(NamedTuple):
+    value: str
+    yields_to: frozenset[str]
+
+
+# Besides its own key, a default yields to these: docker rejects ``--cpus``
+# beside a CFS flag, a pinned cpuset asks for its own cores, and a 1g
+# ``--memory`` can sit below a reservation. ``memory-swap`` keeps the memory
+# default: docker needs ``--memory`` beside it.
+DOCKER_DEFAULTS = {
+    "cpus": _DockerDefault("1", frozenset({"cpu-period", "cpu-quota", "cpuset-cpus"})),
+    "memory": _DockerDefault("1g", frozenset({"memory-reservation"})),
+}
+
+
 def resource_flags(resources: dict | None) -> list[str]:
-    """``--key value`` for each ``resources`` entry, verbatim. Keys must be in
-    ``DOCKER_RESOURCE_FLAGS`` and values scalar, else ``ValueError``."""
+    """``--key value`` for each ``resources`` entry over ``DOCKER_DEFAULTS``,
+    verbatim; a default whose ``yields_to`` key is set is left out. Keys must
+    be in ``DOCKER_RESOURCE_FLAGS`` and values scalar, else ``ValueError``."""
+    resources = resources or {}
+    defaults = {k: d.value for k, d in DOCKER_DEFAULTS.items() if not d.yields_to & resources.keys()}
     flags: list[str] = []
-    for key, value in (resources or {}).items():
+    for key, value in {**defaults, **resources}.items():
         if key not in DOCKER_RESOURCE_FLAGS:
             raise ValueError(
                 f"resources.{key!r} is not a docker resource flag; expected one of {sorted(DOCKER_RESOURCE_FLAGS)}"

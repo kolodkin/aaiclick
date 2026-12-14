@@ -29,6 +29,30 @@ from .kubernetes_worker import build_shell_pod_manifest
 from .pod_watch import PodWatch, pod_labels
 
 
+# req: user_guide/orchestration/runners/default-resources
+@pytest.mark.parametrize(
+    "resources, expected",
+    [
+        pytest.param(None, {"requests": {"cpu": "1", "memory": "1Gi"}}, id="default"),
+        pytest.param(
+            {"requests": {"cpu": "4"}}, {"requests": {"cpu": "4", "memory": "1Gi"}}, id="override-one-request"
+        ),
+        pytest.param(
+            {"limits": {"memory": "512Mi"}},
+            {"limits": {"memory": "512Mi"}, "requests": {"cpu": "1"}},
+            id="limit-drops-its-request",
+        ),
+        pytest.param(
+            {"limits": {"nvidia.com/gpu": 1}},
+            {"limits": {"nvidia.com/gpu": 1}, "requests": {"cpu": "1", "memory": "1Gi"}},
+            id="unrelated-limit-keeps-defaults",
+        ),
+    ],
+)
+def test_pod_resources_default(resources, expected):
+    assert kw.pod_resources(resources) == expected
+
+
 # req: designs/kubernetes_runner/bare-pod, designs/kubernetes_runner/pod-labels
 def test_build_pod_manifest_shape():
     m = kw._build_pod_manifest(
@@ -51,7 +75,7 @@ def test_build_pod_manifest_shape():
     assert spec["imagePullSecrets"] == [{"name": "regcred"}]
     c = spec["containers"][0]
     assert c["image"] == "reg/aaiclick-job:abc"
-    assert c["resources"] == {"limits": {"cpu": "1"}}
+    assert c["resources"] == {"limits": {"cpu": "1"}, "requests": {"memory": "1Gi"}}
     assert c["envFrom"] == [{"secretRef": {"name": "p"}}]
     assert c["env"] == _CACHE_ENV
     assert "volumes" not in spec
@@ -74,7 +98,7 @@ def test_build_pod_manifest_omits_optional_fields():
     spec = m["spec"]
     assert "serviceAccountName" not in spec
     assert "imagePullSecrets" not in spec
-    assert "resources" not in spec["containers"][0]
+    assert spec["containers"][0]["resources"] == {"requests": {"cpu": "1", "memory": "1Gi"}}
 
 
 def _vehicle():
@@ -184,7 +208,7 @@ def test_shell_pod_manifest_has_io_helpers_and_shared_volume(monkeypatch):
     assert task["env"] == [{"name": "AAICLICK_IO_DIR", "value": "/aaiclick"}, *_CACHE_ENV]
     assert task["envFrom"] == [{"secretRef": {"name": "p"}}]
     assert "/aaiclick/in.ready" in spec["initContainers"][0]["command"][-1]
-    assert task["resources"] == {"limits": {"cpu": "1"}}
+    assert task["resources"] == {"limits": {"cpu": "1"}, "requests": {"memory": "1Gi"}}
     every = (*spec["initContainers"], *spec["containers"])
     assert all(c["volumeMounts"] == [{"name": "aaiclick-io", "mountPath": "/aaiclick"}] for c in every)
     assert spec["volumes"] == [{"name": "aaiclick-io", "emptyDir": {}}]
