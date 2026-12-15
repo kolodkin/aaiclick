@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import io
+
+import pyarrow.parquet as pq
 import pytest
 from sqlmodel import select
 
@@ -13,8 +16,10 @@ from aaiclick.orchestration.models import Job, Task
 from aaiclick.orchestration.orch_context import get_sql_session, task_scope
 from aaiclick.snowflake import get_snowflake_id
 from aaiclick.viewer.view_models import (
+    MAX_LIMIT,
     DashboardIn,
     DashboardParam,
+    ObjectExportRequest,
     ObjectQuery,
     ObjectQueryRequest,
     OrderBy,
@@ -213,3 +218,67 @@ async def test_query_object_address_outside_job_scope_is_not_found():
     _, task = await _job_with_task_value()
     with pytest.raises(errors.NotFound):
         await viewer.query_object(ObjectQueryRequest(object=f"{task.id}"))
+
+
+_PAGE = '<p class="x">it\'s "quoted", naïve — 日本</p>\n\n<b>tail</b>\r\n'
+
+
+async def _seed_page():
+    await create_object_from_value({"html": [_PAGE]}, name="report_html", scope="global")
+
+
+# req: user_guide/dashboards/export-raw, designs/viewer/internal-api-verbs
+async def test_export_raw_returns_the_cell_byte_for_byte():
+    await _seed_page()
+    assert await viewer.export_object_bytes(ObjectExportRequest(object="report_html")) == _PAGE.encode("utf-8")
+
+
+# req: user_guide/dashboards/export-raw
+@pytest.mark.parametrize(
+    "request_kwargs, message",
+    [
+        pytest.param({"object": "orders", "fields": ["name"]}, "exactly one row, got 3", id="three-rows"),
+        pytest.param({"object": "orders", "fields": ["id"], "where": "id = 1"}, "got Int64", id="not-a-string"),
+        pytest.param({"object": "orders", "where": "id = 1"}, "got 3 columns", id="three-columns"),
+        pytest.param({"object": "orders", "format": "CSV; DROP TABLE x"}, "Invalid format name", id="format-name"),
+    ],
+)
+async def test_export_invalid(request_kwargs, message):
+    await _seed_orders()
+    with pytest.raises(errors.Invalid, match=message):
+        await viewer.export_object_bytes(ObjectExportRequest(**request_kwargs))
+
+
+# req: user_guide/dashboards/export-object
+@pytest.mark.parametrize(
+    "fmt, row_count",
+    [
+        pytest.param("CSVWithNames", lambda raw: len(raw.splitlines()) - 1, id="csv"),
+        pytest.param("Parquet", lambda raw: pq.read_table(io.BytesIO(raw)).num_rows, id="parquet"),
+    ],
+)
+async def test_export_returns_every_row_past_the_page_limit(fmt, row_count):
+    await create_object_from_value(list(range(MAX_LIMIT + 500)), name="many", scope="global")
+    raw = await viewer.export_object_bytes(ObjectExportRequest(object="many", format=fmt))
+    assert row_count(raw) == MAX_LIMIT + 500
+
+
+# req: user_guide/dashboards/export-object
+async def test_export_job_scope_resolves_like_query():
+    for values in (["old"], ["new"]):
+        job = await create_job("export_job", _SAMPLE_TASK)
+        async with task_scope(task_id=get_snowflake_id(), job_id=job.id, run_id=get_snowflake_id()):
+            await create_object_from_value(values, name="result", scope="job")
+
+    by_name = await viewer.export_object_bytes(ObjectExportRequest(scope="job:export_job", object="result"))
+    by_id = await viewer.export_object_bytes(ObjectExportRequest(scope=f"job:{job.id}", object="result"))
+    assert by_name == by_id == b"new"
+
+
+# req: user_guide/dashboards/export-raw
+async def test_export_task_value_is_its_json_text_and_raw_only():
+    job, task = await _job_with_task_value()
+    request = ObjectExportRequest(scope=f"job:{job.id}", object=f"{task.id}")
+    assert await viewer.export_object_bytes(request) == b'{"kept": 2, "id": 1152921504606846976}'
+    with pytest.raises(errors.Invalid, match="raw only"):
+        await viewer.export_object_bytes(request.model_copy(update={"format": "CSV"}))

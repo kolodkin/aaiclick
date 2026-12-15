@@ -553,3 +553,32 @@ async def test_user_admin_verbs_show_secrets_once(orch_ctx, capsys):
     await run_cli("token", "create", "cli_bob", "--name", "ci", "--expires-days", "1")
     out = capsys.readouterr().out
     assert "ci  scope=read" in out and "Store it now" in out
+
+
+# req: user_guide/dashboards/export-object, user_guide/dashboards/export-raw
+async def test_data_export_writes_stdout_or_a_file(orch_ctx, capsysbinary, tmp_path):
+    page = '<p>"q", naïve</p>\n'
+    await create_object_from_value({"html": [page]}, name="cli_page", scope="global")
+    await create_object_from_value({"n": [1, 2]}, name="cli_rows", scope="global")
+
+    await run_cli("data", "export", "cli_page")
+    assert capsysbinary.readouterr().out == page.encode("utf-8")
+
+    # An extension that names no format writes raw; a known one picks the format.
+    html = tmp_path / "report.html"
+    await run_cli("data", "export", "cli_page", "-o", str(html))
+    assert html.read_bytes() == page.encode("utf-8")
+    csv_file = tmp_path / "rows.csv"
+    await run_cli("data", "export", "cli_rows", "--order-by", "n", "-o", str(csv_file))
+    assert csv_file.read_text() == "1\n2\n"
+
+    # A failed export leaves the existing file, and no partial beside it.
+    with pytest.raises(SystemExit):
+        await run_cli("data", "export", "cli_rows", "-o", str(html))
+    assert b"raw export needs exactly one" in capsysbinary.readouterr().err
+    assert html.read_bytes() == page.encode("utf-8")
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["report.html", "rows.csv"]
+
+    with pytest.raises(SystemExit):
+        await run_cli("data", "export", "cli_rows", "-o", str(tmp_path / "rows.csv.gz"))
+    assert b"does not compress" in capsysbinary.readouterr().err

@@ -15,6 +15,7 @@ import json
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
+from aaiclick.data.formats import validate_format_name
 from aaiclick.data.models import AAI_ID_COLUMN
 from aaiclick.data.object import Object
 from aaiclick.data.object_context.ch_client import (
@@ -23,6 +24,7 @@ from aaiclick.data.object_context.ch_client import (
     JSON_COMPACT,
     JSON_COMPACT_SETTINGS,
     query_bytes,
+    query_text,
 )
 from aaiclick.data.sql_utils import quote_identifier, validate_where_expression
 from aaiclick.data.view_models import ColumnSchema
@@ -35,12 +37,14 @@ from aaiclick.viewer.models import DashboardRow
 from aaiclick.viewer.scope import parse_scope
 from aaiclick.viewer.view_models import (
     FMT_CSV,
+    FORMAT_RAW,
     MAX_LIMIT,
     Dashboard,
     DashboardIn,
     DashboardParam,
     DashboardResults,
     DashboardSummary,
+    ObjectExportRequest,
     ObjectQuery,
     ObjectQueryRequest,
     ObjectQueryResult,
@@ -54,6 +58,8 @@ from .errors import Invalid, NotFound
 from .task_values import is_address, read_task_value
 
 _VALUE_COLUMN = "value"
+# An export reads a whole object, so it gets longer than a page's 30 s.
+EXPORT_MAX_EXECUTION_TIME = 600
 
 
 def _scope_job(key: str) -> str | None:
@@ -95,8 +101,8 @@ def _order_clause(obj: Object, order_by: list[OrderBy]) -> str | None:
     return ", ".join(parts)
 
 
-async def _task_value_bytes(request: ObjectQueryRequest) -> bytes:
-    """One task input or result as a one-row, one-column page."""
+async def _task_value_text(request: ObjectQueryRequest | ObjectExportRequest) -> str:
+    """One task input or result as JSON text."""
     if request.where is not None or request.fields is not None or request.order_by:
         raise Invalid("a task value takes no where, fields or order_by")
     job_ref = _scope_job(request.scope)
@@ -105,7 +111,12 @@ async def _task_value_bytes(request: ObjectQueryRequest) -> bytes:
     job = await jobs_api.resolve_job(job_ref)
     # JSON text, not a nested value: the browser would round a bare 64-bit int
     # (task and group ids inside refs), and the kernel parses JSON text cells.
-    text = json.dumps(await read_task_value(job.id, request.object), ensure_ascii=False)
+    return json.dumps(await read_task_value(job.id, request.object), ensure_ascii=False)
+
+
+async def _task_value_bytes(request: ObjectQueryRequest) -> bytes:
+    """One task input or result as a one-row, one-column page."""
+    text = await _task_value_text(request)
     if request.fmt == FMT_CSV:
         out = io.StringIO()
         csv.writer(out).writerows([[_VALUE_COLUMN], [text]])
@@ -113,6 +124,24 @@ async def _task_value_bytes(request: ObjectQueryRequest) -> bytes:
     return json.dumps({"meta": [{"name": _VALUE_COLUMN, "type": "String"}], "data": [[text]], "rows": 1}).encode(
         "utf-8"
     )
+
+
+async def _scoped_select(
+    request: ObjectQueryRequest | ObjectExportRequest, limit: int | None = None, offset: int | None = None
+) -> tuple[Object, str]:
+    """The object a request names and the guarded SELECT over it."""
+    _check_where(request.where)
+    obj = await objects_api.open_scoped(request.object, _scope_job(request.scope))
+    view = obj.view(where=request.where, order_by=_order_clause(obj, request.order_by), limit=limit, offset=offset)
+    sql = view.select_sql(columns=_projection(obj, request.fields))
+    if request.where is not None:
+        # ``x IN other_table`` reads a table with no keyword the regex sees;
+        # the parse tree shows every table the query touches.
+        try:
+            await validate_scope(sql, {obj.table})
+        except SandboxError as exc:
+            raise Invalid(str(exc)) from exc
+    return obj, sql
 
 
 async def query_object_bytes(request: ObjectQueryRequest) -> bytes:
@@ -124,26 +153,41 @@ async def query_object_bytes(request: ObjectQueryRequest) -> bytes:
     JSON comes back in the same shape, as one ``value`` cell."""
     if is_address(request.object):
         return await _task_value_bytes(request)
-    _check_where(request.where)
-    obj = await objects_api.open_scoped(request.object, _scope_job(request.scope))
-    view = obj.view(
-        where=request.where,
-        order_by=_order_clause(obj, request.order_by),
-        limit=request.limit,
-        offset=request.offset,
-    )
-    sql = view.select_sql(columns=_projection(obj, request.fields))
-    if request.where is not None:
-        # ``x IN other_table`` reads a table with no keyword the regex sees;
-        # the parse tree shows every table the query touches.
-        try:
-            await validate_scope(sql, {obj.table})
-        except SandboxError as exc:
-            raise Invalid(str(exc)) from exc
+    _obj, sql = await _scoped_select(request, limit=request.limit, offset=request.offset)
     limits = {"max_execution_time": DEFAULT_MAX_EXECUTION_TIME, **READONLY_SETTINGS}
     if request.fmt == FMT_CSV:
         return await query_bytes(sql, CSV_WITH_NAMES, limits)
     return await query_bytes(sql, JSON_COMPACT, {**JSON_COMPACT_SETTINGS, **limits})
+
+
+async def export_object_bytes(request: ObjectExportRequest) -> bytes:
+    """Every row of an object as ClickHouse sent it in ``request.format``.
+
+    ``"raw"`` is the one String cell of a one-column, one-row result, byte for
+    byte. A task-value address exports its stored JSON text, raw only."""
+    raw = request.format == FORMAT_RAW
+    if is_address(request.object):
+        if not raw:
+            raise Invalid("a task value exports as raw only")
+        return (await _task_value_text(request)).encode("utf-8")
+    try:
+        validate_format_name(request.format)
+    except ValueError as exc:
+        raise Invalid(str(exc)) from exc
+    obj, sql = await _scoped_select(request)
+    limits = {"max_execution_time": EXPORT_MAX_EXECUTION_TIME, **READONLY_SETTINGS}
+    if not raw:
+        # shortcut: the whole result is held in memory, add a streaming ChClient read when exports outgrow RAM.
+        return await query_bytes(sql, request.format, limits)
+    columns = request.fields or [c for c in obj.schema.columns if c != AAI_ID_COLUMN]
+    info = obj.schema.columns[columns[0]]
+    if len(columns) != 1 or info.ch_type() != "String":
+        got = f"{len(columns)} columns" if len(columns) != 1 else info.ch_type()
+        raise Invalid(f"raw export needs exactly one String column, got {got}")
+    rows = int(await query_text(f"SELECT count() FROM ({sql})", "TabSeparated", limits))
+    if rows != 1:
+        raise Invalid(f"raw export needs exactly one row, got {rows}")
+    return await query_bytes(sql, "RawBLOB", limits)
 
 
 async def query_object(request: ObjectQueryRequest) -> ObjectQueryResult:
