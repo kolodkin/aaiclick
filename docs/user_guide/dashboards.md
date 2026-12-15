@@ -55,7 +55,7 @@ A query names an object, never a table or SQL with a `FROM`:
 <!-- req: export-object -->
 `data export` writes every row of an object, with no `limit`, as the bytes
 ClickHouse produced. `--scope`, `--where`, `--fields` and `--order-by` work as
-in `data query`. It is a CLI command only.
+in `data query`. CLI only.
 
 ```bash
 python -m aaiclick data export orders -o orders.parquet
@@ -65,7 +65,7 @@ python -m aaiclick data export report_html --scope job:nightly_etl > report.html
 
 | Flag       | Meaning                                                                    |
 |------------|----------------------------------------------------------------------------|
-| `-o PATH`  | File to write, replaced only when the export succeeds; default, or `-`, stdout |
+| `-o PATH`  | File to write, replaced only when the export succeeds; `-` or none: stdout |
 | `--format` | Any ClickHouse format name, or `raw`; default is the extension of `-o`     |
 
 <!-- req: export-raw -->
