@@ -65,7 +65,7 @@ python -m aaiclick data export report_html --scope job:nightly_etl > report.html
 
 | Flag       | Meaning                                                                    |
 |------------|----------------------------------------------------------------------------|
-| `-o PATH`  | File to write, replaced only when the export succeeds; default is stdout   |
+| `-o PATH`  | File to write, replaced only when the export succeeds; default, or `-`, stdout |
 | `--format` | Any ClickHouse format name, or `raw`; default is the extension of `-o`     |
 
 <!-- req: export-raw -->
@@ -74,15 +74,16 @@ trailing newline: the way to get a stored HTML page or SVG back out. It
 applies with `--format raw`, with neither `--format` nor `-o`, and when `-o`
 has an extension that names no format (`.html`, `.txt`). The result must be
 exactly one `String` column and one row; narrow it with `--fields` and
-`--where`.
+`--where`. A task value (`data export <task_id> --scope job:<ref>`) is always
+written raw, as its JSON text.
 
 !!! warning "`.csv` has no header row"
     The `.csv` extension maps to ClickHouse `CSV`, as in `Object.export()`.
     Pass `--format CSVWithNames` for a header.
 
 `-o` takes no compression suffix (`.gz`, `.zst`): the bytes are not
-compressed, so the name would be wrong. A query that runs longer than 600 s
-fails.
+compressed, so the name would be wrong. Rows come in no fixed order without
+`--order-by`. A query that runs longer than 240 s fails.
 
 # Dashboards
 

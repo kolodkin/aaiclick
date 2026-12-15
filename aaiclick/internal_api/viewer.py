@@ -11,6 +11,7 @@ import asyncio
 import csv
 import io
 import json
+from typing import NamedTuple
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
@@ -58,8 +59,9 @@ from .errors import Invalid, NotFound
 from .task_values import is_address, read_task_value
 
 _VALUE_COLUMN = "value"
-# An export reads a whole object, so it gets longer than a page's 30 s.
-EXPORT_MAX_EXECUTION_TIME = 600
+# An export reads a whole object, so it gets longer than a page's 30 s; kept under
+# clickhouse-connect's 300 s read timeout so the server's own error arrives first.
+EXPORT_MAX_EXECUTION_TIME = 240
 
 
 def _scope_job(key: str) -> str | None:
@@ -126,9 +128,14 @@ async def _task_value_bytes(request: ObjectQueryRequest) -> bytes:
     )
 
 
+class _ScopedSelect(NamedTuple):
+    obj: Object
+    sql: str
+
+
 async def _scoped_select(
     request: ObjectQueryRequest | ObjectExportRequest, limit: int | None = None, offset: int | None = None
-) -> tuple[Object, str]:
+) -> _ScopedSelect:
     """The object a request names and the guarded SELECT over it."""
     _check_where(request.where)
     obj = await objects_api.open_scoped(request.object, _scope_job(request.scope))
@@ -141,7 +148,7 @@ async def _scoped_select(
             await validate_scope(sql, {obj.table})
         except SandboxError as exc:
             raise Invalid(str(exc)) from exc
-    return obj, sql
+    return _ScopedSelect(obj, sql)
 
 
 async def query_object_bytes(request: ObjectQueryRequest) -> bytes:
@@ -153,7 +160,7 @@ async def query_object_bytes(request: ObjectQueryRequest) -> bytes:
     JSON comes back in the same shape, as one ``value`` cell."""
     if is_address(request.object):
         return await _task_value_bytes(request)
-    _obj, sql = await _scoped_select(request, limit=request.limit, offset=request.offset)
+    sql = (await _scoped_select(request, limit=request.limit, offset=request.offset)).sql
     limits = {"max_execution_time": DEFAULT_MAX_EXECUTION_TIME, **READONLY_SETTINGS}
     if request.fmt == FMT_CSV:
         return await query_bytes(sql, CSV_WITH_NAMES, limits)
@@ -174,7 +181,8 @@ async def export_object_bytes(request: ObjectExportRequest) -> bytes:
         validate_format_name(request.format)
     except ValueError as exc:
         raise Invalid(str(exc)) from exc
-    obj, sql = await _scoped_select(request)
+    select = await _scoped_select(request)
+    obj, sql = select.obj, select.sql
     limits = {"max_execution_time": EXPORT_MAX_EXECUTION_TIME, **READONLY_SETTINGS}
     if not raw:
         # shortcut: the whole result is held in memory, add a streaming ChClient read when exports outgrow RAM.

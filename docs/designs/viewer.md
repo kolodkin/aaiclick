@@ -163,7 +163,7 @@ Every function runs under `orch_context()`. Models:
 |---------------------------------------------|----------------------------------------|-----------------------------------------------------------------------------------------------------------------------|
 | `query_object(ObjectQueryRequest)`          | `ObjectQueryResult`                    | `limit ≤ 1000`, `max_execution_time` 30 s; `fmt="json"` fills `meta` + `data`, `"csv"` fills `text` (MCP, CLI)        |
 | `query_object_bytes(ObjectQueryRequest)`    | `bytes`                                | the page as ClickHouse sent it — what REST returns verbatim (`application/json` / `text/csv`), no decode or re-encode |
-| `export_object_bytes(ObjectExportRequest)`  | `bytes`                                | every row, 600 s limit; `"raw"` runs `RawBLOB` after a one-`String`-column, one-row check; CLI only                   |
+| `export_object_bytes(ObjectExportRequest)`  | `bytes`                                | every row, 240 s limit; `"raw"` runs `RawBLOB` after a one-`String`-column, one-row check; CLI only                   |
 | `list_dashboards()` / `get_dashboard(name)` | `Page[DashboardSummary]` / `Dashboard` |                                                                                                                       |
 | `save_dashboard(DashboardIn)`               | `Dashboard`                            | upsert on `name`; `queries` is `dict[panel, ObjectQuery]`, `params` the selector specs                                |
 | `delete_dashboard(name)`                    | `Deleted`                              |                                                                                                                       |

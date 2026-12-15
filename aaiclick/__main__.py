@@ -65,6 +65,7 @@ from aaiclick.internal_api import password_reset as reset_api
 from aaiclick.internal_api import setup as setup_api
 from aaiclick.internal_api import users as users_api
 from aaiclick.internal_api.errors import InternalApiError, NotFound
+from aaiclick.internal_api.task_values import is_address
 from aaiclick.orchestration.cli import start_background, start_execution_worker, start_local
 from aaiclick.orchestration.env import job_wait_timeout
 from aaiclick.orchestration.execution.docker_scaffold import DockerfileExists, init_dockerfile
@@ -390,12 +391,13 @@ async def _run_data_query(args: argparse.Namespace) -> None:
     _render(args, result, cli_renderers.render_query_result)
 
 
-def _export_format(fmt: str | None, output: str | None) -> str:
-    """``--format`` wins, then the extension of ``-o``; anything else is raw."""
+def _export_format(fmt: str | None, output: str | None, obj: str) -> str:
+    """``--format`` wins, then the extension of ``-o``; anything else is raw.
+    A task value is JSON text whatever the file is called, so it is raw too."""
     if output and Path(output).suffix.lower() in COMPRESSION_SUFFIXES:
         # The bytes pass through this process, which compresses nothing.
         raise ValueError(f"data export does not compress: drop the {Path(output).suffix} suffix from {output}")
-    if fmt or not output:
+    if fmt or not output or is_address(obj):
         return fmt or FORMAT_RAW
     try:
         return format_for_extension(output)
@@ -404,20 +406,25 @@ def _export_format(fmt: str | None, output: str | None) -> str:
 
 
 async def _run_data_export(args: argparse.Namespace) -> None:
+    output = None if args.output == "-" else args.output
     request = ObjectExportRequest(
         scope=args.scope,
         object=args.object,
         fields=_parse_fields(args.fields),
         where=args.where,
         order_by=_parse_order_by(args.order_by),
-        format=_export_format(args.format, args.output),
+        format=_export_format(args.format, output, args.object),
     )
     data = await _run_internal_api(internal_api.export_object_bytes(request))
-    if args.output is None:
+    if output is None:
         sys.stdout.buffer.write(data)
         sys.stdout.buffer.flush()
         return
-    target = Path(args.output).resolve()
+    target = Path(output).resolve()
+    if target.exists() and not target.is_file():
+        # A device or pipe (/dev/stdout, a FIFO) is written to, never replaced.
+        target.write_bytes(data)
+        return
     # Written beside the target and swapped in, so a failed write leaves an existing file intact.
     partial = target.with_name(f".{os.getpid()}-{target.name}")
     try:
@@ -1162,7 +1169,7 @@ def build_parser() -> argparse.ArgumentParser:
     data_export_parser.add_argument(
         "--format", default=None, help="A ClickHouse format, or raw: one String cell (default: from -o, else raw)"
     )
-    data_export_parser.add_argument("-o", "--output", default=None, help="File to write (default: stdout)")
+    data_export_parser.add_argument("-o", "--output", default=None, help="File to write (default, or -: stdout)")
 
     # view dashboards ...
     view_parser = subparsers.add_parser("view", help="Viewer dashboards")

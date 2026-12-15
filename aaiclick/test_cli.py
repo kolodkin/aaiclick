@@ -9,6 +9,7 @@ import pytest
 from sqlmodel import select
 
 from aaiclick.__main__ import (
+    _export_format,
     _parse_command_env,
     _parse_set_kwargs,
     _run_internal_api,
@@ -561,8 +562,13 @@ async def test_data_export_writes_stdout_or_a_file(orch_ctx, capsysbinary, tmp_p
     await create_object_from_value({"html": [page]}, name="cli_page", scope="global")
     await create_object_from_value({"n": [1, 2]}, name="cli_rows", scope="global")
 
-    await run_cli("data", "export", "cli_page")
-    assert capsysbinary.readouterr().out == page.encode("utf-8")
+    for argv in (("cli_page",), ("cli_page", "-o", "-")):
+        await run_cli("data", "export", *argv)
+        assert capsysbinary.readouterr().out == page.encode("utf-8")
+
+    # A device is written to, not replaced by a regular file.
+    await run_cli("data", "export", "cli_page", "--out", "/dev/null")
+    assert Path("/dev/null").is_char_device()
 
     # An extension that names no format writes raw; a known one picks the format.
     html = tmp_path / "report.html"
@@ -582,3 +588,19 @@ async def test_data_export_writes_stdout_or_a_file(orch_ctx, capsysbinary, tmp_p
     with pytest.raises(SystemExit):
         await run_cli("data", "export", "cli_rows", "-o", str(tmp_path / "rows.csv.gz"))
     assert b"does not compress" in capsysbinary.readouterr().err
+
+
+# req: user_guide/dashboards/export-object, user_guide/dashboards/export-raw
+@pytest.mark.parametrize(
+    "fmt, output, obj, expected",
+    [
+        pytest.param(None, None, "orders", "raw", id="stdout"),
+        pytest.param(None, "a.parquet", "orders", "Parquet", id="extension"),
+        pytest.param(None, "a.html", "orders", "raw", id="unknown-extension"),
+        pytest.param("CSVWithNames", "a.parquet", "orders", "CSVWithNames", id="format-wins"),
+        pytest.param(None, "a.json", "1152921504606846976.n", "raw", id="task-value"),
+    ],
+)
+def test_export_format(fmt, output, obj, expected):
+    """Pure function: the chosen format is the contract."""
+    assert _export_format(fmt, output, obj) == expected
