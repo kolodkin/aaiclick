@@ -237,7 +237,10 @@ async def test_export_raw_returns_the_cell_byte_for_byte():
 @pytest.mark.parametrize(
     "request_kwargs, message",
     [
-        pytest.param({"object": "orders", "fields": ["name"]}, "exactly one row, got 3", id="three-rows"),
+        pytest.param({"object": "orders", "fields": ["name"]}, "exactly one row, got more", id="three-rows"),
+        pytest.param(
+            {"object": "orders", "fields": ["name"], "where": "id = 9"}, "exactly one row, got none", id="no-rows"
+        ),
         pytest.param({"object": "orders", "fields": ["id"], "where": "id = 1"}, "got Int64", id="not-a-string"),
         pytest.param({"object": "orders", "where": "id = 1"}, "got 3 columns", id="three-columns"),
         pytest.param({"object": "orders", "format": "CSV; DROP TABLE x"}, "Invalid format name", id="format-name"),
@@ -276,9 +279,8 @@ async def test_export_job_scope_resolves_like_query():
 
 
 # req: user_guide/dashboards/export-raw
-async def test_export_task_value_is_its_json_text_and_raw_only():
+async def test_export_task_value_is_its_json_text_in_any_format():
     job, task = await _job_with_task_value()
-    request = ObjectExportRequest(scope=f"job:{job.id}", object=f"{task.id}")
-    assert await viewer.export_object_bytes(request) == b'{"kept": 2, "id": 1152921504606846976}'
-    with pytest.raises(errors.Invalid, match="raw only"):
-        await viewer.export_object_bytes(request.model_copy(update={"format": "CSV"}))
+    for fmt in ("raw", "JSON"):
+        request = ObjectExportRequest(scope=f"job:{job.id}", object=f"{task.id}", format=fmt)
+        assert await viewer.export_object_bytes(request) == b'{"kept": 2, "id": 1152921504606846976}'

@@ -75,7 +75,7 @@ applies with `--format raw`, with neither `--format` nor `-o`, and when `-o`
 has an extension that names no format (`.html`, `.txt`). The result must be
 exactly one `String` column and one row; narrow it with `--fields` and
 `--where`. A task value (`data export <task_id> --scope job:<ref>`) is always
-written raw, as its JSON text.
+its JSON text, whatever the format.
 
 !!! warning "`.csv` has no header row"
     The `.csv` extension maps to ClickHouse `CSV`, as in `Object.export()`.

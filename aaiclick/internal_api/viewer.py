@@ -25,7 +25,6 @@ from aaiclick.data.object_context.ch_client import (
     JSON_COMPACT,
     JSON_COMPACT_SETTINGS,
     query_bytes,
-    query_text,
 )
 from aaiclick.data.sql_utils import quote_identifier, validate_where_expression
 from aaiclick.data.view_models import ColumnSchema
@@ -171,31 +170,31 @@ async def export_object_bytes(request: ObjectExportRequest) -> bytes:
     """Every row of an object as ClickHouse sent it in ``request.format``.
 
     ``"raw"`` is the one String cell of a one-column, one-row result, byte for
-    byte. A task-value address exports its stored JSON text, raw only."""
-    raw = request.format == FORMAT_RAW
+    byte. A task-value address is its stored JSON text, whatever the format."""
     if is_address(request.object):
-        if not raw:
-            raise Invalid("a task value exports as raw only")
         return (await _task_value_text(request)).encode("utf-8")
     try:
         validate_format_name(request.format)
     except ValueError as exc:
         raise Invalid(str(exc)) from exc
     select = await _scoped_select(request)
-    obj, sql = select.obj, select.sql
     limits = {"max_execution_time": EXPORT_MAX_EXECUTION_TIME, **READONLY_SETTINGS}
-    if not raw:
+    if request.format != FORMAT_RAW:
         # shortcut: the whole result is held in memory, add a streaming ChClient read when exports outgrow RAM.
-        return await query_bytes(sql, request.format, limits)
-    columns = request.fields or [c for c in obj.schema.columns if c != AAI_ID_COLUMN]
-    info = obj.schema.columns[columns[0]]
-    if len(columns) != 1 or info.ch_type() != "String":
-        got = f"{len(columns)} columns" if len(columns) != 1 else info.ch_type()
-        raise Invalid(f"raw export needs exactly one String column, got {got}")
-    rows = int(await query_text(f"SELECT count() FROM ({sql})", "TabSeparated", limits))
-    if rows != 1:
-        raise Invalid(f"raw export needs exactly one row, got {rows}")
-    return await query_bytes(sql, "RawBLOB", limits)
+        return await query_bytes(select.sql, request.format, limits)
+    columns = request.fields or [c for c in select.obj.schema.columns if c != AAI_ID_COLUMN]
+    if len(columns) != 1:
+        raise Invalid(f"raw export needs exactly one String column, got {len(columns)} columns")
+    if (ch_type := select.obj.schema.columns[columns[0]].ch_type()) != "String":
+        raise Invalid(f"raw export needs exactly one String column, got {ch_type}")
+    # One read carries the row count ahead of the cell, so the check and the bytes cannot disagree.
+    cell = f"concat(toString(count()), '\\n', any({quote_identifier(columns[0])}))"
+    count, _, body = (await query_bytes(f"SELECT {cell} FROM ({select.sql} LIMIT 2)", "RawBLOB", limits)).partition(
+        b"\n"
+    )
+    if count != b"1":
+        raise Invalid(f"raw export needs exactly one row, got {'none' if count == b'0' else 'more'}")
+    return body
 
 
 async def query_object(request: ObjectQueryRequest) -> ObjectQueryResult:

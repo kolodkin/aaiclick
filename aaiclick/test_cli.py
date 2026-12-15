@@ -592,15 +592,14 @@ async def test_data_export_writes_stdout_or_a_file(orch_ctx, capsysbinary, tmp_p
 
 # req: user_guide/dashboards/export-object, user_guide/dashboards/export-raw
 @pytest.mark.parametrize(
-    "fmt, output, obj, expected",
+    "fmt, output, expected",
     [
-        pytest.param(None, None, "orders", "raw", id="stdout"),
-        pytest.param(None, "a.parquet", "orders", "Parquet", id="extension"),
-        pytest.param(None, "a.html", "orders", "raw", id="unknown-extension"),
-        pytest.param("CSVWithNames", "a.parquet", "orders", "CSVWithNames", id="format-wins"),
-        pytest.param(None, "a.json", "1152921504606846976.n", "raw", id="task-value"),
+        pytest.param(None, None, "raw", id="stdout"),
+        pytest.param(None, "a.parquet", "Parquet", id="extension"),
+        pytest.param(None, "a.html", "raw", id="unknown-extension"),
+        pytest.param("CSVWithNames", "a.parquet", "CSVWithNames", id="format-wins"),
     ],
 )
-def test_export_format(fmt, output, obj, expected):
+def test_export_format(fmt, output, expected):
     """Pure function: the chosen format is the contract."""
-    assert _export_format(fmt, output, obj) == expected
+    assert _export_format(fmt, output) == expected
