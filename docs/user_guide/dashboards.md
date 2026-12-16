@@ -85,6 +85,13 @@ its JSON text, whatever the format.
 compressed, so the name would be wrong. Rows come in no fixed order without
 `--order-by`. A query that runs longer than 240 s fails.
 
+## Why the format follows the command
+
+The format comes from `--format` or the `-o` extension, never from the
+object's shape. Otherwise the same command would write a different file the
+day a report gains a row or a column, with no error; and a table has no one
+right format to fall back to. So raw mode fails instead of guessing.
+
 # Dashboards
 
 <!-- req: dashboard-file -->
