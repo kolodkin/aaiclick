@@ -230,6 +230,9 @@ Shipped design: `viewer.md`.
 - **Filtering and CSV in `@data`**: the object view orders and pages; a
   `where` box and CSV download have no UI (`data query --where … --csv`
   covers the CLI).
+- **Export over REST and in the UI**: `data export` is CLI only and holds the
+  whole result in memory (`export_object_bytes`). A download button needs a
+  REST route that streams, so a streaming read on `ChClient` comes first.
 - **Dashboard widgets** (`<qv-select-view>`, `<qv-param>`): the kernel ships
   them, but they need QueryView's second Vite build (`widgets.js`) and a host
   answering `widget-query` / `widget-describe` / `widget-csv` by panel name. A panel maps onto `query_object` with the

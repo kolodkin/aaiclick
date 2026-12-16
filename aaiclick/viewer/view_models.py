@@ -18,6 +18,9 @@ FMT_JSON = "json"
 FMT_CSV = "csv"
 QueryFormat = Literal["json", "csv"]
 
+# Export's own format: the bytes of a single String cell, with no framing.
+FORMAT_RAW = "raw"
+
 MAX_LIMIT = 1000
 MAX_DASHBOARD_PANELS = 50
 
@@ -41,6 +44,13 @@ class ObjectQueryRequest(ObjectQuery):
     limit: int = Field(default=100, ge=1, le=MAX_LIMIT)
     offset: int = Field(default=0, ge=0)
     fmt: QueryFormat = FMT_JSON
+
+
+class ObjectExportRequest(ObjectQuery):
+    """Every row of one object: ``format`` is ``"raw"`` (the one String cell) or a ClickHouse format name."""
+
+    scope: str = "persistent"
+    format: str = FORMAT_RAW
 
 
 class ObjectQueryResult(ApiModel):

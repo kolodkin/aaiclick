@@ -163,6 +163,7 @@ Every function runs under `orch_context()`. Models:
 |---------------------------------------------|----------------------------------------|-----------------------------------------------------------------------------------------------------------------------|
 | `query_object(ObjectQueryRequest)`          | `ObjectQueryResult`                    | `limit ≤ 1000`, `max_execution_time` 30 s; `fmt="json"` fills `meta` + `data`, `"csv"` fills `text` (MCP, CLI)        |
 | `query_object_bytes(ObjectQueryRequest)`    | `bytes`                                | the page as ClickHouse sent it — what REST returns verbatim (`application/json` / `text/csv`), no decode or re-encode |
+| `export_object_bytes(ObjectExportRequest)`  | `bytes`                                | every row in any format, for `data export`: [Object Export](export.md)                                                |
 | `list_dashboards()` / `get_dashboard(name)` | `Page[DashboardSummary]` / `Dashboard` |                                                                                                                       |
 | `save_dashboard(DashboardIn)`               | `Dashboard`                            | upsert on `name`; `queries` is `dict[panel, ObjectQuery]`, `params` the selector specs                                |
 | `delete_dashboard(name)`                    | `Deleted`                              |                                                                                                                       |
@@ -204,7 +205,8 @@ panel whose selector is unchosen is held back. `save_dashboard` rejects
 - **MCP**: one tool per verb, each opening `orch_context()`. The
   lineage-scoped `lineage_query` stays as is.
 - **CLI**: `data query <object> [--scope job:<ref>] [--where EXPR] [--fields
-  a,b] [--order-by col:desc]`, `view dashboards list|get|save|delete|run`.
+  a,b] [--order-by col:desc]`, `data export <object> [--format F] [-o PATH]`
+  ([Object Export](export.md)), `view dashboards list|get|save|delete|run`.
 
 # Frontend
 
