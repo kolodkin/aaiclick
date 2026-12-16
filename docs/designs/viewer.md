@@ -216,3 +216,13 @@ Local mode (`python -m aaiclick local start`) runs the API and workers in one
 process, so the viewer's ClickHouse access nests into the runtime context and
 the chdb lock is not an issue; distributed mode runs it inside the API server
 over clickhouse-connect. Nothing in the viewer is per-process.
+
+# Why
+
+**The export format follows the command, not the data.** `data export` takes
+its format from `--format` or the `-o` extension, and raw mode fails unless the
+result is one `String` cell
+([Export an object](../user_guide/dashboards.md#export-an-object)). Picking the
+format from the object's shape would write a different file the day a report
+gains a row or a column, with no error; a tabular object has no one right
+format to fall back to either.
