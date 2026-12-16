@@ -3,6 +3,7 @@
 Every function runs inside ``orch_context()``. Queries never see
 a table name: ``open_scoped`` resolves ``(scope, object)`` and the Object API
 builds the SELECT (see docs/designs/viewer.md).
+``export_object_bytes`` is described in docs/designs/export.md.
 """
 
 from __future__ import annotations

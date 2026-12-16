@@ -44,53 +44,14 @@ A query names an object, never a table or SQL with a `FROM`:
 `job:<name>` reads the latest run with that name, so it follows each new run;
 `job:<id>` stays on one run.
 
+To write every row to a file or stdout, use
+[`data export`](cli.md#export-an-object).
+
 !!! warning "`where` is a filter, nothing more"
     <!-- req: where-is-a-filter -->
     A subquery, another table, a table function, a comment or a second
     statement in `where` is rejected. To combine objects, do it in a job and
     query the result.
-
-# Export an object
-
-<!-- req: export-object -->
-`data export` writes every row of an object, with no `limit`, as the bytes
-ClickHouse produced. `--scope`, `--where`, `--fields` and `--order-by` work as
-in `data query`. CLI only.
-
-```bash
-python -m aaiclick data export orders -o orders.parquet
-python -m aaiclick data export orders --format CSVWithNames > orders.csv
-python -m aaiclick data export report_html --scope job:nightly_etl > report.html
-```
-
-| Flag       | Meaning                                                                    |
-|------------|----------------------------------------------------------------------------|
-| `-o PATH`  | File to write, replaced only when the export succeeds; `-` or none: stdout |
-| `--format` | Any ClickHouse format name, or `raw`; default is the extension of `-o`     |
-
-<!-- req: export-raw -->
-`raw` writes one `String` cell byte for byte, with no header, quoting or
-trailing newline: the way to get a stored HTML page or SVG back out. It
-applies with `--format raw`, with neither `--format` nor `-o`, and when `-o`
-has an extension that names no format (`.html`, `.txt`). The result must be
-exactly one `String` column and one row; narrow it with `--fields` and
-`--where`. A task value (`data export <task_id> --scope job:<ref>`) is always
-its JSON text, whatever the format.
-
-!!! warning "`.csv` has no header row"
-    The `.csv` extension maps to ClickHouse `CSV`, as in `Object.export()`.
-    Pass `--format CSVWithNames` for a header.
-
-`-o` takes no compression suffix (`.gz`, `.zst`): the bytes are not
-compressed, so the name would be wrong. Rows come in no fixed order without
-`--order-by`. A query that runs longer than 240 s fails.
-
-## Why the format follows the command
-
-The format comes from `--format` or the `-o` extension, never from the
-object's shape. Otherwise the same command would write a different file the
-day a report gains a row or a column, with no error; and a table has no one
-right format to fall back to. So raw mode fails instead of guessing.
 
 # Dashboards
 

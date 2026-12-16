@@ -556,7 +556,7 @@ async def test_user_admin_verbs_show_secrets_once(orch_ctx, capsys):
     assert "ci  scope=read" in out and "Store it now" in out
 
 
-# req: user_guide/dashboards/export-object, user_guide/dashboards/export-raw
+# req: user_guide/cli/export-object, user_guide/cli/export-raw, designs/export/file-write
 async def test_data_export_writes_stdout_or_a_file(orch_ctx, capsysbinary, tmp_path):
     page = '<p>"q", naïve</p>\n'
     await create_object_from_value({"html": [page]}, name="cli_page", scope="global")
@@ -590,7 +590,7 @@ async def test_data_export_writes_stdout_or_a_file(orch_ctx, capsysbinary, tmp_p
     assert b"does not compress" in capsysbinary.readouterr().err
 
 
-# req: user_guide/dashboards/export-object, user_guide/dashboards/export-raw
+# req: user_guide/cli/export-object, user_guide/cli/export-raw
 @pytest.mark.parametrize(
     "fmt, output, expected",
     [
