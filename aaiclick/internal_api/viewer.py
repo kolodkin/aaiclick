@@ -61,6 +61,7 @@ _VALUE_COLUMN = "value"
 # An export reads a whole object, so it gets longer than a page's 30 s; kept under
 # clickhouse-connect's 300 s read timeout so the server's own error arrives first.
 EXPORT_MAX_EXECUTION_TIME = 240
+_RAW_HINT = "; for a table pass --format (e.g. CSVWithNames) or -o with a known extension"
 
 
 def _scope_job(key: str) -> str | None:
@@ -184,16 +185,16 @@ async def export_object_bytes(request: ObjectExportRequest) -> bytes:
         return await query_bytes(select.sql, request.format, limits)
     columns = request.fields or [c for c in select.obj.schema.columns if c != AAI_ID_COLUMN]
     if len(columns) != 1:
-        raise Invalid(f"raw export needs exactly one String column, got {len(columns)} columns")
+        raise Invalid(f"raw export needs exactly one String column, got {len(columns)} columns{_RAW_HINT}")
     if (ch_type := select.obj.schema.columns[columns[0]].ch_type()) != "String":
-        raise Invalid(f"raw export needs exactly one String column, got {ch_type}")
+        raise Invalid(f"raw export needs exactly one String column, got {ch_type}{_RAW_HINT}")
     # One read carries the row count ahead of the cell, so the check and the bytes cannot disagree.
     cell = f"concat(toString(count()), '\\n', any({quote_identifier(columns[0])}))"
     count, _, body = (await query_bytes(f"SELECT {cell} FROM ({select.sql} LIMIT 2)", "RawBLOB", limits)).partition(
         b"\n"
     )
     if count != b"1":
-        raise Invalid(f"raw export needs exactly one row, got {'none' if count == b'0' else 'more'}")
+        raise Invalid(f"raw export needs exactly one row, got {'none' if count == b'0' else 'more'}{_RAW_HINT}")
     return body
 
 

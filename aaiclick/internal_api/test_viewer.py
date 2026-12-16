@@ -242,7 +242,9 @@ async def test_export_raw_returns_the_cell_byte_for_byte():
             {"object": "orders", "fields": ["name"], "where": "id = 9"}, "exactly one row, got none", id="no-rows"
         ),
         pytest.param({"object": "orders", "fields": ["id"], "where": "id = 1"}, "got Int64", id="not-a-string"),
-        pytest.param({"object": "orders", "where": "id = 1"}, "got 3 columns", id="three-columns"),
+        pytest.param(
+            {"object": "orders", "where": "id = 1"}, "got 3 columns; for a table pass --format", id="three-columns"
+        ),
         pytest.param({"object": "orders", "format": "CSV; DROP TABLE x"}, "Invalid format name", id="format-name"),
     ],
 )
