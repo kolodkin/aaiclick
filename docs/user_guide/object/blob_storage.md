@@ -140,7 +140,12 @@ both once you have bucket credentials.
 <!-- req: s3-named-collection -->
 To use different keys per bucket instead, name a ClickHouse named collection
 with `connection=` — no profile line needed. Define it in `config.d` with only
-the keys, and grant it as for [Azure](#azure):
+the keys, and grant it as for [Azure](#azure), plus `SHOW NAMED COLLECTIONS
+SECRETS` — ClickHouse asks for it when a query points stored keys at a URL:
+
+```sql
+GRANT SHOW NAMED COLLECTIONS SECRETS ON lake TO aaiclick
+```
 
 ```xml
 <clickhouse>
