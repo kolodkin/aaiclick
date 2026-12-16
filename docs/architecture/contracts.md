@@ -93,6 +93,7 @@ async def list_jobs(filter: JobListFilter = JobListFilter()) -> Page[JobView]: .
 | `data delete <name>`         | `delete_object(name)`              | `DELETE /objects/{name}`             | `delete_object`          |
 | `data purge`                 | `purge_objects(filter)`            | `POST /objects:purge`                | `purge_objects`          |
 | `data query <object>`        | `query_object(request)`            | `POST /viewer/query`                 | `query_object`           |
+| `data export <object>`       | `export_object_bytes(request)`     | —                                    | —                        |
 | `view dashboards list`       | `list_dashboards()`                | `GET /viewer/dashboards`             | `list_dashboards`        |
 | `view dashboards get`        | `get_dashboard(name)`              | `GET /viewer/dashboards/{name}`      | `get_dashboard`          |
 | `view dashboards save`       | `save_dashboard(dashboard)`        | `PUT /viewer/dashboards/{name}`      | `save_dashboard`         |

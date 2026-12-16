@@ -44,6 +44,9 @@ A query names an object, never a table or SQL with a `FROM`:
 `job:<name>` reads the latest run with that name, so it follows each new run;
 `job:<id>` stays on one run.
 
+To write every row to a file or stdout, use
+[`data export`](cli.md#export-an-object).
+
 !!! warning "`where` is a filter, nothing more"
     <!-- req: where-is-a-filter -->
     A subquery, another table, a table function, a comment or a second

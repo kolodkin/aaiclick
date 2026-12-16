@@ -39,6 +39,7 @@ from .registered_jobs import (
 from .tasks import get_task, list_tasks
 from .viewer import (
     delete_dashboard,
+    export_object_bytes,
     get_dashboard,
     list_dashboards,
     query_object,

@@ -30,6 +30,7 @@ Usage:
     python -m aaiclick data delete <name>       # Delete persistent object
     python -m aaiclick data purge --after ISO   # Delete persistent objects by time
     python -m aaiclick data query <object> [--scope job:<ref>] [--where EXPR]   # Read rows of an object
+    python -m aaiclick data export <object> [--format F] [-o PATH]             # Write every row to stdout or a file
     python -m aaiclick view dashboards list|get|save|delete|run                 # Dashboards
     python -m aaiclick docker init              # Scaffold a starter Dockerfile
 """
@@ -55,6 +56,7 @@ from aaiclick.auth.view_models import (
     InviteUserRequest,
     UserListFilter,
 )
+from aaiclick.data.formats import COMPRESSION_SUFFIXES, format_for_extension
 from aaiclick.datetime_utils import utc_now
 from aaiclick.internal_api import api_tokens as api_tokens_api
 from aaiclick.internal_api import audit as audit_api
@@ -81,13 +83,22 @@ from aaiclick.view_models import (
     RunJobRequest,
     TaskListFilter,
 )
-from aaiclick.viewer.view_models import DashboardIn, ObjectQueryRequest, OrderBy
+from aaiclick.viewer.view_models import FORMAT_RAW, DashboardIn, ObjectExportRequest, ObjectQueryRequest, OrderBy
 
 _JSON_HELP = "Emit JSON instead of a table"
 
 
 def _add_json_flag(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true", help=_JSON_HELP)
+
+
+def _add_object_select_args(parser: argparse.ArgumentParser) -> None:
+    """The object and the rows of it to read: shared by ``data query`` and ``data export``."""
+    parser.add_argument("object", type=str, help="Object name within the scope")
+    parser.add_argument("--scope", default="persistent", help="persistent (default) or job:<id|name>")
+    parser.add_argument("--where", default=None, help="SQL boolean expression over the object's columns")
+    parser.add_argument("--fields", default=None, help="Comma-separated columns (default: all)")
+    parser.add_argument("--order-by", dest="order_by", default=None, help="col[:asc|desc],...")
 
 
 def _add_timeout_flag(parser: argparse.ArgumentParser, *, context: str) -> None:
@@ -386,6 +397,48 @@ async def _run_data_query(args: argparse.Namespace) -> None:
     )
     result = await _run_internal_api(internal_api.query_object(request))
     _render(args, result, cli_renderers.render_query_result)
+
+
+def _export_format(fmt: str | None, output: str | None) -> str:
+    """``--format`` wins, then the extension of ``-o``; anything else is raw."""
+    if output and Path(output).suffix.lower() in COMPRESSION_SUFFIXES:
+        # The bytes pass through this process, which compresses nothing.
+        raise ValueError(f"data export does not compress: drop the {Path(output).suffix} suffix from {output}")
+    if fmt or not output:
+        return fmt or FORMAT_RAW
+    try:
+        return format_for_extension(output)
+    except ValueError:
+        return FORMAT_RAW
+
+
+async def _run_data_export(args: argparse.Namespace) -> None:
+    output = None if args.output == "-" else args.output
+    request = ObjectExportRequest(
+        scope=args.scope,
+        object=args.object,
+        fields=_parse_fields(args.fields),
+        where=args.where,
+        order_by=_parse_order_by(args.order_by),
+        format=_export_format(args.format, output),
+    )
+    data = await _run_internal_api(internal_api.export_object_bytes(request))
+    if output is None:
+        sys.stdout.buffer.write(data)
+        sys.stdout.buffer.flush()
+        return
+    target = Path(output).resolve()
+    if target.exists() and not target.is_file():
+        # A device or pipe (/dev/stdout, a FIFO) is written to, never replaced.
+        target.write_bytes(data)
+        return
+    # Written beside the target and swapped in, so a failed write leaves an existing file intact.
+    partial = target.with_name(f".{os.getpid()}-{target.name}")
+    try:
+        partial.write_bytes(data)
+        os.replace(partial, target)
+    finally:
+        partial.unlink(missing_ok=True)
 
 
 async def _run_view_dashboards_list(args: argparse.Namespace) -> None:
@@ -1103,15 +1156,19 @@ def build_parser() -> argparse.ArgumentParser:
 
     # data query <object> [--scope] [--where] [--fields] [--order-by] [--limit] [--offset] [--csv]
     data_query_parser = data_subparsers.add_parser("query", help="Read rows of an object")
-    data_query_parser.add_argument("object", type=str, help="Object name within the scope")
-    data_query_parser.add_argument("--scope", default="persistent", help="persistent (default) or job:<id|name>")
-    data_query_parser.add_argument("--where", default=None, help="SQL boolean expression over the object's columns")
-    data_query_parser.add_argument("--fields", default=None, help="Comma-separated columns (default: all)")
-    data_query_parser.add_argument("--order-by", dest="order_by", default=None, help="col[:asc|desc],...")
+    _add_object_select_args(data_query_parser)
     data_query_parser.add_argument("--limit", type=int, default=100, help="Rows per page (max 1000)")
     data_query_parser.add_argument("--offset", type=int, default=0, help="Row offset")
     data_query_parser.add_argument("--csv", action="store_true", help="Print CSV instead of a table")
     _add_json_flag(data_query_parser)
+
+    # data export <object> [--scope] [--where] [--fields] [--order-by] [--format] [-o]
+    data_export_parser = data_subparsers.add_parser("export", help="Write every row of an object to stdout or a file")
+    _add_object_select_args(data_export_parser)
+    data_export_parser.add_argument(
+        "--format", default=None, help="A ClickHouse format, or raw: one String cell (default: from -o, else raw)"
+    )
+    data_export_parser.add_argument("-o", "--output", default=None, help="File to write (default, or -: stdout)")
 
     # view dashboards ...
     view_parser = subparsers.add_parser("view", help="Viewer dashboards")
@@ -1417,6 +1474,9 @@ def _dispatch() -> None:
 
         elif args.data_command == "query":
             asyncio.run(_run_data_query(args))
+
+        elif args.data_command == "export":
+            asyncio.run(_run_data_export(args))
 
         else:
             subcommands["data"].print_help()
