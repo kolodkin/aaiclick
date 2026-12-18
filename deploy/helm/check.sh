@@ -90,5 +90,19 @@ has "$out" "app: aaiclick-registry" registryUserVals
 # `helm upgrade --reuse-values` from a release that predates the registry key.
 out=$(render --set devDependencies.enabled=true --set devDependencies.registry=null)
 lacks "$out" "aaiclick-registry" registryNoKey
+# ... and then turns the flag on: the chart's new defaults are not in its values.
+out=$(render --set devDependencies.enabled=true --set devDependencies.registry.enabled=true \
+      --set devDependencies.registry.image=null --set devDependencies.registry.nodePort=null)
+has "$out" "image: \"registry:2\"" registryReuseValues
+has "$out" "nodePort: 30500" registryReuseValues
+
+# buildkitd reads its config at start: a changed registry list rolls the pod.
+sum() { render --set devDependencies.enabled=true "$@" -s templates/buildkitd.yaml | grep "checksum/config"; }
+[ "$(sum)" != "$(sum --set devDependencies.registry.enabled=true)" ] \
+  || { echo "FAIL [buildkitdChecksum]: same with and without the dev registry" >&2; exit 1; }
+
+out=$(render --set devDependencies.enabled=true --set buildkit.insecureRegistries=null)
+has "$out" "name: aaiclick-buildkitd" insecureRegistriesNull
+
 
 echo "chart checks passed"

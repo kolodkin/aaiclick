@@ -19,7 +19,7 @@ spec:
     spec:
       containers:
         - name: registry
-          image: {{ .Values.devDependencies.registry.image | quote }}
+          image: {{ .Values.devDependencies.registry.image | default "registry:2" | quote }}
           ports:
             - containerPort: 5000
           readinessProbe:
@@ -44,5 +44,5 @@ spec:
   ports:
     - port: 5000
       targetPort: 5000
-      nodePort: {{ .Values.devDependencies.registry.nodePort }}
+      nodePort: {{ .Values.devDependencies.registry.nodePort | default 30500 }}
 {{- end }}

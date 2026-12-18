@@ -275,7 +275,7 @@ mirrors:
 
 !!! warning "The dev registry takes pushes from anyone who reaches the node"
     It has no authentication and listens on the NodePort of every node
-    address, and an image pushed under a job's tag is what that job then
+    address; Pods in the cluster, task Pods included, reach it too. An image pushed under a job's tag is what that job then
     runs. Keep it to a machine only you reach, and use a real registry in
     production.
 

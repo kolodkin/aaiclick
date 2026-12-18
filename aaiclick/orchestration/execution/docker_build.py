@@ -9,7 +9,8 @@ sandbox, away from the worker's credentials and the daemon that runs tasks.
 
 Cache check, then build (first hit short-circuits):
 
-1. registry mode: ``docker buildx imagetools inspect <tag>`` finds it.
+1. registry mode: ``docker buildx imagetools inspect <tag>`` finds it, or the
+   registry's HTTP API does when the registry is plain HTTP.
 2. local mode: ``docker image inspect <tag>`` finds it in the host daemon.
 3. Fall through: ``git clone`` at SHA (with GitHub App credentials when
    configured, see ``github_app``), ``docker buildx build`` with ``--push``
@@ -21,6 +22,7 @@ from __future__ import annotations
 import asyncio
 import functools
 import hashlib
+import http.client
 import importlib.metadata
 import os
 import tempfile
@@ -140,7 +142,7 @@ def _http_registry_has_manifest(image_tag: str) -> bool:
     try:
         with urllib.request.urlopen(request, timeout=10):
             return True
-    except OSError:
+    except (OSError, http.client.HTTPException, ValueError):
         return False
 
 
