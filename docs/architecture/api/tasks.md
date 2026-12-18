@@ -1,7 +1,7 @@
 Tasks
 ---
 
-Wire contract for tasks and their logs: `aaiclick/internal_api/tasks.py` and `task_values.py`.
+Wire contract for tasks and their logs.
 
 # Verbs
 

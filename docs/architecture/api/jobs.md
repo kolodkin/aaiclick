@@ -1,7 +1,7 @@
 Jobs
 ---
 
-Wire contract for jobs and registered jobs: `aaiclick/internal_api/jobs.py` and `registered_jobs.py`.
+Wire contract for jobs and registered jobs.
 
 # Verbs
 

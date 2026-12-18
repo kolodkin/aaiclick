@@ -1,7 +1,7 @@
 Auth
 ---
 
-Wire contract for sessions, API tokens, users, invites, password reset, setup and the audit log: `auth.py`, `api_tokens.py`, `users.py`, `invites.py`, `password_reset.py`, `setup.py` and `audit.py` under `aaiclick/internal_api/`.
+Wire contract for sessions, API tokens, users, invites, password reset, setup and the audit log.
 
 Roles, scopes and principal resolution: [Security Model](../security.md). No MCP tool manages users or tokens.
 

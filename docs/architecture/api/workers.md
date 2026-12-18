@@ -1,7 +1,7 @@
 Workers
 ---
 
-Wire contract for execution workers: `aaiclick/internal_api/execution_workers.py`.
+Wire contract for execution workers.
 
 # Verbs
 

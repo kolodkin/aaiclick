@@ -1,7 +1,7 @@
 Objects
 ---
 
-Wire contract for objects, queries and dashboards: `aaiclick/internal_api/objects.py` and `viewer.py`.
+Wire contract for objects, queries and dashboards.
 
 # Verbs
 
