@@ -34,7 +34,8 @@ directly above the test function.
 - **Entry layer.**
   - User: a public signature, a CLI flag, an operator's result, a UI screen.
   - Architecture: table naming, a wire contract (REST, MCP, CLI to internal
-    API), a role ceiling, what a backend supports.
+    API; per subject under `docs/architecture/api/`), a role ceiling, what a
+    backend supports.
   - Design: how tasks are claimed, how the oplog records, how the viewer
     queries an object.
 - **Go up.**
