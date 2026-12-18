@@ -1,7 +1,7 @@
 Lineage
 ---
 
-Wire contract for the lineage primitives: `aaiclick/internal_api/lineage.py`. MCP only: the calling agent composes them, so there is no CLI verb or REST route.
+Wire contract for the lineage primitives: `aaiclick/internal_api/lineage.py`. MCP only.
 
 # Verbs
 

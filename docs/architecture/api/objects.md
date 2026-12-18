@@ -23,7 +23,6 @@ Wire contract for objects, queries and dashboards: `aaiclick/internal_api/object
 | —                      | `run_queries(request)`         | `POST /viewer/runqueries` | `run_queries`  | `@dashboard <name>`                         |
 
 - `POST /viewer/query` answers through `query_object_bytes`, the same read serialised in the requested format; the CLI and MCP take the typed `ObjectQueryResult`.
-- `data export` is CLI-only: it writes a file on the caller's machine.
 
 ## Dashboards
 

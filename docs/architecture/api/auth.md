@@ -28,7 +28,7 @@ Roles, scopes and principal resolution: [Security Model](../security.md). No MCP
 | `token create <username>`            | `create_token(user_id, request)`  | `POST /auth/tokens`              | —        | `@tokens` |
 | `token revoke <username> <token_id>` | `revoke_token(user_id, token_id)` | `DELETE /auth/tokens/{token_id}` | —        | `@tokens` |
 
-- REST acts on the caller's own tokens and needs a session: an API token cannot mint or revoke tokens (403), and local mode has no user (422). The CLI names the owner by `<username>`.
+- REST acts on the caller's own tokens; the CLI names the owner by `<username>`. Token, user and invite routes are session-only: [Auth — Invites](../../designs/auth.md#invites).
 
 ## Users
 
@@ -67,7 +67,7 @@ Roles, scopes and principal resolution: [Security Model](../security.md). No MCP
 |--------------|----------------------|------------------------|----------|----------|
 | `audit list` | `list_audit(filter)` | `GET /audit`           | —        | `@audit` |
 
-- Entries are written by the server's audit middleware, not through a verb.
+- No verb writes entries: [Auth — Audit Log](../../designs/auth.md#audit-log).
 
 # See Also
 

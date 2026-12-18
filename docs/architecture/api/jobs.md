@@ -20,8 +20,8 @@ Wire contract for jobs and registered jobs: `aaiclick/internal_api/jobs.py` and 
 | `docker init`      | —                      | —                         | —            | —                                |
 
 - `job wait <ref>` and `run-job --progress` are CLI-only compositions over `job_stats`. Blocking a request for up to 600s is not a valid server shape, so REST clients poll `GET /jobs/{ref}/stats`.
-- `docker init` scaffolds a `Dockerfile` for `--build` jobs on the caller's machine; it calls no internal API.
-- `<ref>` is a job id or name; `resolve_job` turns either into the job.
+- `docker init` calls no internal API.
+- `resolve_job` resolves `<ref>`.
 
 ## Registered jobs
 
