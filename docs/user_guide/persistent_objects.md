@@ -68,7 +68,7 @@ objects instead.
       -H "Content-Type: application/json" -d '{"before": "2026-02-01T00:00:00Z"}'
     ```
 
-The [MCP server](mcp.md#tools) exposes the same operations. Delete and purge
+The [MCP server](interfaces/mcp.md#tools) exposes the same operations. Delete and purge
 remove global objects and need the admin role in distributed mode.
 
 !!! warning "Delete and purge cannot be undone"

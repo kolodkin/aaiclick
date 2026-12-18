@@ -8,7 +8,7 @@ test.beforeAll(() => {
   seededJobId = seedGraphJob("timings_ui_demo");
 });
 
-// req: user_guide/ui/job-timings
+// req: user_guide/interfaces/ui/job-timings
 test("timings tab renders a row per task", async ({ page, shot }) => {
   await openPage(page, `/?p=@job ${seededJobId} timings`);
   await page.getByTestId("job-timings").waitFor({ timeout: 15_000 });
@@ -27,7 +27,7 @@ test("timings tab renders a row per task", async ({ page, shot }) => {
   expect(offAxis).toBe(0);
 });
 
-// req: user_guide/ui/job-timings
+// req: user_guide/interfaces/ui/job-timings
 test("duration tab ranks longest first", async ({ page, shot }) => {
   await openPage(page, `/?p=@job ${seededJobId} duration`);
   await page.getByTestId("duration-row").first().waitFor({ timeout: 15_000 });

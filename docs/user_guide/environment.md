@@ -69,5 +69,5 @@ A task that runs past `AAICLICK_TASK_TIMEOUT` fails with `Task timed out after
 | `AAICLICK_IO_DIR`           | Set by aaiclick for a task: the directory of `in.json` / `out.json`      | [Task Interface](task_interface.md#the-contract) |
 | `AAICLICK_CACHE_GLOBAL_DIR` | Set by aaiclick for a task: its global cache folder                      | [Task Interface](task_interface.md#the-contract) |
 | `AAICLICK_CACHE_JOB_DIR`    | Set by aaiclick for a task: its job cache folder                         | [Task Interface](task_interface.md#the-contract) |
-| `AAICLICK_DEBUG`            | `1` prints full tracebacks from the CLI                                  | [CLI](cli.md#errors)                             |
+| `AAICLICK_DEBUG`            | `1` prints full tracebacks from the CLI                                  | [CLI](interfaces/cli.md#errors)                             |
 | `AAICLICK_DEBUGGER`         | `1` lets a debugger console reach the embedded chdb client in local mode | —                                                |

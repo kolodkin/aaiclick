@@ -79,6 +79,10 @@ nav:
     - Building & Combining Data: tutorial/building_data.md
     - Orchestration: tutorial/orchestration.md
   - User Guide:
+    - Interfaces:
+      - CLI: user_guide/interfaces/cli.md
+      - MCP Server: user_guide/interfaces/mcp.md
+      - Web UI: user_guide/interfaces/ui.md
     - Data:
       - Object API:
         - Overview: user_guide/object/index.md
@@ -106,7 +110,6 @@ nav:
       - Task API (Java): user_guide/task_api_java.md
       - Task Interface: user_guide/task_interface.md
     - Agents:
-      - MCP Server: user_guide/mcp.md
       - Lineage: user_guide/lineage.md
     - Operations:
       - Deployment: user_guide/deployment.md
@@ -116,10 +119,8 @@ nav:
       - DNS Rebinding: user_guide/dns_rebinding.md
       - Example Projects: user_guide/example_projects.md
     - Reference:
-      - CLI: user_guide/cli.md
       - Environment Variables: user_guide/environment.md
     - Web UI:
-      - UI: user_guide/ui.md
       - Queries and Dashboards: user_guide/dashboards.md
   - Examples:
     - Data:

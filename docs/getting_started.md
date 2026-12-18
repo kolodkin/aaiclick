@@ -114,7 +114,7 @@ The REST API docs are at <http://127.0.0.1:5255/api/v0/docs>.
 ## 6. Connect your agent
 
 Register `http://127.0.0.1:5255/mcp` with your coding agent to run jobs, query
-data and trace lineage from it — see [MCP Server](user_guide/mcp.md).
+data and trace lineage from it — see [MCP Server](user_guide/interfaces/mcp.md).
 
 # Next Steps
 
@@ -123,5 +123,5 @@ data and trace lineage from it — see [MCP Server](user_guide/mcp.md).
 - [Object API](user_guide/object/index.md) — operators, aggregations, views, group by
 - [ObjectContext](user_guide/object_context.md) — lifecycle, persistent objects, data operations without orchestration
 - [Container images](user_guide/container_images.md) — published images, task base image, bring your own
-- [CLI](user_guide/cli.md) and [Environment Variables](user_guide/environment.md) — every command and setting
+- [CLI](user_guide/interfaces/cli.md) and [Environment Variables](user_guide/environment.md) — every command and setting
 - [Examples](examples/orchestration_basic.md) — runnable scripts for every feature

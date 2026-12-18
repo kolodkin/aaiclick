@@ -12,7 +12,7 @@ const WIDE_JOB = "wide_pipeline";
 
 const decoded = (url: URL) => decodeURIComponent(url.search.replace(/\+/g, " "));
 
-// req: user_guide/ui/data-view
+// req: user_guide/interfaces/ui/data-view
 test("data lists and previews object", async ({ page }) => {
   await openPage(page, "/?p=@data");
   const row = page.getByTestId("objects-table").getByText("orders", { exact: true });
@@ -26,7 +26,7 @@ test("data lists and previews object", async ({ page }) => {
   await expect(rows.locator("tbody tr")).toHaveCount(3);
 });
 
-// req: user_guide/ui/data-view
+// req: user_guide/interfaces/ui/data-view
 test("object view orders and pages", async ({ page, shot }) => {
   await openPage(page, "/?p=@data orders");
   const out = page.getByTestId("object-rows");
@@ -49,7 +49,7 @@ test("object view orders and pages", async ({ page, shot }) => {
   await expect(first).toContainText("20");
 });
 
-// req: user_guide/ui/dashboard, user_guide/dashboards/dashboard-html, user_guide/dashboards/dashboard-params
+// req: user_guide/interfaces/ui/dashboard, user_guide/dashboards/dashboard-html, user_guide/dashboards/dashboard-params
 test("dashboard renders saved dashboard", async ({ page, shot }) => {
   await openPage(page, "/?p=@dashboard sales");
   // The frame is sandboxed without allow-same-origin, so its document is not
@@ -64,7 +64,7 @@ test("dashboard renders saved dashboard", async ({ page, shot }) => {
   await shot("dashboard-params");
 });
 
-// req: user_guide/ui/data-view
+// req: user_guide/interfaces/ui/data-view
 test("job data tab opens object", async ({ page, shot }) => {
   await openPage(page, `/?p=@job ${OBJECTS_JOB}`);
   await page.getByTestId("job-data-tab").click();
@@ -87,7 +87,7 @@ test("job data tab opens object", async ({ page, shot }) => {
   await page.waitForURL((url) => decoded(url).endsWith(`@job ${jobId}`), { timeout: 5_000 });
 });
 
-// req: user_guide/ui/ids-in-links-names-when-typed
+// req: user_guide/interfaces/ui/ids-in-links-names-when-typed
 test("job opened by name keeps its header on a tab click", async ({ page }) => {
   // Tabs link by id; the run a name resolved to is already loaded, so the page must not blank.
   await openPage(page, `/?p=@job ${OBJECTS_JOB}`);
@@ -119,7 +119,7 @@ test("task data tab", async ({ page, shot }) => {
   await page.getByTestId("value-view").getByTestId("object-rows").waitFor({ timeout: 15_000 });
 });
 
-// req: user_guide/ui/ids-in-links-names-when-typed
+// req: user_guide/interfaces/ui/ids-in-links-names-when-typed
 test("typed names open the latest job and task", async ({ page }) => {
   await openPage(page, `/?p=@job ${OBJECTS_JOB} task extract`);
   await expect(page.locator("h2").first()).toContainText("extract");
@@ -139,7 +139,7 @@ test("task data tab without values", async ({ page }) => {
   await expect(page.getByText("No inputs or result")).toBeVisible();
 });
 
-// req: user_guide/ui/job-detail
+// req: user_guide/interfaces/ui/job-detail
 test("wide job table and graph", async ({ page, shot }) => {
   await openPage(page, `/?p=@job ${WIDE_JOB}`);
   await page.getByText("part_000", { exact: true }).waitFor({ timeout: 15_000 });
@@ -150,7 +150,7 @@ test("wide job table and graph", async ({ page, shot }) => {
   await shot("job-graph-100-tasks");
 });
 
-// req: user_guide/ui/data-view
+// req: user_guide/interfaces/ui/data-view
 test("data job lists and opens task value", async ({ page, shot }) => {
   await openPage(page, `/?p=@job ${OBJECTS_JOB} data`);
   const table = page.getByTestId("objects-table");

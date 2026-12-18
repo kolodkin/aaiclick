@@ -10,13 +10,13 @@ Tech stack, build, and the live-update chain: `docs/designs/frontend.md`.
 
 # Navigation
 
-Layout, routes and the click-to-prompt flow: [Web UI](../user_guide/ui.md).
+Layout, routes and the click-to-prompt flow: [Web UI](../user_guide/interfaces/ui.md).
 
 Home lists no `@task` command — tasks are reached through a job, or by typing `@task <id>`.
 
 ## Ids and Names
 
-Behaviour: [UI — The prompt](../user_guide/ui.md#the-prompt).
+Behaviour: [UI — The prompt](../user_guide/interfaces/ui.md#the-prompt).
 
 - **Why ids in links**: a job name is shared by every rerun, so a name link
   silently moves to a newer run. Table rows, tabs, chips, Cancel and the
@@ -29,12 +29,12 @@ Behaviour: [UI — The prompt](../user_guide/ui.md#the-prompt).
 
 **Implementation**: `src/components/Header.tsx`
 
-Draft, commit and Esc: [Web UI](../user_guide/ui.md#the-prompt). Clicks inside
+Draft, commit and Esc: [Web UI](../user_guide/interfaces/ui.md#the-prompt). Clicks inside
 views commit directly. After `<command> ` the dropdown lists that command's
 values:
 
 <!-- req: dropdown-sources -->
-Each prefix's source ([UI — The prompt](../user_guide/ui.md#the-prompt)) narrows
+Each prefix's source ([UI — The prompt](../user_guide/interfaces/ui.md#the-prompt)) narrows
 by `name contains`, except objects, which narrow by name prefix, and sandbox
 files, which do not narrow.
 
@@ -61,13 +61,13 @@ One registry, `src/components/commands.ts`, feeds Home, the prompt dropdown and 
 
 **Implementation**: `src/views/Jobs.tsx`
 
-Columns and badges: [UI — Jobs and registered jobs](../user_guide/ui.md#jobs-and-registered-jobs). Progress and duration are computed client-side from `completed_tasks / total_tasks` and `started_at` / `completed_at`.
+Columns and badges: [UI — Jobs and registered jobs](../user_guide/interfaces/ui.md#jobs-and-registered-jobs). Progress and duration are computed client-side from `completed_tasks / total_tasks` and `started_at` / `completed_at`.
 
 ## Job Detail (`@job <id>`)
 
 **Implementation**: `src/views/JobDetail.tsx`
 
-What the header, tasks table and tabs show: [UI — Job detail](../user_guide/ui.md#job-detail). The prompt carries the tab (`@job <id> graph`, …), so a view is a URL.
+What the header, tasks table and tabs show: [UI — Job detail](../user_guide/interfaces/ui.md#job-detail). The prompt carries the tab (`@job <id> graph`, …), so a view is a URL.
 
 <!-- req: graph-layout-edges -->
 **Graph**: one edge per dependency, so a `Group` dependency is a single edge
@@ -115,7 +115,7 @@ task's own inputs and result, each row opening in the job's Data tab.
 
 **Implementation**: `src/components/ScopeData.tsx`
 
-What the listing and object view show: [UI — Data](../user_guide/ui.md#data). The job and task Data tabs share this body; a job scope lists its tasks' values before its objects (`viewer.md` — "Task Values"), and opening a task row renders the stored JSON as one cell of the same `ResultsTable`, with no paging or pickers.
+What the listing and object view show: [UI — Data](../user_guide/interfaces/ui.md#data). The job and task Data tabs share this body; a job scope lists its tasks' values before its objects (`viewer.md` — "Task Values"), and opening a task row renders the stored JSON as one cell of the same `ResultsTable`, with no paging or pickers.
 
 The object view is QueryView's explorer over one object: its pickers are fed
 from `GET /objects/{name}[?job=…]`; an order-by change re-runs

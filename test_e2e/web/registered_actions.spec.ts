@@ -11,7 +11,7 @@ const SIMPLE = `${SAMPLE_TASKS}.simple_task`;
 const prompt = (page: Page) => page.locator("#prompt");
 const row = (page: Page, name: string) => page.locator("tr", { hasText: name });
 
-// req: user_guide/ui/registered-actions
+// req: user_guide/interfaces/ui/registered-actions
 test("register form adds a registered job", async ({ page, shot }) => {
   const name = uniq("ui_registered");
   await openPage(page, "/?p=register");
@@ -24,7 +24,7 @@ test("register form adds a registered job", async ({ page, shot }) => {
   await expect(row(page, name)).toContainText(SIMPLE);
 });
 
-// req: user_guide/ui/registered-actions
+// req: user_guide/interfaces/ui/registered-actions
 test("disable and enable confirm, then return to the list", async ({ api, page }) => {
   const name = uniq("ui_toggle");
   await registerJob(api, name, SIMPLE);
@@ -41,7 +41,7 @@ test("disable and enable confirm, then return to the list", async ({ api, page }
   await expect(row(page, name)).toContainText("enabled");
 });
 
-// req: user_guide/ui/registered-actions
+// req: user_guide/interfaces/ui/registered-actions
 test("run confirms, then opens the new job", async ({ api, page }) => {
   const name = uniq("ui_run");
   await registerJob(api, name, SIMPLE);
@@ -52,7 +52,7 @@ test("run confirms, then opens the new job", async ({ api, page }) => {
   await expect(page.getByText(name).first()).toBeVisible();
 });
 
-// req: user_guide/ui/registered-actions
+// req: user_guide/interfaces/ui/registered-actions
 test("run with ? edits params first", async ({ api, page }) => {
   const name = uniq("ui_run_form");
   await registerJob(api, name, SIMPLE);
@@ -69,7 +69,7 @@ test("run with ? edits params first", async ({ api, page }) => {
   await expect(prompt(page)).toHaveValue(/^@job \d+$/);
 });
 
-// req: user_guide/ui/registered-actions
+// req: user_guide/interfaces/ui/registered-actions
 test("unregister confirms; past runs survive", async ({ api, page }) => {
   const name = uniq("ui_unregister");
   const jobId = await submitJob(api, SIMPLE, { name });
@@ -83,7 +83,7 @@ test("unregister confirms; past runs survive", async ({ api, page }) => {
   await getJson<JobDetail>(api, `/jobs/${jobId}`);
 });
 
-// req: user_guide/ui/registered-actions
+// req: user_guide/interfaces/ui/registered-actions
 test("cancel confirms, then returns to the job", async ({ api, page }) => {
   const jobId = await submitJob(api, `${SAMPLE_TASKS}.slow_task`, { kwargs: { seconds: 60 } });
   await waitForTask(api, jobId);
