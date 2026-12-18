@@ -23,23 +23,8 @@ REST and MCP only list workers. Start and stop stay on the CLI and the deploymen
 - **Start belongs to the deployment**: a server-spawned worker is an untracked process on the API host.
 - **No remote workflow needs either**, and the `admin` scope alone would not keep an agent away from them.
 
-# View Models
-
-| Models                          | Defined in                              |
-|---------------------------------|-----------------------------------------|
-| `ExecutionWorkerView`           | `aaiclick/orchestration/view_models.py` |
-| `ExecutionWorkerFilter`, `Page` | `aaiclick/view_models.py`               |
-
-# Errors
-
-| Error      | Raised by           |
-|------------|---------------------|
-| `NotFound` | `execution_workers` |
-| `Conflict` | `execution_workers` |
-
-Shapes, pagination and the error-to-status mapping: [Contracts](../contracts.md).
-
 # See Also
 
 - User guide: [Deployment — Workers](../../user_guide/deployment.md#workers)
 - Architecture: [Topology](../topology.md)
+- Shared rules: [Contracts](../contracts.md)

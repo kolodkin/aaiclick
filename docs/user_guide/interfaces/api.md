@@ -47,15 +47,14 @@ The schema is at `/api/v0/openapi.json`, with Swagger UI at `/api/v0/docs`.
 
 # Resources
 
-| Resource                | Routes under `/api/v0`        | Reference              |
-|-------------------------|-------------------------------|------------------------|
-| Jobs                    | `/jobs`, `/registered-jobs`   | [Jobs][api-jobs]       |
-| Tasks                   | `/tasks`                      | [Tasks][api-tasks]     |
-| Objects and dashboards  | `/objects`, `/viewer`         | [Objects][api-objects] |
-| Workers                 | `/execution-workers`          | [Workers][api-workers] |
-| Sessions, tokens, users | `/auth`, `/users`, `/invites` | [Auth][api-auth]       |
-| Audit log               | `/audit`                      | [Audit][api-audit]     |
-| Sandbox                 | `/sandbox`                    | [Sandbox][api-sandbox] |
+| Resource                           | Routes under `/api/v0`                  | Reference              |
+|------------------------------------|-----------------------------------------|------------------------|
+| Jobs                               | `/jobs`, `/registered-jobs`             | [Jobs][api-jobs]       |
+| Tasks                              | `/tasks`                                | [Tasks][api-tasks]     |
+| Objects and dashboards             | `/objects`, `/viewer`                   | [Objects][api-objects] |
+| Workers                            | `/execution-workers`                    | [Workers][api-workers] |
+| Sessions, tokens, users, audit log | `/auth`, `/users`, `/invites`, `/audit` | [Auth][api-auth]       |
+| Sandbox                            | `/sandbox`                              | [Sandbox][api-sandbox] |
 
 Lineage has no REST route: agents reach it through the
 [MCP server](mcp.md) ([Lineage][api-lineage]).
@@ -67,5 +66,4 @@ Lineage has no REST route: agents reach it through the
 [api-lineage]: https://github.com/kolodkin/aaiclick/blob/main/docs/architecture/api/lineage.md
 [api-workers]: https://github.com/kolodkin/aaiclick/blob/main/docs/architecture/api/workers.md
 [api-auth]: https://github.com/kolodkin/aaiclick/blob/main/docs/architecture/api/auth.md
-[api-audit]: https://github.com/kolodkin/aaiclick/blob/main/docs/architecture/api/audit.md
 [api-sandbox]: https://github.com/kolodkin/aaiclick/blob/main/docs/architecture/api/sandbox.md
