@@ -27,6 +27,7 @@
 - Flag on with a user `env.registry`: worker pushes to the user's registry, not the dev one. Test in Task 1.
 - Flag on with user `insecureRegistries` / `extraEgress`: both the user's and the dev entries render. Test in Task 1.
 - The worker's cache probe (`docker buildx imagetools inspect`) against a plain-HTTP registry: if it speaks HTTPS it always misses and every run rebuilds. Checked by the helm e2e itself (Task 2).
+- An unauthenticated registry on a NodePort: anyone reaching the node can pre-push a job's tag. Docs warning in Task 1.
 - No `registries.yaml` on the node: the Pod sits in `ImagePullBackOff`. Docs warning in Task 1 (not testable in render).
 - `nodePort` changed from 30500: the docs recipe must say the mirror endpoint follows it. Docs line in Task 1.
 
@@ -54,6 +55,7 @@ In `docs/user_guide/deployment.md`, directly after the "`build` sources need bui
 2. The short values file from the spec (`devDependencies.enabled` + `devDependencies.registry.enabled`).
 3. The `registries.yaml` block from the spec, with: restart k3s after writing it; the endpoint port is `devDependencies.registry.nodePort`.
 4. A `!!! warning` titled "Without the mirror, task Pods stay in `ImagePullBackOff`": the node's containerd cannot resolve the Service name.
+   A second `!!! warning` titled "The dev registry takes pushes from anyone who reaches the node": it has no authentication and listens on the NodePort of every node address, and an image pushed under a job's tag is what that job then runs. Keep it to a machine only you reach.
 5. The long form: the same setup with `env.registry`, `buildkit.insecureRegistries`, `buildkit.networkPolicy.extraEgress` written out (the spec's long-form block), for a registry the chart does not deploy.
 6. `register-job --build --git-remote ...` then `run-job` through `kubectl exec`.
 7. One line: multi-node uses the same NodePort and mirror on every node; evaluation only, use a real registry in production.
@@ -126,7 +128,7 @@ FROM python:3.12
    - `register-job shell.placeholder --name helm-build --build --git-remote https://github.com/${{ github.repository }}.git --dockerfile test_e2e/fixtures/build/Dockerfile`
    - `run-job helm-build --git-sha ${{ github.sha }} --entry-type shell --command "python -c 'print(42)'" --progress --timeout 600` — `--progress` blocks and exits non-zero unless the job completes, so no poll loop.
    - The image was pushed: `curl -fsS http://localhost:30500/v2/aaiclick-job/tags/list` contains `${{ github.sha }}` as a substring (the tag is `<sha>-<sanitised dockerfile path>`).
-   - The worker's cache probe reaches the plain-HTTP registry: `kubectl exec deploy/aaiclick-worker -- docker buildx imagetools inspect aaiclick-registry:5000/aaiclick-job:<that tag>` exits 0. A failure here means every run rebuilds; the fix belongs in `docker_build._registry_has_image` and is a design change to report, not to patch in this step.
+   - The worker's cache probe reaches the plain-HTTP registry: `kubectl exec deploy/aaiclick-worker -- docker buildx imagetools inspect aaiclick-registry:5000/aaiclick-job:<that tag>` exits 0. On failure print a `::warning::` and continue: a miss only costs a rebuild, so it must not block a release, but Part 2's cache-hit goal depends on it. The fix belongs in `docker_build._registry_has_image` and is a design change to report, not to patch in this step.
 4. Update the header comment: the workflow now also proves a git-source `--build`.
 
 Check the worker Deployment's name in `templates/worker.yaml` before writing the exec.

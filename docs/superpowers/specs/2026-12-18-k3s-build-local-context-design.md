@@ -121,8 +121,8 @@ The compose e2e (`test_e2e/compose/`) gains the same git-source `--build` round 
 
 `register-job` and `run-job` take `--context <dir | ->`:
 
-- `<dir>`: the CLI tars the directory, honouring its `.dockerignore`.
-- `-`: a tar on stdin, used as sent.
+- `<dir>`: the CLI tars the directory, honouring its `.dockerignore`, with sorted names and zeroed mtime, owner and group, so the same files give the same hash.
+- `-`: a tar on stdin, used as sent. The hash is over its bytes, so a plain `tar -c` changes it whenever a file's mtime does; the docs give the reproducible form (`tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -c .`).
 - Implies `--build`. Mutually exclusive with `--git-remote`, `--git-sha`, `--git-branch`, `--image`.
 - `--dockerfile` is a path inside the context, default `Dockerfile`. A context without the implicit `Dockerfile` gets the default aaiclick layer for its root manifest, exactly as a git checkout does; a named `--dockerfile` that is absent is an error.
 
