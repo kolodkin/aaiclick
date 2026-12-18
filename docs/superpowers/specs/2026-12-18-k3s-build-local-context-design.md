@@ -31,11 +31,11 @@ aaiclick run-job eurosat_scenes --progress
 
 Where the context tar lives between submit and build:
 
-| Approach         | Trade-off                                                                                     | Picked |
-|------------------|-----------------------------------------------------------------------------------------------|--------|
-| Cache volume     | Plain file IO, any registry; needs `cache.enabled`, a server mount, ReadWriteMany on multi-node | Yes    |
-| Registry blob    | No volume; server needs registry reach and credentials, so anonymous registries only          | No     |
-| Object storage   | Nothing in orchestration uses it: new config and a dependency                                 | No     |
+| Approach       | Trade-off                                                                                       | Picked |
+|----------------|-------------------------------------------------------------------------------------------------|--------|
+| Cache volume   | Plain file IO, any registry; needs `cache.enabled`, a server mount, ReadWriteMany on multi-node | Yes    |
+| Registry blob  | No volume; server needs registry reach and credentials, so anonymous registries only            | No     |
+| Object storage | Nothing in orchestration uses it: new config and a dependency                                   | No     |
 
 # Part 1 — chart registry, docs, git build in CI
 
@@ -59,7 +59,7 @@ Enabling it also fills in the related settings, each of which an explicit value 
 | `buildkit.insecureRegistries`          | The dev registry is appended                               | Your entries are kept                   |
 | `buildkit.networkPolicy.extraEgress`   | A rule to the registry Pod is appended                     | Your rules are kept                     |
 
-With the flag off the chart behaves as today, so the three values alone wire up a registry you deploy yourself.
+With the flag off the chart is unchanged: the three values alone wire up a registry you deploy yourself.
 
 ## One image reference for both sides
 
@@ -82,6 +82,14 @@ devDependencies:
     enabled: true
 ```
 
+```yaml
+# /etc/rancher/k3s/registries.yaml — restart k3s after writing
+mirrors:
+  "aaiclick-registry:5000":
+    endpoint:
+      - "http://127.0.0.1:30500"
+```
+
 The long form, for a registry the chart does not deploy — the same wiring, set by hand:
 
 ```yaml
@@ -99,21 +107,13 @@ buildkit:
           - port: 5000
 ```
 
-```yaml
-# /etc/rancher/k3s/registries.yaml — restart k3s after writing
-mirrors:
-  "aaiclick-registry:5000":
-    endpoint:
-      - "http://127.0.0.1:30500"
-```
-
 Then `register-job --build` from git. Part 2 adds `cache.enabled` to the values and `register-job --build --context` to the recipe. Multi-node: the same NodePort and mirror on every node; fine for dev.
 
 ## CI
 
 `_helm-e2e-reusable.yaml` writes the mirror before k3s starts, installs with the flag on, then registers and runs a git-source `--build` job to completion and checks the registry holds its tag and the worker's cache probe finds it. `deploy/helm/check.sh` covers the renders, the explicit-override form included.
 
-The compose e2e (`test_e2e/compose/`) gains the same git-source `--build` round trip against the stack's own `registry` and `buildkitd`, which no test exercises today: the job completes and the registry holds its tag.
+The compose e2e (`test_e2e/compose/`) gains the same git-source `--build` round trip against the stack's own `registry` and `buildkitd`, so far untested: the job completes and the registry holds its tag.
 
 # Part 2 — local-context builds
 
@@ -178,7 +178,7 @@ The helm e2e adds:
 
 ## Docker Compose
 
-The stack already ships `registry` and `buildkitd`, so git `--build` works there today. Local contexts need only the shared volume above:
+The stack already ships `registry` and `buildkitd`, so git `--build` already works there. Local contexts need only the shared volume above:
 
 ```bash
 tar -C eurosat-scenes -c . | docker compose exec -T server python -m aaiclick register-job \
@@ -189,15 +189,12 @@ The deployment guide's Compose section gains this command, and `_compose-e2e-reu
 
 # Left to the builder
 
-- `.dockerignore` when the CLI tars a directory: the repo has no tar or ignore helper and no `pathspec` dependency.
 - Reuse: the atomic-write pattern in `aaiclick/__main__.py` (partial file, `os.replace`); `_dockerfile()` and the tag sanitiser in `docker_config.compute_image_tag`; `_positive_int` in `kubernetes_config.py` for the size cap (move it to a neutral module).
 - The exact REST route and view-model names.
 - Whether an Alembic migration is needed (image sources are JSON; use `generate-migration` if a column changes).
 
 # Open
 
-- `.dockerignore` at tar time may be unnecessary: the worker extracts the tar and buildx applies the context's `.dockerignore` at build. Tarring the directory whole minus `.git` would save a hand-written matcher at the cost of upload bytes against the cap. Decide before Part 2's plan.
-
+- `.dockerignore` at tar time may be unnecessary: the worker extracts the tar and buildx applies the context's `.dockerignore` at build. The repo has no tar or ignore helper and no `pathspec` dependency, so tarring the directory whole minus `.git` saves a hand-written matcher at the cost of upload bytes against the cap. Decide before Part 2's plan.
 - The cache probe (`docker buildx imagetools inspect`, run in the worker) may speak HTTPS to a plain-HTTP registry and always miss. Part 1's helm e2e checks it; the cache-hit goal depends on the answer.
-
 - Rootless buildkitd needs nested user namespaces: fine on GitHub runners, unchecked elsewhere.
