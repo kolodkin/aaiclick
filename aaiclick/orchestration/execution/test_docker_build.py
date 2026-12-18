@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import http.server
+import threading
 from pathlib import Path
 from unittest.mock import AsyncMock
 
@@ -396,3 +398,36 @@ async def test_require_builder_passes_tls_opts(monkeypatch):
 
     create = next(c for c in calls if c[2] == "create")
     assert create[-3:] == ("--driver-opt", "cacert=/certs/ca.pem,key=/certs/key.pem", "tcp://buildkitd:1234")
+
+
+@pytest.fixture
+def http_registry():
+    """A plain-HTTP registry that holds one manifest: aaiclick-job:present."""
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_HEAD(self):
+            self.send_response(200 if self.path == "/v2/team/aaiclick-job/manifests/present" else 404)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"127.0.0.1:{server.server_port}/team"
+    server.shutdown()
+    server.server_close()
+
+
+# req: designs/orchestration/plain-http-registry-probe
+@pytest.mark.parametrize(
+    "tag, stderr, expected",
+    [
+        pytest.param("present", "http: server gave HTTP response to HTTPS client", True, id="http-hit"),
+        pytest.param("absent", "http: server gave HTTP response to HTTPS client", False, id="http-miss"),
+        pytest.param("present", "manifest unknown", False, id="https-registry-miss"),
+    ],
+)
+async def test_registry_has_image_plain_http(monkeypatch, http_registry, tag, stderr, expected):
+    monkeypatch.setattr(docker_build.cli, "run", AsyncMock(return_value=(1, "", f"ERROR: {stderr}")))
+    assert await docker_build._registry_has_image(f"{http_registry}/aaiclick-job:{tag}") is expected

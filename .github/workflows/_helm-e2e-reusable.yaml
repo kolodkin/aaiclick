@@ -143,10 +143,12 @@ jobs:
           TAG=$(curl -fsS http://localhost:30500/v2/aaiclick-job/tags/list \
             | python3 -c "import json,sys; print(next(t for t in json.load(sys.stdin)['tags'] if t.startswith('${{ github.sha }}')))")
           echo "pushed aaiclick-job:$TAG"
-          # The worker's cache probe: a miss only costs a rebuild, so warn.
-          kubectl exec deploy/aaiclick-worker -- \
-            docker buildx imagetools inspect "aaiclick-registry:5000/aaiclick-job:$TAG" >/dev/null \
-            || echo "::warning::cache probe cannot reach the plain-HTTP dev registry: every run rebuilds"
+          # The worker's registry-first check finds it over plain HTTP, so a
+          # second run neither clones nor rebuilds.
+          kubectl exec deploy/aaiclick-worker -- python -c "
+          import asyncio, sys
+          from aaiclick.orchestration.execution.docker_build import _registry_has_image
+          sys.exit(0 if asyncio.run(_registry_has_image('aaiclick-registry:5000/aaiclick-job:$TAG')) else 1)"
 
       # A regenerated password would lock the server out of the existing
       # database: the upgrade must keep every stored credential.
