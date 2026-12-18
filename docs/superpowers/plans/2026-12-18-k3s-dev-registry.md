@@ -108,12 +108,12 @@ git commit -m "Helm: optional dev registry that wires --build on k3s"
 ### Task 2: Helm e2e — git-source `--build` round trip
 
 **Files:**
-- Create: `test_e2e/fixtures/build/Dockerfile`
+- Create: `test_e2e/fixtures/git_build/Dockerfile`
 - Modify: `.github/workflows/_helm-e2e-reusable.yaml`
 
 **Interfaces:**
 - Consumes: Task 1's flag; mirror name `aaiclick-registry:5000`, NodePort `30500`.
-- Produces: `test_e2e/fixtures/build/Dockerfile`, reused by Task 3.
+- Produces: `test_e2e/fixtures/git_build/Dockerfile`, reused by Task 3.
 
 - [ ] **Step 1: Add the fixture Dockerfile**
 
@@ -128,7 +128,7 @@ FROM python:3.12
 1. Before "Install k3s and Helm": a step writing `/etc/rancher/k3s/registries.yaml` (`sudo mkdir -p /etc/rancher/k3s` first) with the mirror from the spec.
 2. "Install chart": add `--set devDependencies.registry.enabled=true`.
 3. New step "Smoke: git-source build runs from the dev registry":
-   - `register-job shell.placeholder --name helm-build --build --git-remote https://github.com/${{ github.repository }}.git --dockerfile test_e2e/fixtures/build/Dockerfile`
+   - `register-job shell.placeholder --name helm-build --build --git-remote https://github.com/${{ github.repository }}.git --dockerfile test_e2e/fixtures/git_build/Dockerfile`
    - `run-job helm-build --git-sha ${{ github.sha }} --entry-type shell --command "python -c 'print(42)'" --progress --timeout 600` — `--progress` blocks and exits non-zero unless the job completes, so no poll loop.
    - The image was pushed: `curl -fsS http://localhost:30500/v2/aaiclick-job/tags/list` contains `${{ github.sha }}` as a substring (the tag is `<sha>-<sanitised dockerfile path>`).
    - The worker's cache probe reaches the plain-HTTP registry: `kubectl exec deploy/aaiclick-worker -- docker buildx imagetools inspect aaiclick-registry:5000/aaiclick-job:<that tag>` exits 0. On failure print a `::warning::` and continue: a miss only costs a rebuild, so it must not block a release. The fix belongs in `docker_build._registry_has_image` and is a design change to report, not to patch in this step.
@@ -144,7 +144,7 @@ Expected: no error. Then try the real thing: `claudeai/setup_k3s.sh` starts k3s 
 - [ ] **Step 4: Commit**
 
 ```bash
-git add test_e2e/fixtures/build .github/workflows/_helm-e2e-reusable.yaml
+git add test_e2e/fixtures/git_build .github/workflows/_helm-e2e-reusable.yaml
 git commit -m "Helm e2e: git-source --build round trip on the dev registry"
 ```
 
@@ -159,7 +159,7 @@ git commit -m "Helm e2e: git-source --build round trip on the dev registry"
 - Modify: `docs/contributor/testing.md` ("Deployment tests": the `test_e2e/compose/` bullet gains the git-build round trip)
 
 **Interfaces:**
-- Consumes: `test_e2e/fixtures/build/Dockerfile` (Task 2); `GITHUB_REPOSITORY` and `GITHUB_SHA`, which Actions exports to every step.
+- Consumes: `test_e2e/fixtures/git_build/Dockerfile` (Task 2); `GITHUB_REPOSITORY` and `GITHUB_SHA`, which Actions exports to every step.
 - Produces: doc req ID `user_guide/deployment/compose-git-build`.
 
 - [ ] **Step 1: Write the doc statement**
@@ -182,7 +182,7 @@ def test_git_build_round_trip(compose_dir):
     aaiclick = ("python", "-m", "aaiclick")
     _compose_exec(
         compose_dir, "server", *aaiclick, "register-job", "shell.placeholder", "--name", "compose-build",
-        "--build", "--git-remote", remote, "--dockerfile", "test_e2e/fixtures/build/Dockerfile",
+        "--build", "--git-remote", remote, "--dockerfile", "test_e2e/fixtures/git_build/Dockerfile",
     )
     # --progress blocks and exits non-zero unless the job completes.
     _compose_exec(

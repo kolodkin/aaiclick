@@ -2,8 +2,9 @@ name: Helm Chart E2E (reusable)
 
 # Release gate for the published helm chart (deploy/helm/aaiclick): lints
 # it, installs it on a k3s cluster with devDependencies enabled and the -rc
-# images, smoke-tests server health and a shell-job round trip, then checks
-# that `helm upgrade` keeps the generated credentials.
+# images, smoke-tests server health and a shell-job round trip, builds a job
+# image from git onto the chart's dev registry, then checks that
+# `helm upgrade` keeps the generated credentials.
 
 on:
   workflow_call:
@@ -28,6 +29,18 @@ jobs:
       - name: Log in to GHCR
         uses: ./.github/actions/ghcr-login
 
+      # The node's containerd pulls built images by the dev registry's Service
+      # name; k3s reads the mirror at start.
+      - name: Configure registry mirror
+        run: |
+          sudo mkdir -p /etc/rancher/k3s
+          sudo tee /etc/rancher/k3s/registries.yaml <<'EOF'
+          mirrors:
+            "aaiclick-registry:5000":
+              endpoint:
+                - "http://127.0.0.1:30500"
+          EOF
+
       - name: Install k3s and Helm
         uses: ./.github/actions/setup-k3s
 
@@ -44,6 +57,7 @@ jobs:
         run: |
           helm install aaiclick deploy/helm/aaiclick \
             --set devDependencies.enabled=true \
+            --set devDependencies.registry.enabled=true \
             --set images.server.tag="${{ inputs.image_tag }}" \
             --set images.worker.tag="${{ inputs.image_tag }}" \
             --set cache.enabled=true \
@@ -114,6 +128,25 @@ jobs:
           MARKER='os.environ["AAICLICK_CACHE_GLOBAL_DIR"] + "/helm-smoke"'
           run_shell_job helm-cache-write "python -c 'import os; open($MARKER, \"w\").close()'"
           run_shell_job helm-cache-read "python -c 'import os, sys; sys.exit(0 if os.path.exists($MARKER) else 3)'"
+
+      # buildkitd builds the commit under test from GitHub and pushes it to the
+      # dev registry; the task Pod pulls it through the mirror. --progress
+      # blocks and exits non-zero unless the job completes.
+      - name: "Smoke: git-source build runs from the dev registry"
+        run: |
+          aaiclick() { kubectl exec deploy/aaiclick-server -- python -m aaiclick "$@"; }
+          aaiclick register-job shell.placeholder --name helm-build --build \
+            --git-remote "https://github.com/${{ github.repository }}.git" \
+            --dockerfile test_e2e/fixtures/git_build/Dockerfile
+          aaiclick run-job helm-build --git-sha "${{ github.sha }}" \
+            --entry-type shell --command "python -c 'print(42)'" --progress --timeout 600
+          TAG=$(curl -fsS http://localhost:30500/v2/aaiclick-job/tags/list \
+            | python3 -c "import json,sys; print(next(t for t in json.load(sys.stdin)['tags'] if t.startswith('${{ github.sha }}')))")
+          echo "pushed aaiclick-job:$TAG"
+          # The worker's cache probe: a miss only costs a rebuild, so warn.
+          kubectl exec deploy/aaiclick-worker -- \
+            docker buildx imagetools inspect "aaiclick-registry:5000/aaiclick-job:$TAG" >/dev/null \
+            || echo "::warning::cache probe cannot reach the plain-HTTP dev registry: every run rebuilds"
 
       # A regenerated password would lock the server out of the existing
       # database: the upgrade must keep every stored credential.
