@@ -5,6 +5,9 @@ Wire contract for execution workers: `aaiclick/internal_api/execution_workers.py
 
 # Verbs
 
+<!-- req: verbs -->
+Every REST route, MCP tool and CLI command of the subject has one row.
+
 | CLI                          | Internal API                     | REST (under `/api/v0`)   | MCP tool                 | UI view |
 |------------------------------|----------------------------------|--------------------------|--------------------------|---------|
 | `execution-worker list`      | `list_execution_workers(filter)` | `GET /execution-workers` | `list_execution_workers` | —       |

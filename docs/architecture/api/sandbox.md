@@ -5,6 +5,9 @@ Wire contract for sandbox submissions: `aaiclick/internal_api/sandbox.py`. REST 
 
 # Verbs
 
+<!-- req: verbs -->
+Every REST route, MCP tool and CLI command of the subject has one row.
+
 | CLI | Internal API                         | REST (under `/api/v0`)   | MCP tool | UI view         |
 |-----|--------------------------------------|--------------------------|----------|-----------------|
 | —   | `sandbox_config()`                   | `GET /sandbox/config`    | —        | header          |

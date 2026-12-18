@@ -5,6 +5,9 @@ Wire contract for the lineage primitives: `aaiclick/internal_api/lineage.py`. MC
 
 # Verbs
 
+<!-- req: verbs -->
+Every REST route, MCP tool and CLI command of the subject has one row.
+
 | CLI | Internal API                                                  | REST (under `/api/v0`) | MCP tool         | UI view |
 |-----|---------------------------------------------------------------|------------------------|------------------|---------|
 | —   | `oplog_subgraph(target_table, direction, max_depth)`          | —                      | `lineage_graph`  | —       |

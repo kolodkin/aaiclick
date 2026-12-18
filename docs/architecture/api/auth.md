@@ -7,6 +7,9 @@ Roles, scopes and principal resolution: [Security Model](../security.md). No MCP
 
 # Verbs
 
+<!-- req: verbs -->
+Every REST route, MCP tool and CLI command of the subject has one row.
+
 ## Session
 
 | CLI | Internal API                        | REST (under `/api/v0`)      | MCP tool | UI view         |
