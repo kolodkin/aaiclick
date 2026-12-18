@@ -5,12 +5,12 @@ Wire contract for sandbox submissions: `aaiclick/internal_api/sandbox.py`. REST 
 
 # Verbs
 
-| CLI | Internal API                         | REST (under `/api/v0`)   | MCP tool | UI view |
-|-----|--------------------------------------|--------------------------|----------|---------|
-| —   | `sandbox_config()`                   | `GET /sandbox/config`    | —        | Sandbox |
-| —   | `submit_sandbox_file(request, user)` | `POST /sandbox`          | —        | Sandbox |
-| —   | `list_sandbox_files(filter)`         | `GET /sandbox`           | —        | Sandbox |
-| —   | `get_sandbox_file(file_id)`          | `GET /sandbox/{file_id}` | —        | Sandbox |
+| CLI | Internal API                         | REST (under `/api/v0`)   | MCP tool | UI view         |
+|-----|--------------------------------------|--------------------------|----------|-----------------|
+| —   | `sandbox_config()`                   | `GET /sandbox/config`    | —        | header          |
+| —   | `submit_sandbox_file(request, user)` | `POST /sandbox`          | —        | `@sandbox`      |
+| —   | `list_sandbox_files(filter)`         | `GET /sandbox`           | —        | `@sandbox`      |
+| —   | `get_sandbox_file(file_id)`          | `GET /sandbox/{file_id}` | —        | `@sandbox <id>` |
 
 # View Models
 
