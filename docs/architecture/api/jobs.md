@@ -33,24 +33,8 @@ Wire contract for jobs and registered jobs: `aaiclick/internal_api/jobs.py` and 
 | `job disable <name>`        | `disable_job(name)`            | `POST /registered-jobs/{name}/disable` | `disable_job`          | `@registered`, `disable <name>` |
 | `job unregister <name>`     | `unregister_job(name)`         | `DELETE /registered-jobs/{name}`       | `unregister_job`       | `unregister <name>`             |
 
-# View Models
-
-| Models                                                                                           | Defined in                              |
-|--------------------------------------------------------------------------------------------------|-----------------------------------------|
-| `JobView`, `JobDetail`, `JobStatsView`, `JobGraphView`, `JobTimingsView`, `RegisteredJobView`    | `aaiclick/orchestration/view_models.py` |
-| `JobListFilter`, `RegisteredJobFilter`, `RunJobRequest`, `RegisterJobRequest`, `Page`, `Deleted` | `aaiclick/view_models.py`               |
-
-# Errors
-
-| Error      | Raised by                 |
-|------------|---------------------------|
-| `NotFound` | `jobs`, `registered_jobs` |
-| `Conflict` | `jobs`, `registered_jobs` |
-| `Invalid`  | `jobs`, `registered_jobs` |
-
-Shapes, pagination and the error-to-status mapping: [Contracts](../contracts.md).
-
 # See Also
 
 - User guide: [Running Jobs](../../user_guide/orchestration/running_jobs.md), [Managing Jobs](../../user_guide/orchestration/managing_jobs.md)
 - Design: [Orchestration](../../designs/orchestration.md)
+- Shared rules: [Contracts](../contracts.md)

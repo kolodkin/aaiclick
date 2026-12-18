@@ -75,16 +75,15 @@ async def list_jobs(filter: JobListFilter = JobListFilter()) -> Page[JobView]: .
 
 Each subject's verbs, by surface, with its view models and errors:
 
-| Page                         | Covers                                                          |
-|------------------------------|-----------------------------------------------------------------|
-| [Jobs](api/jobs.md)          | Jobs and registered jobs                                        |
-| [Tasks](api/tasks.md)        | Tasks, task logs, task values                                   |
-| [Objects](api/objects.md)    | Objects, queries, dashboards                                    |
-| [Lineage](api/lineage.md)    | Lineage primitives (MCP only)                                   |
-| [Workers](api/workers.md)    | Execution workers and their CLI-only lifecycle                  |
-| [Auth](api/auth.md)          | Sessions, API tokens, users, invites, password reset, setup     |
-| [Audit](api/audit.md)        | Audit log listing                                               |
-| [Sandbox](api/sandbox.md)    | Sandbox submissions                                             |
+| Page                      | Covers                                                                 |
+|---------------------------|------------------------------------------------------------------------|
+| [Jobs](api/jobs.md)       | Jobs and registered jobs                                               |
+| [Tasks](api/tasks.md)     | Tasks, task logs, task values                                          |
+| [Objects](api/objects.md) | Objects, queries, dashboards                                           |
+| [Lineage](api/lineage.md) | Lineage primitives (MCP only)                                          |
+| [Workers](api/workers.md) | Execution workers and their CLI-only lifecycle                         |
+| [Auth](api/auth.md)       | Sessions, API tokens, users, invites, password reset, setup, audit log |
+| [Sandbox](api/sandbox.md) | Sandbox submissions                                                    |
 
 # REST Surface
 

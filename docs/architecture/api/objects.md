@@ -35,24 +35,8 @@ Wire contract for objects, queries and dashboards: `aaiclick/internal_api/object
 | `view dashboards delete <name>` | `delete_dashboard(name)`    | `DELETE /viewer/dashboards/{name}`   | `delete_dashboard` | —                   |
 | `view dashboards run <name>`    | `run_dashboard(name)`       | `POST /viewer/dashboards/{name}:run` | `run_dashboard`    | —                   |
 
-# View Models
-
-| Models                                                                                                                                                    | Defined in                       |
-|-----------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------|
-| `ObjectView`, `ObjectDetail`                                                                                                                              | `aaiclick/data/view_models.py`   |
-| `ObjectQueryRequest`, `ObjectExportRequest`, `ObjectQueryResult`, `RunQueriesRequest`, `DashboardIn`, `Dashboard`, `DashboardSummary`, `DashboardResults` | `aaiclick/viewer/view_models.py` |
-| `ObjectFilter`, `PurgeObjectsRequest`, `PurgeObjectsResult`, `Page`, `Deleted`                                                                            | `aaiclick/view_models.py`        |
-
-# Errors
-
-| Error      | Raised by           |
-|------------|---------------------|
-| `NotFound` | `objects`, `viewer` |
-| `Invalid`  | `objects`, `viewer` |
-
-Shapes, pagination and the error-to-status mapping: [Contracts](../contracts.md).
-
 # See Also
 
 - User guide: [Persistent Objects](../../user_guide/persistent_objects.md), [Queries and Dashboards](../../user_guide/dashboards.md), [Export](../../user_guide/object/export.md)
 - Design: [Viewer](../../designs/viewer.md), [Export](../../designs/export.md)
+- Shared rules: [Contracts](../contracts.md)

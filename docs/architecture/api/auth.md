@@ -1,7 +1,7 @@
 Auth
 ---
 
-Wire contract for sessions, API tokens, users, invites, password reset and setup: `auth.py`, `api_tokens.py`, `users.py`, `invites.py`, `password_reset.py` and `setup.py` under `aaiclick/internal_api/`.
+Wire contract for sessions, API tokens, users, invites, password reset, setup and the audit log: `auth.py`, `api_tokens.py`, `users.py`, `invites.py`, `password_reset.py`, `setup.py` and `audit.py` under `aaiclick/internal_api/`.
 
 Roles, scopes and principal resolution: [Security Model](../security.md). No MCP tool manages users or tokens.
 
@@ -61,32 +61,17 @@ Roles, scopes and principal resolution: [Security Model](../security.md). No MCP
 
 - Setup and migrate have no REST route; a running server exposes them as admin MCP tools.
 
-# View Models
+## Audit log
 
-| Models                                                                                                       | Defined in                     |
-|--------------------------------------------------------------------------------------------------------------|--------------------------------|
-| `LoginRequest`, `RefreshRequest`, `LogoutRequest`, `TokenPair`, `MeView`, `ChangePasswordRequest`            | `aaiclick/auth/view_models.py` |
-| `MfaSetupView`, `MfaEnableRequest`, `MfaDisableRequest`                                                      | `aaiclick/auth/view_models.py` |
-| `ApiTokenView`, `ApiTokenCreated`, `CreateApiTokenRequest`                                                   | `aaiclick/auth/view_models.py` |
-| `UserView`, `UserListFilter`, `CreateUserRequest`, `SetEmailRequest`, `SetRoleRequest`, `SetPasswordRequest` | `aaiclick/auth/view_models.py` |
-| `InviteUserRequest`, `InviteView`, `PasswordResetLinkView`, `PasswordResetRedeem`                            | `aaiclick/auth/view_models.py` |
-| `SetupResult`, `MigrationResult`, `Page`                                                                     | `aaiclick/view_models.py`      |
+| CLI          | Internal API         | REST (under `/api/v0`) | MCP tool | UI view  |
+|--------------|----------------------|------------------------|----------|----------|
+| `audit list` | `list_audit(filter)` | `GET /audit`           | —        | `@audit` |
 
-# Errors
-
-| Error          | Raised by                                          |
-|----------------|----------------------------------------------------|
-| `Unauthorized` | `auth`, `password_reset`                           |
-| `MfaRequired`  | `auth`                                             |
-| `Forbidden`    | `invites`                                          |
-| `NotFound`     | `users`, `api_tokens`, `invites`, `password_reset` |
-| `Conflict`     | `auth`, `users`, `invites`                         |
-| `Invalid`      | `auth`, `api_tokens`, `setup`                      |
-
-Shapes, pagination and the error-to-status mapping: [Contracts](../contracts.md).
+- Entries are written by the server's audit middleware, not through a verb.
 
 # See Also
 
 - User guide: [Access](../../user_guide/access.md)
 - Architecture: [Security Model](../security.md)
 - Design: [Auth](../../designs/auth.md)
+- Shared rules: [Contracts](../contracts.md)

@@ -7,20 +7,20 @@ CLI
 # Commands
 
 <!-- req: commands -->
-| Command                          | Does                                                   | Described in                                                                | Contract                             |
-|----------------------------------|--------------------------------------------------------|-----------------------------------------------------------------------------|--------------------------------------|
-| `setup`                          | Create the local databases                             | [Getting Started](../../getting_started.md#installation)                    | [Auth][api-auth]                     |
-| `migrate`                        | Apply schema migrations on distributed backends        | [Deployment](../deployment.md#deployment-modes)                             | [Auth][api-auth]                     |
-| `local start`                    | Run the server and both workers in one process         | [Local mode](../deployment.md#local-mode)                                   | [Workers][api-workers]               |
-| `execution-worker`, `background` | Start, list and stop distributed workers               | [Workers](../deployment.md#workers)                                         | [Workers][api-workers]               |
-| `register-job`, `run-job`        | Register a job; run one now                            | [Running Jobs](../orchestration/running_jobs.md)                            | [Jobs][api-jobs]                     |
-| `registered-job`                 | List registrations                                     | [Running Jobs](../orchestration/running_jobs.md#register-a-job)             | [Jobs][api-jobs]                     |
-| `job`                            | List, inspect, wait for, cancel; enable and disable    | [Managing Jobs](../orchestration/managing_jobs.md)                          | [Jobs][api-jobs]                     |
-| `task`                           | List and inspect tasks                                 | [Managing Jobs](../orchestration/managing_jobs.md#inspect-jobs)             | [Tasks][api-tasks]                   |
-| `data`                           | List, inspect, query, export, delete and purge objects | [Persistent Objects](../persistent_objects.md), [Export](#export-an-object) | [Objects][api-objects]               |
-| `view`                           | Save, run and delete dashboards                        | [Dashboards](../dashboards.md#dashboards)                                   | [Objects][api-objects]               |
-| `docker`                         | Scaffold a `Dockerfile` for `--build` jobs             | [Default Dockerfile](../orchestration/runners.md#default-dockerfile)        | [Jobs][api-jobs]                     |
-| `user`, `token`, `audit`         | Users, API tokens and the audit log                    | [Access](../access.md)                                                      | [Auth][api-auth], [Audit][api-audit] |
+| Command                          | Does                                                   | Described in                                                                | Contract               |
+|----------------------------------|--------------------------------------------------------|-----------------------------------------------------------------------------|------------------------|
+| `setup`                          | Create the local databases                             | [Getting Started](../../getting_started.md#installation)                    | [Auth][api-auth]       |
+| `migrate`                        | Apply schema migrations on distributed backends        | [Deployment](../deployment.md#deployment-modes)                             | [Auth][api-auth]       |
+| `local start`                    | Run the server and both workers in one process         | [Local mode](../deployment.md#local-mode)                                   | [Workers][api-workers] |
+| `execution-worker`, `background` | Start, list and stop distributed workers               | [Workers](../deployment.md#workers)                                         | [Workers][api-workers] |
+| `register-job`, `run-job`        | Register a job; run one now                            | [Running Jobs](../orchestration/running_jobs.md)                            | [Jobs][api-jobs]       |
+| `registered-job`                 | List registrations                                     | [Running Jobs](../orchestration/running_jobs.md#register-a-job)             | [Jobs][api-jobs]       |
+| `job`                            | List, inspect, wait for, cancel; enable and disable    | [Managing Jobs](../orchestration/managing_jobs.md)                          | [Jobs][api-jobs]       |
+| `task`                           | List and inspect tasks                                 | [Managing Jobs](../orchestration/managing_jobs.md#inspect-jobs)             | [Tasks][api-tasks]     |
+| `data`                           | List, inspect, query, export, delete and purge objects | [Persistent Objects](../persistent_objects.md), [Export](#export-an-object) | [Objects][api-objects] |
+| `view`                           | Save, run and delete dashboards                        | [Dashboards](../dashboards.md#dashboards)                                   | [Objects][api-objects] |
+| `docker`                         | Scaffold a `Dockerfile` for `--build` jobs             | [Default Dockerfile](../orchestration/runners.md#default-dockerfile)        | [Jobs][api-jobs]       |
+| `user`, `token`, `audit`         | Users, API tokens and the audit log                    | [Access](../access.md)                                                      | [Auth][api-auth]       |
 
 Commands that print a result accept `--json` for one parseable document.
 Settings come from the environment — see
@@ -73,4 +73,3 @@ instead — include it in bug reports.
 [api-objects]: https://github.com/kolodkin/aaiclick/blob/main/docs/architecture/api/objects.md
 [api-workers]: https://github.com/kolodkin/aaiclick/blob/main/docs/architecture/api/workers.md
 [api-auth]: https://github.com/kolodkin/aaiclick/blob/main/docs/architecture/api/auth.md
-[api-audit]: https://github.com/kolodkin/aaiclick/blob/main/docs/architecture/api/audit.md
