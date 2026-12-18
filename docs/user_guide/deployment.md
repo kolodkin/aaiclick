@@ -124,6 +124,22 @@ docker compose exec server python -m aaiclick run-job my_pipeline --progress
 | `worker.AAICLICK_CACHE_DIR`                                 | Commented out: a volume for task cache directories — [Cache volume](#cache-volume)                                                |
 | `server.AAICLICK_SANDBOX`                                   | Git remote that enables the [sandbox](sandbox.md) page                                                                            |
 
+<!-- req: compose-git-build -->
+A `--build` job's image is built from its git source on the stack's
+`buildkitd`, pushed to the stack's `registry`, and run as a container from
+there:
+
+```bash
+docker compose exec server python -m aaiclick register-job my_pipeline.my_pipeline \
+  --build --git-remote https://github.com/me/my_pipeline.git
+docker compose exec server python -m aaiclick run-job my_pipeline --progress
+```
+
+!!! warning "On Linux, the host must resolve `host.docker.internal`"
+    The host's Docker daemon pulls the built image from
+    `host.docker.internal:5000`. Add `127.0.0.1 host.docker.internal` to
+    `/etc/hosts`, or the task container fails to start with "no such host".
+
 Build steps run on `buildkitd`, never on the worker's Docker daemon, but can
 still reach host-published ports (Postgres, ClickHouse).
 

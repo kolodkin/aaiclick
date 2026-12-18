@@ -44,6 +44,11 @@ jobs:
           cp -r deploy/compose "$RUNNER_TEMP/stack"
           sh "$RUNNER_TEMP/stack/env.init.sh"
 
+      # The host daemon pulls --build images as host.docker.internal:5000,
+      # the worker's AAICLICK_REGISTRY; on loopback it is also plain HTTP.
+      - name: Resolve host.docker.internal on the host
+        run: echo "127.0.0.1 host.docker.internal" | sudo tee -a /etc/hosts
+
       - name: Start stack
         working-directory: ${{ runner.temp }}/stack
         run: docker compose up -d --quiet-pull
