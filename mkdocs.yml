@@ -82,6 +82,7 @@ nav:
     - Interfaces:
       - CLI: user_guide/interfaces/cli.md
       - MCP Server: user_guide/interfaces/mcp.md
+      - REST API: user_guide/interfaces/api.md
       - Web UI: user_guide/interfaces/ui.md
     - Data:
       - Object API:
