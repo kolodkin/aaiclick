@@ -1,0 +1,69 @@
+name: project-example-k3s
+
+# The Kubernetes-mode example projects: each script installs the released
+# aaiclick Helm chart on k3s and runs its job as task Pods. The project script
+# is expected at example_projects/<project>/<project>.sh and writes out/.
+
+on:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: "Example project to run"
+        required: true
+        type: choice
+        options:
+          - eurosat_scenes
+      args:
+        description: "Job kwargs, e.g. --set infer_tiles=200"
+        required: false
+        type: string
+        default: ""
+  workflow_call:
+    inputs:
+      project:
+        description: "Example project to run (directory name under example_projects/)"
+        required: true
+        type: string
+      args:
+        description: "Job kwargs, e.g. --set infer_tiles=200"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  run-project:
+    name: ${{ inputs.project }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup k3s
+        uses: ./.github/actions/setup-k3s
+
+      # Root for `k3s ctr images import`; PATH keeps the pinned helm.
+      - name: Run example project
+        env:
+          ARGS: ${{ inputs.args }}
+        # $ARGS unquoted: one word per --set KEY=VALUE.
+        run: sudo -E env "PATH=$PATH" example_projects/${{ inputs.project }}/${{ inputs.project }}.sh $ARGS
+
+      - name: Upload output
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ inputs.project }}-out
+          path: example_projects/${{ inputs.project }}/out/
+
+      - name: Cluster state on failure
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide || true
+          kubectl describe pods -l app=aaiclick-worker || true
+          kubectl logs deploy/aaiclick-worker --tail=300 || true
+          kubectl logs deploy/aaiclick-server --tail=100 || true
