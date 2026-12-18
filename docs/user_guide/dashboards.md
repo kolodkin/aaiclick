@@ -3,8 +3,8 @@ Queries and Dashboards
 
 Read an object's rows without writing a job, and save a set of such queries
 with an HTML page as a dashboard. Both work from the CLI, REST and the
-[MCP server](mcp.md); the UI shows them under `@data` and `@dashboard`
-([Web UI](ui.md#data)).
+[MCP server](interfaces/mcp.md); the UI shows them under `@data` and `@dashboard`
+([Web UI](interfaces/ui.md#data)).
 
 # Query an object
 
@@ -45,7 +45,7 @@ A query names an object, never a table or SQL with a `FROM`:
 `job:<id>` stays on one run.
 
 To write every row to a file or stdout, use
-[`data export`](cli.md#export-an-object).
+[`data export`](interfaces/cli.md#export-an-object).
 
 !!! warning "`where` is a filter, nothing more"
     <!-- req: where-is-a-filter -->

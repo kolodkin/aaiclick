@@ -54,7 +54,7 @@ function contains(outer: Box, inner: Box): boolean {
 test.describe("seeded graph", () => {
   test.beforeEach(async ({ page }) => openGraph(page, seededJobId));
 
-  // req: user_guide/ui/job-graph
+  // req: user_guide/interfaces/ui/job-graph
   test("renders every task and edge", async ({ page, shot }) => {
     // The build's 8 dependencies collapse into badges, except the one into the
     // pipeline root which is kept so the build is not left floating.
@@ -64,14 +64,14 @@ test.describe("seeded graph", () => {
   });
 
   for (const status of EXPECTED_STATUSES) {
-    // req: user_guide/ui/job-graph
+    // req: user_guide/interfaces/ui/job-graph
     test(`colors status ${status}`, async ({ page }) => {
       // Each task status renders its own node class, so colours are distinct.
       expect(await page.locator(`.gnode-${status}`).count()).toBeGreaterThanOrEqual(1);
     });
   }
 
-  // req: user_guide/ui/job-graph
+  // req: user_guide/interfaces/ui/job-graph
   test("build dependencies render as badges, not edges", async ({ page }) => {
     // The build gates every other task, shown once per node rather than as
     // N-1 edges crossing the canvas.
@@ -85,7 +85,7 @@ test.describe("seeded graph", () => {
     await expect(page.locator(".gnode-build").getByTestId("build-gate")).toHaveCount(0);
   });
 
-  // req: user_guide/ui/job-graph
+  // req: user_guide/interfaces/ui/job-graph
   test("build edges toggle reveals every dependency", async ({ page, shot }) => {
     // The full fan is available on demand, and toggling it must not move a
     // node — layout is computed from every edge, drawn or not.
@@ -116,7 +116,7 @@ test.describe("seeded graph", () => {
     await expect(page.locator("#prompt")).toHaveValue(`@task ${buildId}`);
   });
 
-  // req: user_guide/ui/job-graph
+  // req: user_guide/interfaces/ui/job-graph
   test("group dependencies draw one edge into and out of the frame", async ({ page, api }) => {
     // `extract >> group` and `group >> report` are one edge each, on the
     // container — not one per member — while layout still sees every member.
@@ -139,14 +139,14 @@ test.describe("seeded graph", () => {
     await expect(page.locator(`.react-flow__edge[data-id^='${groupId}>']`)).toHaveCount(1);
   });
 
-  // req: user_guide/ui/job-graph
+  // req: user_guide/interfaces/ui/job-graph
   test("clicking a node navigates to the task", async ({ page }) => {
     // Clicking a node sets the prompt to that task's route.
     await page.locator(".gnode").first().click();
     await expect(page.locator("#prompt")).toHaveValue(/^@task /);
   });
 
-  // req: user_guide/ui/job-graph
+  // req: user_guide/interfaces/ui/job-graph
   test("group renders as a container around its members", async ({ page }) => {
     // The `transforms` group is drawn as one frame enclosing exactly its two
     // member tasks, with the rest of the pipeline outside it.
@@ -180,7 +180,7 @@ test.describe("seeded graph", () => {
     expect(boxes.head.y + boxes.head.height).toBeLessThan(memberTop);
   });
 
-  // req: user_guide/ui/job-graph
+  // req: user_guide/interfaces/ui/job-graph
   test("group status is rolled up from its members", async ({ page }) => {
     // `transform_a` is done and `transform_b` is running, so the frame reads
     // RUNNING: activity outranks outcome.
@@ -188,7 +188,7 @@ test.describe("seeded graph", () => {
     await expect(page.getByTestId("group-node").first()).toContainText("RUNNING");
   });
 
-  // req: user_guide/ui/job-graph
+  // req: user_guide/interfaces/ui/job-graph
   test("clicking a group does not navigate", async ({ page }) => {
     // Only tasks have a detail view; the frame is a visual grouping.
     const before = await page.inputValue("#prompt");
@@ -222,7 +222,7 @@ test("group status settles once members finish", async ({ page, shot }) => {
   await expect(page.locator(".ggroup-RUNNING")).toHaveCount(0);
 });
 
-// req: user_guide/ui/job-detail
+// req: user_guide/interfaces/ui/job-detail
 test("toggle switches between table and graph", async ({ page, shot }) => {
   // The Table/Graph chips move the prompt between the two views.
   await openPage(page, `/?p=@job ${seededJobId}`);

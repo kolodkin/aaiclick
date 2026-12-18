@@ -115,14 +115,14 @@ def test_runner_flag_is_gone(command):
         build_parser().parse_args([command, "m.f", "--runner", "docker"])
 
 
-# req: user_guide/cli/commands
+# req: user_guide/interfaces/cli/commands
 def test_cli_reference_lists_every_command():
-    page = (Path(__file__).resolve().parents[1] / "docs/user_guide/cli.md").read_text()
+    page = (Path(__file__).resolve().parents[1] / "docs/user_guide/interfaces/cli.md").read_text()
     commands = re.findall(r"\{([a-z,-]+)\}", build_parser().format_usage())[0].split(",")
     assert {c for c in commands if f"`{c}" not in page} == set()
 
 
-# req: user_guide/cli/cli-error-line
+# req: user_guide/interfaces/cli/cli-error-line
 async def test_cli_reports_an_unexpected_error_without_a_traceback(capsys):
     with pytest.raises(SystemExit) as exc_info:
         await run_cli("run-job", "j", "--command-env", "bad")
@@ -132,7 +132,7 @@ async def test_cli_reports_an_unexpected_error_without_a_traceback(capsys):
     assert err == "error: ValueError: --command-env expects KEY=VALUE, got 'bad'\n"
 
 
-# req: user_guide/cli/cli-error-line
+# req: user_guide/interfaces/cli/cli-error-line
 async def test_cli_debug_env_reraises_for_the_traceback(monkeypatch):
     monkeypatch.setenv("AAICLICK_DEBUG", "1")
 
@@ -424,7 +424,7 @@ def test_setup_does_not_prompt_when_not_a_tty(monkeypatch):
     assert calls == [False]
 
 
-# req: user_guide/mcp/distributed-bearer-token, user_guide/access/api-tokens
+# req: user_guide/interfaces/mcp/distributed-bearer-token, user_guide/access/api-tokens
 def test_token_parser_flags():
     parser = build_parser()
     args = parser.parse_args(["token", "create", "alice", "--name", "ci", "--scope", "write", "--expires-days", "30"])
@@ -462,7 +462,7 @@ def test_audit_parser_flags():
     )
 
 
-# req: user_guide/mcp/distributed-bearer-token, user_guide/access/api-tokens
+# req: user_guide/interfaces/mcp/distributed-bearer-token, user_guide/access/api-tokens
 def test_token_parser_accepts_every_scope():
     parser = build_parser()
     for level in ("read", "write", "admin"):
@@ -556,7 +556,7 @@ async def test_user_admin_verbs_show_secrets_once(orch_ctx, capsys):
     assert "ci  scope=read" in out and "Store it now" in out
 
 
-# req: user_guide/cli/export-object, user_guide/cli/export-raw, designs/export/file-write
+# req: user_guide/interfaces/cli/export-object, user_guide/interfaces/cli/export-raw, designs/export/file-write
 async def test_data_export_writes_stdout_or_a_file(orch_ctx, capsysbinary, tmp_path):
     page = '<p>"q", naïve</p>\n'
     await create_object_from_value({"html": [page]}, name="cli_page", scope="global")
@@ -590,7 +590,7 @@ async def test_data_export_writes_stdout_or_a_file(orch_ctx, capsysbinary, tmp_p
     assert b"does not compress" in capsysbinary.readouterr().err
 
 
-# req: user_guide/cli/export-object, user_guide/cli/export-raw
+# req: user_guide/interfaces/cli/export-object, user_guide/interfaces/cli/export-raw
 @pytest.mark.parametrize(
     "fmt, output, expected",
     [

@@ -1,7 +1,7 @@
 Web UI
 ---
 
-The [server](deployment.md) serves a single-screen dashboard at its root
+The [server](../deployment.md) serves a single-screen dashboard at its root
 (`http://127.0.0.1:5255` by default). One prompt drives every view; views
 refresh on their own as jobs change.
 
@@ -131,12 +131,12 @@ the query again).
 <!-- req: dashboard -->
 `@dashboard <name>` renders a saved dashboard: its HTML with live panel
 results, and its selectors re-running the panels without a reload. Dashboards
-are authored by agents and the CLI — see [Dashboards](dashboards.md#dashboards).
+are authored by agents and the CLI — see [Dashboards](../dashboards.md#dashboards).
 
 ## Sandbox
 
 `@sandbox` submits a single-file job and lists submissions; `@sandbox <id>`
-opens one. See [Sandbox](sandbox.md).
+opens one. See [Sandbox](../sandbox.md).
 
 ## Account and administration
 
@@ -144,4 +144,4 @@ opens one. See [Sandbox](sandbox.md).
 In distributed mode the header shows the signed-in user (opens `@account`)
 and a sign-out control. Admin-only actions (run, cancel, register, enable / disable) are shown to
 viewers and members **disabled with a tooltip**, not hidden. Account
-and admin views: [Access](access.md#account-pages).
+and admin views: [Access](../access.md#account-pages).

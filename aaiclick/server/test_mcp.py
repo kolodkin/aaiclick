@@ -93,16 +93,16 @@ async def mcp_client() -> AsyncIterator[Client]:
         yield client
 
 
-# req: user_guide/mcp/tools
+# req: user_guide/interfaces/mcp/tools
 async def test_registered_tools_match_expected(mcp_client):
     tools = await mcp_client.list_tools()
     names = {t.name for t in tools}
     assert names == EXPECTED_TOOLS
 
 
-# req: user_guide/mcp/tools
+# req: user_guide/interfaces/mcp/tools
 def test_user_guide_lists_every_tool():
-    page = (Path(__file__).resolve().parents[2] / "docs/user_guide/mcp.md").read_text()
+    page = (Path(__file__).resolve().parents[2] / "docs/user_guide/interfaces/mcp.md").read_text()
     assert {name for name in EXPECTED_TOOLS if f"`{name}`" not in page} == set()
 
 

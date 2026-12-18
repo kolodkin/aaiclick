@@ -2,7 +2,7 @@ Object Export
 ---
 
 How `data export` reads an object and writes its bytes. Interface and flags:
-[user guide](../user_guide/cli.md#export-an-object).
+[user guide](../user_guide/interfaces/cli.md#export-an-object).
 
 **Implementation**: `aaiclick/internal_api/viewer.py` (the read),
 `aaiclick/__main__.py` (format choice and the write)

@@ -5,7 +5,7 @@ Running Jobs
 
 Every action is available from three surfaces: Python (inside
 `async with orch_context():`), the CLI, and the REST API (interactive docs at `/api/v0/docs` on the
-[server](../deployment.md)). The [MCP server](../mcp.md) exposes the same
+[server](../deployment.md)). The [MCP server](../interfaces/mcp.md) exposes the same
 operations. In distributed mode the mutating REST endpoints require admin
 scope, from a session or an [API token](../access.md#api-tokens).
 

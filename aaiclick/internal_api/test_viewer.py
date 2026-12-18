@@ -227,13 +227,13 @@ async def _seed_page():
     await create_object_from_value({"html": [_PAGE]}, name="report_html", scope="global")
 
 
-# req: user_guide/cli/export-raw, designs/export/raw-read
+# req: user_guide/interfaces/cli/export-raw, designs/export/raw-read
 async def test_export_raw_returns_the_cell_byte_for_byte():
     await _seed_page()
     assert await viewer.export_object_bytes(ObjectExportRequest(object="report_html")) == _PAGE.encode("utf-8")
 
 
-# req: user_guide/cli/export-raw
+# req: user_guide/interfaces/cli/export-raw
 @pytest.mark.parametrize(
     "request_kwargs, message",
     [
@@ -254,7 +254,7 @@ async def test_export_invalid(request_kwargs, message):
         await viewer.export_object_bytes(ObjectExportRequest(**request_kwargs))
 
 
-# req: user_guide/cli/export-object, designs/export/scoped-select
+# req: user_guide/interfaces/cli/export-object, designs/export/scoped-select
 @pytest.mark.parametrize(
     "fmt, row_count",
     [
@@ -268,7 +268,7 @@ async def test_export_returns_every_row_past_the_page_limit(fmt, row_count):
     assert row_count(raw) == MAX_LIMIT + 500
 
 
-# req: user_guide/cli/export-object
+# req: user_guide/interfaces/cli/export-object
 async def test_export_job_scope_resolves_like_query():
     for values in (["old"], ["new"]):
         job = await create_job("export_job", _SAMPLE_TASK)
@@ -280,7 +280,7 @@ async def test_export_job_scope_resolves_like_query():
     assert by_name == by_id == b"new"
 
 
-# req: user_guide/cli/export-raw, designs/export/task-value
+# req: user_guide/interfaces/cli/export-raw, designs/export/task-value
 async def test_export_task_value_is_its_json_text_in_any_format():
     job, task = await _job_with_task_value()
     for fmt in ("raw", "JSON"):

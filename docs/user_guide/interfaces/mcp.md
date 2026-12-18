@@ -8,8 +8,8 @@ dashboards and traces lineage with the same operations as the CLI and REST.
 # Connect an agent
 
 <!-- req: local-mode-no-credential -->
-With the server running ([Getting Started](../getting_started.md#3-start-the-server)
-or [Deployment](deployment.md)), register its `/mcp` URL with the agent.
+With the server running ([Getting Started](../../getting_started.md#3-start-the-server)
+or [Deployment](../deployment.md)), register its `/mcp` URL with the agent.
 Local mode needs no credential:
 
 === "Claude Code"
@@ -28,7 +28,7 @@ Local mode needs no credential:
 
 <!-- req: distributed-bearer-token -->
 In distributed mode the server requires a bearer token: mint an
-[API token](access.md#api-tokens) with the scope the agent's tools need and
+[API token](../access.md#api-tokens) with the scope the agent's tools need and
 pass it as a header (`claude mcp add … --header "Authorization: Bearer aaic_…"`,
 or `http_headers` in the Codex entry).
 
@@ -50,7 +50,7 @@ how to use them.
 | Lineage    | `lineage_graph`, `lineage_nodes`, `lineage_schema`, `lineage_query` |                                      |                                                                                        |
 | Admin      |                                                                     |                                      | `setup`, `migrate`                                                                     |
 
-What each area does: [Running Jobs](orchestration/running_jobs.md),
-[Managing Jobs](orchestration/managing_jobs.md),
-[Persistent Objects](persistent_objects.md),
-[Queries and Dashboards](dashboards.md), [Lineage](lineage.md).
+What each area does: [Running Jobs](../orchestration/running_jobs.md),
+[Managing Jobs](../orchestration/managing_jobs.md),
+[Persistent Objects](../persistent_objects.md),
+[Queries and Dashboards](../dashboards.md), [Lineage](../lineage.md).

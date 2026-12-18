@@ -9,29 +9,29 @@ CLI
 <!-- req: commands -->
 | Command                          | Does                                                   | Described in                                                             |
 |----------------------------------|--------------------------------------------------------|--------------------------------------------------------------------------|
-| `setup`                          | Create the local databases                             | [Getting Started](../getting_started.md#installation)                    |
-| `migrate`                        | Apply schema migrations on distributed backends        | [Deployment](deployment.md#deployment-modes)                             |
-| `local start`                    | Run the server and both workers in one process         | [Local mode](deployment.md#local-mode)                                   |
-| `execution-worker`, `background` | Start, list and stop distributed workers               | [Workers](deployment.md#workers)                                         |
-| `register-job`, `run-job`        | Register a job; run one now                            | [Running Jobs](orchestration/running_jobs.md)                            |
-| `registered-job`                 | List registrations                                     | [Running Jobs](orchestration/running_jobs.md#register-a-job)             |
-| `job`                            | List, inspect, wait for, cancel; enable and disable    | [Managing Jobs](orchestration/managing_jobs.md)                          |
-| `task`                           | List and inspect tasks                                 | [Managing Jobs](orchestration/managing_jobs.md#inspect-jobs)             |
-| `data`                           | List, inspect, query, export, delete and purge objects | [Persistent Objects](persistent_objects.md), [Export](#export-an-object) |
-| `view`                           | Save, run and delete dashboards                        | [Dashboards](dashboards.md#dashboards)                                   |
-| `docker`                         | Scaffold a `Dockerfile` for `--build` jobs             | [Default Dockerfile](orchestration/runners.md#default-dockerfile)        |
-| `user`, `token`, `audit`         | Users, API tokens and the audit log                    | [Access](access.md)                                                      |
+| `setup`                          | Create the local databases                             | [Getting Started](../../getting_started.md#installation)                    |
+| `migrate`                        | Apply schema migrations on distributed backends        | [Deployment](../deployment.md#deployment-modes)                             |
+| `local start`                    | Run the server and both workers in one process         | [Local mode](../deployment.md#local-mode)                                   |
+| `execution-worker`, `background` | Start, list and stop distributed workers               | [Workers](../deployment.md#workers)                                         |
+| `register-job`, `run-job`        | Register a job; run one now                            | [Running Jobs](../orchestration/running_jobs.md)                            |
+| `registered-job`                 | List registrations                                     | [Running Jobs](../orchestration/running_jobs.md#register-a-job)             |
+| `job`                            | List, inspect, wait for, cancel; enable and disable    | [Managing Jobs](../orchestration/managing_jobs.md)                          |
+| `task`                           | List and inspect tasks                                 | [Managing Jobs](../orchestration/managing_jobs.md#inspect-jobs)             |
+| `data`                           | List, inspect, query, export, delete and purge objects | [Persistent Objects](../persistent_objects.md), [Export](#export-an-object) |
+| `view`                           | Save, run and delete dashboards                        | [Dashboards](../dashboards.md#dashboards)                                   |
+| `docker`                         | Scaffold a `Dockerfile` for `--build` jobs             | [Default Dockerfile](../orchestration/runners.md#default-dockerfile)        |
+| `user`, `token`, `audit`         | Users, API tokens and the audit log                    | [Access](../access.md)                                                      |
 
 Commands that print a result accept `--json` for one parseable document.
 Settings come from the environment — see
-[Environment Variables](environment.md).
+[Environment Variables](../environment.md).
 
 # Export an object
 
 <!-- req: export-object -->
 `data export` writes every row of an object, with no `limit`, as the bytes
 ClickHouse produced. `--scope`, `--where`, `--fields` and `--order-by` work as
-in [`data query`](dashboards.md#query-an-object). CLI only.
+in [`data query`](../dashboards.md#query-an-object). CLI only.
 
 ```bash
 python -m aaiclick data export orders -o orders.parquet

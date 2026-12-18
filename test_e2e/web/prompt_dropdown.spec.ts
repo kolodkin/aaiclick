@@ -14,7 +14,7 @@ test.beforeAll(() => {
 
 const loadedMoreThanOnePage = (rows: string) => document.querySelectorAll(rows).length > 50;
 
-// req: user_guide/ui/prompt-dropdown
+// req: user_guide/interfaces/ui/prompt-dropdown
 test("typing @task lists tasks without switching view", async ({ page, shot }) => {
   await openPage(page, "/?p=@jobs");
   await page.getByText("Jobs").first().waitFor();
@@ -27,7 +27,7 @@ test("typing @task lists tasks without switching view", async ({ page, shot }) =
   await shot("dropdown-tasks");
 });
 
-// req: user_guide/ui/prompt-dropdown
+// req: user_guide/interfaces/ui/prompt-dropdown
 test("scrolling loads the next page", async ({ page }) => {
   await openPage(page, "/");
   await page.fill("#prompt", "@task ");
@@ -39,7 +39,7 @@ test("scrolling loads the next page", async ({ page }) => {
   await page.waitForFunction(loadedMoreThanOnePage, ROWS);
 });
 
-// req: user_guide/ui/prompt-dropdown
+// req: user_guide/interfaces/ui/prompt-dropdown
 test("picking a row commits and routes", async ({ page, shot }) => {
   await openPage(page, "/");
   await page.fill("#prompt", "@task ");
@@ -61,7 +61,7 @@ test("no matches", async ({ page, shot }) => {
   await shot("dropdown-no-matches");
 });
 
-// req: user_guide/ui/prompt-dropdown
+// req: user_guide/interfaces/ui/prompt-dropdown
 test("escape resets the draft", async ({ page }) => {
   await openPage(page, "/?p=@jobs");
   await page.fill("#prompt", "@task ");
@@ -81,7 +81,7 @@ test("enter commits an unknown command", async ({ page }) => {
   await page.getByText("Unknown command").waitFor();
 });
 
-// req: user_guide/ui/prompt-drives-the-view
+// req: user_guide/interfaces/ui/prompt-drives-the-view
 test("back restores prompt and view", async ({ page }) => {
   await openPage(page, "/?p=@jobs");
   await page.fill("#prompt", "@registered");
