@@ -11,7 +11,7 @@ metadata:
   name: aaiclick-buildkitd
 data:
   buildkitd.toml: |
-    {{- range .Values.buildkit.insecureRegistries }}
+    {{- range concat .Values.buildkit.insecureRegistries (compact (list (include "aaiclick.devRegistry" .))) }}
     [registry.{{ . | quote }}]
       http = true
       insecure = true
@@ -111,5 +111,13 @@ spec:
               {{- toYaml .Values.buildkit.networkPolicy.egressExcept | nindent 14 }}
     {{- with .Values.buildkit.networkPolicy.extraEgress }}
     {{- toYaml . | nindent 4 }}
+    {{- end }}
+    {{- if include "aaiclick.devRegistry" . }}
+    - to:
+        - podSelector:
+            matchLabels:
+              app: aaiclick-registry
+      ports:
+        - port: 5000
     {{- end }}
 {{- end }}

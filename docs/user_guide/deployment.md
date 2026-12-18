@@ -211,6 +211,7 @@ helm upgrade aaiclick oci://ghcr.io/kolodkin/charts/aaiclick --version 1.4.2 --r
 | `auth.existingSecret`                                                                           | Secret managed outside Helm holding every credential — use it in production    |
 | `auth.jwtSecret`, `auth.adminPassword`                                                          | Evaluation overrides; empty values are generated                               |
 | `devDependencies.enabled` + `.postgres` / `.clickhouse`                                         | In-chart dev databases without volumes; generated passwords also feed the URLs |
+| `devDependencies.registry.enabled`, `.image`, `.nodePort`                                       | In-chart dev registry for `--build`; fills `env.registry` when empty           |
 | `images.*`, `imagePullSecrets`                                                                  | Image repositories and tags, pull secret for private registries                |
 | `worker.replicas`, `server.replicas`                                                            | Availability, not throughput — one worker already drives many Pods             |
 | `cache.enabled`, `cache.existingClaim`, `cache.size`, `cache.storageClass`, `cache.accessModes` | A volume for task cache directories — [Cache volume](#cache-volume)            |
@@ -226,6 +227,82 @@ generation, so the databases keep their passwords:
 ```bash
 helm upgrade aaiclick oci://ghcr.io/kolodkin/charts/aaiclick --version 1.4.2 -f aaiclick-chart/values.yaml
 ```
+
+## Proposed dev setup for local k3s
+
+`devDependencies.registry.enabled` deploys an ephemeral `registry:2` and wires
+`--build` to it: `env.registry` points at it when empty, and it joins
+buildkitd's plain-HTTP registries and egress rules.
+
+```yaml
+# values-k3s-dev.yaml
+devDependencies:
+  enabled: true
+  registry:
+    enabled: true
+```
+
+The node's containerd pulls through a mirror. Write it, then restart k3s; the
+endpoint port is `devDependencies.registry.nodePort`:
+
+```yaml
+# /etc/rancher/k3s/registries.yaml
+mirrors:
+  "aaiclick-registry:5000":
+    endpoint:
+      - "http://127.0.0.1:30500"
+```
+
+!!! warning "Without the mirror, task Pods stay in `ImagePullBackOff`"
+    The image reference is the Service name, which buildkitd and the worker
+    resolve through cluster DNS. The node's containerd cannot.
+
+!!! warning "The dev registry takes pushes from anyone who reaches the node"
+    It has no authentication and listens on the NodePort of every node
+    address, and an image pushed under a job's tag is what that job then
+    runs. Keep it to a machine only you reach, and use a real registry in
+    production.
+
+Two ways to get a job's image, both run through `kubectl exec` into the server Pod:
+
+```bash
+# From git, built in-cluster: no Docker on the host.
+kubectl exec deploy/aaiclick-server -- python -m aaiclick register-job myapp.pipeline \
+  --name myjob --build --git-remote https://github.com/me/myapp.git
+
+# Built on the host and pushed: for code you have not committed.
+docker build -t localhost:30500/myjob:v2 . && docker push localhost:30500/myjob:v2
+kubectl exec deploy/aaiclick-server -- python -m aaiclick register-job myapp.pipeline \
+  --name myjob --image aaiclick-registry:5000/myjob:v2 --replace
+```
+
+The push replaces `docker save | k3s ctr images import`. Give each build a
+new tag: a node that already holds a tag does not pull it again.
+
+**Why:** uncommitted code reaches the cluster as an image built on the host,
+not as a build context uploaded to the server. An upload needs a new image
+source, a volume shared by server and worker, a size cap, cleanup and an
+upload endpoint, all to avoid two `docker` commands on a machine that already
+has the code.
+
+For a registry the chart does not deploy, set the same wiring by hand:
+
+```yaml
+env:
+  registry: my-registry:5000
+buildkit:
+  insecureRegistries: ["my-registry:5000"]  # plain HTTP only
+  networkPolicy:
+    extraEgress:  # an in-cluster registry sits in a blocked private range
+      - to:
+          - podSelector:
+              matchLabels:
+                app: my-registry
+        ports:
+          - port: 5000
+```
+
+On several nodes, write the same mirror on each.
 
 # Cache volume
 
@@ -373,7 +450,8 @@ or using a private image, need the Role widened to that namespace and
     A host-pinned `build-image` task runs `docker buildx build --push` on the
     worker against `AAICLICK_BUILDKIT_ADDR` (the chart's `buildkitd`, enabled by
     default) — no Docker daemon. Set `env.registry` to a registry both
-    buildkitd and the cluster reach. With prebuilt images, submit with `image=`
+    buildkitd and the cluster reach, or enable the chart's own: see
+    [Proposed dev setup for local k3s](#proposed-dev-setup-for-local-k3s). With prebuilt images, submit with `image=`
     and no build runs.
 
 Out of cluster (a remote cluster), mount a kubeconfig and set `KUBECONFIG`.

@@ -197,7 +197,7 @@ reach; code that is merely untested stays in the total.
   (PR CI, "Misc local" group).
 - `deploy/helm/check.sh` lints the chart and asserts on renders: generated
   Secret, `existingSecret`, external URLs, image tags, the no-database
-  failure, a stable checksum. The PR `chart` job runs it; helm templates are
+  failure, a stable checksum, the cache volume, the dev registry and its wiring. The PR `chart` job runs it; helm templates are
   not YAML before rendering, so they get no Python tests.
 - `test_e2e/compose/` drives the reference stack in CI: server health, an
   execution worker registered, and a job round trip via `docker compose exec`

@@ -91,3 +91,20 @@ Name of the cache claim: cache.existingClaim, or the one cache.yaml creates.
 {{- define "aaiclick.cacheClaim" -}}
 {{- .Values.cache.existingClaim | default "aaiclick-cache" -}}
 {{- end -}}
+
+{{/*
+Address of the in-chart dev registry, or empty while it is off.
+- `default dict`: `helm upgrade --reuse-values` from a release that predates
+  the registry block has no such key.
+*/}}
+{{- define "aaiclick.devRegistry" -}}
+{{- $reg := .Values.devDependencies.registry | default dict -}}
+{{- if $reg.enabled -}}aaiclick-registry:5000{{- end -}}
+{{- end -}}
+
+{{/*
+Registry the worker pushes --build images to: env.registry, else the dev registry.
+*/}}
+{{- define "aaiclick.registry" -}}
+{{- .Values.env.registry | default (include "aaiclick.devRegistry" .) -}}
+{{- end -}}

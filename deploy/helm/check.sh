@@ -62,4 +62,33 @@ has "$out" "claimName: \"aaiclick-cache\"" cacheWithGithubApp
 has "$out" "secretName: \"k\"" cacheWithGithubApp
 [ "$(grep -c "fsGroup: 1000" <<<"$out")" = 1 ] || { echo "FAIL [cacheWithGithubApp]: fsGroup not rendered once" >&2; exit 1; }
 
+# Dev registry: off by default. Enabled, the chart deploys it and points the
+# worker, buildkitd's plain-HTTP registries and its egress at it; values the
+# user set are kept beside it.
+out=$(render --set devDependencies.enabled=true)
+lacks "$out" "aaiclick-registry" registryOff
+lacks "$out" "AAICLICK_REGISTRY" registryOff
+
+out=$(render --set devDependencies.enabled=true --set devDependencies.registry.enabled=true)
+for s in "name: aaiclick-registry" "type: NodePort" "nodePort: 30500" "value: \"aaiclick-registry:5000\"" \
+         "[registry.\"aaiclick-registry:5000\"]"; do
+  has "$out" "$s" registryOn
+done
+out=$(render --set devDependencies.enabled=true --set devDependencies.registry.enabled=true -s templates/buildkitd.yaml)
+has "$out" "app: aaiclick-registry" registryOnEgress
+
+out=$(render --set devDependencies.enabled=true --set devDependencies.registry.enabled=true \
+      --set env.registry=my.registry/team --set "buildkit.insecureRegistries={other:5000}" \
+      --set "buildkit.networkPolicy.extraEgress[0].ports[0].port=8080")
+has "$out" "value: \"my.registry/team\"" registryUserVals
+lacks "$out" "value: \"aaiclick-registry:5000\"" registryUserVals
+has "$out" "[registry.\"other:5000\"]" registryUserVals
+has "$out" "[registry.\"aaiclick-registry:5000\"]" registryUserVals
+has "$out" "port: 8080" registryUserVals
+has "$out" "app: aaiclick-registry" registryUserVals
+
+# `helm upgrade --reuse-values` from a release that predates the registry key.
+out=$(render --set devDependencies.enabled=true --set devDependencies.registry=null)
+lacks "$out" "aaiclick-registry" registryNoKey
+
 echo "chart checks passed"
