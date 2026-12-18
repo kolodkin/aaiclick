@@ -27,7 +27,9 @@ as `report_html`; `eurosat_scenes.sh` copies that cell to `out/report.html` with
 Unlike the other examples, the cluster runs a published release: the chart, its server and worker
 images, and the task image's base (`ghcr.io/kolodkin/aaiclick:v<version>`). That is the latest
 release unless `AAICLICK_VERSION` pins one, so the nightly run checks the newest release end to end.
-Running this checkout would mean building all three images from source. `pyproject.toml` still
+Running this checkout would mean building all three images from source. There is no `uv.lock` either: the task image
+installs the newest dependencies that fit `pyproject.toml`, so the nightly run also catches a
+breaking dependency release. `pyproject.toml` still
 points `aaiclick-client` at the checkout, for editors, in a group the task image leaves out.
 
 # Parallelism

@@ -23,3 +23,6 @@ tmp/
 
 # The report the run script writes
 out/
+
+# Not locked: the project tracks the latest aaiclick release
+uv.lock
