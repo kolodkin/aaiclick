@@ -71,41 +71,20 @@ async def list_jobs(filter: JobListFilter = JobListFilter()) -> Page[JobView]: .
 - **Errors** raise `internal_api.errors.*`. The CLI formats them, FastAPI maps them to `Problem` + HTTP status (see [REST Surface](#rest-surface)), FastMCP surfaces them as tool errors.
 - **No I/O side effects** — no `print`, no `sys.exit`, no argparse.
 
-## CLI verb → internal_api → REST → MCP
+## Subjects
 
-| CLI                          | Internal API                       | REST (under `/api/v0`)               | MCP tool                 |
-|------------------------------|------------------------------------|--------------------------------------|--------------------------|
-| `job list`                   | `list_jobs(filter)`                | `GET /jobs`                          | `list_jobs`              |
-| `job get <ref>`              | `get_job(ref)`                     | `GET /jobs/{ref}`                    | `get_job`                |
-| `job stats <ref>`            | `job_stats(ref)`                   | `GET /jobs/{ref}/stats`              | `job_stats`              |
-| `job cancel <ref>`           | `cancel_job(ref)`                  | `POST /jobs/{ref}/cancel`            | `cancel_job`             |
-| `run-job <name>`             | `run_job(RunJobRequest)`           | `POST /jobs:run`                     | `run_job`                |
-| `register-job <entry>`       | `register_job(RegisterJobRequest)` | `POST /registered-jobs`              | `register_job`           |
-| `registered-job list`        | `list_registered_jobs(filter)`     | `GET /registered-jobs`               | `list_registered_jobs`   |
-| `job enable <name>`          | `enable_job(name)`                 | `POST /registered-jobs/{n}/enable`   | `enable_job`             |
-| `job disable <name>`         | `disable_job(name)`                | `POST /registered-jobs/{n}/disable`  | `disable_job`            |
-| `job unregister <name>`      | `unregister_job(name)`             | `DELETE /registered-jobs/{n}`        | `unregister_job`         |
-| `execution-worker list`      | `list_execution_workers(filter)`   | `GET /execution-workers`             | `list_execution_workers` |
-| `execution-worker start`     | — (blocking CLI loop)              | —                                    | —                        |
-| `execution-worker stop <id>` | `stop_execution_worker(id)`        | —                                    | —                        |
-| `data list`                  | `list_objects(filter)`             | `GET /objects`                       | `list_objects`           |
-| `data get <name>`            | `get_object(name)`                 | `GET /objects/{name}`                | `get_object`             |
-| `data delete <name>`         | `delete_object(name)`              | `DELETE /objects/{name}`             | `delete_object`          |
-| `data purge`                 | `purge_objects(filter)`            | `POST /objects:purge`                | `purge_objects`          |
-| `data query <object>`        | `query_object(request)`            | `POST /viewer/query`                 | `query_object`           |
-| `data export <object>`       | `export_object_bytes(request)`     | —                                    | —                        |
-| `view dashboards list`       | `list_dashboards()`                | `GET /viewer/dashboards`             | `list_dashboards`        |
-| `view dashboards get`        | `get_dashboard(name)`              | `GET /viewer/dashboards/{name}`      | `get_dashboard`          |
-| `view dashboards save`       | `save_dashboard(dashboard)`        | `PUT /viewer/dashboards/{name}`      | `save_dashboard`         |
-| `view dashboards delete`     | `delete_dashboard(name)`           | `DELETE /viewer/dashboards/{name}`   | `delete_dashboard`       |
-| `view dashboards run`        | `run_dashboard(name)`              | `POST /viewer/dashboards/{name}:run` | `run_dashboard`          |
-| —                            | `run_queries(request)`             | `POST /viewer/runqueries`            | `run_queries`            |
-| `task list`                  | `list_tasks(filter)`               | `GET /tasks`                         | `list_tasks`             |
-| —                            | `get_task(id)`                     | `GET /tasks/{id}`                    | `get_task`               |
-| —                            | `get_task_logs(id, tail, attempt)` | `GET /tasks/{id}/logs`               | `get_task_logs`          |
+Each subject's verbs, by surface, with its view models and errors:
 
-- `job wait <ref>` and `run-job --progress` have no row: they are CLI-only compositions over `job_stats`. Blocking a request for up to 600s is not a valid server shape, so REST clients poll `GET /jobs/{ref}/stats`.
-- The lineage primitives (`internal_api.lineage`) have no CLI verb: MCP exposes them and the calling agent composes them — see `docs/user_guide/lineage.md`.
+| Page                         | Covers                                                          |
+|------------------------------|-----------------------------------------------------------------|
+| [Jobs](api/jobs.md)          | Jobs and registered jobs                                        |
+| [Tasks](api/tasks.md)        | Tasks, task logs, task values                                   |
+| [Objects](api/objects.md)    | Objects, queries, dashboards                                    |
+| [Lineage](api/lineage.md)    | Lineage primitives (MCP only)                                   |
+| [Workers](api/workers.md)    | Execution workers and their CLI-only lifecycle                  |
+| [Auth](api/auth.md)          | Sessions, API tokens, users, invites, password reset, setup     |
+| [Audit](api/audit.md)        | Audit log listing                                               |
+| [Sandbox](api/sandbox.md)    | Sandbox submissions                                             |
 
 # REST Surface
 
@@ -152,16 +131,6 @@ async def list_jobs(filter: JobListFilter = Depends()) -> Page[JobView]:
 
 - **OpenAPI** — derived from the view models; served at `/api/v0/openapi.json` with Swagger UI at `/api/v0/docs`.
 - **Logs** — `GET /tasks/{id}/logs` returns a `TaskLogsView` whose `lines` carry `stream` (`stdout`/`stderr`) and `text`, read from the host-independent ClickHouse `task_logs` stream. `?tail=N` keeps the last N lines; `?attempt=N` (1-based, default latest, 404 if out of range) picks the run; `attempts` lists every run with its status.
-
-## Worker lifecycle — CLI only
-
-**Implementation**: `aaiclick/internal_api/execution_workers.py`
-
-REST and MCP only list workers. Start and stop stay on the CLI and the deployment (Compose, Helm replicas):
-
-- **Stop is one-way**: a stopped worker never resumes. In local mode it is the only worker, so a remote stop strands every job in `PENDING` until the server restarts.
-- **Start belongs to the deployment**: a server-spawned worker is an untracked process on the API host.
-- **No remote workflow needs either**, and the `admin` scope alone would not keep an agent away from them.
 
 ## Live updates — `GET /api/v0/events`
 
