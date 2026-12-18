@@ -77,6 +77,10 @@ example_projects/<name>/
     `python -m aaiclick migrate upgrade head`, start `background` + `execution-worker`, then
     `python -m aaiclick run-job <name>.<job_func> --progress "$@"` (`--set KEY=VALUE` overrides).
     `--progress` blocks, prints the task table on each change, and exits non-zero on failure.
+  - **Kubernetes** (`eurosat_scenes`): on a running k3s, build the task image, import it with
+    `k3s ctr images import`, `helm upgrade --install` the released chart, then `register-job` and
+    `run-job --progress` through `kubectl exec deploy/aaiclick-server`. It runs the latest release
+    (`AAICLICK_VERSION` pins one), not this tree; CI runs it via `project-example-k3s.yaml`.
   - No custom flag parsing, poll loops, job-id scraping or log juggling — forward `"$@"`.
 - Each example project should have a `report.py` file containing final report printout logic
 - The `@job` function returns the terminal task directly (e.g. `return report`) — the framework auto-discovers all upstream tasks via the dependency graph; `report.py` is only responsible for the printout

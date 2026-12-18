@@ -1,0 +1,35 @@
+[project]
+name = "eurosat-scenes"
+version = "0.1.0"
+description = "EuroSAT-trained land-cover classification of whole Sentinel-2 scenes, run as task Pods on k3s"
+requires-python = ">=3.12"
+
+dependencies = [
+    "jinja2>=3.1",
+    "markdown>=3.5",
+    "pillow>=10.0",
+    "rasterio>=1.3",
+    "scikit-learn>=1.10",
+    # Declared explicitly so the CPU-index pin below applies.
+    "torch>=2.1.0",
+    "transformers>=4.40",
+]
+
+# aaiclick sits in its own default group: the task image already has it (the base
+# image, at the chart's version), so the Dockerfile installs everything but this group.
+[dependency-groups]
+aaiclick = ["aaiclick-client"]
+
+[tool.uv]
+default-groups = ["aaiclick"]
+
+# CPU-only torch keeps the install a few hundred MB instead of multi-GB CUDA wheels.
+[tool.uv.sources]
+# The monorepo checkout, for editors and `uv run`; the cluster runs the released image.
+aaiclick-client = { path = "../..", editable = true }
+torch = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

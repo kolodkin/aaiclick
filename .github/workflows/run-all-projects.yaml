@@ -42,3 +42,10 @@ jobs:
     uses: ./.github/workflows/project-example.yaml
     with:
       project: eurosat_landcover
+
+  # Kubernetes mode, on the latest aaiclick release: a CI-sized sample.
+  eurosat-scenes:
+    uses: ./.github/workflows/project-example-k3s.yaml
+    with:
+      project: eurosat_scenes
+      args: --set train_per_class=10 --set eval_per_class=10 --set infer_tiles=200
