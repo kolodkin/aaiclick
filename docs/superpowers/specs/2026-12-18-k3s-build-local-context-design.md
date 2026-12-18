@@ -49,14 +49,13 @@ Ships first, as its own PR.
 |----------------------------------------|--------------|--------------------------------------|
 | `devDependencies.registry.enabled`     | `false`      | Deploy the registry                  |
 | `devDependencies.registry.image`       | `registry:2` | Registry image                       |
-| `devDependencies.registry.port`        | `5000`       | Service port                         |
 | `devDependencies.registry.nodePort`    | `30500`      | Port the node's containerd pulls on  |
 
 Enabling it also fills in the related settings, each of which an explicit value overrides or extends:
 
 | Setting                                | With the flag on                                           | Set it yourself                         |
 |----------------------------------------|------------------------------------------------------------|-----------------------------------------|
-| `env.registry`                         | Empty defaults to `aaiclick-registry:<port>`               | A non-empty value wins                  |
+| `env.registry`                         | Empty defaults to `aaiclick-registry:5000`                 | A non-empty value wins                  |
 | `buildkit.insecureRegistries`          | The dev registry is appended                               | Your entries are kept                   |
 | `buildkit.networkPolicy.extraEgress`   | A rule to the registry Pod is appended                     | Your rules are kept                     |
 
@@ -126,7 +125,7 @@ class ImageContext(BaseModel):
     dockerfile: str | None = None
 ```
 
-- Tag: `[<registry>/]aaiclick-job:ctx-<sha256>[-<dockerfile>]`.
+- Tag: `[<registry>/]aaiclick-job:ctx-<sha256>[-<dockerfile>]`, the dockerfile suffix cut to 59 characters so the tag stays within Docker's 128.
 - Dedup key: sha256 over `("context", context_sha256, dockerfile)`.
 - Build task name: `build-image:context:<sha256[:8]>`.
 - No `GIT_*` build-args.
@@ -135,10 +134,10 @@ Whether `ImageContext` is a new class or fields on `ImageBuild` is the builder's
 
 ## Storage
 
-- Path: `<AAICLICK_BUILD_CONTEXT_DIR>/<sha256>.tar`, written to a temp name and renamed. An existing file is not rewritten.
+- Path: `<AAICLICK_BUILD_CONTEXT_DIR>/<sha256>.tar`, written to a temp name and renamed. An existing file is not rewritten, but its mtime is refreshed, so cleanup counts age from the last upload.
 - The directory is its own setting, shared by the server (writes), the worker (reads) and the background worker (cleanup). Task containers never see it.
 - Helm: with `cache.enabled`, the chart mounts the cache volume into all three and sets the variable to `<cache.mountPath>/build-contexts`.
-- Compose: a named volume `build_contexts` mounted into `server`, `worker` and `background`, with the variable preset, so `--context` works out of the box.
+- Compose: a named volume `build_contexts` mounted into `server`, `worker` and `background`, with the variable preset, so `--context` works out of the box. The image creates the directory owned by uid 1000: a fresh named volume copies that ownership, and the server (the writer) does not run as root.
 - Size cap: `AAICLICK_BUILD_CONTEXT_MAX_BYTES`, default 512 MiB, enforced while streaming.
 - Variable unset: `--context` fails at submit with a message naming `AAICLICK_BUILD_CONTEXT_DIR` (and `cache.enabled` for the chart).
 - REST: an upload endpoint behind the same auth scope as register-job returns the hash; register and run requests then carry the `ImageContext`.
@@ -183,5 +182,7 @@ The deployment guide's Compose section gains this command, and `_compose-e2e-reu
 - Whether an Alembic migration is needed (image sources are JSON; use `generate-migration` if a column changes).
 
 # Open
+
+- The cache probe (`docker buildx imagetools inspect`, run in the worker) may speak HTTPS to a plain-HTTP registry and always miss. Part 1's plan verifies it; the cache-hit goal depends on the answer.
 
 - Rootless buildkitd needs nested user namespaces: fine on GitHub runners, unchecked elsewhere.
