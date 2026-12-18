@@ -29,6 +29,8 @@ How uncommitted local code gets into a job's image:
 | Upload a context tar        | No host Docker; a new image source, shared volume, size cap, cleanup, upload endpoint, tar hashing     | No     |
 | Commit and `--build` (git)  | Already works; the commit must be pushed and the cluster must reach the remote                         | Kept   |
 
+**Why:** uncommitted code reaches the cluster as an image built on the host and pushed, not as an uploaded build context. An upload needs a new image source, a volume shared by server and worker, a size cap, cleanup, an upload endpoint and reproducible tar hashing, all to avoid two `docker` commands on a machine that already has the code.
+
 # Chart
 
 `devDependencies.registry` deploys `registry:2` (Deployment + NodePort Service `aaiclick-registry`), ephemeral, off by default.

@@ -60,7 +60,7 @@ In `docs/user_guide/deployment.md`, directly after the "`build` sources need bui
 5. The long form: the same setup with `env.registry`, `buildkit.insecureRegistries`, `buildkit.networkPolicy.extraEgress` written out (the spec's long-form block), for a registry the chart does not deploy.
 6. Two ways to get an image, each then `run-job` through `kubectl exec`:
    - from git, no host Docker: `register-job --build --git-remote ...`;
-   - built on the host: `docker build -t localhost:30500/myjob:dev . && docker push localhost:30500/myjob:dev`, then `register-job --image aaiclick-registry:5000/myjob:dev`. Say that this replaces `docker save | k3s ctr images import`, and that a re-pushed tag needs a new tag name or `imagePullPolicy` to be picked up (check what the kubernetes runner sets before writing that sentence).
+   - built on the host: `docker build -t localhost:30500/myjob:dev . && docker push localhost:30500/myjob:dev`, then `register-job --image aaiclick-registry:5000/myjob:dev`. Follow it with the spec's `**Why:**` paragraph (host build and push, not an uploaded build context), since the spec is deleted once this lands. Say that this replaces `docker save | k3s ctr images import`, and that a re-pushed tag needs a new tag name or `imagePullPolicy` to be picked up (check what the kubernetes runner sets before writing that sentence).
 7. One line: multi-node uses the same NodePort and mirror on every node; evaluation only, use a real registry in production.
 
 Add a row to the Configure table: `devDependencies.registry.enabled`, `.image`, `.nodePort` — "In-chart dev registry for `--build`; fills `env.registry` when empty".
