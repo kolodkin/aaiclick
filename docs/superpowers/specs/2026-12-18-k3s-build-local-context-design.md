@@ -102,6 +102,8 @@ Then `register-job --build` from git, and `register-job --build --context` from 
 
 `_helm-e2e-reusable.yaml` writes the mirror before k3s starts, installs with the values above (a `helm template` check covers the explicit-override form), then registers and runs a git-source `--build` job and checks it ran as a Pod.
 
+The compose e2e (`test_e2e/compose/`) gains the same git-source `--build` round trip against the stack's own `registry` and `buildkitd`, which no test exercises today; the job must run as a container from the built image.
+
 # Part 2 — local-context builds
 
 ## CLI
