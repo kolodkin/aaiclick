@@ -17,12 +17,11 @@ aaiclick run-job eurosat_scenes --progress
 
 | Kind      | Item                                                                                              |
 |-----------|---------------------------------------------------------------------------------------------------|
-| Goal      | The chart can deploy a dev registry; every related value stays an explicit, separate setting      |
+| Goal      | One flag deploys a dev registry and wires it up; every related value is also settable on its own  |
 | Goal      | A documented "proposed dev setup for local k3s": values, `registries.yaml`, both build sources    |
 | Goal      | A second build source: a context tar uploaded at submit time                                      |
 | Goal      | An unchanged context is a cache hit: no rebuild                                                   |
 | Goal      | Helm e2e covers git build, context build and the cache hit                                        |
-| Non-goal  | One flag that wires registry, `env.registry`, `insecureRegistries` and egress together            |
 | Non-goal  | Registry image garbage collection (documented as a dev-registry limit)                            |
 | Non-goal  | Local contexts for child tasks (shell/jvm stay git-only, `AAICLICK_CHILD_BUILD_REMOTES`)          |
 | Non-goal  | A production registry: the docs say to use a real one                                             |
@@ -44,7 +43,7 @@ Ships first, as its own PR.
 
 ## Chart
 
-`devDependencies.registry` deploys `registry:2` (Deployment + NodePort Service `aaiclick-registry`), ephemeral, off by default. It sets nothing else.
+`devDependencies.registry` deploys `registry:2` (Deployment + NodePort Service `aaiclick-registry`), ephemeral, off by default.
 
 | Value                                  | Default      | Purpose                              |
 |----------------------------------------|--------------|--------------------------------------|
@@ -53,7 +52,15 @@ Ships first, as its own PR.
 | `devDependencies.registry.port`        | `5000`       | Service port                         |
 | `devDependencies.registry.nodePort`    | `30500`      | Port the node's containerd pulls on  |
 
-`env.registry`, `buildkit.insecureRegistries` and `buildkit.networkPolicy.extraEgress` already exist and stay user-set.
+Enabling it also fills in the related settings, each of which an explicit value overrides or extends:
+
+| Setting                                | With the flag on                                           | Set it yourself                         |
+|----------------------------------------|------------------------------------------------------------|-----------------------------------------|
+| `env.registry`                         | Empty defaults to `aaiclick-registry:<port>`               | A non-empty value wins                  |
+| `buildkit.insecureRegistries`          | The dev registry is appended                               | Your entries are kept                   |
+| `buildkit.networkPolicy.extraEgress`   | A rule to the registry Pod is appended                     | Your rules are kept                     |
+
+With the flag off the chart behaves as today, so the three values alone wire up a registry you deploy yourself.
 
 ## One image reference for both sides
 
@@ -70,26 +77,16 @@ The reference is `aaiclick-registry:5000/aaiclick-job:<tag>`:
 
 ```yaml
 # values-k3s-dev.yaml
-env:
-  registry: aaiclick-registry:5000
 cache:
   enabled: true
   accessModes: [ReadWriteOnce]
-buildkit:
-  insecureRegistries: ["aaiclick-registry:5000"]
-  networkPolicy:
-    extraEgress:
-      - to:
-          - podSelector:
-              matchLabels:
-                app: aaiclick-registry
-        ports:
-          - port: 5000
 devDependencies:
   enabled: true
   registry:
     enabled: true
 ```
+
+The recipe also shows the long form: the same setup with `env.registry`, `buildkit.insecureRegistries` and `buildkit.networkPolicy.extraEgress` written out, for a registry the chart does not deploy.
 
 ```yaml
 # /etc/rancher/k3s/registries.yaml — restart k3s after writing
@@ -103,7 +100,7 @@ Then `register-job --build` from git, and `register-job --build --context` from 
 
 ## CI
 
-`_helm-e2e-reusable.yaml` writes the mirror before k3s starts, installs with the values above, then registers and runs a git-source `--build` job and checks it ran as a Pod.
+`_helm-e2e-reusable.yaml` writes the mirror before k3s starts, installs with the values above (a `helm template` check covers the explicit-override form), then registers and runs a git-source `--build` job and checks it ran as a Pod.
 
 # Part 2 — local-context builds
 
