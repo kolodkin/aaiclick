@@ -5,6 +5,9 @@ Wire contract for objects, queries and dashboards: `aaiclick/internal_api/object
 
 # Verbs
 
+<!-- req: verbs -->
+Every REST route, MCP tool and CLI command of the subject has one row.
+
 ## Objects
 
 | CLI                  | Internal API             | REST (under `/api/v0`)   | MCP tool        | UI view                                     |

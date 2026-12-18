@@ -5,6 +5,9 @@ Wire contract for jobs and registered jobs: `aaiclick/internal_api/jobs.py` and 
 
 # Verbs
 
+<!-- req: verbs -->
+Every REST route, MCP tool and CLI command of the subject has one row.
+
 ## Jobs
 
 | CLI                | Internal API           | REST (under `/api/v0`)    | MCP tool     | UI view                          |

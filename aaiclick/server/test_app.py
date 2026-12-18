@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
+from pathlib import Path
 from unittest.mock import Mock
 
 import httpx
@@ -29,6 +30,8 @@ _PUBLIC_MUTATIONS = {
     f"{API_PREFIX}/auth/logout",
     f"{API_PREFIX}/auth/password-reset",
 }
+# Belong to no subject: documented in docs/architecture/contracts.md.
+_SHARED_ROUTES = {"/health", f"{API_PREFIX}/events"}
 # POST bodies that only read — a read token may call them.
 _POST_READS = {
     f"{API_PREFIX}/viewer/query",
@@ -64,6 +67,18 @@ def test_every_mutating_route_names_its_scope_guard():
             continue
         guards = set(_dependency_calls(r.dependant)) & {require_write, require_admin, require_session}
         assert guards, f"{sorted(r.methods)} {r.path} declares no scope guard"
+
+
+# req: architecture/api/auth/verbs, architecture/api/jobs/verbs, architecture/api/objects/verbs, architecture/api/sandbox/verbs, architecture/api/tasks/verbs, architecture/api/workers/verbs
+def test_every_resource_route_is_on_a_subject_page():
+    pages = "".join(p.read_text() for p in (Path(__file__).resolve().parents[2] / "docs/architecture/api").glob("*.md"))
+    rows = {
+        f"{method} {r.path.removeprefix(API_PREFIX)}"
+        for r in app.routes
+        if isinstance(r, APIRoute) and r.path not in _SHARED_ROUTES
+        for method in r.methods
+    }
+    assert {row for row in rows if f"`{row}`" not in pages} == set()
 
 
 # req: architecture/topology/server-layers

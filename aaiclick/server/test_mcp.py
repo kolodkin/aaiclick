@@ -106,6 +106,12 @@ def test_user_guide_lists_every_tool():
     assert {name for name in EXPECTED_TOOLS if f"`{name}`" not in page} == set()
 
 
+# req: architecture/api/auth/verbs, architecture/api/jobs/verbs, architecture/api/lineage/verbs, architecture/api/objects/verbs, architecture/api/tasks/verbs, architecture/api/workers/verbs
+def test_subject_pages_list_every_tool():
+    pages = "".join(p.read_text() for p in (Path(__file__).resolve().parents[2] / "docs/architecture/api").glob("*.md"))
+    assert {name for name in EXPECTED_TOOLS if f"| `{name}`" not in pages} == set()
+
+
 async def test_no_blocking_job_waiter_is_exposed(mcp_client):
     """Status is a question an agent asks and re-asks on its own schedule,
     never a tool it blocks inside. Catches a waiter added under any name."""
