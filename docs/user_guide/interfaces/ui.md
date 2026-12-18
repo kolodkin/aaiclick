@@ -145,3 +145,19 @@ In distributed mode the header shows the signed-in user (opens `@account`)
 and a sign-out control. Admin-only actions (run, cancel, register, enable / disable) are shown to
 viewers and members **disabled with a tooltip**, not hidden. Account
 and admin views: [Access](../access.md#account-pages).
+
+# Reference
+
+The UI calls the [REST API](api.md). Wire contract per subject:
+[Jobs][api-jobs], [Tasks][api-tasks], [Objects][api-objects],
+[Workers][api-workers], [Auth][api-auth], [Audit][api-audit],
+[Sandbox][api-sandbox], [Lineage][api-lineage].
+
+[api-jobs]: https://github.com/kolodkin/aaiclick/blob/main/docs/architecture/api/jobs.md
+[api-tasks]: https://github.com/kolodkin/aaiclick/blob/main/docs/architecture/api/tasks.md
+[api-objects]: https://github.com/kolodkin/aaiclick/blob/main/docs/architecture/api/objects.md
+[api-lineage]: https://github.com/kolodkin/aaiclick/blob/main/docs/architecture/api/lineage.md
+[api-workers]: https://github.com/kolodkin/aaiclick/blob/main/docs/architecture/api/workers.md
+[api-auth]: https://github.com/kolodkin/aaiclick/blob/main/docs/architecture/api/auth.md
+[api-audit]: https://github.com/kolodkin/aaiclick/blob/main/docs/architecture/api/audit.md
+[api-sandbox]: https://github.com/kolodkin/aaiclick/blob/main/docs/architecture/api/sandbox.md

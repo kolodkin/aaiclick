@@ -40,17 +40,26 @@ what the caller's token allows. The server's `aaiclick` skill (resource
 `skill://aaiclick/SKILL.md`, named in the server instructions) tells the agent
 how to use them.
 
-| Area       | `read`                                                              | `write`                              | `admin`                                                                                |
-|------------|---------------------------------------------------------------------|--------------------------------------|----------------------------------------------------------------------------------------|
-| Jobs       | `list_jobs`, `get_job`, `job_stats`, `list_registered_jobs`         |                                      | `run_job`, `cancel_job`, `register_job`, `enable_job`, `disable_job`, `unregister_job` |
-| Tasks      | `list_tasks`, `get_task`, `get_task_logs`                           |                                      | `clear_task`                                                                           |
-| Workers    | `list_execution_workers`                                            |                                      |                                                                                        |
-| Objects    | `list_objects`, `get_object`, `query_object`                        |                                      | `delete_object`, `purge_objects`                                                       |
-| Dashboards | `list_dashboards`, `get_dashboard`, `run_dashboard`, `run_queries`  | `save_dashboard`, `delete_dashboard` |                                                                                        |
-| Lineage    | `lineage_graph`, `lineage_nodes`, `lineage_schema`, `lineage_query` |                                      |                                                                                        |
-| Admin      |                                                                     |                                      | `setup`, `migrate`                                                                     |
+| Area                      | `read`                                                              | `write`                              | `admin`                                                                                |
+|---------------------------|---------------------------------------------------------------------|--------------------------------------|----------------------------------------------------------------------------------------|
+| [Jobs][api-jobs]          | `list_jobs`, `get_job`, `job_stats`, `list_registered_jobs`         |                                      | `run_job`, `cancel_job`, `register_job`, `enable_job`, `disable_job`, `unregister_job` |
+| [Tasks][api-tasks]        | `list_tasks`, `get_task`, `get_task_logs`                           |                                      | `clear_task`                                                                           |
+| [Workers][api-workers]    | `list_execution_workers`                                            |                                      |                                                                                        |
+| [Objects][api-objects]    | `list_objects`, `get_object`, `query_object`                        |                                      | `delete_object`, `purge_objects`                                                       |
+| [Dashboards][api-objects] | `list_dashboards`, `get_dashboard`, `run_dashboard`, `run_queries`  | `save_dashboard`, `delete_dashboard` |                                                                                        |
+| [Lineage][api-lineage]    | `lineage_graph`, `lineage_nodes`, `lineage_schema`, `lineage_query` |                                      |                                                                                        |
+| [Admin][api-auth]         |                                                                     |                                      | `setup`, `migrate`                                                                     |
 
 What each area does: [Running Jobs](../orchestration/running_jobs.md),
 [Managing Jobs](../orchestration/managing_jobs.md),
 [Persistent Objects](../persistent_objects.md),
 [Queries and Dashboards](../dashboards.md), [Lineage](../lineage.md).
+
+Each area links to its wire contract.
+
+[api-jobs]: https://github.com/kolodkin/aaiclick/blob/main/docs/architecture/api/jobs.md
+[api-tasks]: https://github.com/kolodkin/aaiclick/blob/main/docs/architecture/api/tasks.md
+[api-workers]: https://github.com/kolodkin/aaiclick/blob/main/docs/architecture/api/workers.md
+[api-objects]: https://github.com/kolodkin/aaiclick/blob/main/docs/architecture/api/objects.md
+[api-lineage]: https://github.com/kolodkin/aaiclick/blob/main/docs/architecture/api/lineage.md
+[api-auth]: https://github.com/kolodkin/aaiclick/blob/main/docs/architecture/api/auth.md
