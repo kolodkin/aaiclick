@@ -13,7 +13,7 @@ Wire contract for execution workers: `aaiclick/internal_api/execution_workers.py
 | `background start`           | —                                | —                        | —                        | —       |
 | `local start`                | —                                | —                        | —                        | —       |
 
-- `execution-worker start`, `background start` and `local start` are blocking CLI loops, not internal API calls. `local start` runs the server and both workers in one process.
+- `execution-worker start`, `background start` and `local start` are blocking CLI loops, not internal API calls.
 
 # Worker lifecycle — CLI only
 

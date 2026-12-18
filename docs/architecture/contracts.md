@@ -73,7 +73,7 @@ async def list_jobs(filter: JobListFilter = JobListFilter()) -> Page[JobView]: .
 
 ## Subjects
 
-Each subject's verbs, by surface, with its view models and errors:
+Each subject's verbs, by surface:
 
 | Page                      | Covers                                                                 |
 |---------------------------|------------------------------------------------------------------------|
@@ -128,8 +128,7 @@ async def list_jobs(filter: JobListFilter = Depends()) -> Page[JobView]:
 | `Unauthorized`               | 401  |
 | `Forbidden`                  | 403  |
 
-- **OpenAPI** — derived from the view models; served at `/api/v0/openapi.json` with Swagger UI at `/api/v0/docs`.
-- **Logs** — `GET /tasks/{id}/logs` returns a `TaskLogsView` whose `lines` carry `stream` (`stdout`/`stderr`) and `text`, read from the host-independent ClickHouse `task_logs` stream. `?tail=N` keeps the last N lines; `?attempt=N` (1-based, default latest, 404 if out of range) picks the run; `attempts` lists every run with its status.
+- **OpenAPI** — derived from the view models; where it is served: [REST API — OpenAPI](../user_guide/interfaces/api.md#openapi).
 
 ## Live updates — `GET /api/v0/events`
 

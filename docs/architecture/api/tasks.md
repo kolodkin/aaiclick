@@ -13,7 +13,8 @@ Wire contract for tasks and their logs: `aaiclick/internal_api/tasks.py` and `ta
 | —                    | `clear_task(task_id)`                   | `POST /tasks/{task_id}/clear` | `clear_task`    | —               |
 
 - The `@job` tasks table reads `JobDetail.tasks` from `GET /jobs/{ref}`, not `GET /tasks`.
-- `task_values` has no verb of its own. With a job scope and `kind` set to `value`, `ref` or `all`, `list_objects` adds a task's inputs and results as rows (`list_task_values`); `query_object` reads one by its address (`read_task_value`). See [Objects](objects.md).
+- `GET /tasks/{task_id}/logs` returns a `TaskLogsView` whose `lines` carry `stream` (`stdout`/`stderr`) and `text`, read from the host-independent ClickHouse `task_logs` stream. `?tail=N` keeps the last N lines; `?attempt=N` (1-based, default latest, 404 if out of range) picks the run; `attempts` lists every run with its status.
+- `task_values` has no verb of its own; the [Objects](objects.md) verbs reach it: [Viewer — Task Values](../../designs/viewer.md#task-values).
 
 # See Also
 

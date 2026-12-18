@@ -18,8 +18,8 @@ List routes return a page of `items` with the `total`. Most take `limit` and
 
 # Authentication
 
-Local mode needs no credential. In distributed mode send an
-[API token](../access.md#api-tokens) or a session access token:
+In distributed mode send an [API token](../access.md#api-tokens) or a session
+access token; local mode has [no login](../access.md):
 
 ```bash
 curl -H "Authorization: Bearer $AAICLICK_TOKEN" https://aaiclick.example.com/api/v0/jobs
@@ -27,8 +27,7 @@ curl -H "Authorization: Bearer $AAICLICK_TOKEN" https://aaiclick.example.com/api
 
 # Versioning
 
-`v0` in the path is the contract version. A breaking change to a route bumps
-it; the [contracts page][contracts] has the rule.
+`v0` in the path is the [contract version][contracts].
 
 # Errors
 
