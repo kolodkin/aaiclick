@@ -43,13 +43,14 @@
 - Modify: `deploy/helm/aaiclick/templates/buildkitd.yaml:14-18,112-114`
 - Modify: `deploy/helm/check.sh`
 - Modify: `docs/user_guide/deployment.md` (values table near line 208; warning near line 371)
+- Modify: `docs/contributor/testing.md` ("Deployment tests")
 
 **Interfaces:**
 - Produces: helper `aaiclick.devRegistry` → `aaiclick-registry:5000` or empty; helper `aaiclick.registry` → `env.registry`, else `aaiclick.devRegistry`. Both take the root context and read `.Values.devDependencies.registry | default dict`.
 
 - [ ] **Step 1: Write the doc statement**
 
-In `docs/user_guide/deployment.md`, directly after the "`build` sources need buildkitd and a registry" warning, add a section "Proposed dev setup for local k3s". No `req:` marker: its proof is `check.sh` and the helm e2e, neither of which is a pytest test that can name one. Content, in this order:
+In `docs/user_guide/deployment.md`, directly after the "`build` sources need buildkitd and a registry" warning, add a section "Proposed dev setup for local k3s". No `req:` marker: `docs/contributor/testing.md` ("Deployment tests") keeps chart statements out of pytest, and the checker fails a marker no test tags. Its proof is `check.sh` and the helm e2e; add the registry renders and the git-build round trip to that page's `check.sh` and helm e2e bullets. Content, in this order:
 
 1. One sentence: `devDependencies.registry.enabled` deploys an ephemeral `registry:2`, points `env.registry` at it when empty, and adds it to buildkitd's plain-HTTP registries and egress rules.
 2. The short values file from the spec (`devDependencies.enabled` + `devDependencies.registry.enabled`).
@@ -96,7 +97,7 @@ Expected: no `FAIL` line, exit 0; vmodel PASS.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add deploy/helm docs/user_guide/deployment.md
+git add deploy/helm docs/user_guide/deployment.md docs/contributor/testing.md
 git commit -m "Helm: optional dev registry that wires --build on k3s"
 ```
 
@@ -153,6 +154,7 @@ git commit -m "Helm e2e: git-source --build round trip on the dev registry"
 - Modify: `test_e2e/compose/test_stack_e2e.py`
 - Modify: `.github/workflows/_compose-e2e-reusable.yaml`
 - Modify: `docs/user_guide/deployment.md` (Compose section, near the `worker.AAICLICK_REGISTRY` table row)
+- Modify: `docs/contributor/testing.md` ("Deployment tests": the `test_e2e/compose/` bullet gains the git-build round trip)
 
 **Interfaces:**
 - Consumes: `test_e2e/fixtures/build/Dockerfile` (Task 2); `GITHUB_REPOSITORY` and `GITHUB_SHA`, which Actions exports to every step.
@@ -204,7 +206,7 @@ If Docker works in the container, run the stack from `deploy/compose` and the te
 - [ ] **Step 5: Commit**
 
 ```bash
-git add test_e2e/compose .github/workflows/_compose-e2e-reusable.yaml docs/user_guide/deployment.md
+git add test_e2e/compose .github/workflows/_compose-e2e-reusable.yaml docs/user_guide/deployment.md docs/contributor/testing.md
 git commit -m "Compose e2e: git-source --build round trip"
 ```
 
