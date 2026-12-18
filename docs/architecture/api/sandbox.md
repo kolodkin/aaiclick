@@ -1,7 +1,7 @@
 Sandbox
 ---
 
-Wire contract for sandbox submissions: `aaiclick/internal_api/sandbox.py`. REST and UI only.
+Wire contract for sandbox submissions. REST and UI only.
 
 # Verbs
 
