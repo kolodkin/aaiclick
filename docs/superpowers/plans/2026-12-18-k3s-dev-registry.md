@@ -26,7 +26,7 @@
 - `helm upgrade --reuse-values` from a release without the `devDependencies.registry` key: must render, not nil-pointer. Test in Task 1.
 - Flag on with a user `env.registry`: worker pushes to the user's registry, not the dev one. Test in Task 1.
 - Flag on with user `insecureRegistries` / `extraEgress`: both the user's and the dev entries render. Test in Task 1.
-- The worker's cache probe (`docker buildx imagetools inspect`) against a plain-HTTP registry: if it speaks HTTPS it always misses and every run rebuilds. Verified in Task 2, Step 3.
+- The worker's cache probe (`docker buildx imagetools inspect`) against a plain-HTTP registry: if it speaks HTTPS it always misses and every run rebuilds. Checked by the helm e2e itself (Task 2).
 - No `registries.yaml` on the node: the Pod sits in `ImagePullBackOff`. Docs warning in Task 1 (not testable in render).
 - `nodePort` changed from 30500: the docs recipe must say the mirror endpoint follows it. Docs line in Task 1.
 
@@ -51,10 +51,10 @@
 In `docs/user_guide/deployment.md`, directly after the "`build` sources need buildkitd and a registry" warning, add a section "Proposed dev setup for local k3s". No `req:` marker: its proof is `check.sh` and the helm e2e, neither of which is a pytest test that can name one. Content, in this order:
 
 1. One sentence: `devDependencies.registry.enabled` deploys an ephemeral `registry:2`, points `env.registry` at it when empty, and adds it to buildkitd's plain-HTTP registries and egress rules.
-2. The short values file from the spec (`cache` + `devDependencies.enabled` + `devDependencies.registry.enabled`).
+2. The short values file from the spec (`devDependencies.enabled` + `devDependencies.registry.enabled`).
 3. The `registries.yaml` block from the spec, with: restart k3s after writing it; the endpoint port is `devDependencies.registry.nodePort`.
 4. A `!!! warning` titled "Without the mirror, task Pods stay in `ImagePullBackOff`": the node's containerd cannot resolve the Service name.
-5. The long form: the same setup with `env.registry`, `buildkit.insecureRegistries`, `buildkit.networkPolicy.extraEgress` written out (spec's first values draft), for a registry the chart does not deploy.
+5. The long form: the same setup with `env.registry`, `buildkit.insecureRegistries`, `buildkit.networkPolicy.extraEgress` written out (the spec's long-form block), for a registry the chart does not deploy.
 6. `register-job --build --git-remote ...` then `run-job` through `kubectl exec`.
 7. One line: multi-node uses the same NodePort and mirror on every node; evaluation only, use a real registry in production.
 
@@ -73,7 +73,7 @@ Append to `deploy/helm/check.sh`, using its `render` / `has` / `lacks` helpers. 
 
 - [ ] **Step 3: Run to verify they fail**
 
-Helm is not installed in the cloud container. Try `curl -fsSL https://get.helm.sh/helm-v3.16.4-linux-amd64.tar.gz | tar -xz -C <scratchpad>` and put it on `PATH`; if the host is blocked, say so and rely on CI.
+Helm is not on `PATH` in the cloud container. `claudeai/setup_k3s.sh` installs the CI-pinned helm into `.cache/k3s` (and starts k3s); use that binary. If the download is blocked, say so and rely on CI.
 
 Run: `bash deploy/helm/check.sh`
 Expected: `FAIL [registryOn]: missing: name: aaiclick-registry`.
@@ -82,9 +82,9 @@ Expected: `FAIL [registryOn]: missing: name: aaiclick-registry`.
 
 - `values.yaml`: `devDependencies.registry` block with the three defaults and a comment: evaluation only, no persistence, needs the k3s mirror (point at the docs section).
 - `_helpers.tpl`: `aaiclick.devRegistry` and `aaiclick.registry` as in Interfaces, with the `default dict` guard and a comment mirroring `aaiclick.githubAppId`'s.
-- `templates/registry.yaml`: Deployment (one replica, `containerPort: 5000`) and NodePort Service (`port: 5000`, `targetPort: 5000`), gated on the flag. Follow `templates/postgres.yaml` for shape.
+- `templates/registry.yaml`: copy `test_e2e/kubernetes/chart/templates/registry.yaml` (same names, port 5000, NodePort Service, `/v2/` readinessProbe — the probe is what makes `helm install --wait` wait for the registry), gate it on the flag and read `.Values.devDependencies.registry.image` / `.nodePort`.
 - `worker.yaml`: `AAICLICK_REGISTRY` from `include "aaiclick.registry" .`, emitted when non-empty.
-- `buildkitd.yaml`: the toml `range` runs over `insecureRegistries` plus `aaiclick.devRegistry` when non-empty (use `uniq`, so a user who lists it too gets one entry); the NetworkPolicy appends an egress rule to `podSelector app: aaiclick-registry`, port 5000, after the user's `extraEgress`.
+- `buildkitd.yaml`: the toml `range` runs over `insecureRegistries` plus `aaiclick.devRegistry` when non-empty; the NetworkPolicy appends an egress rule to `podSelector app: aaiclick-registry`, port 5000, after the user's `extraEgress`.
 
 - [ ] **Step 5: Run to verify they pass**
 
@@ -103,47 +103,43 @@ git commit -m "Helm: optional dev registry that wires --build on k3s"
 ### Task 2: Helm e2e — git-source `--build` round trip
 
 **Files:**
-- Create: `test_e2e/fixtures/helm_build/Dockerfile`
+- Create: `test_e2e/fixtures/build/Dockerfile`
 - Modify: `.github/workflows/_helm-e2e-reusable.yaml`
 
 **Interfaces:**
 - Consumes: Task 1's flag; mirror name `aaiclick-registry:5000`, NodePort `30500`.
+- Produces: `test_e2e/fixtures/build/Dockerfile`, reused by Task 3.
 
 - [ ] **Step 1: Add the fixture Dockerfile**
 
 ```dockerfile
-# Built by the helm e2e from a git source. The base is the rc image CI pushed
-# into the chart's dev registry: buildkitd has no GHCR credentials.
-FROM aaiclick-registry:5000/aaiclick-base:e2e
+# Built from a git source by the helm and compose e2e. A shell-entry task
+# needs only python in the image (test_e2e/runner_flow.py runs them on the same base).
+FROM python:3.12
 ```
 
 - [ ] **Step 2: Edit the workflow**
 
 1. Before "Install k3s and Helm": a step writing `/etc/rancher/k3s/registries.yaml` (`sudo mkdir -p /etc/rancher/k3s` first) with the mirror from the spec.
 2. "Install chart": add `--set devDependencies.registry.enabled=true`.
-3. New step "Push base image to the dev registry": `docker tag ghcr.io/kolodkin/aaiclick:<image_tag> localhost:30500/aaiclick-base:e2e && docker push localhost:30500/aaiclick-base:e2e` (Docker treats `localhost` as an insecure registry).
-4. Move the `run_shell_job` function's polling into a reusable shell function at the top of a new step "Smoke: git-source build runs as a Pod":
-   - `register-job shell.placeholder --name helm-build --build --git-remote https://github.com/${{ github.repository }}.git --dockerfile test_e2e/fixtures/helm_build/Dockerfile`
-   - `run-job helm-build --git-sha ${{ github.sha }} --entry-type shell --command "python -c 'print(42)'"`
-   - poll to `COMPLETED` (10-minute budget: the build is in the path).
-   - Assert the image was pushed: `curl -fsS http://localhost:30500/v2/aaiclick-job/tags/list` contains `${{ github.sha }}` as a substring (the tag is `<sha>-<sanitised dockerfile path>`).
-5. Update the header comment: the workflow now also proves a git-source `--build`.
+3. New step "Smoke: git-source build runs from the dev registry":
+   - `register-job shell.placeholder --name helm-build --build --git-remote https://github.com/${{ github.repository }}.git --dockerfile test_e2e/fixtures/build/Dockerfile`
+   - `run-job helm-build --git-sha ${{ github.sha }} --entry-type shell --command "python -c 'print(42)'" --progress --timeout 600` — `--progress` blocks and exits non-zero unless the job completes, so no poll loop.
+   - The image was pushed: `curl -fsS http://localhost:30500/v2/aaiclick-job/tags/list` contains `${{ github.sha }}` as a substring (the tag is `<sha>-<sanitised dockerfile path>`).
+   - The worker's cache probe reaches the plain-HTTP registry: `kubectl exec deploy/aaiclick-worker -- docker buildx imagetools inspect aaiclick-registry:5000/aaiclick-job:<that tag>` exits 0. A failure here means every run rebuilds; the fix belongs in `docker_build._registry_has_image` and is a design change to report, not to patch in this step.
+4. Update the header comment: the workflow now also proves a git-source `--build`.
+
+Check the worker Deployment's name in `templates/worker.yaml` before writing the exec.
 
 - [ ] **Step 3: Verify**
 
-Run: `python -c "import yaml,sys; yaml.safe_load(open('.github/workflows/_helm-e2e-reusable.yaml'))"`
-Expected: no error. The workflow itself only runs from `publish.yaml` at release; say so in the hand-off and do not claim it green.
-
-- [ ] **Step 3: Verify the cache probe speaks plain HTTP**
-
-If Docker runs in the container: start `registry:2` on a non-loopback name (a user-defined network, container name `reg`), push any image, then from a second container on that network with the docker CLI run `docker buildx imagetools inspect reg:5000/<image>` with a remote builder as `_require_builder` creates it.
-Expected: exit 0. If it fails with "server gave HTTP response to HTTPS client", the probe always misses on the dev registry: stop and report — the fix (registry config for the worker's buildx, or probing `/v2/<name>/manifests/<tag>` directly) is a design change to `docker_build._registry_has_image`, not part of this plan.
-If Docker does not run here: add a second `run-job helm-build` to the workflow step and assert the tag list still has exactly one `aaiclick-job` tag and the second job completes; note in the hand-off that the probe is unverified.
+Run: `python -c "import yaml; yaml.safe_load(open('.github/workflows/_helm-e2e-reusable.yaml'))"`
+Expected: no error. Then try the real thing: `claudeai/setup_k3s.sh` starts k3s in the cloud container — write the mirror, install the chart with the flag on and run the step's commands by hand. If k3s or rootless buildkitd does not come up there, say so; the workflow itself only runs from `publish.yaml` at release, so do not claim it green.
 
 - [ ] **Step 4: Commit**
 
 ```bash
-git add test_e2e/fixtures/helm_build .github/workflows/_helm-e2e-reusable.yaml
+git add test_e2e/fixtures/build .github/workflows/_helm-e2e-reusable.yaml
 git commit -m "Helm e2e: git-source --build round trip on the dev registry"
 ```
 
@@ -152,63 +148,61 @@ git commit -m "Helm e2e: git-source --build round trip on the dev registry"
 ### Task 3: Compose e2e — git-source `--build` round trip
 
 **Files:**
-- Create: `test_e2e/fixtures/compose_build/Dockerfile`
 - Modify: `test_e2e/compose/test_stack_e2e.py`
-- Modify: `test_e2e/compose/conftest.py`
 - Modify: `.github/workflows/_compose-e2e-reusable.yaml`
 - Modify: `docs/user_guide/deployment.md` (Compose section, near the `worker.AAICLICK_REGISTRY` table row)
 
 **Interfaces:**
-- Consumes: env `AAICLICK_E2E_GIT_REMOTE`, `AAICLICK_E2E_GIT_SHA` set by the workflow.
-- Produces: fixture `git_source -> tuple[str, str]` (remote, sha), skipping when either is unset; doc req ID `user_guide/deployment/compose-git-build`.
+- Consumes: `test_e2e/fixtures/build/Dockerfile` (Task 2); `GITHUB_REPOSITORY` and `GITHUB_SHA`, which Actions exports to every step.
+- Produces: doc req ID `user_guide/deployment/compose-git-build`.
 
 - [ ] **Step 1: Write the doc statement**
 
 In the Compose section: `<!-- req: compose-git-build -->` and one sentence — the stack's `registry` and `buildkitd` build a `--build` job's image from its git source and the task runs as a container from that image — followed by the `register-job --build` / `run-job` commands through `docker compose exec -T server`. If the Compose section does not already say it, add: on Linux the host must resolve `host.docker.internal` (an `/etc/hosts` line to `127.0.0.1`).
 
-- [ ] **Step 2: Add the fixture Dockerfile**
+- [ ] **Step 2: Write the failing test**
 
-Same as Task 2's, with `FROM host.docker.internal:5000/aaiclick-base:e2e` (the stack's `AAICLICK_REGISTRY`).
-
-- [ ] **Step 3: Write the failing test**
-
-Extract the poll loop of `test_shell_job_round_trip` into `_wait_completed(compose_dir, name, timeout_s)` and reuse it in both tests. New test:
+Give `_compose_exec` a keyword `timeout: float = EXEC_TIMEOUT_S`. New test:
 
 ```python
 BUILD_TIMEOUT_S = 600
 
 
 # req: user_guide/deployment/compose-git-build
-def test_git_build_round_trip(compose_dir, git_source):
-    remote, sha = git_source
+@pytest.mark.skipif("GITHUB_SHA" not in os.environ, reason="needs a pushed commit to build")
+def test_git_build_round_trip(compose_dir):
+    remote = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}.git"
+    sha = os.environ["GITHUB_SHA"]
     aaiclick = ("python", "-m", "aaiclick")
     _compose_exec(
         compose_dir, "server", *aaiclick, "register-job", "shell.placeholder", "--name", "compose-build",
-        "--build", "--git-remote", remote, "--dockerfile", "test_e2e/fixtures/compose_build/Dockerfile",
+        "--build", "--git-remote", remote, "--dockerfile", "test_e2e/fixtures/build/Dockerfile",
     )
+    # --progress blocks and exits non-zero unless the job completes.
     _compose_exec(
         compose_dir, "server", *aaiclick, "run-job", "compose-build", "--git-sha", sha,
         "--entry-type", "shell", "--command", "python -c 'print(42)'",
+        "--progress", "--timeout", str(BUILD_TIMEOUT_S),
+        timeout=BUILD_TIMEOUT_S + EXEC_TIMEOUT_S,
     )
-    _wait_completed(compose_dir, "compose-build", BUILD_TIMEOUT_S)
     tags = json.loads(urllib.request.urlopen("http://localhost:5000/v2/aaiclick-job/tags/list", timeout=10).read())
     assert any(tag.startswith(sha) for tag in tags["tags"])
 ```
 
-- [ ] **Step 4: Edit the workflow**
+- [ ] **Step 3: Edit the workflow**
 
-Before "Start stack": `echo "127.0.0.1 host.docker.internal" | sudo tee -a /etc/hosts` — the host daemon pulls the built image by that name, and resolved to loopback it is also treated as plain HTTP (same step as `_docker-e2e-reusable.yaml`). After "Start stack": push the rc image as `localhost:5000/aaiclick-base:e2e`. In "Run compose e2e tests" `env`: `AAICLICK_E2E_GIT_REMOTE: https://github.com/${{ github.repository }}.git`, `AAICLICK_E2E_GIT_SHA: ${{ github.sha }}`.
+Before "Start stack": `echo "127.0.0.1 host.docker.internal" | sudo tee -a /etc/hosts` — the host daemon pulls the built image by that name, and resolved to loopback it is also treated as plain HTTP (same step as `_docker-e2e-reusable.yaml`).
 
-- [ ] **Step 5: Verify locally**
+- [ ] **Step 4: Verify locally**
 
 Run: `pytest test_e2e/compose -m compose_e2e -v` (stack not running here)
 Expected: all SKIPPED, collection clean. Then `pytest aaiclick/test_vmodel.py -v`: PASS.
-If Docker works in the container, run the stack from `deploy/compose` and the test for real; otherwise say it was not run.
+If Docker works in the container, run the stack from `deploy/compose` and the test for real with `GITHUB_REPOSITORY` and `GITHUB_SHA` set to a pushed commit; otherwise say it was not run.
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 5: Commit**
 
 ```bash
-git add test_e2e/fixtures/compose_build test_e2e/compose .github/workflows/_compose-e2e-reusable.yaml docs/user_guide/deployment.md
+git add test_e2e/compose .github/workflows/_compose-e2e-reusable.yaml docs/user_guide/deployment.md
 git commit -m "Compose e2e: git-source --build round trip"
 ```
 
@@ -216,6 +210,6 @@ git commit -m "Compose e2e: git-source --build round trip"
 
 ### Task 4: Finish
 
-- [ ] Run `ruff check . && ruff format --check .` and the full local suite the repo's CI runs for a docs + chart change (`bash deploy/helm/check.sh` where helm is available, `pytest aaiclick/test_vmodel.py aaiclick/test_cli.py`).
+- [ ] Run `ruff check . && ruff format --check .` and the full local suite the repo's CI runs for a docs + chart change (`bash deploy/helm/check.sh` where helm is available, `pytest aaiclick/test_vmodel.py`).
 - [ ] Push, then use the `check-pr` skill (CLAUDE.md).
 - [ ] Leave the spec in place (Part 2 still needs it); delete this plan file in the final commit.

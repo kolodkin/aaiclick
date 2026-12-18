@@ -76,16 +76,28 @@ The reference is `aaiclick-registry:5000/aaiclick-job:<tag>`:
 
 ```yaml
 # values-k3s-dev.yaml
-cache:
-  enabled: true
-  accessModes: [ReadWriteOnce]
 devDependencies:
   enabled: true
   registry:
     enabled: true
 ```
 
-The recipe also shows the long form: the same setup with `env.registry`, `buildkit.insecureRegistries` and `buildkit.networkPolicy.extraEgress` written out, for a registry the chart does not deploy.
+The long form, for a registry the chart does not deploy — the same wiring, set by hand:
+
+```yaml
+env:
+  registry: my-registry:5000
+buildkit:
+  insecureRegistries: ["my-registry:5000"]
+  networkPolicy:
+    extraEgress:
+      - to:
+          - podSelector:
+              matchLabels:
+                app: my-registry
+        ports:
+          - port: 5000
+```
 
 ```yaml
 # /etc/rancher/k3s/registries.yaml — restart k3s after writing
@@ -95,13 +107,13 @@ mirrors:
       - "http://127.0.0.1:30500"
 ```
 
-Then `register-job --build` from git, and `register-job --build --context` from a directory. Multi-node: the same NodePort and mirror on every node; fine for dev.
+Then `register-job --build` from git. Part 2 adds `cache.enabled` to the values and `register-job --build --context` to the recipe. Multi-node: the same NodePort and mirror on every node; fine for dev.
 
 ## CI
 
-`_helm-e2e-reusable.yaml` writes the mirror before k3s starts, installs with the values above (a `helm template` check covers the explicit-override form), then registers and runs a git-source `--build` job and checks it ran as a Pod.
+`_helm-e2e-reusable.yaml` writes the mirror before k3s starts, installs with the flag on, then registers and runs a git-source `--build` job to completion and checks the registry holds its tag and the worker's cache probe finds it. `deploy/helm/check.sh` covers the renders, the explicit-override form included.
 
-The compose e2e (`test_e2e/compose/`) gains the same git-source `--build` round trip against the stack's own `registry` and `buildkitd`, which no test exercises today; the job must run as a container from the built image.
+The compose e2e (`test_e2e/compose/`) gains the same git-source `--build` round trip against the stack's own `registry` and `buildkitd`, which no test exercises today: the job completes and the registry holds its tag.
 
 # Part 2 — local-context builds
 
@@ -134,14 +146,14 @@ Whether `ImageContext` is a new class or fields on `ImageBuild` is the builder's
 
 ## Storage
 
-- Path: `<AAICLICK_BUILD_CONTEXT_DIR>/<sha256>.tar`, written to a temp name and renamed. An existing file is not rewritten, but its mtime is refreshed, so cleanup counts age from the last upload.
-- The directory is its own setting, shared by the server (writes), the worker (reads) and the background worker (cleanup). Task containers never see it.
-- Helm: with `cache.enabled`, the chart mounts the cache volume into all three and sets the variable to `<cache.mountPath>/build-contexts`.
-- Compose: a named volume `build_contexts` mounted into `server`, `worker` and `background`, with the variable preset, so `--context` works out of the box. The image creates the directory owned by uid 1000: a fresh named volume copies that ownership, and the server (the writer) does not run as root.
+- Path: `<dir>/<sha256>.tar`, written to a temp name and renamed. An existing file is not rewritten, but its mtime is refreshed, so cleanup counts age from the last upload.
+- `<dir>` is `AAICLICK_BUILD_CONTEXT_DIR`, defaulting to `build-contexts` under the cache root (`orchestration/cache.py`). Local mode needs no setting.
+- The server writes it and the worker reads and cleans it, so the two must share it. Task containers never see it.
+- Helm: with `cache.enabled`, the chart mounts the cache volume into the server as well as the worker; the default path applies.
+- Compose: a named volume `build_contexts` mounted into `server` and `worker`, with the variable preset, so `--context` works out of the box. The image creates the directory owned by uid 1000: a fresh named volume copies that ownership, and the server (the writer) does not run as root.
 - Size cap: `AAICLICK_BUILD_CONTEXT_MAX_BYTES`, default 512 MiB, enforced while streaming.
-- Variable unset: `--context` fails at submit with a message naming `AAICLICK_BUILD_CONTEXT_DIR` (and `cache.enabled` for the chart).
 - REST: an upload endpoint behind the same auth scope as register-job returns the hash; register and run requests then carry the `ImageContext`.
-- Cleanup: the background worker deletes tars older than an hour that no registered job and no unfinished job references.
+- Cleanup: the worker's existing cache sweeper (`execution/cache_sweep.py`) also deletes tars older than an hour that no registered job and no unfinished job references. It already has the loop, the rename-then-delete step and the volume.
 
 ## Build
 
@@ -149,7 +161,7 @@ The build-image task, for an `ImageContext`:
 
 1. Registry (or local daemon) already has the tag: done.
 2. Otherwise extract the tar into a temp directory (`tarfile` with the `data` filter, which rejects absolute paths, `..` and links leaving the directory) and continue as a git build does after its clone: resolve or scaffold the Dockerfile, then `docker buildx build --push`.
-3. Missing tar: fail with a message saying to resubmit the context.
+3. Missing tar: fail with a message saying to resubmit the context, and that the server and worker must share the build-context directory.
 
 Same buildkitd, same NetworkPolicy, same secrets and add-host flags as a git build. Extracting rather than piping the tar to buildx is what lets the scaffold apply; the only step that differs from git is clone versus extract.
 
@@ -177,12 +189,15 @@ The deployment guide's Compose section gains this command, and `_compose-e2e-reu
 
 # Left to the builder
 
-- Which existing tar/ignore helper to use for `.dockerignore` (stdlib `tarfile` plus a pattern filter, or an installed dependency).
+- `.dockerignore` when the CLI tars a directory: the repo has no tar or ignore helper and no `pathspec` dependency.
+- Reuse: the atomic-write pattern in `aaiclick/__main__.py` (partial file, `os.replace`); `_dockerfile()` and the tag sanitiser in `docker_config.compute_image_tag`; `_positive_int` in `kubernetes_config.py` for the size cap (move it to a neutral module).
 - The exact REST route and view-model names.
 - Whether an Alembic migration is needed (image sources are JSON; use `generate-migration` if a column changes).
 
 # Open
 
-- The cache probe (`docker buildx imagetools inspect`, run in the worker) may speak HTTPS to a plain-HTTP registry and always miss. Part 1's plan verifies it; the cache-hit goal depends on the answer.
+- `.dockerignore` at tar time may be unnecessary: the worker extracts the tar and buildx applies the context's `.dockerignore` at build. Tarring the directory whole minus `.git` would save a hand-written matcher at the cost of upload bytes against the cap. Decide before Part 2's plan.
+
+- The cache probe (`docker buildx imagetools inspect`, run in the worker) may speak HTTPS to a plain-HTTP registry and always miss. Part 1's helm e2e checks it; the cache-hit goal depends on the answer.
 
 - Rootless buildkitd needs nested user namespaces: fine on GitHub runners, unchecked elsewhere.
