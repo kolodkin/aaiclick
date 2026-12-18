@@ -111,7 +111,7 @@ Then `register-job --build` from git, and `register-job --build --context` from 
 - `<dir>`: the CLI tars the directory, honouring its `.dockerignore`.
 - `-`: a tar on stdin, used as sent.
 - Implies `--build`. Mutually exclusive with `--git-remote`, `--git-sha`, `--git-branch`, `--image`.
-- `--dockerfile` is a path inside the context, default `Dockerfile`. It must exist: no default-Dockerfile scaffold for contexts.
+- `--dockerfile` is a path inside the context, default `Dockerfile`. A context without the implicit `Dockerfile` gets the default aaiclick layer for its root manifest, exactly as a git checkout does; a named `--dockerfile` that is absent is an error.
 
 ## Model
 
@@ -145,10 +145,10 @@ Whether `ImageContext` is a new class or fields on `ImageBuild` is the builder's
 The build-image task, for an `ImageContext`:
 
 1. Registry (or local daemon) already has the tag: done.
-2. Otherwise run `docker buildx build -f <dockerfile> --push -` with the tar on stdin.
+2. Otherwise extract the tar into a temp directory (`tarfile` with the `data` filter, which rejects absolute paths, `..` and links leaving the directory) and continue as a git build does after its clone: resolve or scaffold the Dockerfile, then `docker buildx build --push`.
 3. Missing tar: fail with a message saying to resubmit the context.
 
-Same buildkitd, same NetworkPolicy, same secrets and add-host flags as a git build.
+Same buildkitd, same NetworkPolicy, same secrets and add-host flags as a git build. Extracting rather than piping the tar to buildx is what lets the scaffold apply; the only step that differs from git is clone versus extract.
 
 ## Trust
 
