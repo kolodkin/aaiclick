@@ -13,8 +13,8 @@ curl http://127.0.0.1:5255/api/v0/jobs?limit=1
 # → {"items":[],"total":0,"next_cursor":null}
 ```
 
-List routes return a page of `items` with the `total`; step through it with
-`limit` and `offset`.
+List routes return a page of `items` with the `total`. Most take `limit` and
+`offset`; the OpenAPI schema shows each route's parameters.
 
 # Authentication
 
