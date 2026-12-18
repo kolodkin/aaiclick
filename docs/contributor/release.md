@@ -11,6 +11,15 @@ How aaiclick ships: the release pipeline and Java publishing.
 build ──► build-rc-images ──► merge-rc-images ──► gates (parallel) ──► publish (PyPI) ──► promote-images ──► publish-chart
 ```
 
+## Nightly dry run
+
+The same workflow runs on a schedule (08:00 UTC) and on dispatch with
+`dry-run`: it builds the wheel and the rc images as `v0.0.0` from the
+checked-out ref and runs every gate. `publish` requires a manual dispatch
+with a tag and no `dry-run`, so the jobs behind it (PyPI, Maven Central,
+image promotion, chart) are skipped. This is the only run of the compose and
+helm e2e between releases.
+
 ## build-rc-images — per-platform matrix
 
 The three images are FROM-chained (`aaiclick` → `aaiclick-docker` →
