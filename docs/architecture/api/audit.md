@@ -5,9 +5,9 @@ Wire contract for the audit log listing: `aaiclick/internal_api/audit.py`.
 
 # Verbs
 
-| CLI          | Internal API         | REST (under `/api/v0`) | MCP tool | UI view |
-|--------------|----------------------|------------------------|----------|---------|
-| `audit list` | `list_audit(filter)` | `GET /audit`           | —        | Admin   |
+| CLI          | Internal API         | REST (under `/api/v0`) | MCP tool | UI view  |
+|--------------|----------------------|------------------------|----------|----------|
+| `audit list` | `list_audit(filter)` | `GET /audit`           | —        | `@audit` |
 
 - Entries are written by the server's audit middleware, not through a verb.
 
