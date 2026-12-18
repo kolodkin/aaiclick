@@ -133,10 +133,12 @@ Whether `ImageContext` is a new class or fields on `ImageBuild` is the builder's
 
 ## Storage
 
-- Path: `<AAICLICK_CACHE_DIR>/build-contexts/<sha256>.tar`, written to a temp name and renamed. An existing file is not rewritten.
-- The chart mounts the cache volume into the server Pod too.
+- Path: `<AAICLICK_BUILD_CONTEXT_DIR>/<sha256>.tar`, written to a temp name and renamed. An existing file is not rewritten.
+- The directory is its own setting, shared by the server (writes), the worker (reads) and the background worker (cleanup). Task containers never see it.
+- Helm: with `cache.enabled`, the chart mounts the cache volume into all three and sets the variable to `<cache.mountPath>/build-contexts`.
+- Compose: a named volume `build_contexts` mounted into `server`, `worker` and `background`, with the variable preset, so `--context` works out of the box.
 - Size cap: `AAICLICK_BUILD_CONTEXT_MAX_BYTES`, default 512 MiB, enforced while streaming.
-- No cache directory configured: `--context` fails at submit with a message naming `cache.enabled`.
+- Variable unset: `--context` fails at submit with a message naming `AAICLICK_BUILD_CONTEXT_DIR` (and `cache.enabled` for the chart).
 - REST: an upload endpoint behind the same auth scope as register-job returns the hash; register and run requests then carry the `ImageContext`.
 - Cleanup: the background worker deletes tars older than an hour that no registered job and no unfinished job references.
 
@@ -160,6 +162,17 @@ The helm e2e adds:
 
 - `tar | register-job --build --context -` with a two-line Dockerfile, run as a Pod.
 - A second submit of the same tar: the job's build task finishes without building (asserted on its log).
+
+## Docker Compose
+
+The stack already ships `registry` and `buildkitd`, so git `--build` works there today. Local contexts need only the shared volume above:
+
+```bash
+tar -C eurosat-scenes -c . | docker compose exec -T server python -m aaiclick register-job \
+  eurosat_scenes.eurosat_scenes_pipeline --name eurosat_scenes --build --context -
+```
+
+The deployment guide's Compose section gains this command, and `_compose-e2e-reusable.yaml` the same context round trip and cache-hit check as the helm e2e.
 
 # Left to the builder
 
