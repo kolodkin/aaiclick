@@ -1,4 +1,4 @@
-# k3s Dev Registry and Git-Build E2E Implementation Plan (Part 1)
+# k3s Dev Registry and Git-Build E2E Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -8,7 +8,7 @@
 
 **Tech Stack:** Helm templates, the chart's render check (`deploy/helm/check.sh`, run by `test.yaml`), GitHub Actions, k3s, Docker Compose.
 
-**Spec:** `docs/superpowers/specs/2026-12-18-k3s-build-local-context-design.md` — Part 1 only. Part 2 (local-context builds) gets its own plan after this lands.
+**Spec:** `docs/superpowers/specs/2026-12-18-k3s-dev-registry-design.md`
 
 ## Global Constraints
 
@@ -58,7 +58,9 @@ In `docs/user_guide/deployment.md`, directly after the "`build` sources need bui
 4. A `!!! warning` titled "Without the mirror, task Pods stay in `ImagePullBackOff`": the node's containerd cannot resolve the Service name.
    A second `!!! warning` titled "The dev registry takes pushes from anyone who reaches the node": it has no authentication and listens on the NodePort of every node address, and an image pushed under a job's tag is what that job then runs. Keep it to a machine only you reach.
 5. The long form: the same setup with `env.registry`, `buildkit.insecureRegistries`, `buildkit.networkPolicy.extraEgress` written out (the spec's long-form block), for a registry the chart does not deploy.
-6. `register-job --build --git-remote ...` then `run-job` through `kubectl exec`.
+6. Two ways to get an image, each then `run-job` through `kubectl exec`:
+   - from git, no host Docker: `register-job --build --git-remote ...`;
+   - built on the host: `docker build -t localhost:30500/myjob:dev . && docker push localhost:30500/myjob:dev`, then `register-job --image aaiclick-registry:5000/myjob:dev`. Say that this replaces `docker save | k3s ctr images import`, and that a re-pushed tag needs a new tag name or `imagePullPolicy` to be picked up (check what the kubernetes runner sets before writing that sentence).
 7. One line: multi-node uses the same NodePort and mirror on every node; evaluation only, use a real registry in production.
 
 Add a row to the Configure table: `devDependencies.registry.enabled`, `.image`, `.nodePort` — "In-chart dev registry for `--build`; fills `env.registry` when empty".
@@ -129,7 +131,7 @@ FROM python:3.12
    - `register-job shell.placeholder --name helm-build --build --git-remote https://github.com/${{ github.repository }}.git --dockerfile test_e2e/fixtures/build/Dockerfile`
    - `run-job helm-build --git-sha ${{ github.sha }} --entry-type shell --command "python -c 'print(42)'" --progress --timeout 600` — `--progress` blocks and exits non-zero unless the job completes, so no poll loop.
    - The image was pushed: `curl -fsS http://localhost:30500/v2/aaiclick-job/tags/list` contains `${{ github.sha }}` as a substring (the tag is `<sha>-<sanitised dockerfile path>`).
-   - The worker's cache probe reaches the plain-HTTP registry: `kubectl exec deploy/aaiclick-worker -- docker buildx imagetools inspect aaiclick-registry:5000/aaiclick-job:<that tag>` exits 0. On failure print a `::warning::` and continue: a miss only costs a rebuild, so it must not block a release, but Part 2's cache-hit goal depends on it. The fix belongs in `docker_build._registry_has_image` and is a design change to report, not to patch in this step.
+   - The worker's cache probe reaches the plain-HTTP registry: `kubectl exec deploy/aaiclick-worker -- docker buildx imagetools inspect aaiclick-registry:5000/aaiclick-job:<that tag>` exits 0. On failure print a `::warning::` and continue: a miss only costs a rebuild, so it must not block a release. The fix belongs in `docker_build._registry_has_image` and is a design change to report, not to patch in this step.
 4. Update the header comment: the workflow now also proves a git-source `--build`.
 
 Check the worker Deployment's name in `templates/worker.yaml` before writing the exec.
@@ -216,4 +218,4 @@ git commit -m "Compose e2e: git-source --build round trip"
 
 - [ ] Run `ruff check . && ruff format --check .` and the full local suite the repo's CI runs for a docs + chart change (`bash deploy/helm/check.sh` where helm is available, `pytest aaiclick/test_vmodel.py`).
 - [ ] Push, then use the `check-pr` skill (CLAUDE.md).
-- [ ] Leave the spec in place (Part 2 still needs it); delete this plan file in the final commit.
+- [ ] Delete the spec and this plan file in the final commit (CLAUDE.md: remove both once implemented).
