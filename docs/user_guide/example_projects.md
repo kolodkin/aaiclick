@@ -11,12 +11,14 @@ in exactly one [deployment mode](deployment.md#deployment-modes):
 | chdb Benchmark     | Local       |
 | Cyber Threat Feeds | Local       |
 | EuroSAT Land-Cover | Distributed |
+| EuroSAT Scenes     | Kubernetes  |
 | Movie Plot RAG     | Local       |
 | NYC Taxi Pipeline  | Distributed |
 
 Local scripts ignore any server URLs in the environment and take job kwargs as
 `--params '<JSON>'`; distributed scripts apply migrations, start a background
-and an execution worker, and take job kwargs as `--set KEY=VALUE`.
+and an execution worker, and take job kwargs as `--set KEY=VALUE`. The Kubernetes script installs the
+released Helm chart on a running k3s and takes `--set KEY=VALUE` too.
 
 === "Basic Worker"
 
@@ -33,6 +35,10 @@ and an execution worker, and take job kwargs as `--set KEY=VALUE`.
 === "EuroSAT Land-Cover"
 
     --8<-- "example_projects/eurosat_landcover/README.md"
+
+=== "EuroSAT Scenes"
+
+    --8<-- "example_projects/eurosat_scenes/README.md"
 
 === "Movie Plot RAG"
 
