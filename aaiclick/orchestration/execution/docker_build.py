@@ -9,7 +9,8 @@ sandbox, away from the worker's credentials and the daemon that runs tasks.
 
 Cache check, then build (first hit short-circuits):
 
-1. registry mode: ``docker buildx imagetools inspect <tag>`` finds it.
+1. registry mode: ``docker buildx imagetools inspect <tag>`` finds it, or the
+   registry's HTTP API does when the registry is plain HTTP.
 2. local mode: ``docker image inspect <tag>`` finds it in the host daemon.
 3. Fall through: ``git clone`` at SHA (with GitHub App credentials when
    configured, see ``github_app``), ``docker buildx build`` with ``--push``
@@ -18,11 +19,14 @@ Cache check, then build (first hit short-circuits):
 
 from __future__ import annotations
 
+import asyncio
 import functools
 import hashlib
+import http.client
 import importlib.metadata
 import os
 import tempfile
+import urllib.request
 from pathlib import Path
 
 from ...ghcr import base_image
@@ -108,8 +112,38 @@ async def _docker_image_exists_locally(image_tag: str) -> bool:
 async def _registry_has_image(image_tag: str) -> bool:
     """Whether the registry already holds ``image_tag`` — asked of the registry
     directly, so registry mode needs no host daemon. A miss only costs a rebuild."""
-    rc, _, _ = await cli.run(_docker_bin(), "buildx", "imagetools", "inspect", image_tag, check=False, stream=False)
+    rc, _, stderr = await cli.run(
+        _docker_bin(), "buildx", "imagetools", "inspect", image_tag, check=False, stream=False
+    )
+    if rc != 0 and "HTTP response to HTTPS client" in stderr:
+        return await asyncio.to_thread(_http_registry_has_manifest, image_tag)
     return rc == 0
+
+
+_MANIFEST_TYPES = ", ".join(
+    [
+        "application/vnd.oci.image.index.v1+json",
+        "application/vnd.oci.image.manifest.v1+json",
+        "application/vnd.docker.distribution.manifest.list.v2+json",
+        "application/vnd.docker.distribution.manifest.v2+json",
+    ]
+)
+
+
+def _http_registry_has_manifest(image_tag: str) -> bool:
+    """The same question for a plain-HTTP registry, which ``imagetools`` refuses
+    to talk to: the worker's buildx has no insecure-registry setting, unlike
+    buildkitd, which pushes there."""
+    host, _, rest = image_tag.partition("/")
+    repo, _, tag = rest.rpartition(":")
+    request = urllib.request.Request(
+        f"http://{host}/v2/{repo}/manifests/{tag}", method="HEAD", headers={"Accept": _MANIFEST_TYPES}
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=10):
+            return True
+    except (OSError, http.client.HTTPException, ValueError):
+        return False
 
 
 async def _host_gateway_ip() -> str:

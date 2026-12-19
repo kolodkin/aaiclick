@@ -8,15 +8,19 @@
 #
 # Task containers spawned by the docker runner run as SIBLINGS on the host
 # docker daemon (the worker mounts /var/run/docker.sock). They cannot
-# resolve compose service names, so everything a task needs (ClickHouse,
-# Postgres, the registry) is published on host ports and addressed via
-# host.docker.internal in the worker's environment.
+# resolve compose service names, so what a task needs (ClickHouse, Postgres)
+# is published on host ports and addressed via host.docker.internal.
+#
+# `buildkitd` and `worker` share the registry's network namespace, so
+# localhost:5000 is the registry for them and, via the published port, for
+# the host daemon that pulls task images; Docker allows plain HTTP to
+# localhost, so the host needs no registry setup.
 #
 # Image builds run on the rootless `buildkitd` service, not on the host daemon:
-# Dockerfile steps never see the worker's credentials or docker.sock. It needs
-# host-gateway to push to the host-published registry, so build steps can
-# still reach the host-published Postgres / ClickHouse ports — compose has no
-# egress control. The helm chart isolates builds with a NetworkPolicy.
+# Dockerfile steps never see the worker's credentials or docker.sock. Build
+# steps can still reach the host-published Postgres / ClickHouse ports —
+# compose has no egress control. The helm chart isolates builds with a
+# NetworkPolicy.
 
 name: aaiclick
 
@@ -69,6 +73,10 @@ services:
     image: registry:2
     ports:
       - "5000:5000"
+    # Owns the network namespace buildkitd and worker join, so their
+    # host.docker.internal mapping lives here.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
   buildkitd:
     image: moby/buildkit:v0.33.1-rootless
@@ -79,8 +87,7 @@ services:
       - seccomp=unconfined
       - apparmor=unconfined
       - systempaths=unconfined
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+    network_mode: service:registry
     configs:
       - source: buildkitd_toml
         target: /home/user/.config/buildkit/buildkitd.toml
@@ -132,17 +139,16 @@ services:
       # "Cache directories"): one host directory, mounted here at the same
       # path, and uncomment the AAICLICK_CACHE_DIR line below.
       # - /var/lib/aaiclick/cache:/var/lib/aaiclick/cache
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+    network_mode: service:registry
     environment:
-      # host.docker.internal DSNs resolve BOTH here (extra_hosts above) and
+      # host.docker.internal DSNs resolve BOTH here (the registry's extra_hosts) and
       # inside spawned task containers (AAICLICK_DOCKER_RUN_ADD_HOST below),
       # so tasks inherit working connection strings verbatim.
       AAICLICK_SQL_URL: postgresql+asyncpg://aaiclick:${AAICLICK_PG_PASSWORD}@host.docker.internal:5432/aaiclick
       AAICLICK_CH_URL: clickhouse://default:${AAICLICK_CH_PASSWORD}@host.docker.internal:8123/default
       AAICLICK_RUNNER: docker
-      AAICLICK_REGISTRY: host.docker.internal:5000
-      AAICLICK_BUILDKIT_ADDR: tcp://buildkitd:1234
+      AAICLICK_REGISTRY: localhost:5000
+      AAICLICK_BUILDKIT_ADDR: tcp://localhost:1234
       AAICLICK_DOCKER_BUILD_ADD_HOST: host.docker.internal:host-gateway
       AAICLICK_DOCKER_RUN_ADD_HOST: host.docker.internal:host-gateway
       # AAICLICK_GITHUB_APP_ID: "..."
@@ -186,8 +192,8 @@ configs:
         -->
       </clickhouse>
   buildkitd_toml:
-    # The stack's registry is plain HTTP on the host gateway.
+    # The stack's registry is plain HTTP.
     content: |
-      [registry."host.docker.internal:5000"]
+      [registry."localhost:5000"]
         http = true
         insecure = true

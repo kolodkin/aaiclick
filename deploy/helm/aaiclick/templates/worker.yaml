@@ -65,9 +65,9 @@ spec:
             - name: AAICLICK_BUILDKIT_ADDR
               value: "tcp://aaiclick-buildkitd:1234"
             {{- end }}
-            {{- if .Values.env.registry }}
+            {{- with include "aaiclick.registry" . }}
             - name: AAICLICK_REGISTRY
-              value: {{ .Values.env.registry | quote }}
+              value: {{ . | quote }}
             {{- end }}
             {{- if .Values.cache.enabled }}
             - name: AAICLICK_CACHE_DIR

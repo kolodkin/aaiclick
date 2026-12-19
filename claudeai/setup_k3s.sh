@@ -58,6 +58,10 @@ mirrors:
   "localhost:5000":
     endpoint:
       - "http://localhost:5000"
+  # The official chart's dev registry (devDependencies.registry), by NodePort.
+  "aaiclick-registry:5000":
+    endpoint:
+      - "http://127.0.0.1:30500"
   docker.io:
     endpoint:
       - "https://mirror.gcr.io"

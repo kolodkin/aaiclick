@@ -1,5 +1,6 @@
 # See docs/contributor/release.md — "Release pipeline", "Gates — all parallel, all required".
 name: Release
+run-name: ${{ (github.event_name == 'schedule' || inputs.dry-run) && 'Release dry run' || format('Release {0}', inputs.tag) }}
 
 # Repeated steps (GHCR login, artifact downloads, uv install) and matrices
 # are YAML-anchored at their first use and aliased below — GitHub Actions
@@ -7,7 +8,12 @@ name: Release
 # jobs deliberately have no checkout (they test the installed package, not
 # the repo), so they cannot use the local composite actions.
 
+# The nightly schedule is a dry run from `main`: it builds the wheel and the
+# rc images as v0.0.0 and runs every gate, then stops before `publish`, so
+# nothing reaches PyPI, Maven Central, the release tags or the chart registry.
 on:
+  schedule:
+    - cron: "0 8 * * *"
   workflow_dispatch:
     inputs:
       tag:
@@ -21,6 +27,11 @@ on:
         default: false
       skip-docker-e2e:
         description: "Skip the docker e2e release gate (emergency only)"
+        required: false
+        type: boolean
+        default: false
+      dry-run:
+        description: "Build and run every gate, publish nothing (what the nightly does)"
         required: false
         type: boolean
         default: false
@@ -50,7 +61,7 @@ jobs:
 
       - name: Run Maven verify at the release version
         run: |
-          VERSION="${{ inputs.tag }}"
+          VERSION="${{ inputs.tag || 'v0.0.0' }}"
           mvn -B -f java/pom.xml -Drevision="${VERSION#v}" verify
 
   build:
@@ -58,8 +69,8 @@ jobs:
     steps:
       - name: Validate tag format
         run: |
-          if ! echo "${{ inputs.tag }}" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "Error: tag '${{ inputs.tag }}' does not match vX.Y.Z"
+          if ! echo "${{ inputs.tag || 'v0.0.0' }}" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "Error: tag '${{ inputs.tag || 'v0.0.0' }}' does not match vX.Y.Z"
             exit 1
           fi
 
@@ -88,7 +99,7 @@ jobs:
 
       - name: Build package
         run: |
-          VERSION="${{ inputs.tag }}"
+          VERSION="${{ inputs.tag || 'v0.0.0' }}"
           SETUPTOOLS_SCM_PRETEND_VERSION="${VERSION#v}" uv build
           meta/build.sh "${VERSION#v}" dist
 
@@ -148,7 +159,7 @@ jobs:
             runner: ubuntu-24.04-arm
     env:
       IMAGE_PREFIX: ghcr.io/kolodkin
-      ARCH_TAG: ${{ inputs.tag }}-rc-${{ matrix.platform }}
+      ARCH_TAG: ${{ inputs.tag || 'v0.0.0' }}-rc-${{ matrix.platform }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
@@ -188,7 +199,7 @@ jobs:
       - name: Build base rc image
         uses: ./.github/actions/build-base-image
         with:
-          version: ${{ inputs.tag }}
+          version: ${{ inputs.tag || 'v0.0.0' }}
           tag: ${{ env.IMAGE_PREFIX }}/aaiclick:${{ env.ARCH_TAG }}
 
       # Push each image before building FROM it: the build resolves BASE_REF
@@ -230,7 +241,7 @@ jobs:
       - name: Assemble multi-arch rc manifest
         run: |
           REF="ghcr.io/kolodkin/${{ matrix.image }}"
-          TAG="${{ inputs.tag }}-rc"
+          TAG="${{ inputs.tag || 'v0.0.0' }}-rc"
           docker buildx imagetools create -t "${REF}:${TAG}" \
             "${REF}:${TAG}-amd64" "${REF}:${TAG}-arm64"
 
@@ -292,7 +303,7 @@ jobs:
     runs-on: ubuntu-latest
     # Overrides .env's AAICLICK_IMAGE_TAG for every compose command in the job.
     env:
-      AAICLICK_IMAGE_TAG: ${{ inputs.tag }}-rc
+      AAICLICK_IMAGE_TAG: ${{ inputs.tag || 'v0.0.0' }}-rc
     name: test-package (${{ matrix.group }})
     permissions:
       contents: read
@@ -421,8 +432,8 @@ jobs:
     uses: ./.github/workflows/_docker-e2e-reusable.yaml
     with:
       wheel_source: artifact
-      version_pin: ${{ inputs.tag }}
-      base_image: ghcr.io/kolodkin/aaiclick:${{ inputs.tag }}-rc
+      version_pin: ${{ inputs.tag || 'v0.0.0' }}
+      base_image: ghcr.io/kolodkin/aaiclick:${{ inputs.tag || 'v0.0.0' }}-rc
 
   test-compose-e2e:
     permissions:
@@ -431,7 +442,7 @@ jobs:
     needs: [build, merge-rc-images]
     uses: ./.github/workflows/_compose-e2e-reusable.yaml
     with:
-      image_tag: ${{ inputs.tag }}-rc
+      image_tag: ${{ inputs.tag || 'v0.0.0' }}-rc
 
   test-helm-e2e:
     permissions:
@@ -440,12 +451,16 @@ jobs:
     needs: [build, merge-rc-images]
     uses: ./.github/workflows/_helm-e2e-reusable.yaml
     with:
-      image_tag: ${{ inputs.tag }}-rc
+      image_tag: ${{ inputs.tag || 'v0.0.0' }}-rc
 
   publish:
     needs: [verify-java, test-package-local, test-package, test-package-docker-e2e, test-compose-e2e, test-helm-e2e]
+    # Publishing needs a person, a tag and no dry-run: a scheduled run has none.
     if: >-
       always()
+      && github.event_name == 'workflow_dispatch'
+      && !inputs.dry-run
+      && inputs.tag != ''
       && needs.verify-java.result == 'success'
       && needs.test-package-local.result == 'success'
       && needs.test-package.result == 'success'

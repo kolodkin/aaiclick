@@ -11,6 +11,15 @@ How aaiclick ships: the release pipeline and Java publishing.
 build ──► build-rc-images ──► merge-rc-images ──► gates (parallel) ──► publish (PyPI) ──► promote-images ──► publish-chart
 ```
 
+## Nightly dry run
+
+The same workflow runs on a schedule (08:00 UTC) and on dispatch with
+`dry-run`: it builds the wheel and the rc images as `v0.0.0` from the
+checked-out ref and runs every gate. `publish` requires a manual dispatch
+with a tag and no `dry-run`, so the jobs behind it (PyPI, Maven Central,
+image promotion, chart) are skipped. This is the only run of the compose and
+helm e2e between releases.
+
 ## build-rc-images — per-platform matrix
 
 The three images are FROM-chained (`aaiclick` → `aaiclick-docker` →
@@ -39,7 +48,7 @@ the local-only gate), so they run concurrently.
 | test-package-local      | chdb + SQLite, no infra                                                                                                                                                                                                                               |
 | test-package            | Data/orch matrix; infra from `deploy/compose` (`env.init.sh`, full stack up, waiting for `migrate` to exit 0) instead of `services:` blocks                                                                                                           |
 | test-compose-e2e        | `deploy/compose` + `env.init.sh`, `AAICLICK_IMAGE_TAG` set to `-rc`, `docker compose up`, wait for server health, then `docker compose exec` into the server to register/run a job via the CLI and poll `job list --json`                            |
-| test-helm-e2e           | k3s cluster with the `-rc` images side-loaded (`k3s ctr images import`), `helm install` of `deploy/helm/aaiclick`, a port-forwarded server-health smoke, a `kubectl exec` job round trip (`register-job` / `run-job` / `job list --json`), then `helm upgrade` must leave the credentials Secret unchanged |
+| test-helm-e2e           | k3s cluster with the `-rc` images side-loaded (`k3s ctr images import`), `helm install` of `deploy/helm/aaiclick`, a port-forwarded server-health smoke, a `kubectl exec` job round trip (`register-job` / `run-job` / `job list --json`), a git-source `--build` job on the chart's dev registry, then `helm upgrade` must leave the credentials Secret unchanged |
 | test-package-docker-e2e | `_docker-e2e-reusable.yaml`; `base_image` is the `-rc` base, so git builds without a Dockerfile layer on the promoted digest                                                                                                                          |
 
 ## promote-images
