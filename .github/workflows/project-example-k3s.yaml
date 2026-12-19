@@ -43,26 +43,15 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v5
 
-      # Task Pods pull the project image from the chart's dev registry by its
-      # Service name; k3s reads the mirror at start.
-      - name: Configure registry mirror
-        run: |
-          sudo mkdir -p /etc/rancher/k3s
-          sudo tee /etc/rancher/k3s/registries.yaml <<'EOF'
-          mirrors:
-            "aaiclick-registry:5000":
-              endpoint:
-                - "http://127.0.0.1:30500"
-          EOF
-
       - name: Setup k3s
         uses: ./.github/actions/setup-k3s
 
+      # Root for `k3s ctr images import`; PATH keeps the pinned helm.
       - name: Run example project
         env:
           ARGS: ${{ inputs.args }}
         # $ARGS unquoted: one word per --set KEY=VALUE.
-        run: example_projects/${{ inputs.project }}/${{ inputs.project }}.sh $ARGS
+        run: sudo -E env "PATH=$PATH" example_projects/${{ inputs.project }}/${{ inputs.project }}.sh $ARGS
 
       - name: Upload output
         if: always()
