@@ -45,9 +45,16 @@ jobs:
           sh "$RUNNER_TEMP/stack/env.init.sh"
 
       # The host daemon pulls --build images as host.docker.internal:5000,
-      # the worker's AAICLICK_REGISTRY; on loopback it is also plain HTTP.
-      - name: Resolve host.docker.internal on the host
-        run: echo "127.0.0.1 host.docker.internal" | sudo tee -a /etc/hosts
+      # the worker's AAICLICK_REGISTRY, which serves plain HTTP.
+      - name: Let the host daemon pull from host.docker.internal:5000
+        run: |
+          echo "127.0.0.1 host.docker.internal" | sudo tee -a /etc/hosts
+          f=/etc/docker/daemon.json
+          { sudo cat "$f" 2>/dev/null || echo '{}'; } \
+            | jq '."insecure-registries" += ["host.docker.internal:5000"]' \
+            | sudo tee "$f.new" >/dev/null
+          sudo mv "$f.new" "$f"
+          sudo systemctl restart docker
 
       # Rootless buildkitd needs unprivileged user namespaces, which Ubuntu
       # 23.10+ restricts by default; see the deployment guide's Compose warning.

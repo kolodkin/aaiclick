@@ -135,10 +135,13 @@ docker compose exec server python -m aaiclick register-job my_pipeline.my_pipeli
 docker compose exec server python -m aaiclick run-job my_pipeline --progress
 ```
 
-!!! warning "On Linux, the host must resolve `host.docker.internal`"
+!!! warning "On Linux, the host must reach `host.docker.internal:5000` over HTTP"
     The host's Docker daemon pulls the built image from
-    `host.docker.internal:5000`. Add `127.0.0.1 host.docker.internal` to
-    `/etc/hosts`, or the task container fails to start with "no such host".
+    `host.docker.internal:5000`, which serves plain HTTP. Add
+    `127.0.0.1 host.docker.internal` to `/etc/hosts`, or the task container
+    fails to start with "no such host". Add `"insecure-registries":
+    ["host.docker.internal:5000"]` to `/etc/docker/daemon.json` and restart
+    Docker, or it fails with "server gave HTTP response to HTTPS client".
 
 !!! warning "On Ubuntu 23.10 and later, allow unprivileged user namespaces"
     Rootless `buildkitd` exits with "fork/exec /proc/self/exe: permission
