@@ -140,6 +140,13 @@ docker compose exec server python -m aaiclick run-job my_pipeline --progress
     `host.docker.internal:5000`. Add `127.0.0.1 host.docker.internal` to
     `/etc/hosts`, or the task container fails to start with "no such host".
 
+!!! warning "On Ubuntu 23.10 and later, allow unprivileged user namespaces"
+    Rootless `buildkitd` exits with "fork/exec /proc/self/exe: permission
+    denied" while `kernel.apparmor_restrict_unprivileged_userns` is `1`, and
+    builds fail with "BuildKit daemon … is not reachable". Run
+    `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`, which
+    lifts the restriction for the whole host.
+
 Build steps run on `buildkitd`, never on the worker's Docker daemon, but can
 still reach host-published ports (Postgres, ClickHouse).
 
