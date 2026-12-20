@@ -9,7 +9,7 @@
 # Writes out/report.html, rendered by the job's last task: training metrics, scene
 # class share, the WorldCover check, a land-cover map and example tiles.
 #
-# Usage: [AAICLICK_VERSION=0.0.34] ./eurosat_scenes.sh [--set KEY=VALUE ...]
+# Usage: [AAICLICK_VERSION=X.Y.Z] ./eurosat_scenes.sh [--set KEY=VALUE ...]   (default: the latest release)
 #   e.g. ./eurosat_scenes.sh --set infer_tiles=all --set scenes=2
 set -euo pipefail
 cd "$(dirname "$0")"
