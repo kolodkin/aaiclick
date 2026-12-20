@@ -78,8 +78,10 @@ services:
     # the unauthenticated registry stays off the network.
     ports:
       - "127.0.0.1:5000:5000"
-    # Owns the network namespace buildkitd and worker join, so their
-    # host.docker.internal mapping lives here.
+    # For the worker, not the registry: the worker reaches Postgres and
+    # ClickHouse on host ports as host.docker.internal. It shares this
+    # container's network and /etc/hosts, and Docker refuses extra_hosts on a
+    # container that joins another's network, so the mapping sits here.
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
