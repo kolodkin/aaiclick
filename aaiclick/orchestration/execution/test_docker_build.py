@@ -340,6 +340,20 @@ async def test_buildx_build_argv(monkeypatch, push, flag, absent):
     assert argv[-1] == "/ctx"
 
 
+# req: user_guide/orchestration/runners/registry-insecure
+async def test_buildx_build_insecure_registry_pushes_plain_http(monkeypatch):
+    monkeypatch.setenv("AAICLICK_BUILDKIT_ADDR", "tcp://buildkitd:1234")
+    monkeypatch.setenv("AAICLICK_REGISTRY_INSECURE", "1")
+    monkeypatch.delenv("AAICLICK_DOCKER_BUILD_ADD_HOST", raising=False)
+    calls = _fake_cli(monkeypatch, {})
+
+    await docker_build._buildx_build("/ctx", "/ctx/Dockerfile", "reg:5000/aaiclick-job:x", [], push=True)
+
+    (argv,) = calls
+    assert "type=image,name=reg:5000/aaiclick-job:x,push=true,registry.insecure=true" in argv
+    assert "--push" not in argv
+
+
 # req: designs/orchestration/buildkitd-builds
 async def test_buildx_build_resolves_host_gateway(monkeypatch):
     """buildkitd does not know dockerd's ``host-gateway`` keyword, so the worker

@@ -3,7 +3,7 @@ name: Helm Chart E2E (reusable)
 # Release gate for the published helm chart (deploy/helm/aaiclick): lints
 # it, installs it on a k3s cluster with devDependencies enabled and the -rc
 # images, smoke-tests server health and a shell-job round trip, builds a job
-# image from git onto the chart's dev registry, then checks that
+# image from git onto a registry the chart does not deploy, then checks that
 # `helm upgrade` keeps the generated credentials.
 
 on:
@@ -29,8 +29,8 @@ jobs:
       - name: Log in to GHCR
         uses: ./.github/actions/ghcr-login
 
-      # The node's containerd pulls built images by the dev registry's Service
-      # name; k3s reads the mirror at start.
+      # The node's containerd pulls built images by the test registry's Service
+      # name (test_e2e/fixtures/helm/registry.yaml); k3s reads the mirror at start.
       - name: Configure registry mirror
         run: |
           sudo mkdir -p /etc/rancher/k3s
@@ -55,9 +55,10 @@ jobs:
 
       - name: Install chart
         run: |
+          kubectl apply -f test_e2e/fixtures/helm/registry.yaml
           helm install aaiclick deploy/helm/aaiclick \
+            -f test_e2e/fixtures/helm/values-registry.yaml \
             --set devDependencies.enabled=true \
-            --set devDependencies.registry.enabled=true \
             --set images.server.tag="${{ inputs.image_tag }}" \
             --set images.worker.tag="${{ inputs.image_tag }}" \
             --set cache.enabled=true \
@@ -130,9 +131,9 @@ jobs:
           run_shell_job helm-cache-read "python -c 'import os, sys; sys.exit(0 if os.path.exists($MARKER) else 3)'"
 
       # buildkitd builds the commit under test from GitHub and pushes it to the
-      # dev registry; the task Pod pulls it through the mirror. --progress
+      # test registry; the task Pod pulls it through the mirror. --progress
       # blocks and exits non-zero unless the job completes.
-      - name: "Smoke: git-source build runs from the dev registry"
+      - name: "Smoke: git-source build runs from an external registry"
         run: |
           aaiclick() { kubectl exec deploy/aaiclick-server -- python -m aaiclick "$@"; }
           aaiclick register-job shell.placeholder --name helm-build --build \

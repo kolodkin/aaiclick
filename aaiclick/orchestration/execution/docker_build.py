@@ -30,7 +30,7 @@ import urllib.request
 from pathlib import Path
 
 from ...ghcr import base_image
-from ..docker_config import add_host_flags, compute_image_tag, get_buildkit_addr, get_registry
+from ..docker_config import add_host_flags, compute_image_tag, get_buildkit_addr, get_registry, get_registry_insecure
 from ..runner_config import ImageBuild, ImageSourceT
 from . import cli
 from .docker_scaffold import detect_manifest, render_default_dockerfile
@@ -234,6 +234,15 @@ async def _build_add_host_flags() -> list[str]:
     return flags
 
 
+def _output_flags(image_tag: str, *, push: bool) -> list[str]:
+    if not push:
+        return ["-t", image_tag, "--load"]
+    if get_registry_insecure():
+        # Plain HTTP per push, so buildkitd needs no registry config of its own.
+        return ["--output", f"type=image,name={image_tag},push=true,registry.insecure=true"]
+    return ["-t", image_tag, "--push"]
+
+
 async def _buildx_build(context: str, dockerfile: str, image_tag: str, build_args: list[str], *, push: bool) -> None:
     cmd = [
         _docker_bin(),
@@ -241,14 +250,12 @@ async def _buildx_build(context: str, dockerfile: str, image_tag: str, build_arg
         "build",
         "--builder",
         _builder_name(),
-        "-t",
-        image_tag,
         "-f",
         dockerfile,
         *build_args,
         *_collect_secret_flags(),
         *await _build_add_host_flags(),
-        "--push" if push else "--load",
+        *_output_flags(image_tag, push=push),
         context,
     ]
     await cli.run(*cmd)

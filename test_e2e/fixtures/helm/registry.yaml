@@ -1,6 +1,6 @@
-{{- if include "aaiclick.devRegistry" . }}
-# Dev registry for --build images: ephemeral and unauthenticated. The port is
-# fixed: the k3s mirror key and buildkitd's egress rule both name it.
+# Helm e2e's registry for --build images, passed to the chart as an external
+# one (values-registry.yaml). Ephemeral and unauthenticated; the node pulls
+# through the k3s mirror to its NodePort.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -19,7 +19,7 @@ spec:
     spec:
       containers:
         - name: registry
-          image: {{ .Values.devDependencies.registry.image | default "registry:2" | quote }}
+          image: registry:2
           ports:
             - containerPort: 5000
           readinessProbe:
@@ -44,5 +44,4 @@ spec:
   ports:
     - port: 5000
       targetPort: 5000
-      nodePort: {{ .Values.devDependencies.registry.nodePort | default 30500 }}
-{{- end }}
+      nodePort: 30500

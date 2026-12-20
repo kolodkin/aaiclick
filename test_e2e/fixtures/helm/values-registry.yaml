@@ -1,0 +1,14 @@
+# The chart's wiring for a plain-HTTP registry it does not deploy
+# (registry.yaml beside this file).
+env:
+  registry: aaiclick-registry:5000
+  registryInsecure: true
+buildkit:
+  networkPolicy:
+    extraEgress:
+      - to:
+          - podSelector:
+              matchLabels:
+                app: aaiclick-registry
+        ports:
+          - port: 5000
