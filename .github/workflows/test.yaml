@@ -59,8 +59,9 @@ jobs:
           java-version: "21"
           cache: maven
 
+      # trackingFilename: trust the restored ~/.m2 cache instead of re-checking each artifact on Maven Central (HTTP 429).
       - name: Run Maven verify
-        run: mvn -B -f java/pom.xml verify
+        run: mvn -B -Daether.enhancedLocalRepository.trackingFilename=_untracked -f java/pom.xml verify
 
   tests:
     uses: ./.github/workflows/_test-reusable.yaml

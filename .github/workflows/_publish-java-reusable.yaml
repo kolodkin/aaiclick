@@ -44,6 +44,7 @@ jobs:
           gpg-private-key: ${{ secrets.MAVEN_GPG_PRIVATE_KEY }}
           gpg-passphrase: MAVEN_GPG_PASSPHRASE
 
+      # trackingFilename: trust the restored ~/.m2 cache instead of re-checking each artifact on Maven Central (HTTP 429).
       - name: Publish to Maven Central
         env:
           MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
@@ -51,4 +52,4 @@ jobs:
           MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
         run: |
           VERSION="${{ inputs.version }}"
-          mvn -B -f java/pom.xml -Prelease -Drevision="${VERSION#v}" deploy
+          mvn -B -Daether.enhancedLocalRepository.trackingFilename=_untracked -f java/pom.xml -Prelease -Drevision="${VERSION#v}" deploy
