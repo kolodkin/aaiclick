@@ -143,6 +143,9 @@ services:
       # "Cache directories"): one host directory, mounted here at the same
       # path, and uncomment the AAICLICK_CACHE_DIR line below.
       # - /var/lib/aaiclick/cache:/var/lib/aaiclick/cache
+      # Login for a registry that needs one (docs/user_guide/deployment.md
+      # "Registry login"): a Docker config.json, and the two lines below.
+      # - ./secrets/docker-config.json:/run/secrets/registry-auth/config.json:ro
     network_mode: service:registry
     environment:
       # host.docker.internal DSNs resolve BOTH here (the registry's extra_hosts) and
@@ -158,6 +161,8 @@ services:
       # AAICLICK_GITHUB_APP_ID: "..."
       # AAICLICK_GITHUB_APP_PEM_FILE: /run/secrets/github-app.pem
       # AAICLICK_CACHE_DIR: /var/lib/aaiclick/cache
+      # DOCKER_CONFIG: /run/secrets/registry-auth
+      # BUILDX_CONFIG: /tmp/buildx
     depends_on:
       migrate:
         condition: service_completed_successfully

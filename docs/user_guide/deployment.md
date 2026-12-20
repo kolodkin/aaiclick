@@ -165,6 +165,24 @@ docker compose up -d worker
     With the mount uncommented and no file at `./secrets/github-app.pem`,
     Docker creates a directory there and builds fail with "is not a file".
 
+**Registry login**: for an `AAICLICK_REGISTRY` that needs one (GHCR, a cloud
+or on-prem registry), the worker reads a Docker `config.json`. Its `docker
+buildx build --push` sends the login to `buildkitd`, and its `docker create`
+sends it to the host's daemon for the pull. Write the file with a token,
+uncomment the worker's `docker-config.json` mount and its `DOCKER_CONFIG` and
+`BUILDX_CONFIG` lines, then recreate the worker:
+
+```bash
+DOCKER_CONFIG=secrets docker login ghcr.io -u my-user   # paste a token with package write
+mv secrets/config.json secrets/docker-config.json
+docker compose up -d worker
+```
+
+!!! warning "The file must hold the login itself"
+    A `config.json` with `credsStore` or `credHelpers` (Docker Desktop's
+    default) points at a helper the worker does not have. Write it with
+    `DOCKER_CONFIG=secrets` as above, not your own `~/.docker/config.json`.
+
 ## Kubernetes mode
 
 Needs [Helm](https://helm.sh/docs/) and a `kubectl` context on the cluster.
@@ -225,6 +243,22 @@ helm upgrade aaiclick oci://ghcr.io/kolodkin/charts/aaiclick --version 1.4.2 --r
   --set githubApp.appId=123456 --set githubApp.secretName=aaiclick-github-app
 ```
 
+**Registry login**: for an `env.registry` that needs one, create a
+`docker-registry` Secret named `aaiclick-registry-auth` with the registry
+address, a username and a token, then turn it on. The worker pushes `--build`
+images with it, and every task Pod gets it as its image pull Secret:
+
+```bash
+kubectl create secret docker-registry aaiclick-registry-auth \
+  --docker-server=ghcr.io --docker-username=my-user --docker-password="$TOKEN"
+helm upgrade aaiclick oci://ghcr.io/kolodkin/charts/aaiclick --version 1.4.2 --reuse-values \
+  --set registryAuth.enabled=true
+```
+
+Nodes that pull with a cloud identity (EKS with ECR, AKS with ACR) need no
+Secret for the pull, but the push still needs one: BuildKit does not use
+cloud identity.
+
 **Configure** (`values.yaml`, or `--set` / `--set-file` at install):
 
 | Key                                                                                             | Purpose                                                                        |
@@ -232,6 +266,7 @@ helm upgrade aaiclick oci://ghcr.io/kolodkin/charts/aaiclick --version 1.4.2 --r
 | `env.sqlUrl`, `env.chUrl`                                                                       | Full URLs for managed databases; empty builds them from `devDependencies`      |
 | `env.registry`                                                                                  | Registry the worker pushes `--build` images to; empty disables building        |
 | `githubApp.appId`, `githubApp.secretName`                                                       | GitHub App key for private-repo builds; both or neither                        |
+| `registryAuth.enabled`, `registryAuth.secretName`                                              | Registry login Secret for push and pull; name default `aaiclick-registry-auth`  |
 | `auth.existingSecret`                                                                           | Secret managed outside Helm holding every credential — use it in production    |
 | `auth.jwtSecret`, `auth.adminPassword`                                                          | Evaluation overrides; empty values are generated                               |
 | `devDependencies.enabled` + `.postgres` / `.clickhouse`                                         | In-chart dev databases without volumes; generated passwords also feed the URLs |
