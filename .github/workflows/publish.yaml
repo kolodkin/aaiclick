@@ -48,10 +48,11 @@ jobs:
           java-version: "21"
           cache: maven
 
+      # trackingFilename: trust the restored ~/.m2 cache instead of re-checking each artifact on Maven Central (HTTP 429).
       - name: Run Maven verify at the release version
         run: |
           VERSION="${{ inputs.tag }}"
-          mvn -B -f java/pom.xml -Drevision="${VERSION#v}" verify
+          mvn -B -Daether.enhancedLocalRepository.trackingFilename=_untracked -f java/pom.xml -Drevision="${VERSION#v}" verify
 
   build:
     runs-on: ubuntu-latest
