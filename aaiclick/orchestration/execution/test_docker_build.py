@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import base64
 import http.server
+import json
 import threading
 from pathlib import Path
 from unittest.mock import AsyncMock
@@ -341,17 +343,19 @@ async def test_buildx_build_argv(monkeypatch, push, flag, absent):
 
 
 # req: user_guide/orchestration/runners/registry-insecure
-async def test_buildx_build_insecure_registry_pushes_plain_http(monkeypatch):
+@pytest.mark.parametrize("value, insecure", [("1", True), ("true", True), ("0", False), ("false", False)])
+async def test_buildx_build_insecure_registry_pushes_plain_http(monkeypatch, value, insecure):
     monkeypatch.setenv("AAICLICK_BUILDKIT_ADDR", "tcp://buildkitd:1234")
-    monkeypatch.setenv("AAICLICK_REGISTRY_INSECURE", "1")
+    monkeypatch.setenv("AAICLICK_REGISTRY_INSECURE", value)
     monkeypatch.delenv("AAICLICK_DOCKER_BUILD_ADD_HOST", raising=False)
     calls = _fake_cli(monkeypatch, {})
 
     await docker_build._buildx_build("/ctx", "/ctx/Dockerfile", "reg:5000/aaiclick-job:x", [], push=True)
 
     (argv,) = calls
-    assert "type=image,name=reg:5000/aaiclick-job:x,push=true,registry.insecure=true" in argv
-    assert "--push" not in argv
+    plain_http = "type=image,name=reg:5000/aaiclick-job:x,push=true,registry.insecure=true"
+    assert (plain_http in argv) is insecure
+    assert ("--push" in argv) is not insecure
 
 
 # req: designs/orchestration/buildkitd-builds
@@ -415,12 +419,22 @@ async def test_require_builder_passes_tls_opts(monkeypatch):
 
 
 @pytest.fixture
-def http_registry():
-    """A plain-HTTP registry that holds one manifest: aaiclick-job:present."""
+def http_registry(monkeypatch):
+    """A plain-HTTP registry that holds aaiclick-job:present, and aaiclick-job:private
+    behind Basic auth robot:s3cret. A proxy is set that the probe must bypass."""
+    monkeypatch.setenv("http_proxy", "http://127.0.0.1:9")
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:9")
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_HEAD(self):
-            self.send_response(200 if self.path == "/v2/team/aaiclick-job/manifests/present" else 404)
+            if self.path == "/v2/team/aaiclick-job/manifests/present":
+                status = 200
+            elif self.path == "/v2/team/aaiclick-job/manifests/private":
+                authorized = self.headers.get("Authorization") == "Basic " + base64.b64encode(b"robot:s3cret").decode()
+                status = 200 if authorized else 401
+            else:
+                status = 404
+            self.send_response(status)
             self.end_headers()
 
         def log_message(self, *args):
@@ -442,6 +456,19 @@ def http_registry():
         pytest.param("present", "manifest unknown", False, id="https-registry-miss"),
     ],
 )
-async def test_registry_has_image_plain_http(monkeypatch, http_registry, tag, stderr, expected):
+async def test_registry_has_image_plain_http(monkeypatch, tmp_path, http_registry, tag, stderr, expected):
+    monkeypatch.setenv("DOCKER_CONFIG", str(tmp_path))
     monkeypatch.setattr(docker_build.cli, "run", AsyncMock(return_value=(1, "", f"ERROR: {stderr}")))
     assert await docker_build._registry_has_image(f"{http_registry}/aaiclick-job:{tag}") is expected
+
+
+# req: designs/orchestration/plain-http-registry-probe
+@pytest.mark.parametrize("login, expected", [(True, True), (False, False)], ids=["with-login", "no-login"])
+async def test_registry_has_image_plain_http_login(monkeypatch, tmp_path, http_registry, login, expected):
+    host = http_registry.partition("/")[0]
+    if login:
+        auth = base64.b64encode(b"robot:s3cret").decode()
+        (tmp_path / "config.json").write_text(json.dumps({"auths": {host: {"auth": auth}}}))
+    monkeypatch.setenv("DOCKER_CONFIG", str(tmp_path))
+    monkeypatch.setattr(docker_build.cli, "run", AsyncMock(return_value=(1, "", "HTTP response to HTTPS client")))
+    assert await docker_build._registry_has_image(f"{http_registry}/aaiclick-job:private") is expected

@@ -63,7 +63,7 @@ A run cannot turn a containerized registration back into a subprocess.
 - Local mode is single-host by construction (the image lives only in the building daemon), so a kubernetes worker refuses to start with it.
 - Crash recovery is the ordinary task retry/reaper path.
 <!-- req: plain-http-registry-probe -->
-- A plain-HTTP registry (an in-cluster `registry:2`) answers the registry-first check too: when `imagetools inspect` is refused for speaking HTTPS, the worker asks the registry for the manifest over HTTP.
+- A plain-HTTP registry (an in-cluster `registry:2`) answers the registry-first check too: when `imagetools inspect` is refused for speaking HTTPS, the worker asks the registry for the manifest over HTTP, directly (no proxy), with the Basic login from its Docker config when it has one.
 - Cross-job dedup is the registry (or daemon cache) itself: concurrent same-SHA jobs may double-build — wasteful but correct.
 - The container launch path never builds; it only derives the tag: `aaiclick-job:<sha>`, suffixed `-<dockerfile>` for a non-default Dockerfile, so two Dockerfiles at one commit are two images.
 
