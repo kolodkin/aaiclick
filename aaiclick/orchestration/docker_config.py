@@ -118,8 +118,7 @@ def get_registry() -> str | None:
 
 def get_registry_insecure() -> bool:
     """Whether builds push to ``AAICLICK_REGISTRY`` over plain HTTP
-    (``AAICLICK_REGISTRY_INSECURE``), for a registry without TLS that is not
-    ``localhost``. Pulls need the same setting on each host's runtime."""
+    (``AAICLICK_REGISTRY_INSECURE``)."""
     return (os.environ.get("AAICLICK_REGISTRY_INSECURE") or "").strip().lower() in ("1", "true", "yes")
 
 
