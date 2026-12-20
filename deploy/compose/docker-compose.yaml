@@ -90,9 +90,6 @@ services:
       - apparmor=unconfined
       - systempaths=unconfined
     network_mode: service:registry
-    configs:
-      - source: buildkitd_toml
-        target: /home/user/.config/buildkit/buildkitd.toml
     volumes:
       - buildkit_cache:/home/user/.local/share/buildkit
 
@@ -193,9 +190,3 @@ configs:
         </profiles>
         -->
       </clickhouse>
-  buildkitd_toml:
-    # The stack's registry is plain HTTP.
-    content: |
-      [registry."localhost:5000"]
-        http = true
-        insecure = true
