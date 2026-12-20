@@ -135,9 +135,11 @@ docker compose exec server python -m aaiclick register-job my_pipeline.my_pipeli
 docker compose exec server python -m aaiclick run-job my_pipeline --progress
 ```
 
-`buildkitd` and the worker share the `registry` container's network, so the
-image is `localhost:5000/...` for them and for the host's Docker daemon, which
-pulls plain HTTP from `localhost` without any setup.
+The image is `localhost:5000/...`, not `registry:5000/...`: the worker starts
+the task through the host's Docker daemon, which pulls on the host's network,
+where Compose service names do not resolve. `buildkitd` and the worker share
+the `registry` container's network, so `localhost:5000` is the registry for
+all three, over plain HTTP, without any host setup.
 
 !!! warning "On Ubuntu 23.10 and later, allow unprivileged user namespaces"
     Rootless `buildkitd` exits with "fork/exec /proc/self/exe: permission

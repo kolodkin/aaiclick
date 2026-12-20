@@ -11,9 +11,12 @@
 # resolve compose service names, so what a task needs (ClickHouse, Postgres)
 # is published on host ports and addressed via host.docker.internal.
 #
-# `buildkitd` and `worker` share the registry's network namespace, so
-# localhost:5000 is the registry for them and, via the published port, for
-# the host daemon that pulls task images; Docker allows plain HTTP to
+# Why the registry is localhost:5000, not registry:5000: the worker does not
+# pull task images itself. Its `docker create` goes over docker.sock to the
+# host daemon, which pulls on the host's network, where compose service names
+# do not resolve. So `buildkitd` and `worker` share the registry's network
+# namespace: localhost:5000 is the registry for them and, via the published
+# port, for the host daemon. Docker and BuildKit allow plain HTTP to
 # localhost, so the host needs no registry setup.
 #
 # Image builds run on the rootless `buildkitd` service, not on the host daemon:
