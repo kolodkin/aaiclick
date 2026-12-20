@@ -295,9 +295,6 @@ mirrors:
       - "http://127.0.0.1:30500"  # where the node reaches it, e.g. a NodePort
 ```
 
-Give each image built on the host and pushed a new tag: a node that already
-holds a tag does not pull it again.
-
 # Cache volume
 
 Task [cache directories](orchestration/runners.md#cache-directories) live
