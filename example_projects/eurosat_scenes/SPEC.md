@@ -64,7 +64,7 @@ find_scenes -> select_tiles --------------------->+- classify_part 1 -+--> colle
   chunks are not failed.
 - CLIP weights download once into the cache volume; every Pod after the first
   reads them from disk.
-- On one k3s node the Pods share its cores: each embed/classify task sets
+- On one k3d node the Pods share its cores: each embed/classify task sets
   torch to cores ÷ `chunks` threads, or `chunks` Pods each start one thread
   per core and run several times slower (measured in eurosat_landcover).
 - More nodes or larger `chunks` speed up only the two fan-out stages.
