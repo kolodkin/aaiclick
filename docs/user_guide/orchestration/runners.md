@@ -73,6 +73,11 @@ worker running it picks one of two mutually exclusive build modes:
 Either way the build runs on the buildkitd at `AAICLICK_BUILDKIT_ADDR`, not on
 the worker's daemon, so Dockerfile steps never see the worker's credentials.
 
+<!-- req: registry-insecure -->
+`AAICLICK_REGISTRY_INSECURE=1` pushes to a registry without TLS over plain
+HTTP, with no buildkitd config; `localhost` needs no flag. Each host or node
+that pulls needs its own plain-HTTP setting for that registry.
+
 <!-- req: build-mode-required -->
 Setting both, or neither, fails the build task with an error naming the two
 variables. Kubernetes `build` sources need registry mode: the cluster cannot

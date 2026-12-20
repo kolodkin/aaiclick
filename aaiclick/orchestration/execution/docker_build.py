@@ -9,7 +9,8 @@ sandbox, away from the worker's credentials and the daemon that runs tasks.
 
 Cache check, then build (first hit short-circuits):
 
-1. registry mode: ``docker buildx imagetools inspect <tag>`` finds it.
+1. registry mode: ``docker buildx imagetools inspect <tag>`` finds it, or the
+   registry's HTTP API does when the registry is plain HTTP.
 2. local mode: ``docker image inspect <tag>`` finds it in the host daemon.
 3. Fall through: ``git clone`` at SHA (with GitHub App credentials when
    configured, see ``github_app``), ``docker buildx build`` with ``--push``
@@ -18,15 +19,19 @@ Cache check, then build (first hit short-circuits):
 
 from __future__ import annotations
 
+import asyncio
 import functools
 import hashlib
+import http.client
 import importlib.metadata
+import json
 import os
 import tempfile
+import urllib.request
 from pathlib import Path
 
 from ...ghcr import base_image
-from ..docker_config import add_host_flags, compute_image_tag, get_buildkit_addr, get_registry
+from ..docker_config import add_host_flags, compute_image_tag, get_buildkit_addr, get_registry, get_registry_insecure
 from ..runner_config import ImageBuild, ImageSourceT
 from . import cli
 from .docker_scaffold import detect_manifest, render_default_dockerfile
@@ -108,8 +113,54 @@ async def _docker_image_exists_locally(image_tag: str) -> bool:
 async def _registry_has_image(image_tag: str) -> bool:
     """Whether the registry already holds ``image_tag`` — asked of the registry
     directly, so registry mode needs no host daemon. A miss only costs a rebuild."""
-    rc, _, _ = await cli.run(_docker_bin(), "buildx", "imagetools", "inspect", image_tag, check=False, stream=False)
+    rc, _, stderr = await cli.run(
+        _docker_bin(), "buildx", "imagetools", "inspect", image_tag, check=False, stream=False
+    )
+    if rc != 0 and "HTTP response to HTTPS client" in stderr:
+        return await asyncio.to_thread(_http_registry_has_manifest, image_tag)
     return rc == 0
+
+
+_MANIFEST_TYPES = ", ".join(
+    [
+        "application/vnd.oci.image.index.v1+json",
+        "application/vnd.oci.image.manifest.v1+json",
+        "application/vnd.docker.distribution.manifest.list.v2+json",
+        "application/vnd.docker.distribution.manifest.v2+json",
+    ]
+)
+
+
+def _registry_auth_header(host: str) -> dict[str, str]:
+    """Basic auth for ``host`` from the worker's Docker config, the login a push uses.
+
+    shortcut: inline ``auth`` entries only, no credential helpers or bearer-token
+    flow; a registry that needs those misses here and the image is rebuilt."""
+    path = Path(os.environ.get("DOCKER_CONFIG") or Path.home() / ".docker") / "config.json"
+    try:
+        auth = json.loads(path.read_text())["auths"][host]["auth"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+    return {"Authorization": f"Basic {auth}"}
+
+
+def _http_registry_has_manifest(image_tag: str) -> bool:
+    """The same question for a plain-HTTP registry, which ``imagetools`` refuses
+    to talk to: the worker's buildx has no insecure-registry setting, unlike
+    buildkitd, which pushes there. No proxy: buildkitd reaches it directly."""
+    host, _, rest = image_tag.partition("/")
+    repo, _, tag = rest.rpartition(":")
+    request = urllib.request.Request(
+        f"http://{host}/v2/{repo}/manifests/{tag}",
+        method="HEAD",
+        headers={"Accept": _MANIFEST_TYPES, **_registry_auth_header(host)},
+    )
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(request, timeout=10):
+            return True
+    except (OSError, http.client.HTTPException, ValueError):
+        return False
 
 
 async def _host_gateway_ip() -> str:
@@ -200,6 +251,15 @@ async def _build_add_host_flags() -> list[str]:
     return flags
 
 
+def _output_flags(image_tag: str, *, push: bool) -> list[str]:
+    if not push:
+        return ["-t", image_tag, "--load"]
+    if get_registry_insecure():
+        # Plain HTTP per push, so buildkitd needs no registry config of its own.
+        return ["--output", f"type=image,name={image_tag},push=true,registry.insecure=true"]
+    return ["-t", image_tag, "--push"]
+
+
 async def _buildx_build(context: str, dockerfile: str, image_tag: str, build_args: list[str], *, push: bool) -> None:
     cmd = [
         _docker_bin(),
@@ -207,14 +267,12 @@ async def _buildx_build(context: str, dockerfile: str, image_tag: str, build_arg
         "build",
         "--builder",
         _builder_name(),
-        "-t",
-        image_tag,
         "-f",
         dockerfile,
         *build_args,
         *_collect_secret_flags(),
         *await _build_add_host_flags(),
-        "--push" if push else "--load",
+        *_output_flags(image_tag, push=push),
         context,
     ]
     await cli.run(*cmd)

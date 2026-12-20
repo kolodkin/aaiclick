@@ -7,6 +7,9 @@
 # throughput. Git-sourced images build on the chart's buildkitd
 # (buildkitd.yaml) and are pushed to env.registry.
 {{- $githubAppId := include "aaiclick.githubAppId" . }}
+{{- $registryAuth := .Values.registryAuth | default dict }}
+{{- $podVolumes := or $githubAppId $registryAuth.enabled .Values.cache.enabled }}
+{{- $registryAuthSecret := $registryAuth.secretName | default "aaiclick-registry-auth" }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -26,7 +29,7 @@ spec:
         {{- include "aaiclick.credentialsChecksum" . | nindent 8 }}
     spec:
       serviceAccountName: {{ .Values.serviceAccount.name }}
-      {{- if or $githubAppId .Values.cache.enabled }}
+      {{- if $podVolumes }}
       # The image runs as non-root aaiclick (gid 1000), which could not read
       # a root-owned Secret file or write a root-owned cache volume.
       securityContext:
@@ -69,11 +72,24 @@ spec:
             - name: AAICLICK_REGISTRY
               value: {{ .Values.env.registry | quote }}
             {{- end }}
+            {{- if .Values.env.registryInsecure }}
+            - name: AAICLICK_REGISTRY_INSECURE
+              value: "1"
+            {{- end }}
             {{- if .Values.cache.enabled }}
             - name: AAICLICK_CACHE_DIR
               value: {{ .Values.cache.mountPath | quote }}
             - name: AAICLICK_K8S_CACHE_PVC
               value: {{ include "aaiclick.cacheClaim" . | quote }}
+            {{- end }}
+            {{- if $registryAuth.enabled }}
+            # Read-only Secret mount: buildx keeps its builder state elsewhere.
+            - name: DOCKER_CONFIG
+              value: /run/secrets/registry-auth
+            - name: BUILDX_CONFIG
+              value: /home/aaiclick/.docker/buildx
+            - name: AAICLICK_K8S_IMAGE_PULL_SECRET
+              value: {{ $registryAuthSecret | quote }}
             {{- end }}
             {{- if $githubAppId }}
             - name: AAICLICK_GITHUB_APP_ID
@@ -83,11 +99,16 @@ spec:
             {{- end }}
           resources:
             {{- toYaml .Values.worker.resources | nindent 12 }}
-          {{- if or $githubAppId .Values.cache.enabled }}
+          {{- if $podVolumes }}
           volumeMounts:
             {{- if $githubAppId }}
             - name: github-app
               mountPath: /run/secrets/github-app
+              readOnly: true
+            {{- end }}
+            {{- if $registryAuth.enabled }}
+            - name: registry-auth
+              mountPath: /run/secrets/registry-auth
               readOnly: true
             {{- end }}
             {{- if .Values.cache.enabled }}
@@ -95,13 +116,22 @@ spec:
               mountPath: {{ .Values.cache.mountPath | quote }}
             {{- end }}
           {{- end }}
-      {{- if or $githubAppId .Values.cache.enabled }}
+      {{- if $podVolumes }}
       volumes:
         {{- if $githubAppId }}
         - name: github-app
           secret:
             secretName: {{ .Values.githubApp.secretName | quote }}
             defaultMode: 0440
+        {{- end }}
+        {{- if $registryAuth.enabled }}
+        - name: registry-auth
+          secret:
+            secretName: {{ $registryAuthSecret | quote }}
+            defaultMode: 0440
+            items:
+              - key: .dockerconfigjson
+                path: config.json
         {{- end }}
         {{- if .Values.cache.enabled }}
         - name: cache

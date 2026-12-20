@@ -197,11 +197,16 @@ reach; code that is merely untested stays in the total.
   (PR CI, "Misc local" group).
 - `deploy/helm/check.sh` lints the chart and asserts on renders: generated
   Secret, `existingSecret`, external URLs, image tags, the no-database
-  failure, a stable checksum. The PR `chart` job runs it; helm templates are
+  failure, a stable checksum, the cache volume, an external registry's
+  wiring, the registry login Secret. The PR `chart` job runs it; helm templates are
   not YAML before rendering, so they get no Python tests.
 - `test_e2e/compose/` drives the reference stack in CI: server health, an
-  execution worker registered, and a job round trip via `docker compose exec`
-  into the server.
+  execution worker registered, a job round trip via `docker compose exec`
+  into the server, and a git-source `--build` job built on `buildkitd` and
+  loaded into the host's Docker.
+- `_helm-e2e-reusable.yaml` installs the chart on k3s at release: health, a
+  shell job, the shared cache volume, a git-source `--build` job on a test
+  registry from `test_e2e/kubernetes/chart`, and credentials kept across `helm upgrade`.
 
 # Frontend tests
 
