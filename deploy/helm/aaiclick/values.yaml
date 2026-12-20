@@ -93,8 +93,8 @@ buildkit:
   enabled: true
   image: moby/buildkit:v0.33.1-rootless
   resources: {}
-  # Plain-HTTP registries buildkitd may push to (e.g. an in-cluster registry:2).
-  # The node's container runtime needs its own plain-HTTP setting to pull.
+  # Other plain-HTTP registries buildkitd talks to, e.g. a base image's in a
+  # FROM line; env.registryInsecure covers env.registry itself.
   insecureRegistries: []
   networkPolicy:
     # Private ranges build steps may not reach — in-cluster databases included.

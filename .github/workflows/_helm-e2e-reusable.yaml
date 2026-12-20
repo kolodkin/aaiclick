@@ -30,7 +30,7 @@ jobs:
         uses: ./.github/actions/ghcr-login
 
       # The node's containerd pulls built images by the test registry's Service
-      # name (test_e2e/fixtures/helm/registry.yaml); k3s reads the mirror at start.
+      # name (test_e2e/kubernetes/chart's registry); k3s reads the mirror at start.
       - name: Configure registry mirror
         run: |
           sudo mkdir -p /etc/rancher/k3s
@@ -55,7 +55,8 @@ jobs:
 
       - name: Install chart
         run: |
-          kubectl apply -f test_e2e/fixtures/helm/registry.yaml
+          helm template e2e test_e2e/kubernetes/chart -s templates/registry.yaml \
+            --set registry.nodePort=30500 | kubectl apply -f -
           helm install aaiclick deploy/helm/aaiclick \
             -f test_e2e/fixtures/helm/values-registry.yaml \
             --set devDependencies.enabled=true \

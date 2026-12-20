@@ -8,7 +8,7 @@
 # (buildkitd.yaml) and are pushed to env.registry.
 {{- $githubAppId := include "aaiclick.githubAppId" . }}
 {{- $registryAuth := .Values.registryAuth | default dict }}
-{{- $secretVolumes := or $githubAppId $registryAuth.enabled }}
+{{- $podVolumes := or $githubAppId $registryAuth.enabled .Values.cache.enabled }}
 {{- $registryAuthSecret := $registryAuth.secretName | default "aaiclick-registry-auth" }}
 apiVersion: apps/v1
 kind: Deployment
@@ -29,7 +29,7 @@ spec:
         {{- include "aaiclick.credentialsChecksum" . | nindent 8 }}
     spec:
       serviceAccountName: {{ .Values.serviceAccount.name }}
-      {{- if or $secretVolumes .Values.cache.enabled }}
+      {{- if $podVolumes }}
       # The image runs as non-root aaiclick (gid 1000), which could not read
       # a root-owned Secret file or write a root-owned cache volume.
       securityContext:
@@ -99,7 +99,7 @@ spec:
             {{- end }}
           resources:
             {{- toYaml .Values.worker.resources | nindent 12 }}
-          {{- if or $secretVolumes .Values.cache.enabled }}
+          {{- if $podVolumes }}
           volumeMounts:
             {{- if $githubAppId }}
             - name: github-app
@@ -116,7 +116,7 @@ spec:
               mountPath: {{ .Values.cache.mountPath | quote }}
             {{- end }}
           {{- end }}
-      {{- if or $secretVolumes .Values.cache.enabled }}
+      {{- if $podVolumes }}
       volumes:
         {{- if $githubAppId }}
         - name: github-app

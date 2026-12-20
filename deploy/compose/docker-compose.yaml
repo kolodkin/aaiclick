@@ -77,8 +77,6 @@ services:
       - seccomp=unconfined
       - apparmor=unconfined
       - systempaths=unconfined
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     volumes:
       - buildkit_cache:/home/user/.local/share/buildkit
 

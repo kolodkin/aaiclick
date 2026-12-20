@@ -7,8 +7,6 @@ repos:
         # standalone YAML (unquoted `{{ .Values.x }}`, multi-doc `---`).
         # mkdocs.yml uses a !!python/name tag for Mermaid fences.
         exclude: '^((test_e2e/kubernetes/chart|deploy/helm/aaiclick)/templates/|mkdocs\.yml$)'
-        # Plain Kubernetes manifests (test_e2e/fixtures/helm/) hold several documents.
-        args: [--allow-multiple-documents]
       - id: end-of-file-fixer
         exclude: '\.json$'
       - id: trailing-whitespace

@@ -206,7 +206,7 @@ reach; code that is merely untested stays in the total.
   loaded into the host's Docker.
 - `_helm-e2e-reusable.yaml` installs the chart on k3s at release: health, a
   shell job, the shared cache volume, a git-source `--build` job on a test
-  registry from `test_e2e/fixtures/helm/`, and credentials kept across `helm upgrade`.
+  registry from `test_e2e/kubernetes/chart`, and credentials kept across `helm upgrade`.
 
 # Frontend tests
 
