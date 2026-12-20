@@ -70,11 +70,6 @@ cache:
   # Where the worker sees the volume.
   mountPath: /var/cache/aaiclick
 
-# Private GitHub repos for --build (docs/user_guide/orchestration/runners.md): the
-# worker clones with a GitHub App key. Create the Secret yourself:
-#   kubectl create secret generic aaiclick-github-app --from-file=github-app.pem=<key>
-# Both empty leaves the worker unchanged. Keep appId quoted: YAML reads an
-# unquoted number as a float, which renders as 1.234567e+06.
 # Login for env.registry: a kubernetes.io/dockerconfigjson Secret you create
 # (kubectl create secret docker-registry) holding the registry address, a
 # username and a token. The worker pushes --build images with it and task
@@ -83,6 +78,11 @@ registryAuth:
   enabled: false
   secretName: aaiclick-registry-auth
 
+# Private GitHub repos for --build (docs/user_guide/orchestration/runners.md): the
+# worker clones with a GitHub App key. Create the Secret yourself:
+#   kubectl create secret generic aaiclick-github-app --from-file=github-app.pem=<key>
+# Both empty leaves the worker unchanged. Keep appId quoted: YAML reads an
+# unquoted number as a float, which renders as 1.234567e+06.
 githubApp:
   appId: ""
   secretName: ""
