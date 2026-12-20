@@ -1,5 +1,5 @@
 {{- if .Values.buildkit.enabled }}
-{{- $insecure := concat (.Values.buildkit.insecureRegistries | default list) (compact (list (include "aaiclick.devRegistry" .))) }}
+{{- $insecure := .Values.buildkit.insecureRegistries | default list }}
 # Rootless BuildKit daemon the worker builds task images on (buildx remote
 # driver). Dockerfile steps run here, never in the worker pod, so they see
 # none of its credentials. Unconfined seccomp/AppArmor is what rootless
@@ -115,13 +115,5 @@ spec:
               {{- toYaml .Values.buildkit.networkPolicy.egressExcept | nindent 14 }}
     {{- with .Values.buildkit.networkPolicy.extraEgress }}
     {{- toYaml . | nindent 4 }}
-    {{- end }}
-    {{- if include "aaiclick.devRegistry" . }}
-    - to:
-        - podSelector:
-            matchLabels:
-              app: aaiclick-registry
-      ports:
-        - port: 5000
     {{- end }}
 {{- end }}

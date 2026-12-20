@@ -119,27 +119,21 @@ docker compose exec server python -m aaiclick run-job my_pipeline --progress
 | `.env`: `AAICLICK_ADMIN_PASSWORD`                           | Seed admin password                                                                                                               |
 | `.env`: `AAICLICK_PG_PASSWORD`                              | PostgreSQL password, read by the service and every URL — use URL-safe characters (letters, digits, `-`, `_`)                      |
 | `.env`: `AAICLICK_CH_PASSWORD`                              | ClickHouse password, same rule                                                                                                    |
-| `worker.AAICLICK_REGISTRY`, `worker.AAICLICK_BUILDKIT_ADDR` | Preset to the stack's registry and rootless `buildkitd` — [Image source](orchestration/runners.md#image-source-docker-kubernetes) |
+| `worker.AAICLICK_LOCAL_BUILD`, `worker.AAICLICK_BUILDKIT_ADDR`| Preset: build on the rootless `buildkitd`, load into the host's Docker — [Image source](orchestration/runners.md#image-source-docker-kubernetes)|
 | `worker.AAICLICK_GITHUB_APP_ID`, `_PEM_FILE`                | Commented out: GitHub App key for private-repo builds — [Image source](orchestration/runners.md#image-source-docker-kubernetes)   |
 | `worker.AAICLICK_CACHE_DIR`                                 | Commented out: a volume for task cache directories — [Cache volume](#cache-volume)                                                |
 | `server.AAICLICK_SANDBOX`                                   | Git remote that enables the [sandbox](sandbox.md) page                                                                            |
 
 <!-- req: compose-git-build -->
 A `--build` job's image is built from its git source on the stack's
-`buildkitd`, pushed to the stack's `registry`, and run as a container from
-there:
+`buildkitd`, loaded into the host's Docker daemon, and run as a container from
+there, with no registry:
 
 ```bash
 docker compose exec server python -m aaiclick register-job my_pipeline.my_pipeline \
   --build --git-remote https://github.com/me/my_pipeline.git
 docker compose exec server python -m aaiclick run-job my_pipeline --progress
 ```
-
-The image is `localhost:5000/...`, not `registry:5000/...`: the worker starts
-the task through the host's Docker daemon, which pulls on the host's network,
-where Compose service names do not resolve. `buildkitd` and the worker share
-the `registry` container's network, so `localhost:5000` is the registry for
-all three, over plain HTTP, without any host setup.
 
 !!! warning "On Ubuntu 23.10 and later, allow unprivileged user namespaces"
     Rootless `buildkitd` exits with "fork/exec /proc/self/exe: permission
@@ -164,24 +158,6 @@ docker compose up -d worker
 !!! warning "Place the key before `up`"
     With the mount uncommented and no file at `./secrets/github-app.pem`,
     Docker creates a directory there and builds fail with "is not a file".
-
-**Registry login**: for an `AAICLICK_REGISTRY` that needs one (GHCR, a cloud
-or on-prem registry), the worker reads a Docker `config.json`. Its `docker
-buildx build --push` sends the login to `buildkitd`, and its `docker create`
-sends it to the host's daemon for the pull. Write the file with a token,
-uncomment the worker's `docker-config.json` mount and its `DOCKER_CONFIG` and
-`BUILDX_CONFIG` lines, then recreate the worker:
-
-```bash
-DOCKER_CONFIG=secrets docker login ghcr.io -u my-user   # paste a token with package write
-mv secrets/config.json secrets/docker-config.json
-docker compose up -d worker
-```
-
-!!! warning "The file must hold the login itself"
-    A `config.json` with `credsStore` or `credHelpers` (Docker Desktop's
-    default) points at a helper the worker does not have. Write it with
-    `DOCKER_CONFIG=secrets` as above, not your own `~/.docker/config.json`.
 
 ## Kubernetes mode
 
@@ -265,12 +241,12 @@ cloud identity.
 |-------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
 | `env.sqlUrl`, `env.chUrl`                                                                       | Full URLs for managed databases; empty builds them from `devDependencies`      |
 | `env.registry`                                                                                  | Registry the worker pushes `--build` images to; empty disables building        |
+| `env.registryInsecure`                                                                          | Push to `env.registry` over plain HTTP (no TLS)                                |
 | `githubApp.appId`, `githubApp.secretName`                                                       | GitHub App key for private-repo builds; both or neither                        |
 | `registryAuth.enabled`, `registryAuth.secretName`                                              | Registry login Secret for push and pull; name default `aaiclick-registry-auth`  |
 | `auth.existingSecret`                                                                           | Secret managed outside Helm holding every credential — use it in production    |
 | `auth.jwtSecret`, `auth.adminPassword`                                                          | Evaluation overrides; empty values are generated                               |
 | `devDependencies.enabled` + `.postgres` / `.clickhouse`                                         | In-chart dev databases without volumes; generated passwords also feed the URLs |
-| `devDependencies.registry.enabled`, `.image`, `.nodePort`                                       | In-chart dev registry for `--build`; fills `env.registry` when empty           |
 | `images.*`, `imagePullSecrets`                                                                  | Image repositories and tags, pull secret for private registries                |
 | `worker.replicas`, `server.replicas`                                                            | Availability, not throughput — one worker already drives many Pods             |
 | `cache.enabled`, `cache.existingClaim`, `cache.size`, `cache.storageClass`, `cache.accessModes` | A volume for task cache directories — [Cache volume](#cache-volume)            |
@@ -287,70 +263,17 @@ generation, so the databases keep their passwords:
 helm upgrade aaiclick oci://ghcr.io/kolodkin/charts/aaiclick --version 1.4.2 -f aaiclick-chart/values.yaml
 ```
 
-## Proposed dev setup for local k3s
+## Registry for `--build`
 
-`devDependencies.registry.enabled` deploys an ephemeral `registry:2` and wires
-`--build` to it: `env.registry` points at it when empty, and it joins
-buildkitd's plain-HTTP registries and egress rules.
-
-```yaml
-# values-k3s-dev.yaml
-devDependencies:
-  enabled: true
-  registry:
-    enabled: true
-```
-
-The node's containerd pulls through a mirror. Write it, then restart k3s; the
-endpoint port is `devDependencies.registry.nodePort`:
-
-```yaml
-# /etc/rancher/k3s/registries.yaml
-mirrors:
-  "aaiclick-registry:5000":
-    endpoint:
-      - "http://127.0.0.1:30500"
-```
-
-!!! warning "Without the mirror, task Pods stay in `ImagePullBackOff`"
-    The image reference is the Service name, which buildkitd and the worker
-    resolve through cluster DNS. The node's containerd cannot.
-
-!!! warning "The dev registry takes pushes from anyone who reaches the node"
-    It has no authentication and listens on the NodePort of every node
-    address; Pods in the cluster, task Pods included, reach it too. An image pushed under a job's tag is what that job then
-    runs. Keep it to a machine only you reach, and use a real registry in
-    production.
-
-Two ways to get a job's image, both run through `kubectl exec` into the server Pod:
-
-```bash
-# From git, built in-cluster: no Docker on the host.
-kubectl exec deploy/aaiclick-server -- python -m aaiclick register-job myapp.pipeline \
-  --name myjob --build --git-remote https://github.com/me/myapp.git
-
-# Built on the host and pushed: for code you have not committed.
-docker build -t localhost:30500/myjob:v2 . && docker push localhost:30500/myjob:v2
-kubectl exec deploy/aaiclick-server -- python -m aaiclick register-job myapp.pipeline \
-  --name myjob --image aaiclick-registry:5000/myjob:v2 --replace
-```
-
-The push replaces `docker save | k3s ctr images import`. Give each build a
-new tag: a node that already holds a tag does not pull it again.
-
-**Why:** uncommitted code reaches the cluster as an image built on the host,
-not as a build context uploaded to the server. An upload needs a new image
-source, a volume shared by server and worker, a size cap, cleanup and an
-upload endpoint, all to avoid two `docker` commands on a machine that already
-has the code.
-
-For a registry the chart does not deploy, set the same wiring by hand:
+The chart deploys no registry: `env.registry` names one it does not run,
+reached by the worker, buildkitd and every node. `env.registryInsecure`
+pushes to one without TLS, and an in-cluster one needs an egress rule:
 
 ```yaml
 env:
   registry: my-registry:5000
+  registryInsecure: true  # plain HTTP only
 buildkit:
-  insecureRegistries: ["my-registry:5000"]  # plain HTTP only
   networkPolicy:
     extraEgress:  # an in-cluster registry sits in a blocked private range
       - to:
@@ -361,7 +284,16 @@ buildkit:
           - port: 5000
 ```
 
-On several nodes, write the same mirror on each.
+Each node's container runtime pulls the task image by that name, so a
+plain-HTTP registry needs its own setting there too. On k3s, a mirror in
+`/etc/rancher/k3s/registries.yaml`, then restart k3s:
+
+```yaml
+mirrors:
+  "my-registry:5000":
+    endpoint:
+      - "http://127.0.0.1:30500"  # where the node reaches it, e.g. a NodePort
+```
 
 # Cache volume
 
@@ -509,8 +441,8 @@ or using a private image, need the Role widened to that namespace and
     A host-pinned `build-image` task runs `docker buildx build --push` on the
     worker against `AAICLICK_BUILDKIT_ADDR` (the chart's `buildkitd`, enabled by
     default) — no Docker daemon. Set `env.registry` to a registry both
-    buildkitd and the cluster reach, or enable the chart's own: see
-    [Proposed dev setup for local k3s](#proposed-dev-setup-for-local-k3s). With prebuilt images, submit with `image=`
-    and no build runs.
+    buildkitd and the cluster reach: see
+    [Registry for `--build`](#registry-for-build). With prebuilt images,
+    submit with `image=` and no build runs.
 
 Out of cluster (a remote cluster), mount a kubeconfig and set `KUBECONFIG`.

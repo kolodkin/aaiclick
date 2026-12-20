@@ -18,6 +18,9 @@ env:
   # Registry the docker/kubernetes runner pushes task images to. Empty
   # disables the env var (subprocess and prebuilt-image jobs need none).
   registry: ""
+  # Push to env.registry over plain HTTP (a registry without TLS). Each node
+  # needs its own plain-HTTP setting to pull from it.
+  registryInsecure: false
 
 # Credentials. Production: create a Secret outside Helm (External Secrets,
 # Sealed Secrets, Vault, kubectl) with keys jwt-secret, admin-password,
@@ -67,20 +70,19 @@ cache:
   # Where the worker sees the volume.
   mountPath: /var/cache/aaiclick
 
+# Login for env.registry: a kubernetes.io/dockerconfigjson Secret you create
+# (kubectl create secret docker-registry) holding the registry address, a
+# username and a token. The worker pushes --build images with it and task
+# Pods pull with it. Not needed for a registry that takes no login.
+registryAuth:
+  enabled: false
+  secretName: aaiclick-registry-auth
+
 # Private GitHub repos for --build (docs/user_guide/orchestration/runners.md): the
 # worker clones with a GitHub App key. Create the Secret yourself:
 #   kubectl create secret generic aaiclick-github-app --from-file=github-app.pem=<key>
 # Both empty leaves the worker unchanged. Keep appId quoted: YAML reads an
 # unquoted number as a float, which renders as 1.234567e+06.
-# Login for env.registry: a kubernetes.io/dockerconfigjson Secret you create
-# (kubectl create secret docker-registry) holding the registry address, a
-# username and a token. The worker pushes --build images with it and task
-# Pods pull with it. Not needed with node identity pulls and no --build, nor
-# for devDependencies.registry, which takes no login.
-registryAuth:
-  enabled: false
-  secretName: aaiclick-registry-auth
-
 githubApp:
   appId: ""
   secretName: ""
@@ -91,7 +93,8 @@ buildkit:
   enabled: true
   image: moby/buildkit:v0.33.1-rootless
   resources: {}
-  # Plain-HTTP registries buildkitd may push to (e.g. an in-cluster registry:2).
+  # Other plain-HTTP registries buildkitd talks to, e.g. a base image's in a
+  # FROM line; env.registryInsecure covers env.registry itself.
   insecureRegistries: []
   networkPolicy:
     # Private ranges build steps may not reach — in-cluster databases included.
@@ -106,16 +109,6 @@ buildkit:
 # no persistence. Disable and point env.* at managed databases for real use.
 devDependencies:
   enabled: false
-  # Unauthenticated registry:2 for --build and host-pushed images, no
-  # persistence. Evaluation only: it takes pushes from anyone who reaches the
-  # node. Independent of `enabled` above. Enabling it points env.registry
-  # (when empty), buildkit.insecureRegistries and buildkitd's egress at it.
-  # The node pulls through a k3s registries.yaml mirror — see
-  # docs/user_guide/deployment.md, "Proposed dev setup for local k3s".
-  registry:
-    enabled: false
-    image: registry:2
-    nodePort: 30500
   postgres:
     image: postgres:18.6
     user: aaiclick

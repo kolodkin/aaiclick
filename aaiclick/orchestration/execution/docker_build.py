@@ -24,13 +24,14 @@ import functools
 import hashlib
 import http.client
 import importlib.metadata
+import json
 import os
 import tempfile
 import urllib.request
 from pathlib import Path
 
 from ...ghcr import base_image
-from ..docker_config import add_host_flags, compute_image_tag, get_buildkit_addr, get_registry
+from ..docker_config import add_host_flags, compute_image_tag, get_buildkit_addr, get_registry, get_registry_insecure
 from ..runner_config import ImageBuild, ImageSourceT
 from . import cli
 from .docker_scaffold import detect_manifest, render_default_dockerfile
@@ -130,17 +131,33 @@ _MANIFEST_TYPES = ", ".join(
 )
 
 
+def _registry_auth_header(host: str) -> dict[str, str]:
+    """Basic auth for ``host`` from the worker's Docker config, the login a push uses.
+
+    shortcut: inline ``auth`` entries only, no credential helpers or bearer-token
+    flow; a registry that needs those misses here and the image is rebuilt."""
+    path = Path(os.environ.get("DOCKER_CONFIG") or Path.home() / ".docker") / "config.json"
+    try:
+        auth = json.loads(path.read_text())["auths"][host]["auth"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+    return {"Authorization": f"Basic {auth}"}
+
+
 def _http_registry_has_manifest(image_tag: str) -> bool:
     """The same question for a plain-HTTP registry, which ``imagetools`` refuses
     to talk to: the worker's buildx has no insecure-registry setting, unlike
-    buildkitd, which pushes there."""
+    buildkitd, which pushes there. No proxy: buildkitd reaches it directly."""
     host, _, rest = image_tag.partition("/")
     repo, _, tag = rest.rpartition(":")
     request = urllib.request.Request(
-        f"http://{host}/v2/{repo}/manifests/{tag}", method="HEAD", headers={"Accept": _MANIFEST_TYPES}
+        f"http://{host}/v2/{repo}/manifests/{tag}",
+        method="HEAD",
+        headers={"Accept": _MANIFEST_TYPES, **_registry_auth_header(host)},
     )
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
-        with urllib.request.urlopen(request, timeout=10):
+        with opener.open(request, timeout=10):
             return True
     except (OSError, http.client.HTTPException, ValueError):
         return False
@@ -234,6 +251,15 @@ async def _build_add_host_flags() -> list[str]:
     return flags
 
 
+def _output_flags(image_tag: str, *, push: bool) -> list[str]:
+    if not push:
+        return ["-t", image_tag, "--load"]
+    if get_registry_insecure():
+        # Plain HTTP per push, so buildkitd needs no registry config of its own.
+        return ["--output", f"type=image,name={image_tag},push=true,registry.insecure=true"]
+    return ["-t", image_tag, "--push"]
+
+
 async def _buildx_build(context: str, dockerfile: str, image_tag: str, build_args: list[str], *, push: bool) -> None:
     cmd = [
         _docker_bin(),
@@ -241,14 +267,12 @@ async def _buildx_build(context: str, dockerfile: str, image_tag: str, build_arg
         "build",
         "--builder",
         _builder_name(),
-        "-t",
-        image_tag,
         "-f",
         dockerfile,
         *build_args,
         *_collect_secret_flags(),
         *await _build_add_host_flags(),
-        "--push" if push else "--load",
+        *_output_flags(image_tag, push=push),
         context,
     ]
     await cli.run(*cmd)

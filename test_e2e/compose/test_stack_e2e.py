@@ -138,6 +138,10 @@ def test_git_build_round_trip(compose_dir):
         str(BUILD_TIMEOUT_S),
         timeout=BUILD_TIMEOUT_S + EXEC_TIMEOUT_S,
     )
-    with urllib.request.urlopen("http://localhost:5000/v2/aaiclick-job/tags/list", timeout=10) as response:
-        tags = json.load(response)["tags"]
+    tags = subprocess.run(
+        ["docker", "image", "ls", "aaiclick-job", "--format", "{{.Tag}}"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
     assert any(tag.startswith(sha) for tag in tags)
