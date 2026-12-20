@@ -7,7 +7,7 @@ ARG BASE_REF=ghcr.io/kolodkin/aaiclick:latest
 FROM ${BASE_REF}
 
 ARG DOCKER_CLI_VERSION=27.5.1
-ARG BUILDX_VERSION=0.20.1
+ARG BUILDX_VERSION=0.39.0
 # Buildx sets TARGETARCH to amd64 / arm64; the static tarball uses x86_64 / aarch64.
 ARG TARGETARCH
 
