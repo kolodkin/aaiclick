@@ -71,8 +71,10 @@ services:
 
   registry:
     image: registry:2
+    # Loopback only: the host daemon pulls task images as localhost:5000, and
+    # the unauthenticated registry stays off the network.
     ports:
-      - "5000:5000"
+      - "127.0.0.1:5000:5000"
     # Owns the network namespace buildkitd and worker join, so their
     # host.docker.internal mapping lives here.
     extra_hosts:
