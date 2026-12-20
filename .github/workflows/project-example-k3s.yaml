@@ -1,7 +1,7 @@
 name: project-example-k3s
 
 # The Kubernetes-mode example projects: each script installs the released
-# aaiclick Helm chart on k3s and runs its job as task Pods. The project script
+# aaiclick Helm chart on a k3d cluster and runs its job as task Pods. The project script
 # is expected at example_projects/<project>/<project>.sh and writes out/.
 
 on:
@@ -43,15 +43,19 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v5
 
-      - name: Setup k3s
-        uses: ./.github/actions/setup-k3s
+      - name: Install k3d
+        run: |
+          sudo curl -sSfL -o /usr/local/bin/k3d https://github.com/k3d-io/k3d/releases/download/v5.9.0/k3d-linux-amd64
+          sudo chmod +x /usr/local/bin/k3d
 
-      # Root for `k3s ctr images import`; PATH keeps the pinned helm.
+      - name: Install Helm
+        uses: ./.github/actions/setup-helm
+
       - name: Run example project
         env:
           ARGS: ${{ inputs.args }}
         # $ARGS unquoted: one word per --set KEY=VALUE.
-        run: sudo -E env "PATH=$PATH" example_projects/${{ inputs.project }}/${{ inputs.project }}.sh $ARGS
+        run: example_projects/${{ inputs.project }}/${{ inputs.project }}.sh $ARGS
 
       - name: Upload output
         if: always()

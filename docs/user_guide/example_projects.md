@@ -18,7 +18,7 @@ in exactly one [deployment mode](deployment.md#deployment-modes):
 Local scripts ignore any server URLs in the environment and take job kwargs as
 `--params '<JSON>'`; distributed scripts apply migrations, start a background
 and an execution worker, and take job kwargs as `--set KEY=VALUE`. The Kubernetes script installs the
-released Helm chart on a running k3s and takes `--set KEY=VALUE` too.
+released Helm chart on a local k3d cluster and takes `--set KEY=VALUE` too.
 
 === "Basic Worker"
 

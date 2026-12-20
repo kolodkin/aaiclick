@@ -1,33 +1,41 @@
 #!/usr/bin/env bash
 # EuroSAT Scenes — Kubernetes mode: the official aaiclick Helm chart with
-# in-cluster ClickHouse + PostgreSQL on a running single-node k3s, every task a
-# Pod running the image built from ./Dockerfile. Needs kubectl, helm and docker;
-# run as root (k3s ctr). Start k3s first, e.g. with .github/actions/setup-k3s.
+# in-cluster ClickHouse + PostgreSQL on a local k3d cluster, every task a Pod
+# running the image built from ./Dockerfile. Needs docker, k3d, kubectl and helm.
+# Creates the k3d cluster and its registry when missing, as k3d's registry guide
+# does (https://k3d.io/stable/usage/registries/), and pushes the image there.
 # Runs the released aaiclick chart and images, not this checkout.
 #
 # Writes out/report.html, rendered by the job's last task: training metrics, scene
 # class share, the WorldCover check, a land-cover map and example tiles.
 #
-# Usage: sudo [AAICLICK_VERSION=0.0.34] ./eurosat_scenes.sh [--set KEY=VALUE ...]
-#   e.g. sudo ./eurosat_scenes.sh --set infer_tiles=all --set scenes=2
+# Usage: [AAICLICK_VERSION=X.Y.Z] ./eurosat_scenes.sh [--set KEY=VALUE ...]   (default: the latest release)
+#   e.g. ./eurosat_scenes.sh --set infer_tiles=all --set scenes=2
 set -euo pipefail
 cd "$(dirname "$0")"
 
 CHART=oci://ghcr.io/kolodkin/charts/aaiclick
-# The latest aaiclick release unless AAICLICK_VERSION pins one (0.0.34 or later):
+# The latest aaiclick release unless AAICLICK_VERSION pins one:
 # chart, server, worker and task image base all use this version.
 VERSION=$(helm show chart "$CHART" ${AAICLICK_VERSION:+--version "$AAICLICK_VERSION"} | awk '/^version:/{print $2}')
 echo "aaiclick $VERSION"
-IMAGE=eurosat-scenes:local
-export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
+CLUSTER=aaiclick
+REGISTRY=aaiclick-registry.localhost
+PORT=5050
 
-kubectl get nodes >/dev/null 2>&1 || { echo "No k3s cluster at $KUBECONFIG: start k3s first (see the header)" >&2; exit 1; }
+k3d registry get "k3d-$REGISTRY" >/dev/null 2>&1 || k3d registry create "$REGISTRY" --port "$PORT"
+k3d cluster get "$CLUSTER" >/dev/null 2>&1 \
+  || k3d cluster create "$CLUSTER" --registry-use "k3d-$REGISTRY:$PORT" --k3s-arg "--disable=traefik@server:0" --wait
+kubectl config use-context "k3d-$CLUSTER"
 
-# k3s's containerd has its own image store: build with docker, then import.
-docker build ${SSL_CERT_FILE:+--secret "id=ca,src=$SSL_CERT_FILE"} --build-arg "AAICLICK_VERSION=$VERSION" -t "$IMAGE" .
-docker save "$IMAGE" | k3s ctr images import -
+# Push by localhost, pull by the name the nodes know the registry by; the digest
+# makes Pods pull each rebuild.
+docker build ${SSL_CERT_FILE:+--secret "id=ca,src=$SSL_CERT_FILE"} --build-arg "AAICLICK_VERSION=$VERSION" -t "localhost:$PORT/eurosat-scenes" .
+docker push -q "localhost:$PORT/eurosat-scenes"
+DIGEST=$(docker inspect --format '{{index .RepoDigests 0}}' "localhost:$PORT/eurosat-scenes")
+IMAGE="k3d-$REGISTRY:$PORT/eurosat-scenes@${DIGEST#*@}"
 
-# local-path storage is single-node, hence ReadWriteOnce for the cache volume.
+# k3d's local-path storage is single-node, hence ReadWriteOnce for the cache volume.
 helm upgrade --install aaiclick "$CHART" --version "$VERSION" \
   --set devDependencies.enabled=true \
   --set cache.enabled=true \
