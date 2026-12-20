@@ -104,5 +104,23 @@ sum() { render --set devDependencies.enabled=true "$@" -s templates/buildkitd.ya
 out=$(render --set devDependencies.enabled=true --set buildkit.insecureRegistries=null)
 has "$out" "name: aaiclick-buildkitd" insecureRegistriesNull
 
+# Registry login: one dockerconfigjson Secret for the worker's push and the task Pods' pull.
+out=$(render --set devDependencies.enabled=true -s templates/worker.yaml)
+lacks "$out" "DOCKER_CONFIG" registryAuthOff
+lacks "$out" "registry-auth" registryAuthOff
+out=$(render --set devDependencies.enabled=true --set registryAuth.enabled=true -s templates/worker.yaml)
+for s in "value: /run/secrets/registry-auth" "name: BUILDX_CONFIG" "fsGroup: 1000" \
+         "- name: AAICLICK_K8S_IMAGE_PULL_SECRET" "value: \"aaiclick-registry-auth\"" \
+         "secretName: \"aaiclick-registry-auth\"" "key: .dockerconfigjson" "path: config.json"; do
+  has "$out" "$s" registryAuthOn
+done
+out=$(render --set devDependencies.enabled=true --set registryAuth.enabled=true --set registryAuth.secretName=mine -s templates/worker.yaml)
+has "$out" "secretName: \"mine\"" registryAuthName
+has "$out" "value: \"mine\"" registryAuthName
+# `--reuse-values` from a release without the key, then with only the flag set.
+out=$(render --set devDependencies.enabled=true --set registryAuth=null -s templates/worker.yaml)
+lacks "$out" "registry-auth" registryAuthNoKey
+out=$(render --set devDependencies.enabled=true --set registryAuth.enabled=true --set registryAuth.secretName=null -s templates/worker.yaml)
+has "$out" "secretName: \"aaiclick-registry-auth\"" registryAuthReuseValues
 
 echo "chart checks passed"
