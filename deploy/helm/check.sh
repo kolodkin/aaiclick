@@ -62,4 +62,40 @@ has "$out" "claimName: \"aaiclick-cache\"" cacheWithGithubApp
 has "$out" "secretName: \"k\"" cacheWithGithubApp
 [ "$(grep -c "fsGroup: 1000" <<<"$out")" = 1 ] || { echo "FAIL [cacheWithGithubApp]: fsGroup not rendered once" >&2; exit 1; }
 
+# A registry the chart does not deploy: the worker pushes to env.registry, and a
+# plain-HTTP one is listed for buildkitd, whose pod rolls when the list changes.
+out=$(render --set devDependencies.enabled=true)
+lacks "$out" "AAICLICK_REGISTRY" registryOff
+lacks "$out" "AAICLICK_REGISTRY_INSECURE" registryOff
+out=$(render --set devDependencies.enabled=true --set env.registry=my-registry:5000 --set env.registryInsecure=true \
+      --set "buildkit.insecureRegistries={my-registry:5000}")
+has "$out" "value: \"my-registry:5000\"" registryExternal
+has "$out" "- name: AAICLICK_REGISTRY_INSECURE" registryExternal
+has "$out" "[registry.\"my-registry:5000\"]" registryExternal
+sum() { render --set devDependencies.enabled=true "$@" -s templates/buildkitd.yaml | grep "checksum/config"; }
+[ "$(sum)" != "$(sum --set "buildkit.insecureRegistries={my-registry:5000}")" ] \
+  || { echo "FAIL [buildkitdChecksum]: same with and without an insecure registry" >&2; exit 1; }
+
+out=$(render --set devDependencies.enabled=true --set buildkit.insecureRegistries=null)
+has "$out" "name: aaiclick-buildkitd" insecureRegistriesNull
+
+# Registry login: one dockerconfigjson Secret for the worker's push and the task Pods' pull.
+out=$(render --set devDependencies.enabled=true -s templates/worker.yaml)
+lacks "$out" "DOCKER_CONFIG" registryAuthOff
+lacks "$out" "registry-auth" registryAuthOff
+out=$(render --set devDependencies.enabled=true --set registryAuth.enabled=true -s templates/worker.yaml)
+for s in "value: /run/secrets/registry-auth" "name: BUILDX_CONFIG" "fsGroup: 1000" \
+         "- name: AAICLICK_K8S_IMAGE_PULL_SECRET" "value: \"aaiclick-registry-auth\"" \
+         "secretName: \"aaiclick-registry-auth\"" "key: .dockerconfigjson" "path: config.json"; do
+  has "$out" "$s" registryAuthOn
+done
+out=$(render --set devDependencies.enabled=true --set registryAuth.enabled=true --set registryAuth.secretName=mine -s templates/worker.yaml)
+has "$out" "secretName: \"mine\"" registryAuthName
+has "$out" "value: \"mine\"" registryAuthName
+# `--reuse-values` from a release without the key, then with only the flag set.
+out=$(render --set devDependencies.enabled=true --set registryAuth=null -s templates/worker.yaml)
+lacks "$out" "registry-auth" registryAuthNoKey
+out=$(render --set devDependencies.enabled=true --set registryAuth.enabled=true --set registryAuth.secretName=null -s templates/worker.yaml)
+has "$out" "secretName: \"aaiclick-registry-auth\"" registryAuthReuseValues
+
 echo "chart checks passed"

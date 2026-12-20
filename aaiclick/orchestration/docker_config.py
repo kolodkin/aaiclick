@@ -116,6 +116,12 @@ def get_registry() -> str | None:
     return os.environ.get("AAICLICK_REGISTRY") or None
 
 
+def get_registry_insecure() -> bool:
+    """Whether builds push to ``AAICLICK_REGISTRY`` over plain HTTP
+    (``AAICLICK_REGISTRY_INSECURE``)."""
+    return (os.environ.get("AAICLICK_REGISTRY_INSECURE") or "").strip().lower() in ("1", "true", "yes")
+
+
 def get_buildkit_addr() -> str:
     """The buildkitd every build runs on (``AAICLICK_BUILDKIT_ADDR``, e.g.
     ``tcp://buildkitd:1234``). Raises when unset: builds never fall back to

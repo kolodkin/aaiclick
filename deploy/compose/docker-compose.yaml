@@ -8,15 +8,18 @@
 #
 # Task containers spawned by the docker runner run as SIBLINGS on the host
 # docker daemon (the worker mounts /var/run/docker.sock). They cannot
-# resolve compose service names, so everything a task needs (ClickHouse,
-# Postgres, the registry) is published on host ports and addressed via
-# host.docker.internal in the worker's environment.
+# resolve compose service names, so what a task needs (ClickHouse, Postgres)
+# is published on host ports and addressed via host.docker.internal.
+#
+# --build images need no registry: the worker runs in local build mode
+# (AAICLICK_LOCAL_BUILD), so `buildkitd` builds each image and the worker
+# loads it straight into the host daemon, which starts the task from it.
 #
 # Image builds run on the rootless `buildkitd` service, not on the host daemon:
-# Dockerfile steps never see the worker's credentials or docker.sock. It needs
-# host-gateway to push to the host-published registry, so build steps can
-# still reach the host-published Postgres / ClickHouse ports — compose has no
-# egress control. The helm chart isolates builds with a NetworkPolicy.
+# Dockerfile steps never see the worker's credentials or docker.sock. Build
+# steps can still reach the host-published Postgres / ClickHouse ports —
+# compose has no egress control. The helm chart isolates builds with a
+# NetworkPolicy.
 
 name: aaiclick
 
@@ -65,11 +68,6 @@ services:
       timeout: 3s
       retries: 10
 
-  registry:
-    image: registry:2
-    ports:
-      - "5000:5000"
-
   buildkitd:
     image: moby/buildkit:v0.33.1-rootless
     command: ["--addr", "tcp://0.0.0.0:1234"]
@@ -79,11 +77,6 @@ services:
       - seccomp=unconfined
       - apparmor=unconfined
       - systempaths=unconfined
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    configs:
-      - source: buildkitd_toml
-        target: /home/user/.config/buildkit/buildkitd.toml
     volumes:
       - buildkit_cache:/home/user/.local/share/buildkit
 
@@ -141,7 +134,7 @@ services:
       AAICLICK_SQL_URL: postgresql+asyncpg://aaiclick:${AAICLICK_PG_PASSWORD}@host.docker.internal:5432/aaiclick
       AAICLICK_CH_URL: clickhouse://default:${AAICLICK_CH_PASSWORD}@host.docker.internal:8123/default
       AAICLICK_RUNNER: docker
-      AAICLICK_REGISTRY: host.docker.internal:5000
+      AAICLICK_LOCAL_BUILD: "1"
       AAICLICK_BUILDKIT_ADDR: tcp://buildkitd:1234
       AAICLICK_DOCKER_BUILD_ADD_HOST: host.docker.internal:host-gateway
       AAICLICK_DOCKER_RUN_ADD_HOST: host.docker.internal:host-gateway
@@ -185,9 +178,3 @@ configs:
         </profiles>
         -->
       </clickhouse>
-  buildkitd_toml:
-    # The stack's registry is plain HTTP on the host gateway.
-    content: |
-      [registry."host.docker.internal:5000"]
-        http = true
-        insecure = true
