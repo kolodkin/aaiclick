@@ -15,7 +15,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 CHART=oci://ghcr.io/kolodkin/charts/aaiclick
-# The latest aaiclick release unless AAICLICK_VERSION pins one (0.0.34 or later):
+# The latest aaiclick release unless AAICLICK_VERSION pins one:
 # chart, server, worker and task image base all use this version.
 VERSION=$(helm show chart "$CHART" ${AAICLICK_VERSION:+--version "$AAICLICK_VERSION"} | awk '/^version:/{print $2}')
 echo "aaiclick $VERSION"
