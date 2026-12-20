@@ -295,6 +295,10 @@ mirrors:
       - "http://127.0.0.1:30500"  # where the node reaches it, e.g. a NodePort
 ```
 
+On k3d or kind, follow the tool's own local-registry guide instead, which
+configures the nodes: [k3d](https://k3d.io/stable/usage/registries/),
+[kind](https://kind.sigs.k8s.io/docs/user/local-registry/).
+
 # Cache volume
 
 Task [cache directories](orchestration/runners.md#cache-directories) live
