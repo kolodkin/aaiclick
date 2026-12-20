@@ -135,10 +135,11 @@ docker compose exec server python -m aaiclick register-job my_pipeline.my_pipeli
 docker compose exec server python -m aaiclick run-job my_pipeline --progress
 ```
 
-!!! warning "On Ubuntu 23.10 and later, allow unprivileged user namespaces"
-    Rootless `buildkitd` exits with "fork/exec /proc/self/exe: permission
-    denied" while `kernel.apparmor_restrict_unprivileged_userns` is `1`, and
-    builds fail with "BuildKit daemon … is not reachable". Run
+!!! warning "`--build` on an Ubuntu 23.10+ host needs unprivileged user namespaces"
+    These hosts set `kernel.apparmor_restrict_unprivileged_userns` to `1` by
+    default, so rootless `buildkitd` exits with "fork/exec /proc/self/exe:
+    permission denied" and `--build` jobs fail with "BuildKit daemon … is not
+    reachable"; other jobs are unaffected. Run
     `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`, which
     lifts the restriction for the whole host.
 
@@ -285,19 +286,10 @@ buildkit:
 ```
 
 Each node's container runtime pulls the task image by that name, so a
-plain-HTTP registry needs its own setting there too. On k3s, a mirror in
-`/etc/rancher/k3s/registries.yaml`, then restart k3s:
-
-```yaml
-mirrors:
-  "my-registry:5000":
-    endpoint:
-      - "http://127.0.0.1:30500"  # where the node reaches it, e.g. a NodePort
-```
-
-On k3d or kind, follow the tool's own local-registry guide instead, which
-configures the nodes: [k3d](https://k3d.io/stable/usage/registries/),
-[kind](https://kind.sigs.k8s.io/docs/user/local-registry/).
+plain-HTTP registry needs its own setting there too: follow the cluster's own
+registry guide, [k3d](https://k3d.io/stable/usage/registries/),
+[kind](https://kind.sigs.k8s.io/docs/user/local-registry/) or
+[k3s](https://docs.k3s.io/installation/private-registry).
 
 # Cache volume
 
