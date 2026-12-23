@@ -27,6 +27,7 @@ import importlib.metadata
 import json
 import os
 import tempfile
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -159,6 +160,9 @@ def _http_registry_has_manifest(image_tag: str) -> bool:
     try:
         with opener.open(request, timeout=10):
             return True
+    except urllib.error.HTTPError as e:
+        e.close()  # closes the 3.14 tempfile body; gc cleanup would raise ResourceWarning
+        return False
     except (OSError, http.client.HTTPException, ValueError):
         return False
 
