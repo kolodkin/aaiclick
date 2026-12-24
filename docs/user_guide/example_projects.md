@@ -13,6 +13,7 @@ in exactly one [deployment mode](deployment.md#deployment-modes):
 | EuroSAT Land-Cover | Distributed |
 | EuroSAT Scenes     | Kubernetes  |
 | Movie Plot RAG     | Local       |
+| Numba Mandelbrot   | Distributed |
 | NYC Taxi Pipeline  | Distributed |
 
 Local scripts ignore any server URLs in the environment and take job kwargs as
@@ -43,6 +44,10 @@ released Helm chart on a local k3d cluster and takes `--set KEY=VALUE` too.
 === "Movie Plot RAG"
 
     --8<-- "example_projects/movie_plot_rag/README.md"
+
+=== "Numba Mandelbrot"
+
+    --8<-- "example_projects/numba_mandelbrot/README.md"
 
 === "NYC Taxi Pipeline"
 
