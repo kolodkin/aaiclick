@@ -37,7 +37,8 @@ async def fan_out() -> TaskResult:
 
 <!-- req: inputs-and-results -->
 Kwargs arrive deserialized: upstream results as values, `Object` / `View` /
-`BaseModel` as themselves. The return value is serialized: `None` →
+`BaseModel` as themselves, also through the `args` / `kwargs` of `map`,
+`foreach` and `reduce`. The return value is serialized: `None` →
 `null`, `Object` / `View` → a table ref, `BaseModel` → `pydantic`, anything
 else → `native`.
 

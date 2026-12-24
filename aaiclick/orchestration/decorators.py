@@ -36,8 +36,10 @@ from collections.abc import Callable
 from functools import wraps
 from typing import Any, overload
 
+from pydantic import BaseModel
+
 from aaiclick.data.object import Object
-from aaiclick.data.object.refs import callable_ref, group_results_ref, upstream_ref
+from aaiclick.data.object.refs import callable_ref, group_results_ref, pydantic_ref, upstream_ref
 
 from .cache import cache_params
 from .factories import _callable_to_string, create_task, new_job_row
@@ -75,6 +77,7 @@ def _serialize_value(value: Any, name: str) -> Any:
     Handles:
     - Task: Creates upstream reference for result injection
     - Object/View: Serializes to reference dict
+    - Pydantic model: Serializes with its class path
     - Native Python types (str, int, list, dict, etc.): Passed through
 
     Args:
@@ -94,6 +97,8 @@ def _serialize_value(value: Any, name: str) -> Any:
         return group_results_ref(value.id)
     elif isinstance(value, Object):
         return value._serialize_ref()
+    elif isinstance(value, BaseModel):
+        return pydantic_ref(value)
     elif isinstance(value, (list, tuple)):
         return [_serialize_value(v, name) for v in value]
     elif isinstance(value, dict):

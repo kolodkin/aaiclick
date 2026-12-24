@@ -4,6 +4,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
+from pydantic import BaseModel
 
 from aaiclick.data.object import Object, View
 from aaiclick.data.object_context import create_object_from_value, object_context
@@ -14,6 +15,10 @@ from aaiclick.orchestration.models import JOB_COMPLETED
 from aaiclick.orchestration.operators import foreach, map
 
 # --- Task fixtures ---
+
+
+class Scaling(BaseModel):
+    factor: int
 
 
 @task
@@ -43,6 +48,18 @@ async def row_writer_with_factor(row, factor: int, output_file: str):
     """Write row * factor to a file."""
     with Path(output_file).open("a") as f:
         f.write(f"{row * factor}\n")
+
+
+@task
+async def make_scaling() -> Scaling:
+    return Scaling(factor=3)
+
+
+@task
+async def row_writer_with_scaling(row, scaling: Scaling, output_file: str):
+    """Write row * scaling.factor to a file."""
+    with Path(output_file).open("a") as f:
+        f.write(f"{row * scaling.factor}\n")
 
 
 @task
@@ -145,6 +162,13 @@ def foreach_task_arg_pipeline(output_file: str):
     )
 
 
+@job("test_foreach_model_kwarg")
+def foreach_model_kwarg_pipeline(output_file: str):
+    return _foreach_then_read(
+        create_test_data(), row_writer_with_scaling, output_file, partition=5000, kwargs={"scaling": make_scaling()}
+    )
+
+
 @job("test_foreach_partitions")
 def foreach_partitions_pipeline(output_file: str):
     return _foreach_then_read(create_test_data(), row_writer, output_file, partition=2)
@@ -191,7 +215,7 @@ def map_view_pipeline(where: str | None, offset: int | None, limit: int | list |
 # --- Execution tests ---
 
 
-# req: user_guide/orchestration/parallel_operators/parallel-operators, user_guide/orchestration/parallel_operators/operator-result, designs/orchestration/operator-tasks
+# req: user_guide/orchestration/parallel_operators/parallel-operators, user_guide/orchestration/parallel_operators/operator-result, user_guide/task_api_python/inputs-and-results, designs/orchestration/operator-tasks
 @pytest.mark.parametrize(
     "pipeline, pipeline_kwargs, expected",
     [
@@ -201,6 +225,8 @@ def map_view_pipeline(where: str | None, offset: int | None, limit: int | list |
         pytest.param(foreach_kwargs_pipeline, {"factor": 3}, [30, 60, 90, 120, 150], id="kwargs"),
         # A Task in args makes the expander wait for it and forwards its result.
         pytest.param(foreach_task_arg_pipeline, {}, [30, 60, 90, 120, 150], id="task-in-args"),
+        # A task's pydantic result reaches the callback as the model.
+        pytest.param(foreach_model_kwarg_pipeline, {}, [30, 60, 90, 120, 150], id="model-in-kwargs"),
         # A small partition size creates multiple _map_part tasks.
         pytest.param(foreach_partitions_pipeline, {}, [10, 20, 30, 40, 50], id="multiple-partitions"),
     ],
