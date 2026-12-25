@@ -75,7 +75,7 @@ def _matched(labels: np.ndarray, count: int, outlines: np.ndarray, experts: int)
 
 def process_batch(row: dict, prepared: Prepared, photos_dir: str) -> None:
     """``foreach`` callback: find, measure and score the nuclei of one batch of photos."""
-    kernel = load_kernel(prepared["kernel_dir"])
+    kernel = load_kernel(prepared.kernel_dir)
     started = time.perf_counter()
     nuclei = {"photo": [], "area": [], "brightness": [], "matched": []}
     photos = {"photo": [], "experts": [], "found": [], "matched": []}
@@ -104,7 +104,7 @@ def process_batch(row: dict, prepared: Prepared, photos_dir: str) -> None:
         "loop_ms": [round(loop_seconds * 1000, 1)],
         "total_ms": [round((time.perf_counter() - started) * 1000, 1)],
     }
-    target = Path(prepared["results_dir"]) / f"{row['batch']}.json"
+    target = Path(prepared.results_dir) / f"{row['batch']}.json"
     part = target.with_suffix(".part")
     part.write_text(json.dumps({"nuclei": nuclei, "photos": photos, "batches": batch}))
     os.replace(part, target)
@@ -114,7 +114,7 @@ def process_batch(row: dict, prepared: Prepared, photos_dir: str) -> None:
 async def collect(done: None, prepared: Prepared, table: str) -> Object:
     """One table of every batch's results as an Object. Takes the ``foreach`` result so it runs after every batch."""
     columns: dict[str, list] = {}
-    for file in sorted(Path(prepared["results_dir"]).glob("*.json")):
+    for file in sorted(Path(prepared.results_dir).glob("*.json")):
         for column, values in json.loads(file.read_text())[table].items():
             columns.setdefault(column, []).extend(values)
     return await create_object_from_value(columns, name=table, scope="job")
@@ -125,7 +125,7 @@ async def measure_speedup(done: None, prepared: Prepared, photos_dir: str) -> Sp
     """Time one photo with and without numba. Runs after every batch, so the batches do not slow it down."""
     folder = Path(photos_dir)
     photo = load_photo(folder, photo_names(folder)[0])
-    kernel = load_kernel(prepared["kernel_dir"]).grow_nuclei
+    kernel = load_kernel(prepared.kernel_dir).grow_nuclei
     find_nuclei(photo, kernel)  # warm the file and memory caches, so neither side pays for them
     started = time.perf_counter()
     python = find_nuclei(photo, kernel.py_func)

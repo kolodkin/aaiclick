@@ -51,8 +51,8 @@ async def _nuclei_section(nuclei: Object) -> None:
 async def _speed_section(batches: Object, prepared: Prepared, speedup: Speedup) -> None:
     print("\n### Numba vs plain Python (one photo, identical result)\n")
     for name, python, numba in (
-        ("Pixel loop", speedup["python_loop"], speedup["numba_loop"]),
-        ("Whole detection, with the SciPy and NumPy steps", speedup["python_total"], speedup["numba_total"]),
+        ("Pixel loop", speedup.python_loop, speedup.numba_loop),
+        ("Whole detection, with the SciPy and NumPy steps", speedup.python_total, speedup.numba_total),
     ):
         print(
             f"- **{name}**: {python * 1000:,.0f} ms in Python, {numba * 1000:,.1f} ms with numba ({python / numba:.0f}x)"
@@ -60,9 +60,7 @@ async def _speed_section(batches: Object, prepared: Prepared, speedup: Speedup) 
 
     tasks, cached = await batches["batch"].count().data(), await batches.view(where="kernel = 'cached'").count().data()
     print("\n### Kernel cache\n")
-    print(
-        f"- **Prepared**: {'loaded' if prepared['cache_hit'] else 'compiled'} in {prepared['seconds'] * 1000:,.0f} ms"
-    )
+    print(f"- **Prepared**: {'loaded' if prepared.cache_hit else 'compiled'} in {prepared.seconds * 1000:,.0f} ms")
     print(f"- **Batch tasks**: {tasks}, of which {cached} loaded the kernel from the cache\n")
     print(await batches.view(order_by="batch").markdown())
 
@@ -75,7 +73,7 @@ async def generate_report(
     # The most crowded photo: it shows best how touching nuclei are separated.
     crowded = (await photos.view(order_by="experts DESC, photo", limit=1)["photo"].data())[0]
     photo = load_photo(Path(photos_dir), crowded)
-    _save_picture(photo, find_nuclei(photo, load_kernel(prepared["kernel_dir"]).grow_nuclei).labels)
+    _save_picture(photo, find_nuclei(photo, load_kernel(prepared.kernel_dir).grow_nuclei).labels)
 
     print("## Numba Nuclei\n")
     print(f"- **Photos**: {await photos['photo'].count().data()}")

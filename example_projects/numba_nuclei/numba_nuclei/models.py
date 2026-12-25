@@ -1,13 +1,9 @@
-"""What tasks hand to each other.
+"""What tasks hand to each other."""
 
-Dicts, not Pydantic models: ``foreach`` kwargs are stored as JSON again for
-each partition task, which a model instance does not survive.
-"""
-
-from typing import TypedDict
+from pydantic import BaseModel
 
 
-class Prepared(TypedDict):
+class Prepared(BaseModel):
     """The compiled kernel's folder and the folder for the batches' results."""
 
     kernel_dir: str
@@ -16,7 +12,7 @@ class Prepared(TypedDict):
     seconds: float
 
 
-class Speedup(TypedDict):
+class Speedup(BaseModel):
     """One photo's pixel loop, and its whole detection, in plain Python and with numba."""
 
     python_loop: float
