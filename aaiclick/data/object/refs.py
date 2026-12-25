@@ -67,9 +67,10 @@ member tasks inline; ``task_result`` separates data from tasks::
 
 from __future__ import annotations
 
+import json
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_serializer
+from pydantic import BaseModel, ConfigDict, Field, Secret, SecretBytes, SecretStr, model_serializer
 
 from aaiclick.data.models import ViewSchema
 
@@ -220,12 +221,25 @@ def native_ref(value: Any) -> dict[str, Any]:
     return {AAICLICK_TYPE: NATIVE, VALUE: value}
 
 
-def pydantic_ref(model: BaseModel) -> dict[str, Any]:
-    """Serialize a Pydantic model with its dotted class path."""
+def _reject_secret(value: Any) -> list | None:
+    """``json.dumps`` hook: raise on a secret, let every other value pass."""
+    if isinstance(value, (Secret, SecretStr, SecretBytes)):
+        raise TypeError("a pydantic secret field cannot be passed between tasks: it would be stored masked")
+    return list(value) if isinstance(value, (set, frozenset)) else None
+
+
+def pydantic_ref(model: BaseModel, class_path: str | None = None) -> dict[str, Any]:
+    """Serialize a Pydantic model with its dotted class path (default: as the class names itself).
+
+    Raises:
+        TypeError: If the model holds a secret, which JSON mode would mask.
+    """
+    # Only walks the values for the hook; the output is not used.
+    json.dumps(model.model_dump(), default=_reject_secret, skipkeys=True)
     return {
         AAICLICK_TYPE: PYDANTIC,
-        PYDANTIC_CLASS: f"{type(model).__module__}.{type(model).__qualname__}",
-        PYDANTIC_DATA: model.model_dump(),
+        PYDANTIC_CLASS: class_path or f"{type(model).__module__}.{type(model).__qualname__}",
+        PYDANTIC_DATA: model.model_dump(mode="json", round_trip=True),
     }
 
 

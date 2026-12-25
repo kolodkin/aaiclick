@@ -232,7 +232,8 @@ async def _deserialize_value(value: Any, session: AsyncSession, job_id: int) -> 
 
     if kind == PYDANTIC:
         cls = _import_class(value[PYDANTIC_CLASS])
-        return cls.model_validate(value[PYDANTIC_DATA])
+        # The data is keyed by field name, also for aliased fields.
+        return cls.model_validate(value[PYDANTIC_DATA], by_alias=True, by_name=True)
 
     if kind == OBJECT:
         ref = ObjectRef.model_validate(value)

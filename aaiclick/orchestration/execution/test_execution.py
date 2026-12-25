@@ -4,9 +4,10 @@
 
 import asyncio
 import inspect
+from datetime import datetime
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 from sqlalchemy import select, text
 from sqlmodel import col
 
@@ -76,9 +77,24 @@ from aaiclick.testing import get_task_runs, seed_registry_row, until
 
 
 class _SampleModel(BaseModel):
+    """Fields that break a naive dump: not JSON-native, aliased, computed under ``extra="forbid"``."""
+
+    model_config = ConfigDict(extra="forbid")
+
     name: str
     count: int
     ratio: float | None = None
+    since: datetime
+    tags: set[str]
+    label: str = Field(alias="Label")
+
+    @computed_field
+    @property
+    def title(self) -> str:
+        return f"{self.name} {self.count}"
+
+
+SAMPLE_MODEL = _SampleModel(name="hello", count=7, since=datetime(2026, 1, 2), tags={"a", "b"}, Label="x")
 
 
 # --- Tasks and jobs (module-level so entrypoints resolve) ---
@@ -110,7 +126,7 @@ def echo(value: int | str) -> int | str:
 
 @task
 def make_model() -> _SampleModel:
-    return _SampleModel(name="hello", count=7, ratio=None)
+    return SAMPLE_MODEL
 
 
 @task
@@ -559,7 +575,7 @@ async def test_task_pydantic_result_passes_between_tasks(orch_ctx):
 
     assert job.status == JOB_COMPLETED, job.error
     async with object_context():
-        assert await get_job_result(job) == _SampleModel(name="hello", count=8, ratio=None)
+        assert await get_job_result(job) == SAMPLE_MODEL.model_copy(update={"count": 8})
 
 
 @pytest.mark.parametrize(

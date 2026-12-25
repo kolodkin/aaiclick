@@ -76,7 +76,7 @@ def new_job_row(
 
 
 def _resolve_main_module(func: Callable) -> str:
-    """Resolve the actual module path for a function defined in __main__.
+    """Resolve the actual module path for a function or class defined in __main__.
 
     When a script is run directly, its __module__ is '__main__', but we need
     the actual importable module path for the worker to import it.
@@ -86,7 +86,7 @@ def _resolve_main_module(func: Callable) -> str:
     2. Fall back to file-based resolution from sys.path
 
     Args:
-        func: A callable function
+        func: A function or class
 
     Returns:
         The resolved module path (e.g., 'basic_worker')
@@ -98,10 +98,11 @@ def _resolve_main_module(func: Callable) -> str:
 
     # Strategy 2: Resolve from file path and sys.path
     code = getattr(func, "__code__", None)
-    if code is None:
+    filename = code.co_filename if code else getattr(sys.modules.get("__main__"), "__file__", None)
+    if filename is None:
         return "__main__"
 
-    filepath = Path(code.co_filename).resolve()
+    filepath = Path(filename).resolve()
 
     # Collect all possible module paths from sys.path
     candidates = []

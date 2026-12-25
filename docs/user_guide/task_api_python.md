@@ -42,4 +42,9 @@ Kwargs arrive deserialized: upstream results as values, `Object` / `View` /
 `null`, `Object` / `View` → a table ref, `BaseModel` → `pydantic`, anything
 else → `native`.
 
+<!-- req: model-arguments -->
+A `BaseModel` argument needs a module-level class, since a worker imports it by
+path. Passing any other, or a model holding a secret (`SecretStr`), raises
+`TypeError`.
+
 More: [Orchestration](orchestration/index.md).
