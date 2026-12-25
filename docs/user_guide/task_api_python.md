@@ -41,4 +41,15 @@ Kwargs arrive deserialized: upstream results as values, `Object` / `View` /
 `null`, `Object` / `View` → a table ref, `BaseModel` → `pydantic`, anything
 else → `native`.
 
+<!-- req: model-fields -->
+A `BaseModel` keeps its field values between tasks, including dates, sets and
+aliased fields. Passing or returning a model raises `TypeError` when JSON cannot
+restore a value: a secret (`SecretStr`), a set in an `Any` field, a subclass in
+a field typed as its base. Computed and `exclude=True` fields are not stored.
+
+<!-- req: model-arguments -->
+Passing a `BaseModel` ([example](orchestration/parallel_operators.md)) raises
+`TypeError` if its class is nested, local or generic (`Box[int]`), since a
+worker imports it by path. Subclass a generic: `class IntBox(Box[int])`.
+
 More: [Orchestration](orchestration/index.md).

@@ -67,6 +67,8 @@ member tasks inline; ``task_result`` separates data from tasks::
 
 from __future__ import annotations
 
+import json
+from collections import deque
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_serializer
@@ -88,6 +90,8 @@ VALUE = "value"
 PYDANTIC_CLASS = "type"
 DATA = "data"
 PYDANTIC_DATA = DATA
+# What pydantic dumps in place of a secret
+SECRET_MASK = "*" * 10
 
 HANDLE = "id"
 DEPENDS_ON = "depends_on"
@@ -220,12 +224,63 @@ def native_ref(value: Any) -> dict[str, Any]:
     return {AAICLICK_TYPE: NATIVE, VALUE: value}
 
 
-def pydantic_ref(model: BaseModel) -> dict[str, Any]:
-    """Serialize a Pydantic model with its dotted class path."""
+def load_pydantic(cls: type[BaseModel], data: Any) -> BaseModel:
+    """Rebuild a model from the ``data`` of a :func:`pydantic_ref`.
+
+    JSON mode, so strict models accept the dates and sets the dump turned into
+    strings and lists; ``data`` is keyed by field name, also for aliased fields.
+    """
+    return cls.model_validate_json(json.dumps(data), by_alias=False, by_name=True)
+
+
+def _field_values(model: BaseModel) -> dict[str, Any]:
+    """Declared and extra fields, without ``exclude=True`` ones: their author asked not to store them."""
+    fields = type(model).model_fields
+    return {name: getattr(model, name) for name, info in fields.items() if not info.exclude} | (model.model_extra or {})
+
+
+def _survived(before: Any, after: Any, masked: bool) -> bool:
+    """Whether a field value came back from JSON as equal or, unless ``masked``, as the same type.
+
+    The type is enough because NaN, arrays and classes without ``__eq__`` never
+    compare equal; a masked secret keeps its type, so it must be equal.
+    """
+    if isinstance(before, BaseModel):
+        return type(before) is type(after) and _survived(_field_values(before), _field_values(after), masked)
+    if isinstance(before, dict) and isinstance(after, dict):
+        return before.keys() == after.keys() and all(_survived(v, after[k], masked) for k, v in before.items())
+    if isinstance(before, (list, tuple, deque)) and type(before) is type(after):
+        return len(before) == len(after) and all(_survived(b, a, masked) for b, a in zip(before, after, strict=True))
+    if type(before) is type(after) and not masked:
+        return True
+    return (before == after) is True
+
+
+def pydantic_ref(model: BaseModel, class_path: str | None = None) -> dict[str, Any]:
+    """Serialize a Pydantic model with its dotted class path (default: as the class names itself).
+
+    Raises:
+        TypeError: If the stored data would not load back to the same field
+            values: a secret (dumped masked), a set in an ``Any`` field, a
+            subclass in a field typed as its base.
+    """
+    cls = type(model)
+    try:
+        text = json.dumps(model.model_dump(mode="json", round_trip=True, by_alias=False))
+        # NaN and Infinity as strings, which load into a float field: Postgres JSON has no such numbers.
+        data = json.loads(text, parse_constant=str)
+        loaded = load_pydantic(cls, data)
+    except ValueError as e:
+        raise TypeError(f"{cls.__name__} cannot be passed between tasks: {e}") from e
+    masked = SECRET_MASK in text
+    after = _field_values(loaded)
+    changed = [name for name, value in _field_values(model).items() if not _survived(value, after.get(name), masked)]
+    if changed:
+        raise TypeError(f"{cls.__name__} cannot be passed between tasks: JSON would change {', '.join(changed)}")
     return {
         AAICLICK_TYPE: PYDANTIC,
-        PYDANTIC_CLASS: f"{type(model).__module__}.{type(model).__qualname__}",
-        PYDANTIC_DATA: model.model_dump(),
+        PYDANTIC_CLASS: class_path or f"{cls.__module__}.{cls.__qualname__}",
+        PYDANTIC_DATA: data,
     }
 
 

@@ -4,11 +4,15 @@
 
 import asyncio
 import inspect
+from datetime import datetime
+from functools import cached_property
+from typing import Annotated, Generic, TypeVar
 
+import numpy as np
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, PlainValidator, SecretStr, computed_field
 from sqlalchemy import select, text
-from sqlmodel import col
+from sqlmodel import SQLModel, col
 
 from aaiclick import create_object_from_value
 from aaiclick.data.models import FIELDTYPE_ARRAY, FIELDTYPE_DICT, ColumnInfo, Computed, ViewSchema
@@ -76,9 +80,52 @@ from aaiclick.testing import get_task_runs, seed_registry_row, until
 
 
 class _SampleModel(BaseModel):
+    """Breaks a naive dump and load: strict non-JSON-native, aliased, and computed under ``extra="forbid"``."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, serialize_by_alias=True)
+
     name: str
     count: int
     ratio: float | None = None
+    since: datetime
+    tags: set[str]
+    label: str = Field(alias="Label")
+
+    @computed_field
+    @cached_property
+    def title(self) -> str:
+        return f"{self.name} {self.count}"
+
+
+class _SampleSQLModel(SQLModel):
+    count: int
+
+
+class _Measurements(BaseModel):
+    """Values that never compare equal to their reloaded copy, and one its author keeps out of the store."""
+
+    ratio: float = float("nan")
+    limits: set[float] = {float("nan")}
+    vector: Annotated[np.ndarray, PlainValidator(np.asarray), PlainSerializer(np.ndarray.tolist)]
+    scratch: int = Field(default=0, exclude=True)
+
+
+ItemT = TypeVar("ItemT")
+
+
+class _Box(BaseModel, Generic[ItemT]):
+    item: ItemT
+
+
+class _IntBox(_Box[int]):
+    pass
+
+
+class _Credentials(BaseModel):
+    token: SecretStr
+
+
+SAMPLE_MODEL = _SampleModel(name="hello", count=7, since=datetime(2026, 1, 2), tags={"a", "b"}, Label="x")
 
 
 # --- Tasks and jobs (module-level so entrypoints resolve) ---
@@ -110,7 +157,8 @@ def echo(value: int | str) -> int | str:
 
 @task
 def make_model() -> _SampleModel:
-    return _SampleModel(name="hello", count=7, ratio=None)
+    assert SAMPLE_MODEL.title  # cached on the instance: not a field value to compare
+    return SAMPLE_MODEL
 
 
 @task
@@ -189,9 +237,31 @@ def lazy_task_result_job():
 
 
 @job("native_result_job")
-def native_result_job(value: int | str):
+def native_result_job(value: int | str | BaseModel):
     echoed = echo(value=value)
     return task_result(data=echoed, tasks=[echoed])
+
+
+@task
+def make_measurements() -> _Measurements:
+    return _Measurements(vector=np.array([1, 2]), scratch=5)
+
+
+@task
+def describe_measurements(value: _Measurements) -> list:
+    return [str(value.ratio), len(value.limits), value.vector.tolist(), value.scratch]
+
+
+@job("measurements_job")
+def measurements_job():
+    made = make_measurements()
+    described = describe_measurements(value=made)
+    return task_result(data=described, tasks=[made, described])
+
+
+@job("secret_with_child_job")
+def secret_with_child_job():
+    return task_result(data=_Credentials(token=SecretStr("t")), tasks=[make_model()])
 
 
 @job("pydantic_handoff_job")
@@ -533,16 +603,19 @@ async def test_task_lazy_result_is_materialized(orch_ctx, pipeline):
         assert await result.data() == [11, 22, 33]
 
 
-# req: user_guide/task_api_python/inputs-and-results, user_guide/orchestration/tasks_and_jobs/task-return-values
+# req: user_guide/task_api_python/inputs-and-results, user_guide/task_api_python/model-fields, user_guide/task_api_python/model-arguments, user_guide/orchestration/tasks_and_jobs/task-return-values
 @pytest.mark.parametrize(
     "value",
     [
         pytest.param(42, id="int"),
         pytest.param("hello", id="str"),
+        # SQLModel overrides ``model_validate`` with a narrower signature than BaseModel.
+        pytest.param(_SampleSQLModel(count=3), id="sqlmodel"),
+        pytest.param(_IntBox(item=1), id="generic_subclass"),
     ],
 )
-async def test_task_native_result_round_trips(orch_ctx, value):
-    """A non-Object/View task result is stored as a native value and read back unchanged."""
+async def test_task_value_round_trips(orch_ctx, value):
+    """A non-Object/View value is read back unchanged, as a kwarg and as a task result."""
     job = await native_result_job(value=value)
     await ajob_test(job)
 
@@ -551,7 +624,7 @@ async def test_task_native_result_round_trips(orch_ctx, value):
         assert await get_job_result(job) == value
 
 
-# req: user_guide/task_api_python/inputs-and-results
+# req: user_guide/task_api_python/inputs-and-results, user_guide/task_api_python/model-fields
 async def test_task_pydantic_result_passes_between_tasks(orch_ctx):
     """A pydantic model result reaches a downstream task and the job result as the model."""
     job = await pydantic_handoff_job()
@@ -559,7 +632,27 @@ async def test_task_pydantic_result_passes_between_tasks(orch_ctx):
 
     assert job.status == JOB_COMPLETED, job.error
     async with object_context():
-        assert await get_job_result(job) == _SampleModel(name="hello", count=8, ratio=None)
+        assert await get_job_result(job) == SAMPLE_MODEL.model_copy(update={"count": 8})
+
+
+# req: user_guide/task_api_python/model-fields
+async def test_model_with_incomparable_fields_passes_between_tasks(orch_ctx):
+    job = await measurements_job()
+    await ajob_test(job)
+
+    assert job.status == JOB_COMPLETED, job.error
+    async with object_context():
+        assert await get_job_result(job) == ["nan", 1, [1, 2], 0]
+
+
+# req: user_guide/task_api_python/model-fields
+async def test_returning_an_unstorable_model_commits_no_child_task(orch_ctx):
+    job = await secret_with_child_job()
+    await ajob_test(job)
+
+    assert job.status == JOB_FAILED
+    assert "_Credentials cannot be passed between tasks: JSON would change token" in (job.error or "")
+    assert [t.name for t in await get_tasks_for_job(job.id)] == ["secret_with_child_job"]
 
 
 @pytest.mark.parametrize(

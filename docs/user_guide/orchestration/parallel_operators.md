@@ -21,6 +21,31 @@ Parallel Operators
   `output.insert()`. The callback must be homomorphic: output schema equals
   input schema.
 
+<!-- req: callback-arguments -->
+To give the callback extra values, pass them to the operator as `args` /
+`kwargs`. If a value is a `Task`, the operator waits for it and the callback
+gets its result, here a `BaseModel`:
+
+```python
+class Scaling(BaseModel):
+    factor: int
+
+@task
+async def load_scaling() -> Scaling:
+    return Scaling(factor=3)
+
+@task
+async def scale(row: int, scaling: Scaling) -> int:
+    return row * scaling.factor  # a Scaling, not the Task
+
+@job("scale_values")
+def scale_values():
+    values = create_values()
+    scaling = load_scaling()
+    scaled = map(scale, values, kwargs={"scaling": scaling})
+    return task_result(data=scaled, tasks=[values, scaling, scaled])
+```
+
 <!-- req: operator-result -->
 All three accept a `Task` or an `Object` as input and return the expander
 `Task`. Its result is the output Object (`None` for `foreach`), produced by a
