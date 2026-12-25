@@ -46,8 +46,8 @@ A `BaseModel` keeps its field values between tasks, including dates, sets and
 aliased fields. Computed fields are not stored; they are recomputed on load.
 
 <!-- req: model-arguments -->
-A `BaseModel` argument needs a module-level class, since a worker imports it by
-path. Passing any other, or a model holding a secret (`SecretStr`), raises
-`TypeError`.
+Passing a `BaseModel` ([example](orchestration/parallel_operators.md)) raises
+`TypeError` if its class is nested or local, since a worker imports it by path,
+or if it holds a secret (`SecretStr`).
 
 More: [Orchestration](orchestration/index.md).
