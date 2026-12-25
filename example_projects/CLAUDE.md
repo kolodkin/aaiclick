@@ -49,8 +49,7 @@ example_projects/<name>/
 │   ├── __init__.py      # Main logic: @job/@task definitions or standalone async workflow
 │   ├── __main__.py      # Entry point for `python -m <name>`
 │   └── report.py        # Report rendering (rich tables, Object.markdown(), or print)
-├── pyproject.toml       # Project metadata and dependencies
-├── uv.lock              # Locked dependency versions
+├── pyproject.toml       # Project metadata and dependencies (no committed `uv.lock`)
 ├── <name>.sh            # Shell runner: sets env vars, runs the job, manages workers
 ├── README.md            # Title, description, how to run (see README Convention above)
 ├── .gitignore           # Run-time clutter (.venv/, __pycache__/, .aaiclick/, tmp/) for standalone copies
@@ -80,7 +79,7 @@ example_projects/<name>/
   - **Kubernetes** (`eurosat_scenes`): on a k3d cluster with a k3d registry (created when missing),
     build the task image, push it there, `helm upgrade --install` the released chart, then `register-job` and
     `run-job --progress` through `kubectl exec deploy/aaiclick-server`. It runs the latest release
-    (`AAICLICK_VERSION` pins one), not this tree, and has no `uv.lock`; CI runs it via `project-example-k3s.yaml`.
+    (`AAICLICK_VERSION` pins one), not this tree; CI runs it via `project-example-k3s.yaml`.
   - No custom flag parsing, poll loops, job-id scraping or log juggling — forward `"$@"`.
 - Each example project should have a `report.py` file containing final report printout logic
 - The `@job` function returns the terminal task directly (e.g. `return report`) — the framework auto-discovers all upstream tasks via the dependency graph; `report.py` is only responsible for the printout
@@ -92,7 +91,7 @@ Projects can be copied out of the monorepo and run independently:
 
 1. Copy the `<name>/` project directory
 2. Delete the `[tool.uv.sources]` `aaiclick-client` line (it points at the monorepo) so `uv` resolves a
-   PyPI release, and `uv lock`
+   PyPI release
 3. `uv sync`, then `./<name>.sh`
 
 ## Task Return Values
