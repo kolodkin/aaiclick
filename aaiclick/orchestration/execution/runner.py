@@ -406,6 +406,10 @@ async def execute_task(task: Task, shell_spec: ShellSpec | None = None) -> Any:
                 if lifecycle is not None and isinstance(pin_target, (Object, View)) and not pin_target.persistent:
                     lifecycle.pin(pin_target.table)
 
+                # Refuse an unstorable model while no child is committed and the input pins still hold.
+                if isinstance(pin_target, BaseModel) and not isinstance(pin_target, (Task, Group)):
+                    pydantic_ref(pin_target)
+
                 # Register returned tasks INSIDE task_scope so the registry
                 # (ContextVar) that was populated during func() is still active.
                 data_result = await register_returned_tasks(result, task.id, task.job_id, task.entry_type)

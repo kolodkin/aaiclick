@@ -68,6 +68,7 @@ member tasks inline; ``task_result`` separates data from tasks::
 from __future__ import annotations
 
 import json
+from collections import deque
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_serializer
@@ -89,6 +90,8 @@ VALUE = "value"
 PYDANTIC_CLASS = "type"
 DATA = "data"
 PYDANTIC_DATA = DATA
+# What pydantic dumps in place of a secret
+SECRET_MASK = "*" * 10
 
 HANDLE = "id"
 DEPENDS_ON = "depends_on"
@@ -231,19 +234,26 @@ def load_pydantic(cls: type[BaseModel], data: Any) -> BaseModel:
 
 
 def _field_values(model: BaseModel) -> dict[str, Any]:
-    """Declared and extra fields, without the private attributes and cached properties ``dict(model)`` may hold."""
-    return {name: getattr(model, name) for name in type(model).model_fields} | (model.model_extra or {})
+    """Declared and extra fields, without ``exclude=True`` ones: their author asked not to store them."""
+    fields = type(model).model_fields
+    return {name: getattr(model, name) for name, info in fields.items() if not info.exclude} | (model.model_extra or {})
 
 
-def _same(a: Any, b: Any) -> bool:
-    """Equality of two field values: NaN equals NaN, models compare by type and field values."""
-    if isinstance(a, BaseModel):
-        return type(a) is type(b) and _same(_field_values(a), _field_values(b))
-    if isinstance(a, dict) and isinstance(b, dict):
-        return a.keys() == b.keys() and all(_same(v, b[k]) for k, v in a.items())
-    if isinstance(a, (list, tuple)) and type(a) is type(b):
-        return len(a) == len(b) and all(map(_same, a, b))
-    return a == b or (a != a and b != b)
+def _survived(before: Any, after: Any, masked: bool) -> bool:
+    """Whether a field value came back from JSON as equal or, unless ``masked``, as the same type.
+
+    The type is enough because NaN, arrays and classes without ``__eq__`` never
+    compare equal; a masked secret keeps its type, so it must be equal.
+    """
+    if isinstance(before, BaseModel):
+        return type(before) is type(after) and _survived(_field_values(before), _field_values(after), masked)
+    if isinstance(before, dict) and isinstance(after, dict):
+        return before.keys() == after.keys() and all(_survived(v, after[k], masked) for k, v in before.items())
+    if isinstance(before, (list, tuple, deque)) and type(before) is type(after):
+        return len(before) == len(after) and all(_survived(b, a, masked) for b, a in zip(before, after, strict=True))
+    if type(before) is type(after) and not masked:
+        return True
+    return (before == after) is True
 
 
 def pydantic_ref(model: BaseModel, class_path: str | None = None) -> dict[str, Any]:
@@ -260,8 +270,9 @@ def pydantic_ref(model: BaseModel, class_path: str | None = None) -> dict[str, A
         loaded = load_pydantic(cls, data)
     except ValueError as e:
         raise TypeError(f"{cls.__name__} cannot be passed between tasks: {e}") from e
+    masked = SECRET_MASK in json.dumps(data)
     after = _field_values(loaded)
-    changed = [name for name, value in _field_values(model).items() if not _same(value, after.get(name))]
+    changed = [name for name, value in _field_values(model).items() if not _survived(value, after.get(name), masked)]
     if changed:
         raise TypeError(f"{cls.__name__} cannot be passed between tasks: JSON would change {', '.join(changed)}")
     return {

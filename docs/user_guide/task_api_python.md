@@ -43,10 +43,9 @@ else → `native`.
 
 <!-- req: model-fields -->
 A `BaseModel` keeps its field values between tasks, including dates, sets and
-aliased fields. If JSON would change a value, passing or returning the model
-raises `TypeError`: a secret (`SecretStr`), a set in an `Any` field, a subclass
-in a field typed as its base. Computed fields are recomputed on load, not
-stored.
+aliased fields. Passing or returning a model raises `TypeError` when JSON cannot
+restore a value: a secret (`SecretStr`), a set in an `Any` field, a subclass in
+a field typed as its base. Computed and `exclude=True` fields are not stored.
 
 <!-- req: model-arguments -->
 Passing a `BaseModel` ([example](orchestration/parallel_operators.md)) raises

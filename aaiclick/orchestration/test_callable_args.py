@@ -1,4 +1,4 @@
-"""A callable or pydantic model task argument must be importable by path, or the call that passes it fails."""
+"""A task argument a worker cannot import by path or restore from JSON fails the call that passes it."""
 
 import functools
 import os
@@ -66,6 +66,13 @@ class Holder:
 
     def method(self, row):
         return row
+
+
+def _make_local_model() -> BaseModel:
+    class Local(BaseModel):
+        k: int = 1
+
+    return Local()
 
 
 def _make_nested():
@@ -148,6 +155,9 @@ async def test_module_level_function_job_kwarg_runs(orch_ctx):
     [
         pytest.param(
             Holder.Nested(), "Argument 'fn' got .* a module-level, non-generic model class", id="nested_class"
+        ),
+        pytest.param(
+            _make_local_model(), "Argument 'fn' got .* a module-level, non-generic model class", id="local_class"
         ),
         pytest.param(IntBox(item=1), "Argument 'fn' got .* a module-level, non-generic model class", id="generic"),
         pytest.param(
