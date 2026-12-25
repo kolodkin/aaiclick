@@ -43,10 +43,10 @@ jobs:
     with:
       project: eurosat_landcover
 
-  numba-mandelbrot:
+  numba-nuclei:
     uses: ./.github/workflows/project-example.yaml
     with:
-      project: numba_mandelbrot
+      project: numba_nuclei
 
   # Kubernetes mode, on the latest aaiclick release: a CI-sized sample.
   eurosat-scenes:
