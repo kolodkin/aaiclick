@@ -22,6 +22,7 @@ on:
           - chdb_benchmark
           - movie_plot_rag
           - eurosat_landcover
+          - numba_nuclei
   workflow_call:
     inputs:
       project:

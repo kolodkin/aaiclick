@@ -43,6 +43,11 @@ jobs:
     with:
       project: eurosat_landcover
 
+  numba-nuclei:
+    uses: ./.github/workflows/project-example.yaml
+    with:
+      project: numba_nuclei
+
   # Kubernetes mode, on the latest aaiclick release: a CI-sized sample.
   eurosat-scenes:
     uses: ./.github/workflows/project-example-k3s.yaml
