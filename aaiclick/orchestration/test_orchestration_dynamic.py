@@ -12,7 +12,7 @@ from aaiclick.orchestration import get_job_result, task_result
 from aaiclick.orchestration.decorators import job, task
 from aaiclick.orchestration.execution.debug import ajob_test
 from aaiclick.orchestration.models import JOB_COMPLETED
-from aaiclick.orchestration.operators import foreach, map
+from aaiclick.orchestration.operators import foreach, map, reduce
 
 # --- Task fixtures ---
 
@@ -60,6 +60,16 @@ async def row_writer_with_scaling(row, scaling: Scaling, output_file: str):
     """Write row * scaling.factor to a file."""
     with Path(output_file).open("a") as f:
         f.write(f"{row * scaling.factor}\n")
+
+
+@task
+async def scale_by_model(row: int, scaling: Scaling) -> int:
+    return row * scaling.factor
+
+
+@task
+async def sum_scaled(partition: Object, output: Object, scaling: Scaling) -> None:
+    await output.insert(sum(await partition.data()) * scaling.factor)
 
 
 @task
@@ -212,10 +222,42 @@ def map_view_pipeline(where: str | None, offset: int | None, limit: int | list |
     return _map_then_read(data, scale, read_values, partition=1, kwargs={"factor": 2})
 
 
+CALLBACKS = {"map": (map, scale_by_model), "reduce": (reduce, sum_scaled)}
+
+
+@job("test_model_to_callback")
+def model_to_callback_pipeline(operator: str, position: str):
+    data = create_test_data()
+    scaling = make_scaling()
+    extra = {"args": (scaling,)} if position == "args" else {"kwargs": {"scaling": scaling}}
+    op, cbk = CALLBACKS[operator]
+    out = op(cbk, data, **extra)
+    seen = read_values(values=out)
+    return task_result(data=seen, tasks=[data, scaling, out, seen])
+
+
 # --- Execution tests ---
 
 
-# req: user_guide/orchestration/parallel_operators/parallel-operators, user_guide/orchestration/parallel_operators/operator-result, user_guide/task_api_python/inputs-and-results, designs/orchestration/operator-tasks
+# req: user_guide/orchestration/parallel_operators/callback-arguments
+@pytest.mark.parametrize("position", ["args", "kwargs"])
+@pytest.mark.parametrize(
+    "operator, expected",
+    [
+        pytest.param("map", [30, 60, 90, 120, 150], id="map"),
+        pytest.param("reduce", [450], id="reduce"),
+    ],
+)
+async def test_task_model_reaches_the_callback(orch_ctx, operator, expected, position):
+    """A task's pydantic result, passed to map() or reduce(), arrives in the callback as the model."""
+    j = await ajob_test(model_to_callback_pipeline, operator=operator, position=position)
+
+    assert j.status == JOB_COMPLETED, f"Job failed: {j.error}"
+    async with object_context():
+        assert await get_job_result(j) == expected
+
+
+# req: user_guide/orchestration/parallel_operators/parallel-operators, user_guide/orchestration/parallel_operators/operator-result, user_guide/orchestration/parallel_operators/callback-arguments, designs/orchestration/operator-tasks
 @pytest.mark.parametrize(
     "pipeline, pipeline_kwargs, expected",
     [

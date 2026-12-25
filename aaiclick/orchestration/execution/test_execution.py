@@ -567,7 +567,7 @@ async def test_task_native_result_round_trips(orch_ctx, value):
         assert await get_job_result(job) == value
 
 
-# req: user_guide/task_api_python/inputs-and-results
+# req: user_guide/task_api_python/inputs-and-results, user_guide/task_api_python/model-fields
 async def test_task_pydantic_result_passes_between_tasks(orch_ctx):
     """A pydantic model result reaches a downstream task and the job result as the model."""
     job = await pydantic_handoff_job()

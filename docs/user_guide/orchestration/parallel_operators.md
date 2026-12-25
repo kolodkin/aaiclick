@@ -21,6 +21,10 @@ Parallel Operators
   `output.insert()`. The callback must be homomorphic: output schema equals
   input schema.
 
+<!-- req: callback-arguments -->
+`args` / `kwargs` are forwarded to the callback. A `Task` among them arrives as
+its result, a `BaseModel` as the model.
+
 <!-- req: operator-result -->
 All three accept a `Task` or an `Object` as input and return the expander
 `Task`. Its result is the output Object (`None` for `foreach`), produced by a

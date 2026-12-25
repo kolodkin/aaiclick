@@ -37,10 +37,13 @@ async def fan_out() -> TaskResult:
 
 <!-- req: inputs-and-results -->
 Kwargs arrive deserialized: upstream results as values, `Object` / `View` /
-`BaseModel` as themselves, also through the `args` / `kwargs` of `map`,
-`foreach` and `reduce`. The return value is serialized: `None` →
+`BaseModel` as themselves. The return value is serialized: `None` →
 `null`, `Object` / `View` → a table ref, `BaseModel` → `pydantic`, anything
 else → `native`.
+
+<!-- req: model-fields -->
+A `BaseModel` keeps its field values between tasks, including dates, sets and
+aliased fields. Computed fields are not stored; they are recomputed on load.
 
 <!-- req: model-arguments -->
 A `BaseModel` argument needs a module-level class, since a worker imports it by
