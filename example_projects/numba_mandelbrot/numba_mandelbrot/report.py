@@ -8,7 +8,7 @@ from PIL import Image
 from aaiclick import create_object_from_value
 from aaiclick.orchestration import task
 
-from .kernel import Prepared
+from .kernel import Prepared, Speedup
 
 IMAGE = Path("tmp/mandelbrot.png")
 
@@ -22,7 +22,7 @@ def _colour(counts: np.ndarray, max_iter: int) -> np.ndarray:
 
 
 @task
-async def generate_report(rendered: None, prepared: Prepared, grid: int, max_iter: int) -> None:
+async def generate_report(rendered: None, prepared: Prepared, speedup: Speedup, grid: int, max_iter: int) -> None:
     """Runs after every tile: ``rendered`` is the ``foreach`` result, which is ``None``."""
     stats = {"tile": [], "kernel": [], "load (ms)": [], "render (ms)": []}
     rows = []
@@ -50,5 +50,15 @@ async def generate_report(rendered: None, prepared: Prepared, grid: int, max_ite
     if not prepared["cache_hit"]:
         saved = tiles * prepared["seconds"] - sum(stats["load (ms)"]) / 1000
         print(f"- **CPU time saved by the cache**: about {saved:.1f} s of repeated compiling")
+
+    factor = speedup["python_seconds"] / speedup["numba_seconds"]
+    render_seconds = sum(stats["render (ms)"]) / 1000
+    print("\n### Numba vs plain Python\n")
+    print(f"- **Same {speedup['sample_px']} x {speedup['sample_px']} px sample, identical pixels**: ", end="")
+    print(f"{speedup['python_seconds']:.2f} s in Python, {speedup['numba_seconds']:.3f} s with numba")
+    print(f"- **Speedup**: {factor:.0f}x")
+    print(
+        f"- **All tiles**: {render_seconds:.1f} s of CPU with numba, about {render_seconds * factor / 60:.0f} min in Python"
+    )
     print("\n### Tiles\n")
     print(await (await create_object_from_value(stats)).view(order_by="tile").markdown())

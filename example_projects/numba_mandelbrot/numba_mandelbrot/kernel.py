@@ -39,6 +39,14 @@ class Prepared(TypedDict):
     seconds: float
 
 
+class Speedup(TypedDict):
+    """The same pixels computed by plain Python and by the compiled kernel."""
+
+    sample_px: int
+    python_seconds: float
+    numba_seconds: float
+
+
 class Kernel(NamedTuple):
     escape_counts: Dispatcher
     cache_hit: bool

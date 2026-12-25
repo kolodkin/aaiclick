@@ -18,11 +18,12 @@ from aaiclick import create_object_from_value
 from aaiclick.data.object import Object
 from aaiclick.orchestration import GlobalCache, JobCache, foreach, job, task
 
-from .kernel import Prepared, load_kernel
+from .kernel import Prepared, Speedup, load_kernel
 from .report import generate_report
 
 LEFT, TOP, SPAN = -2.25, -1.5, 3.0  # the square of the complex plane to draw
 MAX_ITER = 1000
+SAMPLE_PX = 256  # the whole picture at a size plain Python finishes in seconds
 
 
 @task
@@ -67,6 +68,24 @@ def render_tile(row: dict, prepared: Prepared, grid: int, tile_px: int) -> None:
     )
 
 
+@task
+async def measure_speedup(rendered: None, prepared: Prepared) -> Speedup:
+    """Time the kernel with and without numba on a small copy of the whole picture.
+
+    Takes the ``foreach`` result so it runs after every tile, with the CPU to itself.
+    """
+    kernel = load_kernel(prepared["kernel_dir"]).escape_counts
+    args = (LEFT, TOP, SPAN / SAMPLE_PX, SAMPLE_PX, MAX_ITER)
+    started = time.perf_counter()
+    python_counts = kernel.py_func(*args)
+    python_done = time.perf_counter()
+    numba_counts = kernel(*args)
+    numba_done = time.perf_counter()
+    if not np.array_equal(python_counts, numba_counts):
+        raise RuntimeError("numba and plain Python computed different pixels")
+    return Speedup(sample_px=SAMPLE_PX, python_seconds=python_done - started, numba_seconds=numba_done - python_done)
+
+
 @job("numba_mandelbrot")
 def numba_mandelbrot(grid: int = 4, tile_px: int = 1024):
     """
@@ -85,4 +104,5 @@ def numba_mandelbrot(grid: int = 4, tile_px: int = 1024):
         partition=1,
         kwargs={"prepared": prepared, "grid": grid, "tile_px": tile_px},
     )
-    return generate_report(rendered=rendered, prepared=prepared, grid=grid, max_iter=MAX_ITER)
+    speedup = measure_speedup(rendered=rendered, prepared=prepared)
+    return generate_report(rendered=rendered, prepared=prepared, speedup=speedup, grid=grid, max_iter=MAX_ITER)
