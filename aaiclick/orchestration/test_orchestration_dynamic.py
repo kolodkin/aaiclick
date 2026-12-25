@@ -222,16 +222,12 @@ def map_view_pipeline(where: str | None, offset: int | None, limit: int | list |
     return _map_then_read(data, scale, read_values, partition=1, kwargs={"factor": 2})
 
 
-CALLBACKS = {"map": (map, scale_by_model), "reduce": (reduce, sum_scaled)}
-
-
 @job("test_model_to_callback")
-def model_to_callback_pipeline(operator: str, position: str):
+def model_to_callback_pipeline(operator, cbk, position: str):
     data = create_test_data()
     scaling = make_scaling()
     extra = {"args": (scaling,)} if position == "args" else {"kwargs": {"scaling": scaling}}
-    op, cbk = CALLBACKS[operator]
-    out = op(cbk, data, **extra)
+    out = operator(cbk, data, **extra)
     seen = read_values(values=out)
     return task_result(data=seen, tasks=[data, scaling, out, seen])
 
@@ -242,15 +238,15 @@ def model_to_callback_pipeline(operator: str, position: str):
 # req: user_guide/orchestration/parallel_operators/callback-arguments
 @pytest.mark.parametrize("position", ["args", "kwargs"])
 @pytest.mark.parametrize(
-    "operator, expected",
+    "operator, cbk, expected",
     [
-        pytest.param("map", [30, 60, 90, 120, 150], id="map"),
-        pytest.param("reduce", [450], id="reduce"),
+        pytest.param(map, scale_by_model, [30, 60, 90, 120, 150], id="map"),
+        pytest.param(reduce, sum_scaled, [450], id="reduce"),
     ],
 )
-async def test_task_model_reaches_the_callback(orch_ctx, operator, expected, position):
+async def test_task_model_reaches_the_callback(orch_ctx, operator, cbk, expected, position):
     """A task's pydantic result, passed to map() or reduce(), arrives in the callback as the model."""
-    j = await ajob_test(model_to_callback_pipeline, operator=operator, position=position)
+    j = await ajob_test(model_to_callback_pipeline, operator=operator, cbk=cbk, position=position)
 
     assert j.status == JOB_COMPLETED, f"Job failed: {j.error}"
     async with object_context():

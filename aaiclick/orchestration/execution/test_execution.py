@@ -5,11 +5,12 @@
 import asyncio
 import inspect
 from datetime import datetime
+from functools import cached_property
 
 import pytest
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 from sqlalchemy import select, text
-from sqlmodel import col
+from sqlmodel import SQLModel, col
 
 from aaiclick import create_object_from_value
 from aaiclick.data.models import FIELDTYPE_ARRAY, FIELDTYPE_DICT, ColumnInfo, Computed, ViewSchema
@@ -77,9 +78,9 @@ from aaiclick.testing import get_task_runs, seed_registry_row, until
 
 
 class _SampleModel(BaseModel):
-    """Fields that break a naive dump: not JSON-native, aliased, computed under ``extra="forbid"``."""
+    """Breaks a naive dump and load: strict non-JSON-native, aliased, and computed under ``extra="forbid"``."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", strict=True, serialize_by_alias=True)
 
     name: str
     count: int
@@ -89,9 +90,13 @@ class _SampleModel(BaseModel):
     label: str = Field(alias="Label")
 
     @computed_field
-    @property
+    @cached_property
     def title(self) -> str:
         return f"{self.name} {self.count}"
+
+
+class _SampleSQLModel(SQLModel):
+    count: int
 
 
 SAMPLE_MODEL = _SampleModel(name="hello", count=7, since=datetime(2026, 1, 2), tags={"a", "b"}, Label="x")
@@ -126,6 +131,7 @@ def echo(value: int | str) -> int | str:
 
 @task
 def make_model() -> _SampleModel:
+    assert SAMPLE_MODEL.title  # cached on the instance: not a field value to compare
     return SAMPLE_MODEL
 
 
@@ -205,7 +211,7 @@ def lazy_task_result_job():
 
 
 @job("native_result_job")
-def native_result_job(value: int | str):
+def native_result_job(value: int | str | BaseModel):
     echoed = echo(value=value)
     return task_result(data=echoed, tasks=[echoed])
 
@@ -549,16 +555,18 @@ async def test_task_lazy_result_is_materialized(orch_ctx, pipeline):
         assert await result.data() == [11, 22, 33]
 
 
-# req: user_guide/task_api_python/inputs-and-results, user_guide/orchestration/tasks_and_jobs/task-return-values
+# req: user_guide/task_api_python/inputs-and-results, user_guide/task_api_python/model-fields, user_guide/orchestration/tasks_and_jobs/task-return-values
 @pytest.mark.parametrize(
     "value",
     [
         pytest.param(42, id="int"),
         pytest.param("hello", id="str"),
+        # SQLModel overrides ``model_validate`` with a narrower signature than BaseModel.
+        pytest.param(_SampleSQLModel(count=3), id="sqlmodel"),
     ],
 )
-async def test_task_native_result_round_trips(orch_ctx, value):
-    """A non-Object/View task result is stored as a native value and read back unchanged."""
+async def test_task_value_round_trips(orch_ctx, value):
+    """A non-Object/View value is read back unchanged, as a kwarg and as a task result."""
     job = await native_result_job(value=value)
     await ajob_test(job)
 

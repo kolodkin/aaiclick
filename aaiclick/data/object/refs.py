@@ -70,7 +70,7 @@ from __future__ import annotations
 import json
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, Secret, SecretBytes, SecretStr, model_serializer
+from pydantic import BaseModel, ConfigDict, Field, model_serializer
 
 from aaiclick.data.models import ViewSchema
 
@@ -221,25 +221,53 @@ def native_ref(value: Any) -> dict[str, Any]:
     return {AAICLICK_TYPE: NATIVE, VALUE: value}
 
 
-def _reject_secret(value: Any) -> list | None:
-    """``json.dumps`` hook: raise on a secret, let every other value pass."""
-    if isinstance(value, (Secret, SecretStr, SecretBytes)):
-        raise TypeError("a pydantic secret field cannot be passed between tasks: it would be stored masked")
-    return list(value) if isinstance(value, (set, frozenset)) else None
+def load_pydantic(cls: type[BaseModel], data: Any) -> BaseModel:
+    """Rebuild a model from the ``data`` of a :func:`pydantic_ref`.
+
+    JSON mode, so strict models accept the dates and sets the dump turned into
+    strings and lists; ``data`` is keyed by field name, also for aliased fields.
+    """
+    return cls.model_validate_json(json.dumps(data), by_alias=False, by_name=True)
+
+
+def _field_values(model: BaseModel) -> dict[str, Any]:
+    """Declared and extra fields, without the private attributes and cached properties ``dict(model)`` may hold."""
+    return {name: getattr(model, name) for name in type(model).model_fields} | (model.model_extra or {})
+
+
+def _same(a: Any, b: Any) -> bool:
+    """Equality of two field values: NaN equals NaN, models compare by type and field values."""
+    if isinstance(a, BaseModel):
+        return type(a) is type(b) and _same(_field_values(a), _field_values(b))
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_same(v, b[k]) for k, v in a.items())
+    if isinstance(a, (list, tuple)) and type(a) is type(b):
+        return len(a) == len(b) and all(map(_same, a, b))
+    return a == b or (a != a and b != b)
 
 
 def pydantic_ref(model: BaseModel, class_path: str | None = None) -> dict[str, Any]:
     """Serialize a Pydantic model with its dotted class path (default: as the class names itself).
 
     Raises:
-        TypeError: If the model holds a secret, which JSON mode would mask.
+        TypeError: If the stored data would not load back to the same field
+            values: a secret (dumped masked), a set in an ``Any`` field, a
+            subclass in a field typed as its base.
     """
-    # Only walks the values for the hook; the output is not used.
-    json.dumps(model.model_dump(), default=_reject_secret, skipkeys=True)
+    cls = type(model)
+    try:
+        data = model.model_dump(mode="json", round_trip=True, by_alias=False)
+        loaded = load_pydantic(cls, data)
+    except ValueError as e:
+        raise TypeError(f"{cls.__name__} cannot be passed between tasks: {e}") from e
+    after = _field_values(loaded)
+    changed = [name for name, value in _field_values(model).items() if not _same(value, after.get(name))]
+    if changed:
+        raise TypeError(f"{cls.__name__} cannot be passed between tasks: JSON would change {', '.join(changed)}")
     return {
         AAICLICK_TYPE: PYDANTIC,
-        PYDANTIC_CLASS: class_path or f"{type(model).__module__}.{type(model).__qualname__}",
-        PYDANTIC_DATA: model.model_dump(mode="json", round_trip=True),
+        PYDANTIC_CLASS: class_path or f"{cls.__module__}.{cls.__qualname__}",
+        PYDANTIC_DATA: data,
     }
 
 

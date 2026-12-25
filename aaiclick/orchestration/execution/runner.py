@@ -49,6 +49,7 @@ from aaiclick.data.object.refs import (
     VIEW,
     ObjectRef,
     ViewRef,
+    load_pydantic,
     native_ref,
     pydantic_ref,
     ref_kind,
@@ -232,8 +233,7 @@ async def _deserialize_value(value: Any, session: AsyncSession, job_id: int) -> 
 
     if kind == PYDANTIC:
         cls = _import_class(value[PYDANTIC_CLASS])
-        # The data is keyed by field name, also for aliased fields.
-        return cls.model_validate(value[PYDANTIC_DATA], by_alias=True, by_name=True)
+        return load_pydantic(cls, value[PYDANTIC_DATA])
 
     if kind == OBJECT:
         ref = ObjectRef.model_validate(value)

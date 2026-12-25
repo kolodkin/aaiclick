@@ -43,11 +43,14 @@ else → `native`.
 
 <!-- req: model-fields -->
 A `BaseModel` keeps its field values between tasks, including dates, sets and
-aliased fields. Computed fields are not stored; they are recomputed on load.
+aliased fields. If JSON would change a value, passing or returning the model
+raises `TypeError`: a secret (`SecretStr`), a set in an `Any` field, a subclass
+in a field typed as its base. Computed fields are recomputed on load, not
+stored.
 
 <!-- req: model-arguments -->
 Passing a `BaseModel` ([example](orchestration/parallel_operators.md)) raises
-`TypeError` if its class is nested or local, since a worker imports it by path,
-or if it holds a secret (`SecretStr`).
+`TypeError` if its class is nested, local or generic (`Box[int]`), since a
+worker imports it by path. Subclass a generic: `class IntBox(Box[int])`.
 
 More: [Orchestration](orchestration/index.md).

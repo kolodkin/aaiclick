@@ -5,6 +5,8 @@ import os
 import re
 import subprocess
 import sys
+from collections import deque
+from typing import Any, Generic, TypeVar
 
 import pytest
 from pydantic import BaseModel, SecretStr
@@ -22,6 +24,40 @@ def identity(row, k: int = 1):
 
 class Credentials(BaseModel):
     token: SecretStr
+
+
+class KeyRing(BaseModel):
+    keys: deque[SecretStr]
+
+
+class Base(BaseModel):
+    a: int = 1
+
+
+class Extended(Base):
+    b: int = 2
+
+
+class Holding(BaseModel):
+    base: Base
+
+
+class Loose(BaseModel):
+    value: Any
+
+
+class Grid(BaseModel):
+    cells: dict[tuple[int, int], int]
+
+
+ItemT = TypeVar("ItemT")
+
+
+class Box(BaseModel, Generic[ItemT]):
+    item: ItemT
+
+
+IntBox = Box[int]
 
 
 class Holder:
@@ -106,12 +142,27 @@ async def test_module_level_function_job_kwarg_runs(orch_ctx):
     assert j.status == JOB_COMPLETED, f"Job failed: {j.error}"
 
 
-# req: user_guide/task_api_python/model-arguments
+# req: user_guide/task_api_python/model-arguments, user_guide/task_api_python/model-fields
 @pytest.mark.parametrize(
     "model, error",
     [
-        pytest.param(Holder.Nested(), "Argument 'fn' got .* a module-level model class is required", id="nested_class"),
-        pytest.param(Credentials(token=SecretStr("t")), "secret field cannot be passed between tasks", id="secret"),
+        pytest.param(
+            Holder.Nested(), "Argument 'fn' got .* a module-level, non-generic model class", id="nested_class"
+        ),
+        pytest.param(IntBox(item=1), "Argument 'fn' got .* a module-level, non-generic model class", id="generic"),
+        pytest.param(
+            Credentials(token=SecretStr("t")), "Credentials cannot be passed .* would change token$", id="secret"
+        ),
+        pytest.param(
+            KeyRing(keys=deque([SecretStr("t")])),
+            "KeyRing cannot be passed .* would change keys$",
+            id="secret_in_deque",
+        ),
+        # An ``Any`` field cannot turn the stored list back into a set.
+        pytest.param(Loose(value={1, 2}), "Loose cannot be passed .* would change value$", id="untyped_set"),
+        # Loads back as a plain ``Base``, without ``b``.
+        pytest.param(Holding(base=Extended(b=9)), "Holding cannot be passed .* would change base$", id="subclass"),
+        pytest.param(Grid(cells={(1, 2): 3}), "Grid cannot be passed between tasks", id="tuple_key"),
     ],
 )
 async def test_unusable_model_job_kwarg_raises_on_submit(orch_ctx, model, error):

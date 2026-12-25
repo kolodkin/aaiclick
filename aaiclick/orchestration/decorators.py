@@ -78,7 +78,9 @@ def _import_path(target: Any, name: str, requirement: str) -> str:
         TypeError: If that path does not lead back to ``target``.
     """
     module = sys.modules.get(getattr(target, "__module__", None) or "")
-    found = getattr(module, getattr(target, "__qualname__", None) or "", None)
+    qualname = getattr(target, "__qualname__", None) or ""
+    # Pydantic adds "Box[int]" to the module only in a process that built it.
+    found = None if "[" in qualname else getattr(module, qualname, None)
     if found is None or _unwrap(found) is not _unwrap(target):
         raise TypeError(f"Argument {name!r} got {target!r}, which a worker cannot import by path; {requirement}.")
     return _callable_to_string(_unwrap(target))
@@ -103,7 +105,7 @@ def _serialize_value(value: Any, name: str) -> Any:
     Raises:
         TypeError: If ``value`` is a callable a worker cannot import by path
             (lambda, nested function, bound method, ``functools.partial``),
-            a model of such a class, or a model holding a secret.
+            a model of such a class, or a model whose values JSON would change.
     """
     if isinstance(value, Task):
         return upstream_ref(value.id)
@@ -112,7 +114,9 @@ def _serialize_value(value: Any, name: str) -> Any:
     elif isinstance(value, Object):
         return value._serialize_ref()
     elif isinstance(value, BaseModel):
-        return pydantic_ref(value, _import_path(type(value), name, "a module-level model class is required"))
+        return pydantic_ref(
+            value, _import_path(type(value), name, "a module-level, non-generic model class is required")
+        )
     elif isinstance(value, (list, tuple)):
         return [_serialize_value(v, name) for v in value]
     elif isinstance(value, dict):
