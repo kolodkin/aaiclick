@@ -266,11 +266,13 @@ def pydantic_ref(model: BaseModel, class_path: str | None = None) -> dict[str, A
     """
     cls = type(model)
     try:
-        data = model.model_dump(mode="json", round_trip=True, by_alias=False)
+        text = json.dumps(model.model_dump(mode="json", round_trip=True, by_alias=False))
+        # NaN and Infinity as strings, which load into a float field: Postgres JSON has no such numbers.
+        data = json.loads(text, parse_constant=str)
         loaded = load_pydantic(cls, data)
     except ValueError as e:
         raise TypeError(f"{cls.__name__} cannot be passed between tasks: {e}") from e
-    masked = SECRET_MASK in json.dumps(data)
+    masked = SECRET_MASK in text
     after = _field_values(loaded)
     changed = [name for name, value in _field_values(model).items() if not _survived(value, after.get(name), masked)]
     if changed:
