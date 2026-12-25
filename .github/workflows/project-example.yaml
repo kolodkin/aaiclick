@@ -86,7 +86,7 @@ jobs:
           # Each project is its own uv project whose aaiclick is a path source on
           # this checkout, so the root env is never synced here.
           sync-args: ""
-          cache-dependency-glob: "example_projects/${{ inputs.project }}/uv.lock"
+          cache-dependency-glob: "example_projects/${{ inputs.project }}/pyproject.toml"
 
       # movie_plot_rag's generation step needs an LLM. Without a hosted model
       # configured (vars.AAICLICK_AI_MODEL + AAICLICK_AI_API_KEY), serve a small
