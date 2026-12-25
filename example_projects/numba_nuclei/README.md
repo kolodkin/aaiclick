@@ -10,4 +10,20 @@ AAICLICK_CH_URL=clickhouse://... AAICLICK_SQL_URL=postgresql+asyncpg://... ./num
 WORKERS=8 ./numba_nuclei.sh --set batch_size=10
 ```
 
+# Benchmark
+
+Measured on one cloud VM: 4 vCPUs (Intel Xeon, 2.30 GHz), 15 GB RAM, Python 3.13, numba 0.68. ClickHouse 26.10, PostgreSQL 16 and the 4 execution workers all ran on that machine and shared its CPUs. Median of three runs:
+
+| One photo (696×520)                   | Plain Python | numba  | Speedup |
+|---------------------------------------|--------------|--------|---------|
+| Pixel loop                            | 237 ms       | 5.3 ms | 44×     |
+| Whole detection, with SciPy and NumPy | 253 ms       | 23 ms  | 11×     |
+
+| All 200 photos                   | First run               | Later runs    |
+|----------------------------------|-------------------------|---------------|
+| Kernel, before the batches start | 1.2 s to compile        | 0.1 s to load |
+| Whole job, 8 batches             | 20 s, with the download | 16–17 s       |
+
+Most of the job time is starting 19 tasks, each in its own process, not computing.
+
 See SPEC.md for design notes.
