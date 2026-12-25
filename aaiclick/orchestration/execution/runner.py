@@ -49,6 +49,7 @@ from aaiclick.data.object.refs import (
     VIEW,
     ObjectRef,
     ViewRef,
+    load_pydantic,
     native_ref,
     pydantic_ref,
     ref_kind,
@@ -232,7 +233,7 @@ async def _deserialize_value(value: Any, session: AsyncSession, job_id: int) -> 
 
     if kind == PYDANTIC:
         cls = _import_class(value[PYDANTIC_CLASS])
-        return cls.model_validate(value[PYDANTIC_DATA])
+        return load_pydantic(cls, value[PYDANTIC_DATA])
 
     if kind == OBJECT:
         ref = ObjectRef.model_validate(value)
@@ -404,6 +405,10 @@ async def execute_task(task: Task, shell_spec: ShellSpec | None = None) -> Any:
                 lifecycle = get_data_lifecycle()
                 if lifecycle is not None and isinstance(pin_target, (Object, View)) and not pin_target.persistent:
                     lifecycle.pin(pin_target.table)
+
+                # Refuse an unstorable model while no child is committed and the input pins still hold.
+                if isinstance(pin_target, BaseModel) and not isinstance(pin_target, (Task, Group)):
+                    pydantic_ref(pin_target)
 
                 # Register returned tasks INSIDE task_scope so the registry
                 # (ContextVar) that was populated during func() is still active.

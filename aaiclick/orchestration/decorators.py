@@ -36,8 +36,10 @@ from collections.abc import Callable
 from functools import wraps
 from typing import Any, overload
 
+from pydantic import BaseModel
+
 from aaiclick.data.object import Object
-from aaiclick.data.object.refs import callable_ref, group_results_ref, upstream_ref
+from aaiclick.data.object.refs import callable_ref, group_results_ref, pydantic_ref, upstream_ref
 
 from .cache import cache_params
 from .factories import _callable_to_string, create_task, new_job_row
@@ -69,12 +71,28 @@ def _unwrap(value: Any) -> Any:
     return value.func if isinstance(value, TaskFactory) else value
 
 
+def _import_path(target: Any, name: str, requirement: str) -> str:
+    """The ``module.name`` a worker imports ``target`` by.
+
+    Raises:
+        TypeError: If that path does not lead back to ``target``.
+    """
+    module = sys.modules.get(getattr(target, "__module__", None) or "")
+    qualname = getattr(target, "__qualname__", None) or ""
+    # Pydantic adds "Box[int]" to the module only in a process that built it.
+    found = None if "[" in qualname else getattr(module, qualname, None)
+    if found is None or _unwrap(found) is not _unwrap(target):
+        raise TypeError(f"Argument {name!r} got {target!r}, which a worker cannot import by path; {requirement}.")
+    return _callable_to_string(_unwrap(target))
+
+
 def _serialize_value(value: Any, name: str) -> Any:
     """Serialize a value for storage in task kwargs.
 
     Handles:
     - Task: Creates upstream reference for result injection
     - Object/View: Serializes to reference dict
+    - Pydantic model: Serializes with its class path
     - Native Python types (str, int, list, dict, etc.): Passed through
 
     Args:
@@ -86,7 +104,8 @@ def _serialize_value(value: Any, name: str) -> Any:
 
     Raises:
         TypeError: If ``value`` is a callable a worker cannot import by path
-            (lambda, nested function, bound method, ``functools.partial``).
+            (lambda, nested function, bound method, ``functools.partial``),
+            a model of such a class, or a model whose values JSON would change.
     """
     if isinstance(value, Task):
         return upstream_ref(value.id)
@@ -94,22 +113,19 @@ def _serialize_value(value: Any, name: str) -> Any:
         return group_results_ref(value.id)
     elif isinstance(value, Object):
         return value._serialize_ref()
+    elif isinstance(value, BaseModel):
+        return pydantic_ref(
+            value, _import_path(type(value), name, "a module-level, non-generic model class is required")
+        )
     elif isinstance(value, (list, tuple)):
         return [_serialize_value(v, name) for v in value]
     elif isinstance(value, dict):
         return {k: _serialize_value(v, name) for k, v in value.items()}
     elif callable(value):
-        # A worker imports "module.name" (unwrapping a TaskFactory), so that
-        # path must lead back to this same function.
-        module = sys.modules.get(getattr(value, "__module__", None) or "")
-        found = getattr(module, getattr(value, "__qualname__", None) or "", None)
-        if found is None or _unwrap(found) is not _unwrap(value):
-            raise TypeError(
-                f"Argument {name!r} got {value!r}, which a worker cannot import by path; "
-                "a module-level function is required (not a lambda, nested function, "
-                "bound method or functools.partial)."
-            )
-        return callable_ref(_callable_to_string(_unwrap(value)))
+        requirement = (
+            "a module-level function is required (not a lambda, nested function, bound method or functools.partial)"
+        )
+        return callable_ref(_import_path(value, name, requirement))
     else:
         # Native Python types: str, int, float, bool, None
         return value
