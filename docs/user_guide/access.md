@@ -7,13 +7,12 @@ everything but sign-in itself.
 
 # Configuration
 
-<!-- req: auth-config -->
 | Variable                      | Purpose                                                             | Default          |
 |-------------------------------|---------------------------------------------------------------------|------------------|
-| `AAICLICK_JWT_SECRET`         | Session signing secret. **Required** in distributed mode.           | unset            |
-| `AAICLICK_JWT_ACCESS_TTL`     | Session access lifetime, seconds.                                   | `1800` (30 min)  |
+| `AAICLICK_JWT_SECRET`         | Session signing secret. **Required** in distributed mode.           | unset <!-- req: auth, config, secret: a distributed server does not start without AAICLICK_JWT_SECRET --> |
+| `AAICLICK_JWT_ACCESS_TTL`     | Session access lifetime, seconds.                                   | `1800` (30 min) <!-- req: auth, config, lifetimes: an access token lives 30 minutes and a sign-in 14 days by default --> |
 | `AAICLICK_JWT_REFRESH_TTL`    | How long a sign-in lasts without re-entering the password, seconds. | `1209600` (14 d) |
-| `AAICLICK_ADMIN_USERNAME`     | First admin's username, created on startup when no users exist.     | `admin`          |
+| `AAICLICK_ADMIN_USERNAME`     | First admin's username, created on startup when no users exist.     | `admin` <!-- req: auth, config, admin name: the first admin is called admin unless AAICLICK_ADMIN_USERNAME is set --> |
 | `AAICLICK_ADMIN_PASSWORD`     | First admin's password; no seed admin without it.                   | unset            |
 | `AAICLICK_PUBLIC_URL`         | Browser-facing origin, used in password-reset links.                | unset            |
 | `AAICLICK_PASSWORD_RESET_TTL` | Reset-link lifetime, seconds.                                       | `3600` (1 h)     |

@@ -3,8 +3,8 @@ import pytest
 from aaiclick.auth import config
 
 
-# req: architecture/security/auth-scope
 # req: deploy, modes, login
+# req: auth, config, mode
 @pytest.mark.parametrize(
     "is_local, expected",
     [
@@ -17,7 +17,7 @@ def test_auth_enabled(monkeypatch, is_local, expected):
     assert config.auth_enabled() is expected
 
 
-# req: user_guide/access/auth-config
+# req: auth, config, lifetimes
 def test_ttls_have_defaults(monkeypatch):
     monkeypatch.delenv("AAICLICK_JWT_ACCESS_TTL", raising=False)
     monkeypatch.delenv("AAICLICK_JWT_REFRESH_TTL", raising=False)
@@ -25,7 +25,7 @@ def test_ttls_have_defaults(monkeypatch):
     assert config.refresh_ttl() == 1209600
 
 
-# req: user_guide/access/auth-config
+# req: auth, config, secret
 def test_require_jwt_secret_raises_when_unset(monkeypatch):
     monkeypatch.delenv("AAICLICK_JWT_SECRET", raising=False)
     with pytest.raises(RuntimeError, match="AAICLICK_JWT_SECRET"):
@@ -38,7 +38,7 @@ def test_admin_seed_none_when_unset(monkeypatch):
     assert config.admin_seed() is None
 
 
-# req: user_guide/access/auth-config
+# req: auth, config, admin name
 def test_admin_seed_username_defaults_to_admin(monkeypatch):
     monkeypatch.delenv("AAICLICK_ADMIN_USERNAME", raising=False)
     monkeypatch.setenv("AAICLICK_ADMIN_PASSWORD", "pw")
@@ -46,7 +46,7 @@ def test_admin_seed_username_defaults_to_admin(monkeypatch):
     assert seed is not None and seed.username == "admin" and seed.password == "pw"
 
 
-# req: user_guide/access/auth-config
+# req: auth, config, admin name
 def test_admin_seed_env_username_wins(monkeypatch):
     monkeypatch.setenv("AAICLICK_ADMIN_USERNAME", "ops")
     monkeypatch.setenv("AAICLICK_ADMIN_PASSWORD", "pw")

@@ -207,7 +207,7 @@ async def test_lifespan_distributed_mode_is_a_no_op(no_leftover_work):
         pass
 
 
-# req: designs/auth/mode-derived-gating
+# req: auth, config, secret
 async def test_lifespan_refuses_to_start_without_jwt_secret(monkeypatch):
     """Distributed mode without a signing secret is a startup error, not a
     healthy server whose every login is a 500."""

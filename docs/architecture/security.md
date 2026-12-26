@@ -5,7 +5,6 @@ Who may do what, and where secrets live.
 
 # Scope
 
-<!-- req: auth-scope -->
 - **Users**: username + password in the orchestration SQL database, one role
   each.
 - **Roles**: `viewer`, `member` or `admin`, held on `users.role`. No
@@ -18,7 +17,7 @@ Who may do what, and where secrets live.
   clients — see [API Tokens](../designs/auth.md#api-tokens).
 - **Mode-derived enforcement**: a hardcoded convention, not a flag —
   **disabled in local mode** (single-process chdb + SQLite; open, zero-config)
-  and **enforced in distributed mode**.
+  and **enforced in distributed mode**. <!-- req: auth, config, mode: a login is needed in distributed mode and not in local mode -->
 - **Optional hardening**, each configuration-driven: TOTP multi-factor auth, a
   password-reset flow, a per-request audit log.
 
@@ -26,7 +25,6 @@ Who may do what, and where secrets live.
 
 **Implementation**: `aaiclick/auth/models.py`
 
-<!-- req: auth-data-model -->
 IDs are snowflake `BigInteger` PKs. `role` (the one `Role` literal) and `scope`
 are plain `String` columns typed with `Literal`s and validated in code (no DB
 CHECK — see CLAUDE.md, "Prefer Literal"), so widening a set is a one-line code
@@ -184,8 +182,7 @@ backends.
 
 # Why distributed mode needs no guard
 
-<!-- req: distributed-requires-token -->
-Distributed mode requires an `Authorization: Bearer` token on every request.
+Distributed mode requires an `Authorization: Bearer` token on every request, and answers any `Host`. <!-- req: auth, config, mode, any host: a distributed server answers a request for any host name -->
 The frontend sets that header itself; a script on `evil.com` cannot read your
 aaiclick tab's memory, and the browser does not add the header on its own.
 

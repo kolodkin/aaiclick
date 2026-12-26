@@ -61,7 +61,6 @@ def test_a_tool_needs_its_highest_tag(enabled):
         authorize_tool(_principal(role="viewer", scope="read"), {TAG_READ, TAG_ADMIN})
 
 
-# req: architecture/security/auth-scope
 # req: deploy, modes, login, admin
 # req: mcp, connect, local
 def test_authorize_tool_local_mode_is_admin():
@@ -110,8 +109,8 @@ async def test_member_can_read_but_not_admin(orch_ctx, enabled):
         assert "'admin' scope required" in result["content"][0]["text"]
 
 
-# req: designs/api_server/auth-problem-errors
 # req: mcp, connect, token
+# req: auth, config, unauthorized
 async def test_anonymous_gets_401_problem(orch_ctx, enabled):
     async with mcp_http() as client:
         res = await mcp_rpc(client, "tools/list")
@@ -133,7 +132,6 @@ async def test_read_token_cannot_run_job(orch_ctx, enabled):
     assert "'admin' scope required" in result["content"][0]["text"]
 
 
-# req: architecture/security/auth-scope
 # req: deploy, modes, login, admin
 # req: mcp, connect, local
 async def test_local_mode_needs_no_credential(orch_ctx, monkeypatch):

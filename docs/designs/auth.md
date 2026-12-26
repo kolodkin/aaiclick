@@ -14,11 +14,10 @@ Enforcement follows the backend mode (`is_local()`), not an env var. The
 variables that tune the enforced (distributed) case, and what a user sees:
 [Access — Configuration](../user_guide/access.md#configuration).
 
-<!-- req: mode-derived-gating -->
 The lifespan enforces it at startup: distributed mode calls
 `require_jwt_secret()` and `require_no_placeholder_credentials()` and refuses to
 start without a real secret; local mode allows every request and
-`warn_if_open()` logs one `WARNING`.
+`warn_if_open()` logs one `WARNING`. <!-- req: auth, config, mode, warning: a local server warns once that it is open to everyone -->
 
 # Module Layout
 

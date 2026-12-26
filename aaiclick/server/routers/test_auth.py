@@ -72,7 +72,8 @@ async def test_change_own_password_wrong_current_401(orch_ctx, app_client, enabl
     assert res.json()["code"] == "unauthorized"
 
 
-# req: architecture/security/distributed-requires-token, designs/api_server/route-guards, designs/api_server/auth-problem-errors
+# req: designs/api_server/route-guards
+# req: auth, config, unauthorized
 async def test_protected_route_requires_token_when_enabled(orch_ctx, anon_client, enabled):
     res = await anon_client.get(f"{API_PREFIX}/execution-workers")
     assert res.status_code == 401
@@ -120,7 +121,8 @@ async def test_api_token_lifecycle(orch_ctx, app_client, enabled):
     assert (await app_client.get(f"{API_PREFIX}/auth/me", headers=token_header)).status_code == 401
 
 
-# req: user_guide/access/api-tokens, architecture/security/scope-ladder, designs/api_server/auth-problem-errors
+# req: user_guide/access/api-tokens, architecture/security/scope-ladder
+# req: auth, config, forbidden
 async def test_read_token_cannot_write_or_manage_tokens(orch_ctx, app_client, enabled):
     await users.create_user(CreateUserRequest(username="alice", password="pw", role="admin"))
     session = await login(app_client, "alice")
@@ -143,7 +145,7 @@ async def test_token_routes_422_in_local_mode(orch_ctx, app_client, monkeypatch)
     assert res.status_code == 422 and res.json()["code"] == "invalid"
 
 
-# req: user_guide/access/sign-in, designs/auth/mfa-login, designs/api_server/auth-problem-errors
+# req: user_guide/access/sign-in, designs/auth/mfa-login
 async def test_login_mfa_required_problem_code(orch_ctx, app_client, enabled):
     view = await users.create_user(CreateUserRequest(username="mfa", password="pw"))
     setup = await auth_api.mfa_setup(view.id)
@@ -159,7 +161,8 @@ async def test_login_mfa_required_problem_code(orch_ctx, app_client, enabled):
     assert ok.status_code == 200
 
 
-# req: user_guide/access/password-reset, designs/auth/reset-mint-redeem, designs/api_server/open-paths
+# req: user_guide/access/password-reset, designs/auth/reset-mint-redeem
+# req: auth, config, open paths
 async def test_password_reset_routes(orch_ctx, enabled, anon_client, app_client):
     """``enabled`` precedes ``app_client`` so the fixture mints its admin header."""
     view = await users.create_user(CreateUserRequest(username="reset_me", password="old"))

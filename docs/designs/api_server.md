@@ -73,11 +73,9 @@ Username/password users with one role each (`viewer` / `member` / `admin`), auth
 - **MCP**: the `/mcp` mount requires any principal via ASGI middleware (`Depends` does not propagate into mounted sub-apps); each tool is gated by its `read` / `write` / `admin` tag (`aaiclick/server/mcp_rbac.py`).
 - **Audit**: `aaiclick/server/audit.py` records requests to `audit_log` per `AAICLICK_AUDIT_LOG`.
 
-<!-- req: open-paths -->
-Open paths (never 401): `GET /health`, `/api/v0/openapi.json`, `/api/v0/docs`, `/api/v0/redoc`, `/api/v0/auth/login|refresh` and `/api/v0/auth/password-reset*`.
+Open paths (never 401): `GET /health`, `/api/v0/openapi.json`, `/api/v0/docs`, `/api/v0/redoc`, `/api/v0/auth/login|refresh` and `/api/v0/auth/password-reset*`. <!-- req: auth, config, open paths: health, the API docs and the sign-in routes need no credential -->
 
-<!-- req: auth-problem-errors -->
-Errors use the standard `Problem`: `code="unauthorized"` or `"mfa_required"` → 401 with `WWW-Authenticate: Bearer`; `code="forbidden"` → 403.
+Errors use the standard `Problem`: `code="unauthorized"` or `"mfa_required"` → 401 with `WWW-Authenticate: Bearer`; <!-- req: auth, config, unauthorized: a request without a valid credential gets 401 --> `code="forbidden"` → 403. <!-- req: auth, config, forbidden: a caller with too little rights gets 403 -->
 
 # Non-Goals
 

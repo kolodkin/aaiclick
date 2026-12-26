@@ -29,8 +29,8 @@ OTHER_SECRET = "a-different-secret-also-32-plus-bytes-long"
 # --- resolve_principal ---------------------------------------------------
 
 
-# req: architecture/security/auth-scope, designs/auth/mode-derived-gating
 # req: deploy, modes, login
+# req: auth, config, mode
 async def test_local_mode_returns_synthetic_admin(monkeypatch):
     monkeypatch.setattr("aaiclick.auth.config.is_local", lambda: True)
     principal = await auth.resolve_principal(authorization=None)
@@ -58,19 +58,19 @@ async def test_local_mode_answers_only_allowed_hosts(monkeypatch, anon_client, h
     assert response.status_code == status
 
 
-# req: architecture/security/distributed-requires-token
+# req: auth, config, mode, any host
 async def test_enabled_ignores_host_header(enabled, anon_client):
     response = await anon_client.get("/health", headers={"host": "aaiclick.example.com"})
     assert response.status_code == 200
 
 
-# req: architecture/security/auth-scope
+# req: auth, config, mode
 async def test_enabled_missing_token_unauthorized(enabled):
     with pytest.raises(Unauthorized):
         await auth.resolve_principal(authorization=None)
 
 
-# req: designs/api_server/open-paths
+# req: auth, config, open paths
 @pytest.mark.parametrize(
     "path",
     ["/health", f"{API_PREFIX}/openapi.json", f"{API_PREFIX}/docs", f"{API_PREFIX}/redoc"],
@@ -223,7 +223,7 @@ async def test_mcp_middleware_open_in_local_mode(monkeypatch):
 # --- warn_if_open --------------------------------------------------------
 
 
-# req: designs/auth/mode-derived-gating
+# req: auth, config, mode, warning
 def test_warn_if_open_logs_in_local_mode(monkeypatch):
     monkeypatch.setattr("aaiclick.auth.config.is_local", lambda: True)
     with patch.object(auth.logger, "warning") as warning:
@@ -231,7 +231,7 @@ def test_warn_if_open_logs_in_local_mode(monkeypatch):
     warning.assert_called_once()
 
 
-# req: designs/auth/mode-derived-gating
+# req: auth, config, mode, warning
 def test_warn_if_open_silent_in_distributed_mode(monkeypatch):
     monkeypatch.setattr("aaiclick.auth.config.is_local", lambda: False)
     with patch.object(auth.logger, "warning") as warning:
