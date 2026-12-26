@@ -1,4 +1,4 @@
-// See docs/designs/ui.md — "Prompt dropdown".
+// See docs/architecture/ui.md — "Prompt dropdown".
 import { useState, type KeyboardEvent } from "react";
 import { useSandboxConfig } from "../api/hooks";
 import { useAuth } from "./Auth";

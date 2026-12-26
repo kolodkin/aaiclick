@@ -1,7 +1,7 @@
 """Multiprocessing worker — runs each task in a dedicated child process.
 
 See docs/architecture/topology.md — "Execution layers".
-See docs/designs/task_interface.md — "Where it runs".
+See docs/architecture/orchestration/task_interface.md — "Where it runs".
 
 Architecture:
 - Main process: claims tasks from SQLite, manages status, waits for child

@@ -35,10 +35,9 @@ site", and the script is talking to `evil.com`. The browser never notices that
 
 # The guard
 
-<!-- req: host-guard -->
 The browser always writes the site's real name into `Host`; a script cannot
 fake it. The server drops any local-mode request whose `Host` is not on its
-list.
+list. <!-- req: auth, host guard, refused: a local server refuses a request for a host name that is not on its list -->
 
 ```mermaid
 flowchart TD
@@ -46,8 +45,7 @@ flowchart TD
     B -- no --> C[Server answers 400.<br>Nothing happens.]
 ```
 
-<!-- req: allowed-hosts -->
-The list:
+The list holds the loopback names and the ones you add: <!-- req: auth, host guard, allowed: a local server answers loopback names and those in AAICLICK_ALLOWED_HOSTS -->
 
 ```
 Always on it:   localhost, 127.0.0.1, ::1

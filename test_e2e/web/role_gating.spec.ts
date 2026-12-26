@@ -3,7 +3,7 @@
  *
  * Viewers get the controls disabled with an explanatory tooltip rather than
  * hidden — see `src/components/AdminButton.tsx` and the role matrix in
- * `docs/designs/auth.md`.
+ * `docs/architecture/auth.md`.
  *
  * The role probe (`/auth/me`) and the list call are stubbed, and every other
  * API call is aborted, so the assertions are about the SPA's gating alone and
@@ -48,7 +48,7 @@ async function openRegistered(page: Page, role: string): Promise<void> {
 
 const MUTATING = ["+ Register new job", "Run", "Run…"];
 
-// req: user_guide/ui/role-gated-controls
+// req: ui, access, admin actions
 test("viewer sees mutating controls disabled", async ({ page, shot }) => {
   await openRegistered(page, "viewer");
   await shot("registered-viewer");
@@ -61,7 +61,7 @@ test("viewer sees mutating controls disabled", async ({ page, shot }) => {
   await expect(page.locator("button.toggle").first()).toBeDisabled();
 });
 
-// req: user_guide/ui/role-gated-controls
+// req: ui, access, admin actions
 test("admin sees mutating controls enabled", async ({ page, shot }) => {
   // The gate must not leak onto admins — this is what would catch an inverted
   // condition that disables the controls for everyone.
@@ -78,7 +78,7 @@ for (const [mode, userId, disabled] of [
   ["local", null, true],
   ["distributed", 1, false],
 ] as const) {
-  // req: user_guide/ui/home
+  // req: ui, prompt, home, local mode
   test(`home account groups gated by mode: ${mode}`, async ({ page, shot }) => {
     // Account and Administration need real users, so local mode greys them out.
     await stubSession(page, "admin", userId);

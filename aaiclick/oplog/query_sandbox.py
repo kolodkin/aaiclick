@@ -8,7 +8,7 @@ and the scope check reads table references off the parse tree. Results are
 row-capped and execution-time-capped. A refused query raises
 ``SandboxError``; ``internal_api.lineage`` maps it to ``Invalid``.
 
-See ``docs/designs/lineage.md`` for the design.
+See ``docs/architecture/lineage.md`` for the design.
 """
 
 from __future__ import annotations

@@ -113,82 +113,94 @@ async def test_check_example_reports_a_wrong_comment(tmp_path, comment, expected
     assert len(await check_example(_load(src))) == expected
 
 
-# req: user_guide/object/operators/scalar-operands, user_guide/object/operators/arithmetic-operators, user_guide/object/operators/comparison-operators, user_guide/object/operators/bitwise-operators
+# req: object, operators, arithmetic
+# req: object, operators, comparison
+# req: object, operators, bitwise
+# req: object, operators, scalar right
 async def test_basic_operators_example(ctx):
     assert await check_example(basic_operators) == []
 
 
-# req: user_guide/object/operators/arithmetic-operators, user_guide/object/operators/aggregation-operators
+# req: object, operators, arithmetic
+# req: object, aggregation, sum
 async def test_array_operators_example(ctx):
     assert await check_example(array_operators) == []
 
 
-# req: user_guide/object/operators/unary-transforms
+# req: object, transforms, year
+# req: object, transforms, lower
 async def test_transforms_example(ctx):
     assert await check_example(transforms) == []
 
 
-# req: user_guide/object/operators/aggregation-operators
+# req: object, aggregation, std
+# req: object, aggregation, var
+# req: object, aggregation, quantile
 async def test_statistics_ops_example(ctx):
     assert await check_example(statistics_ops) == []
 
 
-# req: user_guide/object/operators/group-by-aggregations
+# req: object, group by, sum
 async def test_group_by_example(ctx):
     assert await check_example(group_by) == []
 
 
-# req: user_guide/object/operators/group-by-agg-spec
+# req: object, group by, agg
 async def test_aggregation_table_example(ctx):
     assert await check_example(aggregation_table) == []
 
 
-# req: user_guide/object/views/views, user_guide/object/views/chained-where
+# req: object, view, where, first
+# req: object, view, where, and
 async def test_views_example(ctx):
     assert await check_example(views) == []
 
 
-# req: user_guide/object/views/column-selection
+# req: object, view, select, one
+# req: object, view, select, many
 async def test_dict_selectors_example(ctx):
     assert await check_example(dict_selectors) == []
 
 
-# req: user_guide/ingest/concat-sources, user_guide/ingest/insert-sources, user_guide/object/views/copy
+# req: object, copy, array
+# req: object, concat, source, object
+# req: object, insert, source, object
 async def test_data_manipulation_example(ctx):
     assert await check_example(data_manipulation) == []
 
 
-# req: user_guide/object/views/explode
+# req: object, view, explode, rows
 async def test_explode_example(ctx):
     assert await check_example(explode) == []
 
 
-# req: user_guide/ingest/nested-flattening
+# req: object, nested, round trip
 async def test_nested_arrays_example(ctx):
     assert await check_example(nested_arrays) == []
 
 
-# req: user_guide/ingest/concat-nullable-promotion
+# req: object, concat, nullable
 async def test_nullable_example(ctx):
     assert await check_example(nullable) == []
 
 
-# req: user_guide/object/join/join-types
+# req: object, join, how, inner
 async def test_basic_join_example(ctx):
     assert await check_example(basic_join) == []
 
 
-# req: user_guide/object/nearest/nearest-result, user_guide/object/nearest/nearest-self-search
+# req: object, nearest, result
+# req: object, nearest, self search, own row
 async def test_nearest_example(ctx):
     assert await check_example(nearest) == []
 
 
-# req: user_guide/object/operators/isin
+# req: object, isin, object
 async def test_isin_example(ctx):
     assert await check_example(isin) == []
 
 
-# req: user_guide/object/operators/row-order
+# req: object, order, order by
 async def test_order_by_example(ctx):
     assert await check_example(order_by) == []
 

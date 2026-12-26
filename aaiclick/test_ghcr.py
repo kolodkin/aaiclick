@@ -7,7 +7,7 @@ import pytest
 from .ghcr import image_tag
 
 
-# req: user_guide/orchestration/runners/base-image-tag
+# req: image, dockerfile, base, tag
 @pytest.mark.parametrize(
     "version, expected",
     [

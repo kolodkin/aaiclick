@@ -8,31 +8,28 @@ other two start the full stack — ClickHouse, PostgreSQL,
 the API server, an execution worker, the background worker and a `buildkitd`
 for `--build` jobs — from the published images:
 
-<!-- req: deployment-modes -->
 | Aspect             | Local (default)                 | Docker Compose                                    | Kubernetes                                         |
 |--------------------|---------------------------------|---------------------------------------------------|----------------------------------------------------|
 | **Data backend**   | chdb (embedded ClickHouse)      | ClickHouse container                              | ClickHouse (in-chart dev instance or managed)      |
 | **SQL backend**    | SQLite                          | PostgreSQL container                              | PostgreSQL (in-chart dev instance or managed)      |
 | **Tasks run as**   | in the server process           | containers on the host's Docker daemon            | Pods — one worker drives many at once              |
 | **Start**          | `python -m aaiclick local start`| `sh env.init.sh` + `docker compose up`            | `helm install oci://…/aaiclick`                    |
-| **Auth**           | off — anyone on the port is admin | enforced, seeded `admin` login                    | enforced, seeded `admin` login                     |
+| **Auth**           | off — anyone on the port is admin | enforced, seeded `admin` login                    | enforced, seeded `admin` login <!-- req: deploy, modes, login: local mode has no login, and every distributed mode has one --> |
 
 Compose and Kubernetes are the distributed modes:
 
 - Every component reads `AAICLICK_CH_URL` and `AAICLICK_SQL_URL` for shared
   servers; the worker's `AAICLICK_RUNNER` (`docker` or `kubernetes`) decides
   where a task runs — see [Orchestration — Runner modes](orchestration/runners.md#runner-modes).
-<!-- req: internal-database -->
 - Internal tables (task logs, oplog, migrations) live in `<db>_internal`
-  beside the `AAICLICK_CH_URL` database. The user running
+  beside the `AAICLICK_CH_URL` database. <!-- req: deploy, modes, internal database: internal tables are kept in a second database named after the first --> The user running
   `aaiclick migrate upgrade` needs `CREATE DATABASE`; every component's user
   needs read/write on `<db>_internal.*`.
 - For private buckets, give the ClickHouse server its S3 identity and a
   `users.xml` profile line — see [Object — Blob Storage](object/blob_storage.md#credentials).
-<!-- req: generated-credentials -->
 - Credentials are random unless you set them: compose's `env.init.sh` fills
   `.env`, and the chart generates a Secret. `.env.template` spells them
-  `change-me-...`, and the server refuses to start while any is still one.
+  `change-me-...`, and the server refuses to start while any is still one. <!-- req: deploy, credentials, template: the server refuses to start with a credential from the template -->
 - Each secret is set in one place — compose's `.env`, the chart's Secret —
   and the connection URLs are built from it.
 - The seed admin login: [Access — Admin bootstrap](access.md#admin-bootstrap).
@@ -45,9 +42,8 @@ Compose and Kubernetes are the distributed modes:
 
 ## Local mode
 
-<!-- req: local-start -->
 Single process, no infrastructure. `local start` runs the REST + MCP server
-with the background and execution workers built in, running setup if needed:
+with the background and execution workers built in, <!-- req: deploy, modes, local: the local server runs the workers too --> running setup if needed:
 
 ```bash
 python -m aaiclick local start [--host HOST] [--port PORT] [--reload]
@@ -64,10 +60,9 @@ python -m aaiclick local start [--host HOST] [--port PORT] [--reload]
 
 **Configure** (environment of the one process):
 
-<!-- req: local-config -->
 | Variable                 | Default                               | Description                                                                |
 |--------------------------|---------------------------------------|----------------------------------------------------------------------------|
-| `AAICLICK_LOCAL_ROOT`    | `~/.aaiclick`                         | Base directory for all local-mode state                                    |
+| `AAICLICK_LOCAL_ROOT`    | `~/.aaiclick`                         | Base directory for all local-mode state <!-- req: deploy, modes, local, files: both local databases are kept under AAICLICK_LOCAL_ROOT --> |
 | `AAICLICK_CH_URL`        | `chdb://{root}/chdb_data`             | Embedded ClickHouse data directory                                         |
 | `AAICLICK_SQL_URL`       | `sqlite+aiosqlite:///{root}/local.db` | Orchestration database file                                                |
 | `AAICLICK_ALLOWED_HOSTS` | loopback names                        | Extra `Host` values the server answers — [DNS Rebinding](dns_rebinding.md) |
@@ -85,10 +80,9 @@ done
 sh env.init.sh && docker compose up
 ```
 
-<!-- req: env-init -->
 `env.init.sh` writes `.env` from `.env.template` with every credential as a
-random value, then prints the admin login once. It never overwrites an
-existing `.env`. The compose file only references `.env`, so it can be
+random value, then prints the admin login once. <!-- req: deploy, compose, env file: env.init.sh writes random credentials to .env and prints the admin login -->
+It never overwrites an existing `.env`. <!-- req: deploy, compose, env file, kept --> The compose file only references `.env`, so it can be
 committed; `up` without `.env` fails naming the missing variable. Set
 `AAICLICK_IMAGE_TAG` in `.env` to the release you fetched (`latest` by
 default).
@@ -98,12 +92,11 @@ Wrote .env (keep it out of git)
 Admin login: admin / <generated>
 ```
 
-<!-- req: compose-stack -->
-`up` brings up the whole stack — there are no profiles. A one-shot `migrate`
+`up` brings up the whole stack — there are no profiles. <!-- req: deploy, compose, stack: docker compose up starts a server that answers and a worker that is registered --> A one-shot `migrate`
 service applies the schema before the server starts. The UI is at
 <http://127.0.0.1:5255>; the worker image carries the Docker CLI and runs
 `--image` / `--build` tasks as containers on the host's daemon. Drive jobs
-from inside the server container:
+from inside the server container: <!-- req: deploy, compose, jobs: a job started inside the server container runs to its end -->
 
 ```bash
 docker compose exec server python -m aaiclick register-job my_pipeline.my_pipeline
@@ -124,10 +117,9 @@ docker compose exec server python -m aaiclick run-job my_pipeline --progress
 | `worker.AAICLICK_CACHE_DIR`                                 | Commented out: a volume for task cache directories — [Cache volume](#cache-volume)                                                |
 | `server.AAICLICK_SANDBOX`                                   | Git remote that enables the [sandbox](sandbox.md) page                                                                            |
 
-<!-- req: compose-git-build -->
 A `--build` job's image is built from its git source on the stack's
 `buildkitd`, loaded into the host's Docker daemon, and run as a container from
-there, with no registry:
+there, with no registry: <!-- req: image, build, compose: the compose stack builds a job image from git and runs it without a registry -->
 
 ```bash
 docker compose exec server python -m aaiclick register-job my_pipeline.my_pipeline \
@@ -197,14 +189,14 @@ worker, `buildkitd`, and dev PostgreSQL + ClickHouse under `devDependencies`,
 off by default and switched on above for evaluation. They keep no volumes: for anything real,
 leave them off and point `env.sqlUrl` / `env.chUrl` at managed databases.
 
-<!-- req: worker-drives-many-pods -->
-One worker replica drives many Pods at once, bounded by what the cluster
-schedules: it stops claiming while a job has `AAICLICK_K8S_MAX_PENDING` (10)
-unscheduled Pods, or `AAICLICK_K8S_MAX_PENDING_TOTAL` (4× that) in all, and
-`AAICLICK_K8S_MAX_PODS` optionally caps live Pods. A Pod not started within
-`AAICLICK_K8S_PENDING_TIMEOUT` (900 s) fails with the scheduler's reason and
-retries as any failure. Pods survive a worker restart; the next worker adopts
-them. Worker replicas are for availability, not throughput.
+One worker replica drives many Pods at once, <!-- req: runner, kubernetes, many pods: one worker runs many Pods at the same time --> bounded by what the cluster
+schedules. Worker replicas are for availability, not throughput.
+
+- It takes no more tasks of a job that has `AAICLICK_K8S_MAX_PENDING` (10) unscheduled Pods; other jobs go on. <!-- req: runner, kubernetes, limits, per job: a job with too many Pods waiting for a node gets no more, while other jobs go on -->
+- It takes no more tasks at all with `AAICLICK_K8S_MAX_PENDING_TOTAL` (4× that) unscheduled Pods. <!-- req: runner, kubernetes, limits, total: claiming stops when too many Pods in all wait for a node -->
+- `AAICLICK_K8S_MAX_PODS` optionally caps live Pods. <!-- req: runner, kubernetes, limits, live pods -->
+- A Pod not started within `AAICLICK_K8S_PENDING_TIMEOUT` (900 s) fails with the scheduler's reason and retries as any failure. <!-- req: runner, kubernetes, not started: a Pod that does not start in time fails with the scheduler's reason -->
+- Pods survive a worker restart; the next worker adopts them. <!-- req: runner, kubernetes, restart: Pods go on over a worker restart, and the next worker takes them -->
 
 The worker's ServiceAccount needs the RBAC in `rbac.yaml`, or every `kubectl`
 call returns 403 — see [Kubernetes dispatching worker](#kubernetes-dispatching-worker). Run jobs with
@@ -304,9 +296,8 @@ set up. Task containers need a volume:
 | Helm       | `--set cache.enabled=true`, or `cache.existingClaim=<name>` for your own claim    | A PersistentVolumeClaim                      |
 | Own worker | `AAICLICK_CACHE_DIR`, plus `AAICLICK_K8S_CACHE_PVC` on Kubernetes                 | The same, set by hand                        |
 
-<!-- req: cache-shared-across-containers -->
 With a volume, the [scopes](orchestration/runners.md#cache-directories) hold
-across task containers, whatever their job or image.
+across task containers, whatever their job or image. <!-- req: task, cache, volume, shared: with a volume, containers of any job and image share the global cache -->
 
 **Docker**: set `AAICLICK_CACHE_DIR` on the worker to a directory the worker
 and the Docker host see at the same path — a worker in a container mounts it
@@ -326,14 +317,14 @@ chart's claim asks for `ReadWriteMany` and 20Gi, and survives
 `helm uninstall`. Task Pods on several nodes need `ReadWriteMany` storage
 (NFS, CephFS, EFS); `ReadWriteOnce` works only while they share one node.
 
-<!-- req: cache-config-validation -->
-With a cache volume set, the worker refuses to start, naming the variable,
-when `AAICLICK_CACHE_DIR` is unset, missing or not writable for it, or when
-the Docker host path is not absolute or holds `:` or `,`.
+With a cache volume set, the worker refuses to start, naming the variable, when:
+
+- `AAICLICK_CACHE_DIR` is unset; <!-- req: task, cache, volume, check, unset: a worker with a cache volume needs AAICLICK_CACHE_DIR -->
+- that folder is missing <!-- req: task, cache, volume, check, missing: the cache folder must exist when the worker starts --> or not writable for the worker;
+- the Docker host path is not absolute or holds `:` or `,`. <!-- req: task, cache, volume, check, docker path: a relative Docker cache path, or one with a colon or a comma, is refused -->
 
 # Workers
 
-<!-- req: worker-commands -->
 In distributed mode (ClickHouse + PostgreSQL) workers are independent
 processes; tasks run in child processes for isolation:
 
@@ -343,6 +334,10 @@ python -m aaiclick execution-worker stop <execution_worker_id>
 python -m aaiclick execution-worker list
 python -m aaiclick background start
 ```
+
+- An execution worker with an unknown `AAICLICK_RUNNER` does not start. <!-- req: worker, execution, start, bad runner -->
+- The background worker runs no tasks and ignores `AAICLICK_RUNNER`. <!-- req: worker, background, start, any runner -->
+- `execution-worker stop` lets the worker end by itself, without taking new tasks. <!-- req: worker, execution, stop -->
 
 !!! warning "`execution-worker start` / `background start` require distributed backends"
     In local mode, `local start` runs both workers inside the server — see
@@ -366,8 +361,7 @@ docker run \
   python -m aaiclick execution-worker start
 ```
 
-<!-- req: dispatching-worker-refuses-chdb -->
-A dispatching worker needs a ClickHouse server; with chdb it refuses to start.
+A dispatching worker needs a ClickHouse server; <!-- req: runner, mode, no chdb: a worker that starts containers refuses to run with chdb --> with chdb it refuses to start.
 
 The image runs as non-root `aaiclick`: add the container to the socket's group
 (or run with `--user root`).
@@ -433,10 +427,9 @@ or using a private image, need the Role widened to that namespace and
 `AAICLICK_K8S_IMAGE_PULL_SECRET` set.
 
 !!! warning "`build` sources need buildkitd and a registry"
-    <!-- req: k8s-build-on-buildkitd -->
     A host-pinned `build-image` task runs `docker buildx build --push` on the
     worker against `AAICLICK_BUILDKIT_ADDR` (the chart's `buildkitd`, enabled by
-    default) — no Docker daemon. Set `env.registry` to a registry both
+    default) — no Docker daemon. <!-- req: image, build, kubernetes: a kubernetes worker builds and pushes the image without a Docker daemon --> Set `env.registry` to a registry both
     buildkitd and the cluster reach: see
     [Registry for `--build`](#registry-for-build). With prebuilt images,
     submit with `image=` and no build runs.

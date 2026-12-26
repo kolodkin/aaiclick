@@ -36,7 +36,7 @@ async def pipeline(orch_shared_ctx) -> PipelineTables:
         return PipelineTables(a.table, b.table, result.table)
 
 
-# req: designs/oplog/graph-traversal
+# req: lineage, tools, graph, whole chain
 async def test_backward_oplog(pipeline):
     """backward_oplog returns the 3 upstream nodes with exact structure and edges."""
     a_table, b_table, result_table = pipeline
@@ -102,7 +102,7 @@ async def derived(orch_shared_ctx) -> DerivedTables:
         )
 
 
-# req: designs/oplog/instrumentation-points
+# req: lineage, log, parameters
 @pytest.mark.parametrize(
     "target, operation, sources",
     [
@@ -189,7 +189,7 @@ def test_node_kinds_persistent_target_is_a_target():
     assert graph.node_kinds() == {"p_raw": "input", "p_total": "target"}
 
 
-# req: designs/nearest/self-search-row-identity
+# req: object, nearest, self search, row number
 async def test_nearest_self_search_records_sql_over_live_source(derived):
     """Self search numbers rows by value, so the recorded SQL reads the live source on both sides."""
     async with lineage_context():

@@ -1,4 +1,4 @@
-// See docs/designs/ui.md — "Prompt dropdown".
+// See docs/architecture/ui.md — "Prompt dropdown".
 // Maps a prompt draft to the values its command takes: which endpoint lists
 // them, how the typed text narrows them, and what a picked row inserts.
 import { fetchJSON } from "../api/client";

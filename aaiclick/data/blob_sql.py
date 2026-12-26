@@ -1,7 +1,7 @@
 """
 aaiclick.data.blob_sql - ClickHouse sources over bucket and web URLs.
 
-See docs/architecture/security.md — "Credentials".
+See docs/architecture/auth.md — "Credentials".
 
 A ``connection`` names a ClickHouse named collection holding the credentials,
 so no secret enters the SQL aaiclick sends: ``azureBlobStorage(<collection>,
@@ -12,7 +12,7 @@ Azure collection comes from AZURE_STORAGE_CONNECTION_STRING
 (``ensure_azure_connection`` in ``object_context/ch_client.py``).
 
 A public web URL has no credentials: ``url(<url>, <format>, <structure>)``
-(docs/designs/blob_storage.md — "Public URLs").
+(docs/architecture/blob_storage.md — "Public URLs").
 """
 
 from aaiclick.backend import is_chdb

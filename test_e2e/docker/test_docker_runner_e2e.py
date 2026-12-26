@@ -58,7 +58,8 @@ async def test_docker_runner_smoke(orch_ctx, docker_e2e_user_repo):
     await run_smoke_flow("docker_e2e_smoke", docker_e2e_user_repo)
 
 
-# req: user_guide/orchestration/runners/default-dockerfile, user_guide/orchestration/runners/manifest-install
+# req: image, dockerfile, default
+# req: image, dockerfile, manifest, requirements
 @pytest.mark.docker_e2e
 async def test_docker_runner_default_dockerfile(orch_ctx, docker_e2e_bare_repo):
     """A user repo with no Dockerfile builds on the default layer over
@@ -73,7 +74,7 @@ async def test_docker_runner_default_dockerfile(orch_ctx, docker_e2e_bare_repo):
     )
 
 
-# req: user_guide/orchestration/runners/index-urls-as-secrets
+# req: image, dockerfile, secrets
 @pytest.mark.docker_e2e
 async def test_docker_runner_build_sees_no_worker_secrets(orch_ctx, docker_e2e_leak_repo):
     """A Dockerfile step — even one declaring ``ARG PIP_INDEX_URL`` — sees no
@@ -104,7 +105,7 @@ async def test_docker_runner_jvm_fanout(orch_ctx, docker_e2e_user_repo, jvm_task
     await run_jvm_fanout_flow("docker_e2e_jvm_fanout", docker_e2e_user_repo, jvm_task_image)
 
 
-# req: user_guide/task_interface/container-env-isolation
+# req: task, interface, environment, container
 @pytest.mark.docker_e2e
 async def test_docker_runner_shell_prebuilt(orch_ctx, tmp_path):
     """A shell command in a prebuilt image: no build task, and the
@@ -132,7 +133,7 @@ async def test_docker_runner_shell_nonzero_fails(orch_ctx, tmp_path):
     assert completed.status == JOB_FAILED, completed.status
 
 
-# req: user_guide/orchestration/runners/default-resources
+# req: runner, resources, default, docker
 @pytest.mark.docker_e2e
 async def test_docker_runner_default_resources(orch_ctx, tmp_path):
     """A task with no ``resources`` runs capped at 1 CPU and 1 GiB."""
@@ -146,7 +147,7 @@ async def test_docker_runner_default_resources(orch_ctx, tmp_path):
     assert task.result == native_ref({"cpu": ["100000", "100000"], "memory": [str(2**30)]}), task.result
 
 
-# req: user_guide/deployment/cache-shared-across-containers
+# req: task, cache, volume, shared
 @pytest.mark.docker_e2e
 async def test_docker_runner_cache(orch_ctx, docker_e2e_user_repo):
     """Containers of two jobs and of a second image share the global cache
@@ -154,7 +155,7 @@ async def test_docker_runner_cache(orch_ctx, docker_e2e_user_repo):
     await run_cache_flow("docker_e2e_cache", docker_e2e_user_repo)
 
 
-# req: user_guide/sandbox/submission-lifecycle
+# req: sandbox, submit, jobs
 @pytest.mark.docker_e2e
 async def test_docker_runner_sandbox_submission(orch_ctx, sandbox_remote, tmp_path):
     """A sandbox submission is committed into an empty remote and every ``@job``

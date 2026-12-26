@@ -1,7 +1,7 @@
 """
 aaiclick.data.object.nearest - Object.nearest() implementation.
 
-See docs/designs/nearest.md — "Execution".
+See docs/architecture/object.md — "Execution".
 
 One ``INSERT … SELECT``: cross join, keep the ``k`` smallest distances per
 query row with ``groupArraySortedIf(k)``, then ``ARRAY JOIN`` them back into

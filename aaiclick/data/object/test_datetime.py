@@ -31,7 +31,7 @@ DT_MILLIS = datetime(2024, 3, 10, 8, 15, 30, 123000, tzinfo=UTC)
 # =============================================================================
 
 
-# req: user_guide/object_context/datetime-utc
+# req: object, create, datetime
 @pytest.mark.parametrize(
     "value",
     [
@@ -146,6 +146,7 @@ async def test_dict_with_array_datetime_column(ctx):
 # =============================================================================
 
 
+# req: object, create, datetime, schema
 async def test_explicit_datetime_schema(ctx):
     """Explicit DateTime64 schema works with create_object + insert."""
     schema = Schema(
@@ -163,6 +164,7 @@ async def test_explicit_datetime_schema(ctx):
     assert result == [DT_2024, DT_2025]
 
 
+# req: object, create, datetime, schema
 async def test_explicit_datetime_dict_schema(ctx):
     """Explicit DateTime64 in dict schema works with create_object + insert."""
     schema = Schema(

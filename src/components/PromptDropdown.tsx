@@ -1,4 +1,4 @@
-// See docs/designs/ui.md — "Prompt dropdown".
+// See docs/architecture/ui.md — "Prompt dropdown".
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { relativeTime } from "../lib/format";

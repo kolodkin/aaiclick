@@ -37,7 +37,7 @@ async def _seed_orders():
     )
 
 
-# req: designs/viewer/kernel-contract, designs/viewer/raw-clickhouse-output
+# req: viewer, query, json
 async def test_query_object_returns_json_compact_meta_and_data():
     await _seed_orders()
     res = await viewer.query_object(ObjectQueryRequest(object="orders", order_by=[OrderBy("id", "ASC")]))
@@ -47,7 +47,7 @@ async def test_query_object_returns_json_compact_meta_and_data():
     assert res.text is None
 
 
-# req: designs/viewer/object-not-table, user_guide/dashboards/query-object
+# req: viewer, query, object
 async def test_query_object_fields_where_order_limit_offset():
     await _seed_orders()
     res = await viewer.query_object(
@@ -64,7 +64,7 @@ async def test_query_object_fields_where_order_limit_offset():
     assert res.data == [["b"]]
 
 
-# req: designs/viewer/raw-clickhouse-output, designs/viewer/internal-api-verbs
+# req: viewer, query, csv
 async def test_query_object_csv():
     await _seed_orders()
     res = await viewer.query_object(
@@ -74,7 +74,7 @@ async def test_query_object_csv():
     assert res.meta == [] and res.data == []
 
 
-# req: designs/viewer/scope-keys, designs/viewer/job-scope-resolution
+# req: viewer, query, job id
 async def test_query_object_job_scope_by_id_and_name():
     job = await create_job("viewer_job", _SAMPLE_TASK)
     async with task_scope(task_id=get_snowflake_id(), job_id=job.id, run_id=get_snowflake_id()):
@@ -86,7 +86,7 @@ async def test_query_object_job_scope_by_id_and_name():
     assert by_id.data == by_name.data == [["5"], ["6"]]
 
 
-# req: designs/viewer/job-scope-resolution, user_guide/dashboards/job-scope-follows-latest
+# req: viewer, query, job name
 async def test_query_object_job_name_follows_the_latest_run():
     for values in ([1], [2]):
         job = await create_job("rerun_job", _SAMPLE_TASK)
@@ -97,7 +97,7 @@ async def test_query_object_job_name_follows_the_latest_run():
     assert latest.data == [["2"]]
 
 
-# req: designs/viewer/where-guard, user_guide/dashboards/where-is-a-filter
+# req: viewer, query, where
 @pytest.mark.parametrize(
     "request_kwargs",
     [
@@ -125,7 +125,8 @@ async def test_query_object_unknown_object_and_job():
         await viewer.query_object(ObjectQueryRequest(scope="job:no_such", object="x"))
 
 
-# req: designs/viewer/kernel-contract, designs/viewer/internal-api-verbs, designs/viewer/dashboard-params, user_guide/dashboards/dashboard-file
+# req: viewer, dashboard, saved
+# req: viewer, dashboard, results
 async def test_dashboard_round_trip_and_run():
     await _seed_orders()
     dash = await viewer.save_dashboard(
@@ -158,7 +159,7 @@ async def test_dashboard_round_trip_and_run():
         await viewer.get_dashboard("sales")
 
 
-# req: designs/viewer/dashboard-params, designs/viewer/dashboard-storage
+# req: viewer, dashboard, checked
 async def test_save_dashboard_validates_panels():
     with pytest.raises(errors.Invalid):
         await viewer.save_dashboard(DashboardIn(name="bad", html="<p/>", queries={}))
@@ -187,7 +188,7 @@ async def _job_with_task_value() -> tuple[Job, Task]:
     return job, task
 
 
-# req: designs/viewer/task-value-query
+# req: viewer, query, task value
 async def test_query_object_task_value():
     job, task = await _job_with_task_value()
     res = await viewer.query_object(ObjectQueryRequest(scope=f"job:{job.id}", object=f"{task.id}"))
@@ -198,7 +199,7 @@ async def test_query_object_task_value():
     assert as_csv.text == "value\r\n1\r\n"
 
 
-# req: designs/viewer/task-value-query
+# req: viewer, query, task value, no filter
 @pytest.mark.parametrize(
     "extra",
     [
@@ -213,7 +214,7 @@ async def test_query_object_task_value_rejects_constraints(extra):
         await viewer.query_object(ObjectQueryRequest(scope=f"job:{job.id}", object=f"{task.id}", **extra))
 
 
-# req: designs/viewer/task-value-query
+# req: viewer, query, task value
 async def test_query_object_address_outside_job_scope_is_not_found():
     _, task = await _job_with_task_value()
     with pytest.raises(errors.NotFound):
@@ -227,13 +228,13 @@ async def _seed_page():
     await create_object_from_value({"html": [_PAGE]}, name="report_html", scope="global")
 
 
-# req: user_guide/cli/export-raw, designs/export/raw-read
+# req: viewer, export, raw
 async def test_export_raw_returns_the_cell_byte_for_byte():
     await _seed_page()
     assert await viewer.export_object_bytes(ObjectExportRequest(object="report_html")) == _PAGE.encode("utf-8")
 
 
-# req: user_guide/cli/export-raw
+# req: viewer, export, raw, one cell
 @pytest.mark.parametrize(
     "request_kwargs, message",
     [
@@ -254,7 +255,7 @@ async def test_export_invalid(request_kwargs, message):
         await viewer.export_object_bytes(ObjectExportRequest(**request_kwargs))
 
 
-# req: user_guide/cli/export-object, designs/export/scoped-select
+# req: viewer, export, all rows
 @pytest.mark.parametrize(
     "fmt, row_count",
     [
@@ -268,7 +269,7 @@ async def test_export_returns_every_row_past_the_page_limit(fmt, row_count):
     assert row_count(raw) == MAX_LIMIT + 500
 
 
-# req: user_guide/cli/export-object
+# req: viewer, export, job name
 async def test_export_job_scope_resolves_like_query():
     for values in (["old"], ["new"]):
         job = await create_job("export_job", _SAMPLE_TASK)
@@ -280,7 +281,7 @@ async def test_export_job_scope_resolves_like_query():
     assert by_name == by_id == b"new"
 
 
-# req: user_guide/cli/export-raw, designs/export/task-value
+# req: viewer, export, task value
 async def test_export_task_value_is_its_json_text_in_any_format():
     job, task = await _job_with_task_value()
     for fmt in ("raw", "JSON"):

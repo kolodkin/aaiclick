@@ -3,7 +3,7 @@ Join
 
 # join()
 
-Joins two Objects on one or more key columns into a new dict Object.
+Joins two Objects on one or more key columns into a new dict Object. <!-- req: object, join -->
 
 ```python
 async def join(
@@ -27,34 +27,33 @@ async def join(
 | `how`      | Join type. Default `"inner"`.                                                    |
 | `suffixes` | Suffixes for non-key column collisions — see [Column semantics](#column-semantics). |
 
-<!-- req: join-key-arguments -->
-Exactly one of `{on}` or `{left_on, right_on}` must be set, except `how="cross"` which forbids all three.
+Exactly one of `{on}` or `{left_on, right_on}` must be set, except `how="cross"` which forbids all three. Anything else raises `ValueError`. <!-- req: object, join, arguments: a wrong mix of on, left_on, right_on and how raises ValueError -->
+
+A key that a side does not have raises `ValueError`. <!-- req: object, join, missing key -->
 
 ## Join types
 
-<!-- req: join-types -->
 | `how`    | ClickHouse keyword | Left cols nullable? | Right cols nullable? |
 |----------|--------------------|---------------------|----------------------|
-| `inner`  | `INNER JOIN`       | no                  | no                   |
-| `left`   | `LEFT JOIN`        | no                  | yes (promoted)       |
-| `right`  | `RIGHT JOIN`       | yes (promoted)      | no                   |
-| `full`   | `FULL OUTER JOIN`  | yes (promoted)      | yes (promoted)       |
-| `cross`  | `CROSS JOIN`       | no                  | no                   |
+| `inner`  | `INNER JOIN`       | no                  | no <!-- req: object, join, how, inner: an inner join keeps the matching rows --> |
+| `left`   | `LEFT JOIN`        | no                  | yes (promoted) <!-- req: object, join, how, left: a left join keeps every left row, with NULL where the right has no match --> |
+| `right`  | `RIGHT JOIN`       | yes (promoted)      | no <!-- req: object, join, how, right: a right join keeps every right row, with NULL where the left has no match --> |
+| `full`   | `FULL OUTER JOIN`  | yes (promoted)      | yes (promoted) <!-- req: object, join, how, full: a full join keeps every row of both sides, with NULL where the other has no match --> |
+| `cross`  | `CROSS JOIN`       | no                  | no <!-- req: object, join, how, cross: a cross join pairs every left row with every right row --> |
 
-Outer-join SQL is emitted with `SETTINGS join_use_nulls = 1` so misses materialize as `NULL` instead of the outer-side type's default.
+Outer-join SQL is emitted with `SETTINGS join_use_nulls = 1` so misses materialize as `NULL` instead of the outer-side type's default. <!-- req: object, join, how, nullable: the columns an outer join may leave empty become Nullable -->
 
 ## Column semantics
 
-<!-- req: join-key-dedup -->
-- **Key dedup**: under `on=` the key appears once under its original name; under `left_on`/`right_on` both key columns survive. `FULL` joins with `on=` coalesce the merged key across sides.
-<!-- req: join-collisions -->
-- **Collisions**: non-key columns on both sides raise `ValueError` when `suffixes` is `None` / `False` (default). `suffixes=True` means `("_l", "_r")`; a tuple like `("_x", "_y")` picks custom ones. Both sides get a suffix — empty suffixes are rejected.
-<!-- req: join-key-types -->
-- **Key types**: compared via the same type-compatibility rule as `concat` (`String` ↔ `FixedString` OK, `String` ↔ `Int64` not).
-<!-- req: join-low-cardinality -->
-- **LowCardinality / Array**: preserved; `LowCardinality(String)` on the outer side becomes `LowCardinality(Nullable(String))`. Join keys themselves must be scalar.
-<!-- req: join-order -->
-- **Order**: none intrinsic — pass `data(order_by=...)` or `.view(order_by=...)`.
+- **Key dedup**: under `on=` the key appears once under its original name. <!-- req: object, join, keys, on -->
+- Under `left_on`/`right_on` both key columns survive. <!-- req: object, join, keys, left on -->
+- `FULL` joins with `on=` coalesce the merged key across sides. <!-- req: object, join, keys, full -->
+- **Collisions**: non-key columns on both sides raise `ValueError` when `suffixes` is `None` / `False` (default). <!-- req: object, join, collision, no suffixes -->
+- `suffixes=True` means `("_l", "_r")`; a tuple like `("_x", "_y")` picks custom ones. <!-- req: object, join, collision, suffixes: suffixes rename the colliding columns of both sides -->
+- Both sides get a suffix — empty suffixes are rejected. <!-- req: object, join, collision, empty suffix -->
+- **Key types**: compared via the same type-compatibility rule as `concat` (`String` ↔ `FixedString` OK, `String` ↔ `Int64` not). <!-- req: object, join, key types: incompatible key types raise ValueError, integer widths mix -->
+- **LowCardinality / Array**: preserved; `LowCardinality(String)` on the outer side becomes `LowCardinality(Nullable(String))`. <!-- req: object, join, low cardinality: a LowCardinality column stays LowCardinality --> Join keys themselves must be scalar.
+- **Order**: none intrinsic — pass `data(order_by=...)` or `.view(order_by=...)`. <!-- req: object, join, order: a join result is ordered by data(order_by=...) or view(order_by=...) -->
 
 ## Examples
 

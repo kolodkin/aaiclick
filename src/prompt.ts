@@ -1,4 +1,4 @@
-// See docs/designs/ui.md.
+// See docs/architecture/ui.md.
 import { PERSISTENT } from "./lib/viewer";
 
 // Named JobViewMode, not JobView — `src/api/types.ts` already exports JobView

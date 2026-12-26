@@ -32,7 +32,7 @@ def test_prebuilt_requires_nonempty_image_tag():
         ImagePrebuilt(image_tag="")
 
 
-# req: designs/orchestration/selecting-image-source
+# req: image, source, one kind
 @pytest.mark.parametrize(
     "build, fields",
     [
@@ -50,7 +50,8 @@ def test_validate_image_exclusivity_accepts_one_side():
     validate_image_exclusivity(None, "a" * 40, build=True)
 
 
-# req: designs/java-sdk/jvm-entry-type
+# req: task, shell, command required
+# req: task, java, no command
 @pytest.mark.parametrize(
     "entry_type, command, match",
     [
@@ -95,7 +96,7 @@ def test_parse_image_source_rejects_unknown_type():
         parse_image_source({"type": "carrier-pigeon"})
 
 
-# req: user_guide/orchestration/runners/docker-resource-flags, designs/kubernetes_runner/job-resources
+# req: runner, resources, mapping
 def test_validate_resources_rejects_non_mapping():
     with pytest.raises(ValueError, match="resources must be a mapping"):
         validate_resources([{"cpus": "1"}])

@@ -1,5 +1,5 @@
 // The only module that imports dagre. Everything else works through
-// `layout()` and `structuralKey()` — see docs/designs/frontend.md for the
+// `layout()` and `structuralKey()` — see docs/architecture/frontend.md for the
 // engine rationale.
 import dagre from "@dagrejs/dagre";
 

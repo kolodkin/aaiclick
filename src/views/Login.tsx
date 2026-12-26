@@ -5,7 +5,7 @@ import { ApiError } from "../api/problem";
 import { login } from "../lib/auth";
 
 // Reset links are minted by an admin and handed over out of band — there
-// is no self-service email flow (see docs/designs/future.md).
+// is no self-service email flow (see docs/future.md).
 function ForgotPassword({ onBack }: { onBack: () => void }) {
   return (
     <Panel>

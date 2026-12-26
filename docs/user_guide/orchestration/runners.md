@@ -17,10 +17,9 @@ Two independent dials control how a task runs:
 | **docker**               | Container via the worker's Docker daemon | Docker daemon + CLI (`AAICLICK_DOCKER_BIN`)            |
 | **kubernetes**           | Pod in a cluster                         | `kubectl` (+ Docker & `AAICLICK_REGISTRY` for `build`) |
 
-<!-- req: container-runners-need-distributed -->
 `docker` and `kubernetes` require the distributed backends: a container or Pod
 reaches shared ClickHouse + PostgreSQL over the network, but embedded chdb and a
-local SQLite file cannot be shared into it. A task with no image runs in either
+local SQLite file cannot be shared into it. <!-- req: runner, mode, distributed only: a job with an image is refused on the local backends --> A task with no image runs in either
 mode: in a child process of a distributed worker, inside the server in local
 mode.
 
@@ -35,55 +34,49 @@ subprocess even inside a docker/kubernetes job:
 | `build`    | Your git repo, built into an image at a specific SHA | by a `build-image` task in the job graph |
 | `prebuilt` | `image="python:3.12"` run verbatim                   | never                                    |
 
-<!-- req: image-source -->
-Pass `image=` (`run_job` / `run-job --image`, or `register-job --image` for a
-default) to select a prebuilt image — mutually exclusive with the git build
-fields (`git_remote` / `git_sha` / `git_branch` / `dockerfile`). `run_job`
-stamps the resolved image on the job's entry task; dynamic child tasks inherit
-their parent's image unless they declare their own
-(`create_task(image=...)` or `create_task(git_remote=..., git_sha=...)`). A
-shell or jvm task may only return children built from its own repo or a
-prefix in the worker's `AAICLICK_CHILD_BUILD_REMOTES`.
+- Pass `image=` (`run_job` / `run-job --image`, or `register-job --image` for a default) to select a prebuilt image. <!-- req: image, source, prebuilt: image= selects a prebuilt image -->
+- `image` and the git build fields (`build` / `git_remote` / `git_sha` / `git_branch` / `dockerfile`) cannot be used together. <!-- req: image, source, one kind: an image and git build options together are refused -->
+- `run_job` puts the resolved image on the job's entry task. <!-- req: image, source, entry task -->
+- Dynamic child tasks inherit their parent's image unless they declare their own. <!-- req: image, source, child, inherited -->
+- A task declares its own with `create_task(image=...)` or `create_task(git_remote=..., git_sha=...)`. <!-- req: image, source, child, own: create_task takes an image or git build options -->
+- A shell or jvm task may only return children built from its own repo or a prefix in the worker's `AAICLICK_CHILD_BUILD_REMOTES`. <!-- req: image, source, child, allowed repos: a shell or jvm task may only return children built from its own repo or an allowed prefix -->
 
-<!-- req: build-flag-defaults -->
 | Flag           | Default                          | Auto-sets |
 |----------------|----------------------------------|-----------|
 | `--image`      | none                             | —         |
 | `--build`      | off                              | —         |
-| `--git-remote` | registered, else local `origin`  | `--build` |
-| `--git-sha`    | remote branch head               | `--build` |
-| `--git-branch` | remote default branch            | `--build` |
+| `--git-remote` | registered, else local `origin`  | `--build` <!-- req: image, source, defaults, remote: without --git-remote the registered remote is used, else the local origin --> |
+| `--git-sha`    | remote branch head               | `--build` <!-- req: image, source, defaults, commit: without --git-sha the head of the remote branch is built --> |
+| `--git-branch` | remote default branch            | `--build` <!-- req: image, source, defaults, branch: without --git-branch the remote's default branch is built --> |
 
 Defaults resolve at submission, so the stored task always names a concrete
-commit. The working tree is read only when no remote is given or registered.
+commit. <!-- req: image, source, defaults, at submission: the stored task names a concrete commit --> Any `--git-*` option turns the build on. <!-- req: image, source, defaults, build on -->
+The working tree is read only when no remote is given or registered. <!-- req: image, source, defaults, working tree -->
 A task with an image fails, naming `AAICLICK_RUNNER`, where no container
-runner is set: a worker without `AAICLICK_RUNNER`, local mode, or `job_test`.
+runner is set: a worker without `AAICLICK_RUNNER`, local mode, or `job_test`. <!-- req: runner, mode, not set: a task with an image fails and names AAICLICK_RUNNER where no container runner is set -->
 
-<!-- req: build-image-task -->
 Each distinct image gets one `build-image` task that every task on that image
-depends on; it is an ordinary task in the job graph (retries, logs, UI). The
+depends on; <!-- req: image, build, task: each image of a job gets one build task that its tasks wait for --> it is an ordinary task in the job graph (retries, logs, UI).
+A prebuilt image gets none. <!-- req: image, build, task, prebuilt: a job with a prebuilt image has no build task --> The
 worker running it picks one of two mutually exclusive build modes:
 
-<!-- req: build-modes -->
 | Env var                    | Mode     | What the build task does                                                              |
 |----------------------------|----------|---------------------------------------------------------------------------------------|
-| `AAICLICK_REGISTRY=<host>` | registry | Skips if the registry has the image, else builds and pushes; every worker pulls it    |
-| `AAICLICK_LOCAL_BUILD=1`   | local    | Builds and loads into the worker's own Docker daemon, no push — single-host only      |
+| `AAICLICK_REGISTRY=<host>` | registry | Skips if the registry has the image, else builds and pushes; every worker pulls it <!-- req: image, build, mode, registry: with AAICLICK_REGISTRY the image is built once and pushed to that registry --> |
+| `AAICLICK_LOCAL_BUILD=1`   | local    | Builds and loads into the worker's own Docker daemon, no push — single-host only <!-- req: image, build, mode, local: with AAICLICK_LOCAL_BUILD the image is loaded into the worker's own Docker daemon --> |
 
-Either way the build runs on the buildkitd at `AAICLICK_BUILDKIT_ADDR`, not on
+Either way the build runs on the buildkitd at `AAICLICK_BUILDKIT_ADDR`, <!-- req: image, build, buildkitd, address: a build needs AAICLICK_BUILDKIT_ADDR --> not on
 the worker's daemon, so Dockerfile steps never see the worker's credentials.
 
-<!-- req: registry-insecure -->
 `AAICLICK_REGISTRY_INSECURE=1` pushes to a registry without TLS over plain
-HTTP, with no buildkitd config; `localhost` needs no flag. Each host or node
+HTTP, with no buildkitd config; <!-- req: image, build, registry, insecure: AAICLICK_REGISTRY_INSECURE=1 pushes over plain HTTP --> `localhost` needs no flag. Each host or node
 that pulls needs its own plain-HTTP setting for that registry.
 
-<!-- req: build-mode-required -->
 Setting both, or neither, fails the build task with an error naming the two
-variables. Kubernetes `build` sources need registry mode: the cluster cannot
-pull from a worker's daemon.
+variables. <!-- req: image, build, mode, one only: a build with both build modes set, or with none, fails -->
+Kubernetes `build` sources need registry mode: the cluster cannot
+pull from a worker's daemon. <!-- req: image, build, mode, kubernetes: a kubernetes worker refuses the local build mode -->
 
-<!-- req: github-app-clone -->
 **Private GitHub repos.** Give the worker a
 [GitHub App](https://docs.github.com/en/apps/creating-github-apps) key and its
 clone authenticates on its own:
@@ -96,16 +89,17 @@ clone authenticates on its own:
 - The App needs the **Contents: read** repository permission and must be
   installed on each repo to build.
 - Any `github.com` remote works: `https://github.com/org/repo`,
-  `git@github.com:org/repo.git`, `ssh://git@github.com/org/repo`. An SSH
-  remote is fetched over HTTPS.
-- Each build mints its own one-hour token, limited to that repo, read-only.
+  `git@github.com:org/repo.git`, `ssh://git@github.com/org/repo`. <!-- req: image, private repo, remote, github: every form of a github.com remote gets a token -->
+- An SSH remote is fetched over HTTPS. <!-- req: image, private repo, remote, ssh -->
+- Remotes on other hosts get no token. <!-- req: image, private repo, remote, other host -->
+- Each build mints its own one-hour token, limited to that repo, read-only. <!-- req: image, private repo, token, scope: the token reads only the repo that is built -->
 - When GitHub will not issue a token (App not installed on the repo, missing
   permission, outage), the clone goes ahead without credentials and the build
-  task's log says why: a public repo still builds, a private one fails in git.
+  task's log says why: a public repo still builds, a private one fails in git. <!-- req: image, private repo, token, refused: when GitHub gives no token, the clone goes on without credentials and the log says why -->
 - A remote that carries its own password (`https://user:token@github.com/...`)
-  is left alone.
+  is left alone. <!-- req: image, private repo, remote, own password: a remote with its own password gets no token -->
 - Setting only one of the two fails every build that has to clone, naming
-  the other.
+  the other. <!-- req: image, private repo, settings, both: with only one of the two App settings, a build fails and names the other -->
 
 Setup per deployment: [Docker Compose](../deployment.md#docker-compose-mode),
 [Kubernetes](../deployment.md#kubernetes-mode).
@@ -128,40 +122,37 @@ For the released `aaiclick` container images, see
 
 ## Default Dockerfile
 
-<!-- req: default-dockerfile -->
 A git build (`--build`) whose repo has no `Dockerfile` gets a thin layer on the
 [runner base image](../container_images.md#runner-base), pinned to the worker's
 aaiclick version:
 
-- It copies the repo to `/src` and sets `WORKDIR /src` without installing it,
+- It copies the repo to `/src` and sets `WORKDIR /src` without installing it, <!-- req: image, dockerfile, default: a repo without a Dockerfile is copied into the runner base image -->
   so entrypoints resolve from the copied tree: `jobs/my_job.py` is `jobs.my_job.entry`, and
   every directory on the path must be an importable package name (`abc-123` or
   `2026-10-09` cannot be imported).
-<!-- req: base-image-tag -->
 - `AAICLICK_BASE_IMAGE` on the worker picks another base: an rc tag, or a
   locally built image when the worker runs from a git checkout (a developer's
   machine, or CI running the e2e from source). Such a version,
   `0.0.1.dev50+g...`, has no published image; the tag rule drops the `+...`
-  segment so the reference stays valid.
+  segment so the reference stays valid. <!-- req: image, dockerfile, base, tag: the base image tag is the worker's version without its local part -->
 - To customize, check in a `Dockerfile` (`python -m aaiclick docker init`
-  scaffolds one). An explicit `dockerfile=` path that is missing still fails.
+  scaffolds one). An explicit `dockerfile=` path that is missing still fails. <!-- req: image, dockerfile, explicit, missing: a named Dockerfile that is missing fails the build -->
 
-<!-- req: manifest-install -->
 The default honours a dependency manifest at the repo root:
 
 | Found at repo root                                   | Template | Install step                                                        |
 |------------------------------------------------------|----------|---------------------------------------------------------------------|
-| none of the below                                    | python   | none — the thin layer alone                                         |
-| `uv.lock` with `pyproject.toml`                      | python   | `uv export --frozen --no-dev` → `uv pip install`                    |
-| `requirements.txt` (otherwise)                       | python   | `uv pip install -r requirements.txt`                                |
-| `pyproject.toml` with a `[project]` table            | python   | `uv pip install -r pyproject.toml`                                  |
-| `pom.xml`, no Python manifest                        | jvm      | `mvn package`, SDK shim as `ENTRYPOINT`                             |
-| `pom.xml` **and** a Python manifest                  | error    | build fails: check in a `Dockerfile`                                |
+| none of the below                                    | python   | none — the thin layer alone <!-- req: image, dockerfile, manifest, none: a repo without a manifest gets no install step --> |
+| `uv.lock` with `pyproject.toml`                      | python   | `uv export --frozen --no-dev` → `uv pip install` <!-- req: image, dockerfile, manifest, uv lock: a uv.lock is installed as locked --> |
+| `requirements.txt` (otherwise)                       | python   | `uv pip install -r requirements.txt` <!-- req: image, dockerfile, manifest, requirements: a requirements.txt is installed --> |
+| `pyproject.toml` with a `[project]` table            | python   | `uv pip install -r pyproject.toml` <!-- req: image, dockerfile, manifest, pyproject: the dependencies of a pyproject.toml are installed --> |
+| `pom.xml`, no Python manifest                        | jvm      | `mvn package`, SDK shim as `ENTRYPOINT` <!-- req: image, dockerfile, manifest, maven: a pom.xml is built with Maven into a JVM image --> |
+| `pom.xml` **and** a Python manifest                  | error    | build fails: check in a `Dockerfile` <!-- req: image, dockerfile, manifest, both: a pom.xml next to a Python manifest fails the build --> |
 
 `uv` uses the worker's `PIP_*` index settings with the checkout mounted as its
 working directory, so `-r` / `-c` includes, path and workspace dependencies
 resolve. aaiclick and its dependencies keep the base image's versions whatever
-the manifest pins, so a user lock cannot downgrade them. The project itself is
+the manifest pins, so a user lock cannot downgrade them. <!-- req: image, dockerfile, manifest, base versions: a manifest cannot change aaiclick or its dependencies in the image --> The project itself is
 never `pip install .`-ed. Limits:
 
 - Installs from the checkout must be non-editable: the mount is gone at
@@ -181,10 +172,9 @@ never `pip install .`-ed. Limits:
 Beyond these, check in a `Dockerfile`.
 
 !!! warning "Private index URLs are secrets, not build-args"
-    <!-- req: index-urls-as-secrets -->
     `AAICLICK_PIP_INDEX_URL` / `AAICLICK_PIP_EXTRA_INDEX_URL` may embed a
     token, so a Dockerfile that declares `ARG PIP_INDEX_URL` no longer receives
-    them. Mount them into the step that installs:
+    them. <!-- req: image, dockerfile, secrets: private index URLs reach a build only as mounted secrets --> Mount them into the step that installs:
 
     ```dockerfile
     # syntax=docker/dockerfile:1
@@ -195,9 +185,8 @@ Beyond these, check in a `Dockerfile`.
 
 ## Resources
 
-<!-- req: job-resources -->
 `resources` is a per-job dict (`register-job` default, overridable per
-`run_job`) shaped for the deployment's one runner; mixed docker / kubernetes
+`run_job`) <!-- req: runner, resources, choice: the resources of a run win over those of its registration --> shaped for the deployment's one runner; mixed docker / kubernetes
 fleets are not supported.
 
 ```python
@@ -208,29 +197,28 @@ run_job(name, image="python:3.12", resources={"cpus": "1.5", "memory": "512m"})
 run_job(name, image="python:3.12", resources={"limits": {"cpu": "500m", "memory": "512Mi"}})
 ```
 
-<!-- req: default-resources -->
 Every task the docker or kubernetes runner launches (module, shell or jvm)
 gets **1 CPU and 1 GiB** unless its `resources` set them.
 
 - **Docker** adds `--cpus 1` unless `cpus`, `cpu-period`, `cpu-quota` or
   `cpuset-cpus` is set, and `--memory 1g` unless `memory` or
-  `memory-reservation` is. Both are hard caps.
+  `memory-reservation` is. <!-- req: runner, resources, default, docker: a container gets 1 CPU and 1 GiB unless the job sets them --> Both are hard caps.
 - **Kubernetes** adds `requests: {cpu: "1", memory: "1Gi"}` with no limit, so
   the Pod is scheduled with room but never throttled. A key set under
-  `requests` or `limits` replaces its default.
+  `requests` or `limits` replaces its default. <!-- req: runner, resources, default, kubernetes: a Pod requests 1 CPU and 1 GiB, without a limit, unless the job sets them -->
 
-<!-- req: docker-resource-flags -->
-- **Docker** accepts resource flags only (`cpus`, `memory`, `gpus`, …); any
-  other key fails the task with the allowed list. `0` means unlimited, and
+- **Docker** accepts resource flags only (`cpus`, `memory`, `gpus`, …) <!-- req: runner, resources, docker flags: docker resources are passed on as docker run flags -->; any
+  other key fails the task with the allowed list. <!-- req: runner, resources, docker flags, others: a docker key that is no resource flag is refused --> `0` means unlimited, and
   `memory` alone allows swap: set `memory-swap` to the same value to forbid it.
-- A non-mapping is rejected at register / run; a value the runner rejects fails
+- A non-mapping is rejected at register / run; <!-- req: runner, resources, mapping: resources must be a mapping --> a value the runner rejects fails
   the task.
 
 ## Shell tasks
 
-<!-- req: shell-tasks -->
 A `shell` task runs a literal argv (`command`, a list) instead of importing a
-Python entrypoint. Success is **exit code 0**; stdout/stderr land in the normal
+Python entrypoint. <!-- req: task, shell, command: a shell task runs the given argv -->
+Success is **exit code 0**. <!-- req: task, shell, exit code: any other exit code fails the task and the job --> A shell task without a `command` is refused. <!-- req: task, shell, command required -->
+Python and the CLI both submit one. <!-- req: task, shell, submit: run_job and run-job store the command and its env --> stdout/stderr land in the normal
 per-task log. The command reads its kwargs
 from `$AAICLICK_IO_DIR/in.json` and may write a result — or child tasks — to
 `out.json`: see [Task Interface](../task_interface.md).
@@ -251,16 +239,14 @@ The environment the command sees:
 A task gets two folders that outlive its process or container, for files it
 should not download or compute twice: model weights, datasets, package caches.
 
-<!-- req: cache-scopes -->
 | Type          | Folder                               | Lifetime                   |
 |---------------|--------------------------------------|----------------------------|
-| `GlobalCache` | One, shared by the tasks of all jobs | Kept until you remove it   |
-| `JobCache`    | One per job, shared by its tasks     | Removed after the job ends |
+| `GlobalCache` | One, shared by the tasks of all jobs | Kept until you remove it <!-- req: task, cache, global: all jobs share one global cache folder --> |
+| `JobCache`    | One per job, shared by its tasks     | Removed after the job ends <!-- req: task, cache, job: the tasks of a job share a cache folder that no other job sees --> |
 
-<!-- req: cache-injection -->
 Declare a parameter with one of the two types and the framework fills it in;
-callers pass nothing, and passing a value raises `TypeError`. `cache.path` is
-a `pathlib.Path` to a folder that already exists.
+callers pass nothing, and passing a value raises `TypeError`. <!-- req: task, cache, parameter, not passed: passing a cache argument raises TypeError -->
+`cache.path` is a `pathlib.Path` to a folder that already exists. <!-- req: task, cache, parameter, path: a cache parameter arrives with a folder that exists -->
 
 ```python
 from aaiclick.orchestration import GlobalCache, JobCache, task
@@ -276,18 +262,16 @@ async def tile(scene: str, scratch: JobCache = JobCache("tiles")) -> str:
     ...
 ```
 
-<!-- req: cache-names -->
 A default such as `GlobalCache("clip")` selects the folder `clip` inside the
-scope; without a default the parameter is the scope's own folder. A name is
-one path segment of letters, digits, `.`, `_` and `-`; anything else raises
-`ValueError`.
+scope; without a default the parameter is the scope's own folder. <!-- req: task, cache, name, folder: a named cache is a folder of that name inside the scope -->
+A name is one path segment of letters, digits, `.`, `_` and `-`; anything else raises
+`ValueError`. <!-- req: task, cache, name, invalid -->
 
 To call a task function directly, as a test does, pass a bound one:
 `GlobalCache(path=tmp_path)`.
 
-<!-- req: cache-job-removed -->
 After a job completes, fails or is cancelled, its `JobCache` folder is removed
-within about a minute; aaiclick never removes the global cache. A task re-run
+within about a minute; <!-- req: task, cache, removal: the job cache folder is removed soon after the job ends --> aaiclick never removes the global cache. A task re-run
 in a finished job finds an empty job cache, so treat both scopes as possibly
 empty and refill what is missing.
 

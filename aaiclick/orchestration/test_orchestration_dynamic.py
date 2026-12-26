@@ -235,7 +235,7 @@ def model_to_callback_pipeline(operator, cbk, position: str):
 # --- Execution tests ---
 
 
-# req: user_guide/orchestration/parallel_operators/callback-arguments
+# req: task, parallel, arguments, task
 @pytest.mark.parametrize("position", ["args", "kwargs"])
 @pytest.mark.parametrize(
     "operator, cbk, expected",
@@ -253,7 +253,10 @@ async def test_task_model_reaches_the_callback(orch_ctx, operator, cbk, expected
         assert await get_job_result(j) == expected
 
 
-# req: user_guide/orchestration/parallel_operators/parallel-operators, user_guide/orchestration/parallel_operators/operator-result, user_guide/orchestration/parallel_operators/callback-arguments, designs/orchestration/operator-tasks
+# req: task, parallel, foreach
+# req: task, parallel, arguments, plain
+# req: task, parallel, arguments, task
+# req: task, parallel, result
 @pytest.mark.parametrize(
     "pipeline, pipeline_kwargs, expected",
     [
@@ -279,7 +282,11 @@ async def test_foreach_execution(orch_ctx, pipeline, pipeline_kwargs, expected):
             assert await get_job_result(j) == {"done": None, "rows": expected}
 
 
-# req: user_guide/orchestration/parallel_operators/parallel-operators, user_guide/orchestration/parallel_operators/operator-result, user_guide/orchestration/parallel_operators/operator-output-schema, designs/orchestration/operator-tasks
+# req: task, parallel, map, returns
+# req: task, parallel, map, none
+# req: task, parallel, map, record
+# req: task, parallel, output type
+# req: task, parallel, result
 @pytest.mark.parametrize(
     "pipeline, expected",
     [
@@ -304,6 +311,7 @@ async def test_map_output(orch_ctx, pipeline, expected):
         assert await get_job_result(j) == expected
 
 
+# req: task, parallel, view
 @pytest.mark.parametrize(
     "where, offset, limit, expected",
     [

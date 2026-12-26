@@ -5,7 +5,7 @@ Each tool in ``server/mcp.py`` carries one tag — ``read``, ``write`` or
 middleware resolves the caller from the current HTTP request (the principal
 the mount middleware recorded), applies the same scope rules as the REST
 dependencies (``server/auth.py``), and hides tools the caller may not invoke
-from ``tools/list``. See ``docs/designs/auth.md`` — MCP Surface.
+from ``tools/list``. See ``docs/architecture/auth.md`` — MCP Surface.
 
 Without an HTTP request (in-process ``fastmcp.Client(mcp)``, stdio) there is
 no credential to check and every tool is open, matching the CLI's trust model.

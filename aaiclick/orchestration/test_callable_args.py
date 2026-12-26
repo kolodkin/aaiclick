@@ -115,7 +115,7 @@ def unimportable_callable_pipeline(kind: str, call: str):
     return [data, CALLS[call](UNIMPORTABLE[kind], data)]
 
 
-# req: user_guide/orchestration/parallel_operators/module-level-callbacks
+# req: task, parallel, callable, rejected
 @pytest.mark.parametrize("kind", list(UNIMPORTABLE))
 @pytest.mark.parametrize(
     "call, arg",
@@ -138,18 +138,20 @@ def callable_kwarg_pipeline(fn):
     return call_fn(fn=fn)
 
 
-# req: user_guide/orchestration/parallel_operators/module-level-callbacks
+# req: task, parallel, callable, rejected
 async def test_unimportable_callable_job_kwarg_raises_on_submit(orch_ctx):
     with pytest.raises(TypeError, match="Argument 'fn' got .* a module-level function is required"):
         await callable_kwarg_pipeline(fn=lambda row: row)
 
 
+# req: task, parallel, callable, module level
 async def test_module_level_function_job_kwarg_runs(orch_ctx):
     j = await ajob_test(callable_kwarg_pipeline, fn=identity)
     assert j.status == JOB_COMPLETED, f"Job failed: {j.error}"
 
 
-# req: user_guide/task_api_python/model-arguments, user_guide/task_api_python/model-fields
+# req: task, values, model class, rejected
+# req: task, values, model, not restorable
 @pytest.mark.parametrize(
     "model, error",
     [
@@ -194,7 +196,7 @@ print(use(config=Config()).kwargs["config"]["type"])
 """
 
 
-# req: user_guide/task_api_python/model-arguments
+# req: task, values, model class, script
 def test_model_defined_in_the_submitting_script_is_stored_by_module(tmp_path):
     """Needs a real ``__main__``: the stored path is what a worker process imports."""
     script = tmp_path / "submit_script.py"

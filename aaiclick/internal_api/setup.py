@@ -154,7 +154,7 @@ class LocalDbDrift(NamedTuple):
     the wrong shape can only be fixed by recreating the database — SQLite
     cannot ``ALTER`` its way there, which is why the revision chain is
     PostgreSQL-only (see "One migration chain, not two" in
-    ``docs/designs/orchestration.md``).
+    ``docs/architecture/orchestration/orchestration.md``).
     """
 
     missing_tables: list[str]

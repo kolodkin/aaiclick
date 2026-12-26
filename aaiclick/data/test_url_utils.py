@@ -19,7 +19,12 @@ from aaiclick.data.url_utils import (
 )
 
 
-# req: user_guide/object/blob_storage/open-url-storage
+# req: object, blob, storage, passed
+# req: object, blob, storage, s3 endpoint
+# req: object, blob, storage, s3 scheme
+# req: object, blob, storage, az scheme
+# req: object, blob, storage, http
+# req: object, blob, storage, file
 @pytest.mark.parametrize(
     "url, storage, endpoints, expected",
     [
@@ -53,7 +58,7 @@ def test_resolve_storage(monkeypatch, url, storage, endpoints, expected):
     assert resolve_storage(url, storage) == expected
 
 
-# req: user_guide/object/blob_storage/open-url-storage
+# req: object, blob, storage, misfit
 @pytest.mark.parametrize(
     "url, storage",
     [
@@ -68,6 +73,7 @@ def test_storage_must_fit_the_url(url, storage):
         resolve_storage(url, storage)
 
 
+# req: object, blob, storage, azure https
 @pytest.mark.parametrize(
     "url, storage, expected",
     [
@@ -82,12 +88,13 @@ def test_azure_location(url, storage, expected):
     assert azure_location(url, storage) == expected
 
 
-# req: user_guide/object/blob_storage/open-url-storage
+# req: object, blob, storage, unknown
 def test_storage_must_be_known():
     with pytest.raises(ValueError, match="storage must be"):
         resolve_storage("https://x.test/a.parquet", "GCS")  # type: ignore[arg-type]
 
 
+# req: object, blob, public url, connection
 def test_connection_rejected_on_public_url():
     with pytest.raises(ValueError, match=S3_ENDPOINTS_ENV):
         validate_location("https://x.test/a.parquet", "lake", STORAGE_URL)

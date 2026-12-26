@@ -35,7 +35,7 @@ from aaiclick.orchestration.models import JOB_COMPLETED
 _PROBE = "aaiclick.orchestration.fixtures.cache_pipelines.probe"
 
 
-# req: user_guide/orchestration/runners/cache-names
+# req: task, cache, name, invalid
 @pytest.mark.parametrize("name", ["", ".", "..", "a/b", "a b"])
 def test_invalid_cache_name_raises(name):
     with pytest.raises(ValueError, match="cache name"):
@@ -73,7 +73,10 @@ async def _probe_result(job) -> dict:
         return await get_job_result(job)
 
 
-# req: user_guide/orchestration/runners/cache-scopes, user_guide/orchestration/runners/cache-injection, user_guide/orchestration/runners/cache-names
+# req: task, cache, global
+# req: task, cache, job
+# req: task, cache, parameter, path
+# req: task, cache, name, folder
 async def test_two_jobs_share_global_and_split_job_cache(orch_ctx, cache_root):
     first = await ajob_test(cache_probe_pipeline)
     second = await ajob_test(cache_probe_pipeline)
@@ -86,7 +89,7 @@ async def test_two_jobs_share_global_and_split_job_cache(orch_ctx, cache_root):
     assert all(Path(p).is_dir() for p in (*a.values(), *b.values()))
 
 
-# req: user_guide/orchestration/runners/cache-injection
+# req: task, cache, parameter, not passed
 def test_passing_a_cache_parameter_raises():
     with pytest.raises(TypeError, match="filled by the framework"):
         probe(cache=GlobalCache("x"))
@@ -132,7 +135,7 @@ def test_file_in_place_of_a_cache_folder_is_refused(cache_root, monkeypatch):
         bind_caches(probe.func, 7)
 
 
-# req: user_guide/task_interface/cache-env
+# req: task, interface, cache
 async def test_shell_task_sees_the_folders_python_tasks_get(orch_ctx, cache_root):
     command = (
         'printf \'{"global": "%s", "job": "%s"}\' "$AAICLICK_CACHE_GLOBAL_DIR" "$AAICLICK_CACHE_JOB_DIR"'
@@ -147,7 +150,7 @@ async def test_shell_task_sees_the_folders_python_tasks_get(orch_ctx, cache_root
     assert task.result == native_ref({"global": str(dirs.global_dir), "job": str(dirs.job_dir)})
 
 
-# req: designs/orchestration/cache-layout
+# req: task, cache, volume, any user
 @pytest.mark.parametrize("setting", [ENV_DOCKER_CACHE_DIR, ENV_K8S_CACHE_PVC])
 def test_worker_creates_world_writable_scope_folders_for_containers(cache_root, monkeypatch, setting):
     prepare_host_scope_dirs(7)
@@ -159,7 +162,7 @@ def test_worker_creates_world_writable_scope_folders_for_containers(cache_root, 
         assert stat.S_IMODE(folder.stat().st_mode) == 0o777
 
 
-# req: designs/orchestration/cache-layout
+# req: task, cache, volume, any user, worker task
 def test_scope_roots_stay_writable_for_containers_after_a_worker_side_task(cache_root, monkeypatch):
     monkeypatch.setenv(ENV_DOCKER_CACHE_DIR, "/host/c")
     bind_caches(probe.func, 7)
@@ -176,7 +179,7 @@ def test_symlinked_cache_folder_is_refused_when_shared_with_containers(cache_roo
         bind_caches(probe.func, 7)
 
 
-# req: user_guide/deployment/cache-config-validation
+# req: task, cache, volume, check, docker path
 @pytest.mark.parametrize("docker_dir", ["relative/c", "/host/c:ro", "/host/c,x", "/"])
 def test_validate_cache_config_rejects_a_bad_docker_dir(cache_root, monkeypatch, docker_dir):
     monkeypatch.setenv(ENV_DOCKER_CACHE_DIR, docker_dir)
@@ -184,14 +187,14 @@ def test_validate_cache_config_rejects_a_bad_docker_dir(cache_root, monkeypatch,
         validate_cache_config(container_cache=True)
 
 
-# req: user_guide/deployment/cache-config-validation
+# req: task, cache, volume, check, unset
 def test_validate_cache_config_requires_an_explicit_root(cache_root, monkeypatch):
     monkeypatch.delenv(ENV_CACHE_DIR)
     with pytest.raises(ValueError, match=f"{ENV_CACHE_DIR} must be set"):
         validate_cache_config(container_cache=True)
 
 
-# req: user_guide/deployment/cache-config-validation
+# req: task, cache, volume, check, missing
 def test_validate_cache_config_requires_the_root_to_exist(cache_root, monkeypatch):
     monkeypatch.setenv(ENV_CACHE_DIR, str(cache_root / "not-mounted"))
     with pytest.raises(ValueError, match=f"{ENV_CACHE_DIR}.*does not exist"):

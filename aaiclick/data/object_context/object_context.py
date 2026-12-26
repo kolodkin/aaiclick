@@ -372,7 +372,7 @@ async def create_object(
     if schema.location is not None:
         # Located Object: a pointer over files in object storage or on local
         # disk. No credentials here — ClickHouse resolves them
-        # (docs/designs/blob_storage.md).
+        # (docs/architecture/blob_storage.md).
         if is_url(schema.location):
             assert schema.format is not None
             blob_engine = "AzureBlobStorage" if is_az_url(schema.location) else "S3"
@@ -405,7 +405,7 @@ async def create_object(
 
     if schema.storage == STORAGE_URL and schema.location is not None:
         # A view, not ``ENGINE = URL``: the engine ignores SETTINGS on read, and
-        # a view carries them to every query (docs/designs/blob_storage.md).
+        # a view carries them to every query (docs/architecture/blob_storage.md).
         assert schema.format is not None
         select = ", ".join(quote_identifier(name) for name in schema.columns)
         create_query = (

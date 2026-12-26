@@ -8,7 +8,7 @@ from aaiclick import create_object_from_value
 from aaiclick.data.models import Computed, LimitBy
 
 
-# req: user_guide/object/views/views
+# req: object, view, constraints
 @pytest.mark.parametrize(
     "value, view_kwargs, expected",
     [
@@ -32,7 +32,7 @@ async def test_view_constraints(ctx, value, view_kwargs, expected):
 TEAMS = {"team": ["a", "a", "a", "b", "b", "c"], "score": [1, 5, 3, 4, 2, 6]}
 
 
-# req: user_guide/object/views/limit-by
+# req: object, view, limit by, order
 @pytest.mark.parametrize(
     "view_kwargs, expected",
     [
@@ -50,7 +50,7 @@ async def test_view_limit_by(ctx, view_kwargs, expected):
     assert await view["score"].data() == expected
 
 
-# req: user_guide/object/views/limit-by
+# req: object, view, limit by, row limit
 @pytest.mark.parametrize(
     "read, expected",
     [
@@ -67,6 +67,7 @@ async def test_limit_stacks_on_per_group_cut(ctx, read, expected):
     assert await read(obj.view(order_by="score", limit=(1, "team"))) == expected
 
 
+# req: object, view, limit by, malformed
 async def test_view_limit_rejects_malformed_pair(ctx):
     """A limit that is neither an int nor an (n, expr) pair fails before any SQL runs."""
     obj = await create_object_from_value(TEAMS)
@@ -74,7 +75,7 @@ async def test_view_limit_rejects_malformed_pair(ctx):
         obj.view(limit=("team", 2))
 
 
-# req: user_guide/object/views/limit-by
+# req: object, view, limit by, kept
 @pytest.mark.parametrize(
     "materialize, expected",
     [
@@ -91,7 +92,7 @@ async def test_view_limit_by_survives_materialize(ctx, materialize, expected):
     assert sorted(await result["score"].data()) == expected
 
 
-# req: user_guide/object/views/views
+# req: object, view, no insert
 async def test_view_insert_blocked(ctx):
     """Test that insert() is blocked on views."""
     obj = await create_object_from_value([1, 2, 3], aai_id=True)
@@ -136,7 +137,7 @@ async def test_view_both_sides(ctx):
 # =============================================================================
 
 
-# req: user_guide/object/views/column-selection-constraints
+# req: object, view, select, keeps where
 async def test_view_getitem_preserves_where(ctx):
     """__getitem__ on a filtered View preserves the WHERE clause."""
     obj = await create_object_from_value(
@@ -153,7 +154,7 @@ async def test_view_getitem_preserves_where(ctx):
     assert result == ["C", "A", "B"]
 
 
-# req: user_guide/object/views/column-selection-constraints
+# req: object, view, select, keeps computed
 async def test_view_getitem_preserves_computed_columns(ctx):
     """__getitem__ on a View with computed columns preserves them."""
     obj = await create_object_from_value(
@@ -170,6 +171,7 @@ async def test_view_getitem_preserves_computed_columns(ctx):
     assert result == [3, 4, 5]
 
 
+# req: object, view, computed, same view
 async def test_computed_field_combines_with_source_field(ctx):
     """A computed field and a plain field of the same View pair row-for-row."""
     obj = await create_object_from_value({"x": [1, 2], "y": [10, 20]})
@@ -188,7 +190,7 @@ async def test_computed_field_with_other_projection_needs_row_order(ctx):
         _ = v["d"] + obj["y"]
 
 
-# req: user_guide/object/views/rename-chaining
+# req: object, view, rename, keeps where
 async def test_view_rename_preserves_where(ctx):
     """rename() on a filtered View preserves the WHERE clause."""
     obj = await create_object_from_value(

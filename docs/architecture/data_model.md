@@ -7,8 +7,7 @@ The shared SQL and ClickHouse data model, table naming and row order.
 
 **Implementation**: `aaiclick/orchestration/models.py`
 
-<!-- req: db-models -->
-All entities use **Snowflake IDs** from ClickHouse [`generateSnowflakeID()`](https://clickhouse.com/docs/sql-reference/functions/uuid-functions#generateSnowflakeID) — distributed, time-ordered, no DB round-trip — stored as `BIGINT`.
+All entities use **Snowflake IDs** from ClickHouse [`generateSnowflakeID()`](https://clickhouse.com/docs/sql-reference/functions/uuid-functions#generateSnowflakeID) — distributed, time-ordered, no DB round-trip — stored as `BIGINT`. <!-- req: deploy, modes, record ids: every job and task gets its own number, made without asking the database -->
 
 ## Status Enums
 
@@ -27,7 +26,7 @@ Three `TaskStatus` values are set by the background sweep, not the worker:
 
 ## Entities
 
-- **RegisteredJob** — job catalog entry (unique `name`, cron `schedule`, defaults, `next_run_at`); see [Registered Jobs](../designs/orchestration.md#registered-jobs).
+- **RegisteredJob** — job catalog entry (unique `name`, cron `schedule`, defaults, `next_run_at`); see [Registered Jobs](orchestration/orchestration.md#registered-jobs).
 - **Job** — one workflow run, optionally linked to its `RegisteredJob`.
 - **Task** — single executable unit. `run_epoch` is a fencing token bumped on every reset or reclaim.
 - **Group** — logical task grouping, nestable via `parent_group_id`.
@@ -38,12 +37,11 @@ Three `TaskStatus` values are set by the background sweep, not the worker:
 
 ## Databases
 
-<!-- req: internal-databases -->
 The `AAICLICK_CH_URL` database holds only user objects. The internal tables
 (`operation_log`, `task_logs`, `schema_migrations`) live beside it in
-`<data_db>_internal` (`default_internal` under chdb), so grants, retention
+`<data_db>_internal` (`default_internal` under chdb), <!-- req: deploy, modes, internal database, tables: the operation log and task logs are written to the internal database --> so grants, retention
 and backups can treat them apart. A data database ending in `_internal` is
-refused, so two deployments sharing a server can't collide. Every internal query names it through
+refused, so two deployments sharing a server can't collide. <!-- req: deploy, modes, internal database, name: a data database whose name ends in _internal is refused --> Every internal query names it through
 `internal_table()` in `aaiclick/backend.py`; migration scripts write
 `{internal_db}`, which the runner substitutes.
 
@@ -80,21 +78,19 @@ directly; distributed mode raises, asking for `aaiclick migrate upgrade`.
 
 # Table Lifecycle & Cleanup
 
-<!-- req: job-driven-cleanup -->
 All cleanup is job-driven. The per-job `preservation_mode` gates what cleanup
 does:
 
 | Mode   | Cleanup behavior                                                |
 |--------|-----------------------------------------------------------------|
-| `NONE` | Drop unpinned tables as soon as refs fall to zero (default).    |
-| `FULL` | Skip the drop entirely — tables live until the job TTL expires. |
+| `NONE` | Drop unpinned tables as soon as refs fall to zero (default). <!-- req: object, cleanup, mode, none: preservation NONE drops a table once nothing refers to it --> |
+| `FULL` | Skip the drop entirely — tables live until the job TTL expires. <!-- req: object, cleanup, mode, full: preservation FULL keeps the tables of a job until it expires --> |
 
 Jobs completed more than `AAICLICK_JOB_TTL_DAYS` ago lose all their data: CH
 tables, oplog entries, SQL metadata.
 
 # Schema Storage
 
-<!-- req: schema-in-sql -->
 Per-table fieldtype and column metadata live as a serialised `Schema`
 (Pydantic JSON) in the SQL `table_registry.schema_doc` column, read back to
 hydrate the in-memory `Schema`. There is no per-column ClickHouse `COMMENT`
@@ -102,13 +98,12 @@ storage — DDL emits user columns only.
 
 `Schema` = "what a table is" and `ViewSchema` = "how to read it", and the
 registry can never see the latter: `create_object()` is the registry's only
-writer and rejects a `ViewSchema`. View operators (`where`, `rename`,
+writer and rejects a `ViewSchema`. <!-- req: object, create, view schema: create_object() rejects a View's schema --> View operators (`where`, `rename`,
 `with_columns`, `explode`, column selection) never create a table or a
 registry row — only `copy()` does.
 
 # Table Naming and Scopes
 
-<!-- req: table-name-prefixes -->
 A table's scope is recorded only in its name ([ObjectContext — Scopes](../user_guide/object_context.md#scopes-temp-temp_named-job-global)):
 Python and SQL cleanup tell scopes apart by prefix alone, with no registry
-lookup (`aaiclick/data/scope.py`).
+lookup (`aaiclick/data/scope.py`). <!-- req: object, scope, from name: the scope of a table is read from its name alone -->

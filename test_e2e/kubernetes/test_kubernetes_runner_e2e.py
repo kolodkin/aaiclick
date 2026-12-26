@@ -43,7 +43,7 @@ from aaiclick.orchestration.registered_jobs import run_job
 from aaiclick.testing import get_task_runs, until
 
 
-# req: user_guide/deployment/k8s-build-on-buildkitd
+# req: image, build, kubernetes
 @pytest.mark.kubernetes_e2e
 async def test_kubernetes_runner_smoke(orch_ctx, kubernetes_e2e_user_repo):
     """Build the fixture image, run the entry task's chain as Pods, assert it
@@ -69,7 +69,7 @@ async def test_kubernetes_runner_jvm_fanout(orch_ctx, kubernetes_e2e_user_repo, 
     await run_jvm_fanout_flow("kubernetes_e2e_jvm_fanout", kubernetes_e2e_user_repo, jvm_task_image)
 
 
-# req: user_guide/deployment/cache-shared-across-containers
+# req: task, cache, volume, shared
 @pytest.mark.kubernetes_e2e
 async def test_kubernetes_runner_cache(orch_ctx, kubernetes_e2e_user_repo):
     """Pods of two jobs and of a second image share the global cache on the
@@ -141,7 +141,7 @@ async def _until(predicate, timeout: float = 300.0, what: str = "condition"):
         raise AssertionError(f"{e}; pods={await _managed_pods()}") from None
 
 
-# req: user_guide/deployment/worker-drives-many-pods
+# req: runner, kubernetes, many pods
 @pytest.mark.kubernetes_e2e
 async def test_concurrent_pods_one_worker(orch_ctx, kubernetes_e2e_user_repo):
     """One worker drives the fan-out's Pods at the same time: the peak number
@@ -174,7 +174,7 @@ async def test_concurrent_pods_one_worker(orch_ctx, kubernetes_e2e_user_repo):
     assert peak >= 2, peak
 
 
-# req: user_guide/deployment/worker-drives-many-pods
+# req: runner, kubernetes, restart
 @pytest.mark.kubernetes_e2e
 async def test_worker_restart_adopts_pods(orch_ctx, kubernetes_e2e_user_repo, tmp_path):
     """Stopping the worker mid-run leaves a module Pod and a shell Pod
@@ -249,7 +249,7 @@ async def _task_container_resources() -> dict | None:
     return None
 
 
-# req: user_guide/orchestration/runners/default-resources
+# req: runner, resources, default, kubernetes
 @pytest.mark.kubernetes_e2e
 async def test_kubernetes_runner_default_requests(orch_ctx, tmp_path):
     """A task with no ``resources`` runs in a Pod requesting 1 CPU and 1Gi,
@@ -269,7 +269,8 @@ async def test_kubernetes_runner_default_requests(orch_ctx, tmp_path):
     assert resources == {"requests": {"cpu": "1", "memory": "1Gi"}}, resources
 
 
-# req: user_guide/deployment/worker-drives-many-pods
+# req: runner, kubernetes, not started
+# req: runner, kubernetes, limits, per job
 @pytest.mark.kubernetes_e2e
 async def test_unschedulable_job_does_not_block_others(orch_ctx, monkeypatch, tmp_path):
     """A job no node can fit stays Pending; another job completes meanwhile

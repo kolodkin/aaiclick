@@ -25,7 +25,7 @@ Semi / anti / asof joins are not supported yet — each needs its own semantics 
 Deferred until it can be tested against real buckets — emulators (moto,
 Azurite) only cover part of it. Shipped: export to a bucket, read-only
 located Objects, and named-collection credentials for S3 and Azure
-(`docs/designs/blob_storage.md`). Still open:
+(`docs/architecture/blob_storage.md`). Still open:
 
 - **Named located Objects** — `name` / `scope` so a pointer is reopenable by
   name on another server (`schema_doc` already carries the location).
@@ -76,19 +76,19 @@ running buildx, so it holds no git credentials — only a token with
   move to GitHub secrets.
 
 Until then, a private GitHub repo builds with a GitHub App key on the worker
-(`docs/user_guide/orchestration/runners.md`, "Image source").
+(`docs/user_guide/orchestration/runners.md`, "Image source (docker / kubernetes)").
 
 ## Objects in Non-Python Tasks
 
 Unsupported. Shell and jvm tasks speak the Task Interface's file data plane
-(`task_interface.md`: plain values and resolved upstream refs); `object` /
+([Task Interface](architecture/orchestration/task_interface.md): plain values and resolved upstream refs); `object` /
 `view` refs are rejected at commit. An Object needs a per-language task
 runner that owns the ClickHouse dependency and the lifecycle (refcounts,
 pins, ephemeral-table ownership, oplog).
 
 ## Cache Eviction and Locks
 
-[Cache directories](orchestration.md#cache-directories) have no size limit, no
+[Cache directories](architecture/orchestration/orchestration.md#cache-directories) have no size limit, no
 eviction and no lock. Candidates: a size cap with least-recently-used eviction per named folder,
 and a `cache.lock()` helper for tools that write in place.
 
@@ -142,7 +142,7 @@ Today `create_object_from_url`, `insert_from_url` and `export` take
 Not a credential mechanism: ClickHouse checks
 `s3_allow_server_credentials_in_user_queries` on every read, and a per-Object
 value would let any caller lend themselves the server's identity
-(`docs/architecture/security.md` — "Credentials").
+(`docs/architecture/auth.md` — "Credentials").
 
 **When to revisit**: when a workload needs per-query tuning (memory limits,
 format or inference settings) that a connection default cannot express.
@@ -166,7 +166,7 @@ Multi-tenancy as a fleet layer rather than a filtered column: a control
 plane provisions one full aaiclick installation per tenant, each in its own
 Kubernetes namespace, with central identity and direct routing to each
 tenant's own ingress. An installation carries no tenant state (its RBAC:
-`docs/designs/auth.md`). Kubernetes only — no Compose or local-mode
+`docs/architecture/auth.md`). Kubernetes only — no Compose or local-mode
 equivalent. Full design: `docs/drafts/tenants.md`.
 
 **When to revisit**: when a deployment must serve mutually-distrusting
@@ -176,7 +176,7 @@ an active tenant and never provided that, which is why it was removed.
 ## Password Reset by Email
 
 Admins mint reset links and hand them over out of band
-(`docs/designs/auth.md` — Password Reset). Self-service "email me a link"
+(`docs/architecture/auth.md` — Password Reset). Self-service "email me a link"
 needs an SMTP sender, its configuration, and a public request endpoint that
 always answers `204` so it never discloses whether an account exists.
 `users.email` is already populated (API / CLI, or the OIDC `email` claim).
@@ -304,7 +304,7 @@ An MCP client can already do Tier 2 by hand: `run_job` with
 `preservation_mode="FULL"`, then the lineage tools against the new run's
 tables. Missing is a one-call `request_full_replay` that re-runs the original
 job with its recorded kwargs, returns the new job's handle, and reports input
-drift (row counts, old vs new). Design: `docs/designs/lineage.md` (Tier 2).
+drift (row counts, old vs new). Design: `docs/architecture/lineage.md` (Tier 2).
 Planned shape: `request_full_replay(reason: str) -> ReplayHandle` with
 `ReplayHandle(original_job_id, replayed_job_id, drift: dict[str, int])` and
 `replay_timeout` / `replay_failed` error kinds.

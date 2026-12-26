@@ -18,6 +18,7 @@ DT_NAIVE = datetime(2024, 1, 15, 10, 30, 0)
 DT_LITERAL = "'2024-01-15 10:30:00.000000'"
 
 
+# req: object, operators, scalar literal
 @pytest.mark.parametrize(
     "value, expected_source, expected_type",
     [
@@ -82,7 +83,7 @@ def test_literal_query_info_falls_back_to_table(value):
     assert literal_query_info(value) is None
 
 
-# req: user_guide/object/operators/isin-list-literals
+# req: object, isin, list, long
 async def test_isin_list_over_threshold_uses_table(ctx):
     """A list longer than LITERAL_LIST_MAX still works — through the table path."""
     obj = await create_object_from_value([0, 5, LITERAL_LIST_MAX + 5])

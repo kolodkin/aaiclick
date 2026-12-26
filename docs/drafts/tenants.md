@@ -4,14 +4,14 @@ Tenants — Kubernetes Control Plane
 Multi-tenancy as a fleet layer: a control plane that provisions one full
 aaiclick installation per tenant, each in its own Kubernetes namespace.
 
-Not implemented. Indexed from `docs/designs/future.md`.
+Not implemented. Indexed from `docs/future.md`.
 
 !!! warning "Kubernetes only"
     Tenancy is a Kubernetes feature. There is no Compose or local-mode
     equivalent, and no abstraction over deployment backends. An
     installation not running on Kubernetes is single-tenant, and the
     installation itself carries no tenant state at all — see
-    `docs/designs/auth.md` for the RBAC it does carry.
+    `docs/architecture/auth.md` for the RBAC it does carry.
 
 # Concept
 
@@ -179,7 +179,7 @@ confirmation.
 
 ## Chart gaps
 
-The shipped chart (`deploy/helm/aaiclick/`, `docs/designs/deployment.md`) is
+The shipped chart (`deploy/helm/aaiclick/`, `docs/architecture/deployment.md`) is
 a starter, not sufficient for a tenant as it stands:
 
 - **No Ingress template.** Services are `ClusterIP` only, so direct routing

@@ -2,7 +2,7 @@ Frontend Architecture
 ---
 
 Technical spec for the aaiclick web UI: framework, build, data layer and
-real-time updates. UX (layout, modes, wireframes) lives in `docs/designs/ui.md`.
+real-time updates. UX (layout, modes, wireframes) lives in `docs/architecture/ui.md`.
 
 # Tech stack
 
@@ -47,7 +47,7 @@ src/
   views/                  ← one file per UI mode
   components/             ← StatusBadge, ProgressBar, LogViewer, …
   lib/                    ← viewer adapters, graph layout, formatting
-  queryview-core/         ← verbatim QueryView kernel, imported as @qv/core (docs/designs/viewer.md)
+  queryview-core/         ← verbatim QueryView kernel, imported as @qv/core (docs/architecture/viewer.md)
   styles/                 ← Tailwind import + mockup theme; the kernel's glass-* classes
 aaiclick/server/static/   ← Vite build output (gitignored)
 ```
@@ -109,7 +109,7 @@ Two files, made two different ways:
   pipes the server's schema (`python -m aaiclick.server.dump_openapi`, which
   prints `app.openapi()`) through `openapi-typescript`. It mirrors the *entire*
   API; treat it like a lockfile. Defaulted fields are required in responses and
-  optional in requests — see `docs/designs/api_server.md` — "Required fields on
+  optional in requests — see `docs/architecture/api.md` — "Required fields on
   the wire".
 - **`src/api/types.ts`** — hand-written, ~30 lines, no field definitions: it
   re-exports the models the SPA uses under ergonomic names, borrowing their
@@ -134,22 +134,20 @@ behind the server.
 
 ## Timestamps
 
-<!-- req: naive-utc-timestamps -->
 The server returns every datetime as naive UTC: ISO with no `Z` or offset.
 `new Date()` reads that as local time, so parse with `parseUtc`
-(`src/lib/format.ts`). New server datetime fields must stay naive UTC.
+(`src/lib/format.ts`). New server datetime fields must stay naive UTC. <!-- req: ui, live, times: a time from the server is read as UTC -->
 
 # Live updates
 
 **Implementation**: `aaiclick/orchestration/events/`
 
-<!-- req: live-updates -->
 One SSE connection per UI session carries a single event kind, `changed`, with
 no payload. The client invalidates its React Query cache on each frame and REST
 supplies authoritative state — events are signals, not data.
 
 The signal is not a UI concept: it means "a `jobs`, `tasks`, `groups` or
-`task_runs` row committed". The SSE stream is its first consumer, not its only
+`task_runs` row committed". <!-- req: ui, live, signal: a saved change to a job or task sends one signal --> A write that changes nothing, or is rolled back, sends none. <!-- req: ui, live, signal, no change: a write that changes nothing sends no signal --> The SSE stream is its first consumer, not its only
 one — see [Consumers](#consumers). Layers 1-3 are shared; 4-7 are the browser's
 path.
 
@@ -167,7 +165,7 @@ path carries job or user data; only the final REST refetch does.
 | 1. DB commit     | SQLAlchemy `Session` events                                                     | any writer of `jobs` / `tasks` / `groups` / `task_runs` → session | `events/hooks.py` — flags the session, then calls the transport on either side of the commit |
 | 2. Change signal | Postgres: `NOTIFY aaiclick_events` in the same transaction                      | committing process → every `LISTEN` connection                    | `events/postgres.py` — notifies before commit; one `LISTEN` connection per consuming process |
 | 3. EventBus      | in-process pub/sub, depth-1 queue per subscriber                                | transport → each subscriber                                       | `events/bus.py`                                                                              |
-| 4. SSE transport | `text/event-stream`: `event: changed`, `: keepalive` / 15 s, ≤ 1 frame / 500 ms | `GET /api/v0/events` → browser                                    | `aaiclick/server/events.py` — owns bus + listener per server lifespan                        |
+| 4. SSE transport | `text/event-stream`: `event: changed`, `: keepalive` / 15 s, ≤ 1 frame / 500 ms | `GET /api/v0/events` → browser                                    | `aaiclick/server/events.py` — owns bus + listener per server lifespan <!-- req: ui, live, stream: the server sends an event for a change, joins changes that come close together and keeps the connection open --> |
 | 5. Browser       | `fetch` + `ReadableStream`, bearer header                                       | response body → frame parser                                      | `src/api/events.ts` — reconnect backoff 1 s → 30 s                                           |
 | 6. Query cache   | TanStack Query invalidation                                                     | `changed` / (re)connect → every live query                        | `src/api/events.ts`; `src/main.tsx` — `refetchInterval` falls back to 2 s while disconnected |
 | 7. REST refetch  | existing JSON endpoints                                                         | hooks → `/jobs`, `/jobs/{ref}`, `/tasks/{id}`, …                  | `src/api/hooks.ts` (unchanged)                                                               |
@@ -179,7 +177,7 @@ Two subscribe to the bus in-process; anything else reads Postgres directly.
 | Consumer                        | Subscribes via                      | Falls back to                                   | Notes                                              |
 |---------------------------------|-------------------------------------|-------------------------------------------------|----------------------------------------------------|
 | SSE stream (`server/events.py`) | a bus subscription per open request | nothing — the browser polls instead, 2 s        | Runs inside the server, so it always has a fed bus |
-| `cli_wait.wait_for_job`         | same, plus it runs the feed itself  | 10 s safety poll while listening, 1 s otherwise | Only where `cross_process` is true                 |
+| `cli_wait.wait_for_job`         | same, plus it runs the feed itself  | 10 s safety poll while listening, 1 s otherwise | Only where `cross_process` is true <!-- req: ui, live, cli: the CLI wait listens for signals where it can, and otherwise asks again --> |
 
 - **A CLI waiter owns the whole pipeline** for one wait: scopes a bus, runs the
   feed as a task, tears it down in a `finally`. Its subscription opens *before*
@@ -227,8 +225,8 @@ nor the server branch on the backend. Layers 3 → 7 are identical in both modes
 | Commit hook         | `after_commit` → publish onto the bus — a direct call, nothing leaves the process      | `before_commit` → `SELECT pg_notify('aaiclick_events', '')` inside the committing transaction              |
 | Who feeds the bus   | the committing session itself                                                          | `feed`: one autocommit `LISTEN` connection per API host, forwarding each `NOTIFY`                          |
 | Writers seen        | only this process — by design, since the chdb file lock already forbids a second one   | every writer anywhere; Postgres fans each `NOTIFY` out to all listeners                                    |
-| `cross_process`     | `False` — a waiter in another process never hears these signals and must poll          | `True` — any process holding a `LISTEN` connection hears every writer                                      |
-| Failure mode        | none: no network hop                                                                   | `feed` reconnects with backoff and publishes one resync signal, since NOTIFYs sent during the gap are lost |
+| `cross_process`     | `False` — a waiter in another process never hears these signals and must poll          | `True` — any process holding a `LISTEN` connection hears every writer <!-- req: ui, live, signal, one process: a local signal does not reach another process --> |
+| Failure mode        | none: no network hop                                                                   | `feed` reconnects with backoff and publishes one resync signal, since NOTIFYs sent during the gap are lost <!-- req: ui, live, reconnect: after a lost connection one signal is sent to catch up --> |
 | Extra configuration | none                                                                                   | none: the listener reuses `AAICLICK_SQL_URL`                                                               |
 
 **Layer 1 — why a session hook.** Roughly twenty call sites mutate the watched
@@ -301,7 +299,6 @@ stream cannot leave a badge still saying "live". Freshness is that query's own
 `dataUpdatedAt`; a borrowed one would lie. Every query the UI has, and each
 view's one badge for the query backing what is on screen:
 
-<!-- req: badge-refresh-modes -->
 | View / panel                      | Query key                         | Kept current by                                 | Badge    |
 |-----------------------------------|-----------------------------------|-------------------------------------------------|----------|
 | Jobs list                         | `["jobs"]`                        | `/events`                                       | `stream` |
@@ -310,7 +307,7 @@ view's one badge for the query backing what is on screen:
 | Job detail — timings, duration    | `["job-timings", ref]`            | `/events`                                       | `stream` |
 | Task detail — record              | `["task", id]`                    | `/events`                                       | `stream` |
 | Task detail — logs                | `["task-logs", id]`               | own 2 s timer, once the task has started        | `poll`   |
-| Registered jobs                   | `["registered-jobs"]`             | its own register / enable / disable mutations   | `manual` |
+| Registered jobs                   | `["registered-jobs"]`             | its own register / enable / disable mutations   | `manual` <!-- req: ui, live, badge: each badge says how its view is kept up to date --> |
 | Data                              | `["objects", …]`, `["object", …]` | the reader, through the badge's refresh control | `manual` |
 | Dashboard                         | `["dashboard-results", name]`     | its own Refresh button                          | —        |
 
@@ -339,4 +336,4 @@ with `false` rather than `undefined`, which would inherit the stream's 2 s
 fallback. Retiring the poll for a pushed per-line envelope would need a change
 source `/events` does not have, and only pays off once a running task's log
 volume makes the 2 s fetch expensive. Earlier attempts of a retried task are
-kept in ClickHouse but not yet reachable from the UI — see `future.md`.
+kept in ClickHouse but not yet reachable from the UI — see [future plans](../future.md).

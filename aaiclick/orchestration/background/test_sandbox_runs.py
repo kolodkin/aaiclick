@@ -35,7 +35,8 @@ async def _reload(row_id: int) -> SandboxFile:
     return row
 
 
-# req: user_guide/sandbox/submission-lifecycle, designs/orchestration/background-passes
+# req: worker, background, sandbox
+# req: sandbox, submit, jobs
 async def test_pending_row_runs_every_job(orch_ctx):
     row = await _insert_row(["first", "second"])
     calls = []
@@ -54,7 +55,7 @@ async def test_pending_row_runs_every_job(orch_ctx):
     assert calls[1][0] == "sb_1_demo.second"
 
 
-# req: user_guide/sandbox/submission-lifecycle
+# req: sandbox, submit, failed
 async def test_failure_on_second_job_keeps_first_id(orch_ctx):
     row = await _insert_row(["first", "second", "third"])
 
@@ -70,6 +71,7 @@ async def test_failure_on_second_job_keeps_first_id(orch_ctx):
     assert reloaded.status == SANDBOX_FAILED and reloaded.job_ids == [7] and reloaded.error == "second: boom"
 
 
+# req: worker, background, sandbox
 async def test_concurrent_steps_submit_each_job_once(orch_ctx):
     """Two background workers polling at once (or one poll overlapping a
     manual call) must not both turn the same pending row into jobs."""
@@ -89,7 +91,7 @@ async def test_concurrent_steps_submit_each_job_once(orch_ctx):
     assert reloaded.status == SANDBOX_SUBMITTED and reloaded.job_ids == [1, 2]
 
 
-# req: user_guide/sandbox/submission-lifecycle
+# req: sandbox, submit, running
 async def test_row_is_running_while_its_jobs_are_created(orch_ctx):
     """Readers must never see the final status before the jobs exist."""
     row = await _insert_row(["first"])

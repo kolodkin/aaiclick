@@ -36,9 +36,8 @@ The compose stack's own `.env` keys are in
 | `AAICLICK_TASK_LOGS`                 | Where task output goes                                                                                                                    | [Task Logs](orchestration/managing_jobs.md#task-logs)                    |
 | `AAICLICK_TASK_TIMEOUT`              | Wall-clock limit per task, in seconds; unset means no limit                                                                               | —                                                                        |
 
-<!-- req: task-timeout -->
 A task that runs past `AAICLICK_TASK_TIMEOUT` fails with `Task timed out after
-<n>s`, in every deployment mode.
+<n>s`, in every deployment mode. <!-- req: worker, execution, task timeout: a task that runs past AAICLICK_TASK_TIMEOUT fails -->
 
 # Workers and runners
 

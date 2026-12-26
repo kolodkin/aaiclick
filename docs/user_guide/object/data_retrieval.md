@@ -5,26 +5,34 @@ Data Retrieval
 
 ## data()
 
-<!-- req: data-shapes -->
-Returns: scalar → value, array → list, dict → dict or list of dicts.
+- A scalar Object returns a bare Python value. <!-- req: object, read, data, scalar -->
+- An array Object returns a list. <!-- req: object, read, data, array -->
+- A dict Object returns a dict or a list of dicts, chosen by `orient`. <!-- req: object, read, data, dict -->
 
 **Orient** (dict Objects):
 
-<!-- req: data-orient -->
 | Constant         | Value       | Description                                  |
 |------------------|-------------|----------------------------------------------|
-| `ORIENT_DICT`    | `'dict'`    | Dict with arrays as values (default)         |
-| `ORIENT_RECORDS` | `'records'` | List of dicts (one per row)                  |
+| `ORIENT_DICT`    | `'dict'`    | Dict with arrays as values (default) <!-- req: object, read, data, dict, orient dict: orient='dict', the default, returns a dict of arrays --> |
+| `ORIENT_RECORDS` | `'records'` | List of dicts (one per row) <!-- req: object, read, data, dict, orient records: orient='records' returns one dict per row --> |
 
 ## markdown()
 
-<!-- req: markdown -->
-Returns data as a plain-text markdown table with auto-sized columns. Optional `truncate: dict[str, int]` caps column widths. Floats → 2dp, None → `N/A`.
+Returns the data as a plain-text markdown table with auto-sized columns. <!-- req: object, read, markdown -->
+
+- Scalar, array and dict Objects all render, one row per line. <!-- req: object, read, markdown, table -->
+- `truncate={"col": n}` caps the width of the named column. <!-- req: object, read, markdown, truncate -->
+- Floats show 2 decimals and `None` shows as `N/A`. <!-- req: object, read, markdown, formats -->
 
 ## execute()
 
-<!-- req: execute -->
-Runs the same SELECT `.data()` would issue (honoring `where`, `order_by`, `limit`, `offset`, computed columns, renames, field selection), discards every row server-side (`FORMAT Null`), and returns a `QueryStats`. Use it to benchmark a View, warm caches, or assert a query *runs* without paying for transport. Per-call `order_by` / `limit` / `offset` mirror `.data()`. No safety row cap applies — the whole pipeline runs unless you pass `limit`.
+Runs the same SELECT `.data()` would issue (honoring `where`, `order_by`, `limit`, `offset`, computed columns, renames, field selection), discards every row server-side (`FORMAT Null`), and returns a `QueryStats`. <!-- req: object, read, execute: execute() runs the query, discards the rows and returns its QueryStats --> Use it to benchmark a View, warm caches, or assert a query *runs* without paying for transport. Per-call `order_by` / `limit` / `offset` mirror `.data()`. No safety row cap applies — the whole pipeline runs unless you pass `limit`.
+
+- The stats count every row the query scanned. <!-- req: object, read, execute, scanned -->
+- It creates no table. <!-- req: object, read, execute, no table -->
+- It runs a filtered View and leaves the source as it was. <!-- req: object, read, execute, where -->
+- It takes a per-call `limit`. <!-- req: object, read, execute, limit -->
+- It runs a column selection. <!-- req: object, read, execute, selection -->
 
 ```python
 view = obj.view(where="score > 10").rename({"score": "s"})
@@ -34,9 +42,11 @@ print(stats.elapsed_s)   # server-side wall time
 # view's table is unchanged; no result rows came back
 ```
 
-`QueryStats` is a frozen value type (exported from `aaiclick`). Every field is best-effort — a backend fills what it can surface and leaves the rest `None`:
+`QueryStats` is a frozen value type (exported from `aaiclick`). Every field is best-effort — a backend fills what it can surface and leaves the rest `None`. <!-- req: object, read, stats fields -->
 
-<!-- req: query-stats-fields -->
+- Over HTTP, all six fields come from the ClickHouse summary. <!-- req: object, read, stats fields, http -->
+- On chdb only the three scan fields are filled. <!-- req: object, read, stats fields, chdb -->
+
 | Field           | Meaning                                  | clickhouse-connect (HTTP) | chdb                |
 |-----------------|------------------------------------------|---------------------------|---------------------|
 | `read_rows`     | rows ClickHouse scanned                  | summary                   | `storage_rows_read` |
@@ -48,15 +58,18 @@ print(stats.elapsed_s)   # server-side wall time
 
 ## stats()
 
-<!-- req: stats -->
-Returns `QueryStats | None`: populated on objects **born from a server-side query**, `None` otherwise. It is async (not a property) because on an un-awaited `LazyOperator` it first materializes it, like `.data()`.
+Returns `QueryStats | None`: populated on objects **born from a server-side query**, `None` otherwise. <!-- req: object, read, stats --> It is async (not a property) because on an un-awaited `LazyOperator` it first materializes it, like `.data()`. <!-- req: object, read, stats, lazy: stats() on a LazyOperator materializes it first -->
 
 | Object origin                                                  | `await .stats()`               |
 |----------------------------------------------------------------|--------------------------------|
-| `.copy()` / `.concat()` / `.join()`                            | stats of the `INSERT … SELECT` |
-| operator / aggregation / `group_by` result (incl. `await a + b`) | stats of the materialization   |
-| plain table-backed `Object`                                    | `None`                         |
-| unexecuted `View`                                              | `None` (it never ran a query)  |
+| `.copy()`                                                      | stats of the `INSERT … SELECT` <!-- req: object, read, stats, copy: a copy carries the stats of its INSERT … SELECT --> |
+| `.concat()`                                                    | stats of the `INSERT … SELECT` <!-- req: object, read, stats, concat: a concat carries the stats of its INSERT … SELECT --> |
+| `.join()`                                                      | stats of the `INSERT … SELECT` <!-- req: object, read, stats, join: a join carries the stats of its INSERT … SELECT --> |
+| operator or transform result (incl. `await a + b`)             | stats of the materialization <!-- req: object, read, stats, operator: an operator or transform result carries the stats of its materialization --> |
+| aggregation result                                             | stats of the materialization <!-- req: object, read, stats, aggregation: an aggregation result carries the stats of its materialization --> |
+| `group_by` result                                              | stats of the materialization <!-- req: object, read, stats, group by: a group by result carries the stats of its materialization --> |
+| plain table-backed `Object`                                    | `None` <!-- req: object, read, stats, plain: a plain Object has no stats --> |
+| unexecuted `View`                                              | `None` (it never ran a query) <!-- req: object, read, stats, view: an unexecuted View has no stats --> |
 
 ```python
 result = await big_view.copy()

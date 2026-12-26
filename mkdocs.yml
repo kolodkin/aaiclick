@@ -41,10 +41,10 @@ validation:
   anchors: warn
 
 exclude_docs: |
-  designs/
   contributor/
   architecture/
   drafts/
+  /future.md
 
 markdown_extensions:
   - admonition
