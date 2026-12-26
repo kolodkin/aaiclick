@@ -218,7 +218,7 @@ async def test_run_internal_api_provides_a_sql_session():
     assert await _run_internal_api(_uses_sql_session())
 
 
-# req: user_guide/orchestration/running_jobs/run-job-set-kwargs
+# req: job, run, cli, set types
 @pytest.mark.parametrize(
     "pairs, expected",
     [
@@ -248,7 +248,7 @@ def test_parse_set_kwargs_rejects_missing_equals():
         _parse_set_kwargs(["bad"])
 
 
-# req: user_guide/orchestration/running_jobs/run-job-set-kwargs
+# req: job, run, cli, set wins
 async def test_run_job_set_takes_precedence_over_kwargs_json(orch_ctx):
     """Documented precedence: default_kwargs < --kwargs < --set."""
     await run_cli("run-job", "m.j", "--kwargs", '{"corpus_size": 10, "keep": 1}', "--set", "corpus_size=300")
@@ -326,7 +326,7 @@ async def test_job_wait_timeout_exits_nonzero(orch_ctx, capsys):
     assert "did not reach a terminal" in capsys.readouterr().err
 
 
-# req: user_guide/orchestration/running_jobs/bare-name-needs-registration
+# req: job, run, name, bare, unknown
 async def test_run_job_bare_unregistered_name_is_rejected(orch_ctx, capsys):
     with pytest.raises(SystemExit) as exc_info:
         await run_cli("run-job", "crawl")
@@ -344,6 +344,15 @@ async def test_run_job_does_not_block_without_progress(orch_ctx):
         await run_cli("run-job", "m.j")
 
     waiter.assert_not_called()
+
+
+# req: job, wait, progress
+async def test_run_job_progress_waits_for_the_job(orch_ctx, capsys):
+    """No worker runs here, so the wait can only end by its timeout."""
+    with pytest.raises(SystemExit) as exc:
+        await run_cli("run-job", "m.j", "--progress", "--timeout", "0")
+    assert exc.value.code == 1
+    assert "did not reach a terminal" in capsys.readouterr().err
 
 
 # req: user_guide/orchestration/running_jobs/job-wait-exit-status, designs/api_server/cli-rendering-contract

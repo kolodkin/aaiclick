@@ -228,8 +228,7 @@ override it.
 
 ## run_job
 
-<!-- req: run-job-links-registration -->
-Links to the `RegisteredJob` matching `name` if one exists (merging `kwargs` over its `default_kwargs`); otherwise runs standalone with `registered_job_id=None`. Creates a `MANUAL` Job plus its entry Task. Mode semantics: [ObjectContext — Preservation Modes](../user_guide/object_context.md#preservation-modes).
+Links to the `RegisteredJob` matching `name` if one exists (merging `kwargs` over its `default_kwargs`); otherwise runs standalone with `registered_job_id=None`. Creates a `MANUAL` Job plus its entry Task. <!-- req: job, run, entry task: a run creates a MANUAL job with one entry task --> Mode semantics: [ObjectContext — Preservation Modes](../user_guide/object_context.md#preservation-modes).
 
 ## Cron Scheduling
 

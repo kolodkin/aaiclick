@@ -11,10 +11,9 @@ scope, from a session or an [API token](../access.md#api-tokens).
 
 ## Run a job
 
-<!-- req: run-job -->
-If a registered job matches `name`, the run links to it and merges `kwargs`
-over its `default_kwargs`; otherwise the job runs standalone — registration is
-not a prerequisite.
+- If a registered job matches `name`, the run links to it. <!-- req: job, run, registered -->
+- The run's `kwargs` are merged over the registration's `default_kwargs`. <!-- req: job, run, registered, kwargs -->
+- Otherwise the job runs standalone — registration is not a prerequisite. <!-- req: job, run, unregistered -->
 
 === "Python"
 
@@ -36,9 +35,8 @@ not a prerequisite.
     python -m aaiclick run-job crawl --set url=https://example.com --set depth=3 --set force=true
     ```
 
-    <!-- req: run-job-set-kwargs -->
-    `--set` beats `--kwargs`, which beats the registration's `default_kwargs`.
-    A value that is not valid JSON stays a string.
+    `--set` beats `--kwargs`, which beats the registration's `default_kwargs`. <!-- req: job, run, cli, set wins: a --set value beats the same key in --kwargs -->
+    A value that is not valid JSON stays a string. <!-- req: job, run, cli, set types: a --set value is read as JSON, or kept as a string -->
 
 === "REST"
 
@@ -48,9 +46,9 @@ not a prerequisite.
       -d '{"name": "crawl", "kwargs": {"url": "https://example.com"}}'
     ```
 
-    <!-- req: run-job-rest-name -->
     A dotted `name` (e.g. `"myapp.pipelines.crawl"`) is used as the entrypoint
-    directly; a bare name reuses the registered job's entrypoint.
+    directly, and the job is named after its last part. <!-- req: job, run, name, dotted: a dotted name is the entrypoint, and its last part names the job -->
+    A bare name reuses the registered job's entrypoint. <!-- req: job, run, name, bare -->
 
 All three surfaces also accept `preservation_mode` and the runner fields —
 `entry_type` / `command` / `command_env` (see [Shell tasks](runners.md#shell-tasks)) and
@@ -88,10 +86,9 @@ python -m aaiclick job wait crawl
 ```
 
 !!! warning "A bare name that was never registered is not an entrypoint"
-    <!-- req: bare-name-needs-registration -->
     With no `crawl` registration, `run-job crawl` is rejected before anything
     is queued: `No registered job named 'crawl'; register it or pass a dotted
-    entrypoint`.
+    entrypoint`. <!-- req: job, run, name, bare, unknown: a bare name without a registration is rejected and nothing is queued -->
 
 ## Register a job
 

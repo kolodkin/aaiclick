@@ -159,7 +159,8 @@ async def test_cancel_job_not_found_raises(orch_ctx):
         await jobs.cancel_job(0)
 
 
-# req: user_guide/orchestration/running_jobs/run-job
+# req: job, run, unregistered
+# req: job, run, name, dotted
 async def test_run_job_creates_job_with_kwargs(orch_ctx):
     request = RunJobRequest(name="myapp.run_simple", kwargs={"x": 1})
 
@@ -175,7 +176,8 @@ async def test_run_job_creates_job_with_kwargs(orch_ctx):
     assert task.kwargs == {"x": 1}
 
 
-# req: user_guide/orchestration/running_jobs/run-job-rest-name, user_guide/orchestration/running_jobs/wait-dotted-run-by-name, architecture/contracts/internal-api-contract
+# req: user_guide/orchestration/running_jobs/wait-dotted-run-by-name, architecture/contracts/internal-api-contract
+# req: job, run, name, dotted
 async def test_run_job_dotted_name_splits_entrypoint(orch_ctx):
     request = RunJobRequest(name="myapp.pipelines.daily_etl")
 
@@ -186,7 +188,8 @@ async def test_run_job_dotted_name_splits_entrypoint(orch_ctx):
     assert detail.tasks[0].entrypoint == "myapp.pipelines.daily_etl"
 
 
-# req: user_guide/orchestration/running_jobs/run-job-rest-name, architecture/contracts/internal-api-contract
+# req: architecture/contracts/internal-api-contract
+# req: job, run, name, bare
 async def test_run_job_bare_name_resolves_registered_entrypoint(orch_ctx):
     """A bare name must look up the registered job's entrypoint, not reuse the name."""
     await register_job(name="my_pipeline", entrypoint=_SAMPLE_TASK)
@@ -197,7 +200,7 @@ async def test_run_job_bare_name_resolves_registered_entrypoint(orch_ctx):
     assert detail.tasks[0].entrypoint == _SAMPLE_TASK
 
 
-# req: user_guide/orchestration/running_jobs/bare-name-needs-registration
+# req: job, run, name, bare, unknown
 async def test_run_job_bare_unregistered_name_raises(orch_ctx):
     """An unregistered bare name is rejected instead of queuing a doomed task."""
     with pytest.raises(errors.NotFound):

@@ -209,7 +209,7 @@ async def test_list_registered_jobs(orch_ctx):
     assert "list_c" in enabled_names
 
 
-# req: user_guide/orchestration/running_jobs/run-job, designs/orchestration/run-job-links-registration
+# req: job, run, unregistered
 async def test_run_job_does_not_register(orch_ctx):
     job = await run_job("no_reg", "myapp.no_reg")
     assert job.run_type == RUN_MANUAL
@@ -219,7 +219,7 @@ async def test_run_job_does_not_register(orch_ctx):
     assert reg is None
 
 
-# req: designs/orchestration/run-job-links-registration
+# req: job, run, entry task
 async def test_run_job_creates_entry_task(orch_ctx):
     job = await run_job("task_check", "myapp.task_check", kwargs={"x": 1})
 
@@ -232,7 +232,7 @@ async def test_run_job_creates_entry_task(orch_ctx):
     assert tasks[0].kwargs == {"x": 1}
 
 
-# req: user_guide/orchestration/running_jobs/run-job, designs/orchestration/run-job-links-registration
+# req: job, run, registered, kwargs
 async def test_run_job_merges_default_kwargs(orch_ctx):
     await register_job(
         name="merge_kw",
@@ -248,7 +248,7 @@ async def test_run_job_merges_default_kwargs(orch_ctx):
     assert task.kwargs == {"a": 1, "b": 99, "c": 3}
 
 
-# req: user_guide/orchestration/running_jobs/run-job, designs/orchestration/run-job-links-registration
+# req: job, run, registered
 async def test_run_job_with_existing_registration(orch_ctx):
     reg = await register_job(
         name="existing_reg",
