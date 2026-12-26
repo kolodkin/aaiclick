@@ -185,9 +185,8 @@ Beyond these, check in a `Dockerfile`.
 
 ## Resources
 
-<!-- req: job-resources -->
 `resources` is a per-job dict (`register-job` default, overridable per
-`run_job`) shaped for the deployment's one runner; mixed docker / kubernetes
+`run_job`) <!-- req: runner, resources, choice: the resources of a run win over those of its registration --> shaped for the deployment's one runner; mixed docker / kubernetes
 fleets are not supported.
 
 ```python
@@ -198,22 +197,20 @@ run_job(name, image="python:3.12", resources={"cpus": "1.5", "memory": "512m"})
 run_job(name, image="python:3.12", resources={"limits": {"cpu": "500m", "memory": "512Mi"}})
 ```
 
-<!-- req: default-resources -->
 Every task the docker or kubernetes runner launches (module, shell or jvm)
 gets **1 CPU and 1 GiB** unless its `resources` set them.
 
 - **Docker** adds `--cpus 1` unless `cpus`, `cpu-period`, `cpu-quota` or
   `cpuset-cpus` is set, and `--memory 1g` unless `memory` or
-  `memory-reservation` is. Both are hard caps.
+  `memory-reservation` is. <!-- req: runner, resources, default, docker: a container gets 1 CPU and 1 GiB unless the job sets them --> Both are hard caps.
 - **Kubernetes** adds `requests: {cpu: "1", memory: "1Gi"}` with no limit, so
   the Pod is scheduled with room but never throttled. A key set under
-  `requests` or `limits` replaces its default.
+  `requests` or `limits` replaces its default. <!-- req: runner, resources, default, kubernetes: a Pod requests 1 CPU and 1 GiB, without a limit, unless the job sets them -->
 
-<!-- req: docker-resource-flags -->
-- **Docker** accepts resource flags only (`cpus`, `memory`, `gpus`, …); any
-  other key fails the task with the allowed list. `0` means unlimited, and
+- **Docker** accepts resource flags only (`cpus`, `memory`, `gpus`, …) <!-- req: runner, resources, docker flags: docker resources are passed on as docker run flags -->; any
+  other key fails the task with the allowed list. <!-- req: runner, resources, docker flags, others: a docker key that is no resource flag is refused --> `0` means unlimited, and
   `memory` alone allows swap: set `memory-swap` to the same value to forbid it.
-- A non-mapping is rejected at register / run; a value the runner rejects fails
+- A non-mapping is rejected at register / run; <!-- req: runner, resources, mapping: resources must be a mapping --> a value the runner rejects fails
   the task.
 
 ## Shell tasks

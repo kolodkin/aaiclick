@@ -267,18 +267,16 @@ The concurrency limits (`AAICLICK_K8S_MAX_PENDING`, `…_MAX_PENDING_TOTAL`,
 `AAICLICK_K8S_CACHE_PVC` names the claim mounted into task Pods:
 [Cache Directories](orchestration.md#cache-directories).
 
-<!-- req: job-resources -->
 `resources` is the one per-job setting: a nullable JSON column
-on `RegisteredJob` (default) and `Job` (per-run snapshot: `run_job` kwarg →
+on `RegisteredJob` (default) <!-- req: runner, resources, choice, stored: a registration keeps the resources it was given --> and `Job` <!-- req: runner, resources, choice, snapshot: a job keeps the resources it was started with --> (per-run snapshot: `run_job` kwarg →
 registration default → `None`), exposed on the Python API, `RegisterJobRequest`
 and `RunJobRequest`, and checked to be a mapping at submission. It rides on the
 job's dispatch record, not the Pod config, and is runner-shaped: the Pod
-container `resources` here, `docker run` flags on docker
+container `resources` here, `docker run` flags on docker <!-- req: runner, resources, passed on: the job's resources reach the container -->
 ([Resources](../user_guide/orchestration/runners.md#resources)). The column
 keeps only what the job set; the default is merged when the Pod manifest or
 `docker run` argv is built, so a new default reaches registered jobs.
 
-<!-- req: resolved-at-dispatch -->
 Both are resolved on the **worker at dispatch** — the runner is picked from the
 task and the worker, never from the job (a `NULL` `image_source` is a host
 subprocess) — and handed to the Pod coroutines.

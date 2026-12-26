@@ -133,7 +133,7 @@ async def test_docker_runner_shell_nonzero_fails(orch_ctx, tmp_path):
     assert completed.status == JOB_FAILED, completed.status
 
 
-# req: user_guide/orchestration/runners/default-resources
+# req: runner, resources, default, docker
 @pytest.mark.docker_e2e
 async def test_docker_runner_default_resources(orch_ctx, tmp_path):
     """A task with no ``resources`` runs capped at 1 CPU and 1 GiB."""

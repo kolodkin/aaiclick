@@ -50,7 +50,7 @@ def test_build_docker_create_cmd_sets_io_dir_and_env_file():
     assert cmd[-3:] == ["img:tag", "echo", "hi"]
 
 
-# req: user_guide/orchestration/runners/default-resources
+# req: runner, resources, default, docker
 def test_build_docker_create_cmd_without_env_file_or_resources():
     cmd = build_docker_create_cmd("n", "img:tag", ["true"], None, None, 3)
     assert "--env-file" not in cmd
@@ -182,7 +182,7 @@ def _docker_dispatch(entry_type: EntryType, resources: dict | None = None) -> Jo
     )
 
 
-# req: designs/kubernetes_runner/job-resources
+# req: runner, resources, passed on
 async def test_module_container_honours_job_resources(orch_ctx, monkeypatch, tmp_path):
     """The job's ``resources`` flags reach the real ``docker run`` argv."""
     await dispatch_with_fake_cli(

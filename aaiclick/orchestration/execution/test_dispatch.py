@@ -54,7 +54,6 @@ async def test_jvm_without_container_runner_fails_instead_of_python_child():
     assert "jvm" in (error or "")
 
 
-# req: designs/kubernetes_runner/resolved-at-dispatch
 # req: task, shell, place, no image
 # req: runner, mode, by worker
 async def test_null_image_source_dispatches_subprocess_whatever_the_worker_runner(monkeypatch):
@@ -72,6 +71,7 @@ async def testresolve_dispatch_without_worker_runner_raises(monkeypatch):
 
 
 # req: runner, mode, by worker
+# req: runner, resources, passed on
 @pytest.mark.parametrize(
     "runner, resources, pod_config",
     [

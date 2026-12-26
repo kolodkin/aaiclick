@@ -232,7 +232,8 @@ def test_compute_image_tag(monkeypatch, dockerfile, suffix):
     assert compute_image_tag(source) == f"aaiclick-job:{'b' * 40}{suffix}"
 
 
-# req: user_guide/orchestration/runners/docker-resource-flags, user_guide/orchestration/runners/default-resources
+# req: runner, resources, docker flags
+# req: runner, resources, default, docker
 @pytest.mark.parametrize(
     "resources, expected",
     [
@@ -254,7 +255,7 @@ def test_resource_flags(resources, expected):
     assert resource_flags(resources) == expected
 
 
-# req: user_guide/orchestration/runners/docker-resource-flags
+# req: runner, resources, docker flags, others
 @pytest.mark.parametrize(
     "resources, match",
     [

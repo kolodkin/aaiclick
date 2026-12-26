@@ -29,7 +29,7 @@ from .kubernetes_worker import build_shell_pod_manifest
 from .pod_watch import PodWatch, pod_labels
 
 
-# req: user_guide/orchestration/runners/default-resources
+# req: runner, resources, default, kubernetes
 @pytest.mark.parametrize(
     "resources, expected",
     [

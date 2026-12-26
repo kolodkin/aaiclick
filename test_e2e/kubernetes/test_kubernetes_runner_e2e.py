@@ -249,7 +249,7 @@ async def _task_container_resources() -> dict | None:
     return None
 
 
-# req: user_guide/orchestration/runners/default-resources
+# req: runner, resources, default, kubernetes
 @pytest.mark.kubernetes_e2e
 async def test_kubernetes_runner_default_requests(orch_ctx, tmp_path):
     """A task with no ``resources`` runs in a Pod requesting 1 CPU and 1Gi,

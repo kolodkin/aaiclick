@@ -397,8 +397,8 @@ async def test_registration_rejects_build_modifiers_without_build(orch_ctx, repl
     assert await get_registered_job("bad_reg") is None
 
 
-# req: designs/kubernetes_runner/job-resources
 # req: job, register, build
+# req: runner, resources, choice, stored
 async def test_register_job_persists_build_and_resources(orch_ctx):
     await register_job(
         name="built",
@@ -413,7 +413,7 @@ async def test_register_job_persists_build_and_resources(orch_ctx):
     assert fetched.resources == {"cpus": "1"}
 
 
-# req: user_guide/orchestration/runners/job-resources, designs/kubernetes_runner/job-resources
+# req: runner, resources, choice
 async def test_run_job_resources_fall_back_to_registration(orch_ctx, monkeypatch):
     monkeypatch.setattr(registered_jobs_module, "is_local", lambda: False)
     await register_job(name="res_reg", entrypoint="myapp.res", image="python:3.12", resources={"cpus": "1"})

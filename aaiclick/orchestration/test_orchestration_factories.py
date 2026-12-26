@@ -209,7 +209,7 @@ async def test_prebuilt_job_injects_no_build_task(orch_ctx_no_ch):
     assert job.resources is None
 
 
-# req: user_guide/orchestration/runners/job-resources, designs/kubernetes_runner/job-resources
+# req: runner, resources, choice, snapshot
 async def test_container_job_snapshots_resources(orch_ctx_no_ch):
     source = ImagePrebuilt(image_tag="python:3.12")
     job = await create_container_job(
