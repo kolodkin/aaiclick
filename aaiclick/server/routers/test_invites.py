@@ -10,7 +10,7 @@ async def _user(username: str, role: Role):
     return await users.create_user(CreateUserRequest(username=username, password="pw", role=role))
 
 
-# req: user_guide/access/invites, designs/auth/invite-inert-user
+# req: auth, invite, link
 async def test_invite_returns_user_and_link(orch_ctx, app_client, enabled):
     await _user("root", ROLE_ADMIN)
     headers = await login(app_client, "root")
@@ -23,7 +23,7 @@ async def test_invite_returns_user_and_link(orch_ctx, app_client, enabled):
     assert body["user"]["role"] == ROLE_VIEWER and body["link"]["token"]
 
 
-# req: user_guide/access/invites, designs/auth/invite-admin-session
+# req: auth, invite, admin only
 async def test_viewer_is_forbidden(orch_ctx, app_client, enabled):
     await _user("viewer", ROLE_VIEWER)
     headers = await login(app_client, "viewer")
@@ -31,7 +31,6 @@ async def test_viewer_is_forbidden(orch_ctx, app_client, enabled):
     assert res.status_code == 403 and res.json()["code"] == "forbidden"
 
 
-# req: designs/auth/invite-admin-session
 # req: auth, token, no accounts
 async def test_an_api_token_cannot_invite(orch_ctx, app_client, enabled):
     """An invite creates an account — the permanent foothold a leaked token

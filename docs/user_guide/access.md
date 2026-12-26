@@ -83,11 +83,10 @@ It expires after `AAICLICK_PASSWORD_RESET_TTL`. <!-- req: auth, reset, link, exp
 setting a password signs the user out everywhere. <!-- req: auth, reset, signs out: a password reset signs the user out everywhere --> There is no "email me a
 link": **Forgot password?** tells the user to ask an admin.
 
-<!-- req: invites -->
 An admin invites a user from `@invite` or with
 `aaiclick user invite <username> [--role viewer|member|admin] [--email]`. The
-invite creates the account and returns its link; the account grants nothing
-until the link is used.
+invite creates the account and returns its link; <!-- req: auth, invite, link: an invite creates a user without a password and returns a link --> the account grants nothing
+until the link is used. <!-- req: auth, invite, unused: an invited user cannot sign in before the link is used -->
 
 !!! warning "Admin lockout has no in-app recovery"
     If the only admin loses their password, recover on a host with database

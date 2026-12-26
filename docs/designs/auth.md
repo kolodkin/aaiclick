@@ -225,22 +225,19 @@ tells the user to ask an administrator.
 
 **Implementation**: `aaiclick/internal_api/invites.py`
 
-<!-- req: invite-inert-user -->
 Onboarding is a reset link by another name: `POST /invites` → `InviteView {user,
 link}` creates the user with no password, grants their role and mints their
 link in one call. The account grants nothing until the link is redeemed, since
 login refuses any user whose `password_hash` is `None` — an unredeemed invite is
 inert, not an open door.
 
-<!-- req: invite-admin-session -->
-Only an admin may invite, and may grant any role; anyone else is `403`.
+Only an admin may invite, <!-- req: auth, invite, admin only: only an admin may invite --> and may grant any role; <!-- req: auth, invite, any role: an admin may invite a user with any role --> anyone else is `403`.
 Inviting needs a **session** (`require_session`), so an API token cannot mint
 one. An account is exactly the permanent foothold a leaked token must not be
 able to create for itself — the same reason token management and every `/users`
 route are session-only.
 
-<!-- req: invite-cli-unrestricted -->
-The in-process `user invite` CLI is admin-equivalent and caps against nothing.
+The in-process `user invite` CLI is admin-equivalent and caps against nothing. <!-- req: auth, invite, cli: the CLI may invite a user with any role -->
 
 !!! note "Its own module and its own router"
     `password_reset` already imports `users`, so composing the two there would
