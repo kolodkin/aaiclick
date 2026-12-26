@@ -12,7 +12,7 @@ const WIDE_JOB = "wide_pipeline";
 
 const decoded = (url: URL) => decodeURIComponent(url.search.replace(/\+/g, " "));
 
-// req: user_guide/ui/data-view
+// req: ui, data, list
 test("data lists and previews object", async ({ page }) => {
   await openPage(page, "/?p=@data");
   const row = page.getByTestId("objects-table").getByText("orders", { exact: true });
@@ -26,7 +26,7 @@ test("data lists and previews object", async ({ page }) => {
   await expect(rows.locator("tbody tr")).toHaveCount(3);
 });
 
-// req: user_guide/ui/data-view
+// req: ui, data, object
 test("object view orders and pages", async ({ page, shot }) => {
   await openPage(page, "/?p=@data orders");
   const out = page.getByTestId("object-rows");
@@ -49,10 +49,10 @@ test("object view orders and pages", async ({ page, shot }) => {
   await expect(first).toContainText("20");
 });
 
-// req: user_guide/ui/dashboard
 // req: viewer, dashboard, page
 // req: viewer, dashboard, selectors
 // req: viewer, dashboard, selectors, change
+// req: ui, data, dashboard
 test("dashboard renders saved dashboard", async ({ page, shot }) => {
   await openPage(page, "/?p=@dashboard sales");
   // The frame is sandboxed without allow-same-origin, so its document is not
@@ -67,7 +67,7 @@ test("dashboard renders saved dashboard", async ({ page, shot }) => {
   await shot("dashboard-params");
 });
 
-// req: user_guide/ui/data-view
+// req: ui, data, job tab
 test("job data tab opens object", async ({ page, shot }) => {
   await openPage(page, `/?p=@job ${OBJECTS_JOB}`);
   await page.getByTestId("job-data-tab").click();
@@ -153,7 +153,7 @@ test("wide job table and graph", async ({ page, shot }) => {
   await shot("job-graph-100-tasks");
 });
 
-// req: user_guide/ui/data-view
+// req: ui, data, job tab
 test("data job lists and opens task value", async ({ page, shot }) => {
   await openPage(page, `/?p=@job ${OBJECTS_JOB} data`);
   const table = page.getByTestId("objects-table");

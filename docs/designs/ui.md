@@ -115,10 +115,9 @@ The object view is QueryView's explorer over one object: its pickers are fed
 from `GET /objects/{name}[?job=…]`; an order-by change re-runs
 `POST /viewer/query` at once, the previous page staying dimmed meanwhile.
 
-<!-- req: cell-popup -->
 A cell value too wide for its column, or spanning lines, gets a button that
-opens the cell popup: JSON or YAML as a collapsible tree with a Raw toggle,
-anything else as wrapped text. Close or a backdrop click dismisses it.
+opens the cell popup: <!-- req: ui, data, long value: a value that does not fit in its cell has a button that shows all of it --> JSON or YAML as a collapsible tree with a Raw toggle, <!-- req: ui, data, long value, json: a JSON value opens as a tree, or as raw text -->
+anything else as wrapped text. <!-- req: ui, data, long value, text: a long text opens with wrapped lines --> Close or a backdrop click dismisses it.
 
 ## Dashboard (`@dashboard [name]`)
 

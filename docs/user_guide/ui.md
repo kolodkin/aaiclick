@@ -114,19 +114,17 @@ runs, whichever host ran it. `@task <id> data` lists its own inputs and result.
 
 ## Data
 
-<!-- req: data-view -->
-`@data` lists persistent objects (name, rows, size, created); `@data <object>`
+`@data` lists persistent objects (name, rows, size, created); <!-- req: ui, data, list: @data lists persistent objects only --> `@data <object>`
 opens one. A job's Data tab lists its tasks' inputs and results before its
-objects, with chips to filter job / tasks / objects / all; a cut page says
+objects, <!-- req: ui, data, job tab: the Data tab of a job lists task values and objects, and opens them --> with chips to filter job / tasks / objects / all; a cut page says
 "Showing N of M rows". An object opens as a table with Refresh, Limit,
 Previous / Next, a Fields picker (hides columns) and an Order by picker (runs
-the query again).
+the query again). <!-- req: ui, data, object: an object opens as a table that you can order and page through -->
 
 ## Dashboard
 
-<!-- req: dashboard -->
 `@dashboard <name>` renders a saved dashboard: its HTML with live panel
-results, and its selectors re-running the panels without a reload. Dashboards
+results, and its selectors re-running the panels without a reload. <!-- req: ui, data, dashboard: @dashboard opens a saved dashboard with its results --> Dashboards
 are authored by agents and the CLI — see [Dashboards](dashboards.md#dashboards).
 
 ## Sandbox
