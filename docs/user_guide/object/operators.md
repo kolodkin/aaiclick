@@ -3,18 +3,20 @@ Operators
 
 # Operator Support
 
-<!-- req: scalar-operands -->
 All operators work element-wise on scalar and array data, creating new Object
-tables. Python scalars work on either side (`obj * 2`, `2 * obj`) and are
-inlined into the SQL as typed literals, never given a table of their own. Full
-script: [Examples: Basic Operators](../../examples/basic_operators.md).
+tables. <!-- req: object, operators --> Full script:
+[Examples: Basic Operators](../../examples/basic_operators.md).
+
+- A Python scalar works on the right of an operator (`obj * 2`). <!-- req: object, operators, scalar right -->
+- A Python scalar works on the left of an operator (`2 * obj`). <!-- req: object, operators, scalar left -->
+- A Python scalar is inlined into the SQL as a typed literal, never given a table of its own. <!-- req: object, operators, scalar literal -->
 
 ## Arithmetic Type Promotion
 
-<!-- req: arithmetic-type-promotion -->
-Result types match ClickHouse's native promotion rules, verified against `SELECT toTypeName()`.
+Result types match ClickHouse's native promotion rules, verified against `SELECT toTypeName()`. <!-- req: object, operators, type promotion -->
 
-<!-- req: arithmetic-operators -->
+The arithmetic operators work on integers and floats, on scalars and element by element on arrays. <!-- req: object, operators, arithmetic -->
+
 ??? note "Arithmetic Operators"
 
     | Python Operator | Description    | ClickHouse Equivalent | Forward Method  | Reverse Method    |
@@ -27,7 +29,8 @@ Result types match ClickHouse's native promotion rules, verified against `SELECT
     | `%`             | Modulo         | `%`                   | `__mod__`       | `__rmod__`        |
     | `**`            | Power          | `power()`             | `__pow__`       | `__rpow__`        |
 
-<!-- req: comparison-operators -->
+The comparison operators return 1 where the comparison holds and 0 where it does not. <!-- req: object, operators, comparison -->
+
 ??? note "Comparison Operators"
 
     | Python Operator | Description           | ClickHouse Equivalent | Python Method |
@@ -39,10 +42,12 @@ Result types match ClickHouse's native promotion rules, verified against `SELECT
     | `>`             | Greater Than          | `>`                   | `__gt__`      |
     | `>=`            | Greater Than or Equal | `>=`                  | `__ge__`      |
 
-    <!-- req: comparison-result-uint8 -->
-    Comparison operators don't need explicit reverse methods — Python swaps `<`/`>` and `<=`/`>=` automatically (e.g., `5 < obj` becomes `obj > 5`). The result column is always `UInt8` (0/1), as in ClickHouse, whatever the operand type.
+    Comparison operators don't need explicit reverse methods — Python swaps `<`/`>` and `<=`/`>=` automatically (e.g., `5 < obj` becomes `obj > 5`).
 
-<!-- req: bitwise-operators -->
+The result column of a comparison is always `UInt8`, as in ClickHouse, whatever the operand type. <!-- req: object, operators, comparison, uint8 -->
+
+The bitwise operators combine integers bit by bit. <!-- req: object, operators, bitwise -->
+
 ??? note "Bitwise Operators"
 
     | Python Operator | Description | ClickHouse Equivalent | Forward Method | Reverse Method |
@@ -53,8 +58,9 @@ Result types match ClickHouse's native promotion rules, verified against `SELECT
 
 ## Row Order
 
-<!-- req: row-order -->
-Array Objects have no implicit row order: reads return ClickHouse's natural source order, stable within a process but not across runs. For deterministic order, name the sort column:
+Array Objects have no implicit row order: reads return ClickHouse's natural source order, stable within a process but not across runs. A read keeps every value, in no promised order. <!-- req: object, order, undefined -->
+
+For a deterministic order, name the sort column in `data(order_by=...)` or `view(order_by=...)`: <!-- req: object, order, order by -->
 
 ```python
 obj = await create_object_from_value([3, 1, 2])
@@ -65,8 +71,7 @@ await obj.view(order_by="value").data()  # equivalent
 ```
 
 !!! warning "Cross-table array ops need `order_by`"
-    <!-- req: cross-table-order-by -->
-    `a + b` between two array Objects from **different tables** raises `TypeError` unless both sides are wrapped with `.view(order_by=...)` — the join uses it as the row-pairing key.
+    `a + b` between two array Objects from **different tables** raises `TypeError` unless both sides are wrapped with `.view(order_by=...)` — the join uses it as the row-pairing key. <!-- req: object, order, cross table -->
 
 ```python
 a = await create_object_from_value([1, 2, 3])
@@ -77,47 +82,52 @@ result = await (a.view(order_by="value") + b.view(order_by="value"))
 print(await result.data(order_by="value"))  # → [11, 22, 33]
 ```
 
-<!-- req: aligned-ops-skip-order -->
-Ops over the same rows (`a + a`, `v['x'] + v['y']`), scalar broadcast (`a + 10`), and aggregations align naturally and skip the contract. Fields of two different Views of one table (e.g. a `with_columns()` View and its source) still need it.
+Where no pairing is needed, no `order_by` is either:
+
+- Ops over the same rows (`a + a`, `v['x'] + v['y']`) pair without `order_by`. <!-- req: object, order, same rows -->
+- A scalar broadcasts (`a + 10`) without `order_by`. <!-- req: object, order, scalar broadcast -->
+- Aggregations work without `order_by`. <!-- req: object, order, aggregation -->
+
+Fields of two different Views of one table (e.g. a `with_columns()` View and its source) still need `order_by`. <!-- req: object, order, two views -->
 
 ## Aggregation Operators
 
 Reduce an array to a scalar Object.
 
-<!-- req: aggregation-operators -->
 | Method            | ClickHouse Function | Notes                                            |
 |-------------------|---------------------|--------------------------------------------------|
-| `.min()`          | `min()`             |                                                  |
-| `.max()`          | `max()`             |                                                  |
-| `.sum()`          | `sum()`             |                                                  |
-| `.mean()`         | `avg()`             |                                                  |
-| `.std()`          | `stddevPop()`       |                                                  |
-| `.var()`          | `varPop()`          |                                                  |
-| `.count()`        | `count()`           |                                                  |
-| `.quantile(q)`    | `quantile(q)()`     | Approximate                                      |
-| `.count_if(cond)` | `countIf()`         | Scalar (str) or dict Object (dict of conditions) |
+| `.min()`          | `min()`             | <!-- req: object, aggregation, min: min() returns the smallest value --> |
+| `.max()`          | `max()`             | <!-- req: object, aggregation, max: max() returns the largest value --> |
+| `.sum()`          | `sum()`             | <!-- req: object, aggregation, sum: sum() adds the values --> |
+| `.mean()`         | `avg()`             | <!-- req: object, aggregation, mean: mean() averages the values --> |
+| `.std()`          | `stddevPop()`       | <!-- req: object, aggregation, std: std() is the population standard deviation --> |
+| `.var()`          | `varPop()`          | <!-- req: object, aggregation, var: var() is the population variance --> |
+| `.count()`        | `count()`           | <!-- req: object, aggregation, count: count() counts the rows --> |
+| `.quantile(q)`    | `quantile(q)()`     | Approximate <!-- req: object, aggregation, quantile: quantile(q) estimates the q quantile --> |
+| `.count_if(cond)` | `countIf()`         | Scalar (str) <!-- req: object, aggregation, count if, one: count_if(str) counts matching rows into a scalar --> or dict Object (dict of conditions) <!-- req: object, aggregation, count if, many: count_if(dict) counts each condition into a dict Object --> |
 
 ## Unique
 
-<!-- req: unique -->
 | Method       | ClickHouse Implementation                  | Notes                |
 |--------------|--------------------------------------------|----------------------|
-| `.unique()`  | `GROUP BY`                                 | Order not guaranteed |
-| `.nunique()` | `SELECT count() FROM (... GROUP BY value)` | Fused count distinct |
+| `.unique()`  | `GROUP BY`                                 | Order not guaranteed <!-- req: object, aggregation, unique: unique() returns each distinct value once, in any order --> |
+| `.nunique()` | `SELECT count() FROM (... GROUP BY value)` | Fused count distinct <!-- req: object, aggregation, nunique: nunique() counts distinct values --> |
 
 ## String/Regex Operators
 
-<!-- req: string-regex-lazy -->
-Pattern matching on String columns. Each method takes a `str` pattern and returns a [`LazyOperator`](lazy_results.md#lazy-operator-results-a-b-and-asum-are-plans-not-tables) — chainable, and nameable with `.as_(name, scope=...)`.
+Pattern matching on String columns. Each method takes a `str` pattern and returns a [`LazyOperator`](lazy_results.md#lazy-operator-results-a-b-and-asum-are-plans-not-tables) — chainable, and nameable with `.as_(name, scope=...)`:
 
-<!-- req: string-regex-operators -->
+- A string method plans without touching the database. <!-- req: object, strings, lazy -->
+- String methods chain, and each stage stays lazy until the outer `await`. <!-- req: object, strings, chain -->
+- `.as_(name)` names the result table. <!-- req: object, strings, as -->
+
 | Method           | ClickHouse Function           | Result Type | Description                   |
 |------------------|-------------------------------|-------------|-------------------------------|
-| `.match(p)`      | `match(val, p)`               | UInt8       | RE2 regex match (0 or 1)      |
-| `.like(p)`       | `val LIKE p`                  | UInt8       | SQL LIKE (`%`, `_` wildcards) |
-| `.ilike(p)`      | `val ILIKE p`                 | UInt8       | Case-insensitive LIKE         |
-| `.extract(p)`    | `extract(val, p)`             | String      | Extract first capture group   |
-| `.replace(p, r)` | `replaceRegexpAll(val, p, r)` | String      | Replace all regex matches     |
+| `.match(p)`      | `match(val, p)`               | UInt8       | RE2 regex match (0 or 1) <!-- req: object, strings, match: match() is 1 where the RE2 regex matches, else 0 --> |
+| `.like(p)`       | `val LIKE p`                  | UInt8       | SQL LIKE (`%`, `_` wildcards) <!-- req: object, strings, like: like() is 1 where SQL LIKE matches, with % and _ wildcards --> |
+| `.ilike(p)`      | `val ILIKE p`                 | UInt8       | Case-insensitive LIKE <!-- req: object, strings, ilike: ilike() is LIKE ignoring case --> |
+| `.extract(p)`    | `extract(val, p)`             | String      | Extract first capture group <!-- req: object, strings, extract: extract() returns the first capture group --> |
+| `.replace(p, r)` | `replaceRegexpAll(val, p, r)` | String      | Replace all regex matches <!-- req: object, strings, replace: replace() replaces every regex match --> |
 
 ```python
 obj = await create_object_from_value(["apple", "banana", "avocado"])
@@ -131,10 +141,13 @@ ClickHouse uses RE2 regex syntax (no lookaheads/lookbehinds).
 
 ## Membership Operator: `isin()`
 
-<!-- req: isin -->
 `.isin(other)` returns a `LazyOperator` UInt8 mask computed as
 `value IN (SELECT value FROM other_table)` — all data stays in the database.
-`other` is an `Object` or a Python `list`.
+
+- The mask is 1 where the value is in `other`, an `Object`, and 0 elsewhere. <!-- req: object, isin, object -->
+- `other` may be a Python `list`. <!-- req: object, isin, list -->
+- `isin()` works on a selected column of a dict Object. <!-- req: object, isin, column -->
+- The mask can be aggregated: its `sum()` counts the matches. <!-- req: object, isin, sum -->
 
 ```python
 obj = await create_object_from_value(["a", "b", "c", "d"])
@@ -149,59 +162,64 @@ obj = await create_object_from_value({"category": ["a", "b", "c"], "val": [1, 2,
 mask = await obj["category"].isin(allowed)
 ```
 
-<!-- req: isin-list-literals -->
-A Python list is inlined as literals (`arrayJoin([...])`) rather than loaded into a table; lists longer than `LITERAL_LIST_MAX` (1000) fall back to a table. Runnable examples: `examples/isin.py`.
+- A Python list is inlined as literals (`arrayJoin([...])`) rather than loaded into a table. <!-- req: object, isin, list, literals -->
+- A list longer than `LITERAL_LIST_MAX` (1000) goes through a table and gives the same mask. <!-- req: object, isin, list, long -->
+
+Runnable examples: `examples/isin.py`.
 
 ## Unary Transform Operators
 
 Apply a ClickHouse function element-wise to the value column, returning a new Object — the Object-level counterparts of the View [Domain Helpers](views.md#domain-helpers).
 
-<!-- req: unary-transforms -->
 | Method          | ClickHouse Function | Result Type | Category  |
 |-----------------|---------------------|-------------|-----------|
-| `.year()`       | `toYear()`          | UInt16      | Date/time |
-| `.month()`      | `toMonth()`         | UInt8       | Date/time |
-| `.day_of_week()`| `toDayOfWeek()`     | UInt8       | Date/time |
-| `.lower()`      | `lower()`           | String      | String    |
-| `.upper()`      | `upper()`           | String      | String    |
-| `.length()`     | `length()`          | UInt64      | String    |
-| `.trim()`       | `trimBoth()`        | String      | String    |
-| `.abs()`        | `abs()`             | Float64     | Math      |
-| `.log2()`       | `log2()`            | Float64     | Math      |
-| `.sqrt()`       | `sqrt()`            | Float64     | Math      |
+| `.year()`       | `toYear()`          | UInt16      | Date/time <!-- req: object, transforms, year: year() returns the year --> |
+| `.month()`      | `toMonth()`         | UInt8       | Date/time <!-- req: object, transforms, month: month() returns the month number --> |
+| `.day_of_week()`| `toDayOfWeek()`     | UInt8       | Date/time <!-- req: object, transforms, day of week: day_of_week() returns 1 for Monday to 7 for Sunday --> |
+| `.lower()`      | `lower()`           | String      | String <!-- req: object, transforms, lower: lower() lowercases --> |
+| `.upper()`      | `upper()`           | String      | String <!-- req: object, transforms, upper: upper() uppercases --> |
+| `.length()`     | `length()`          | UInt64      | String <!-- req: object, transforms, length: length() returns the string length --> |
+| `.trim()`       | `trimBoth()`        | String      | String <!-- req: object, transforms, trim: trim() strips spaces from both ends --> |
+| `.abs()`        | `abs()`             | Float64     | Math <!-- req: object, transforms, abs: abs() returns the absolute value as a float --> |
+| `.log2()`       | `log2()`            | Float64     | Math <!-- req: object, transforms, log2: log2() returns the base-2 logarithm --> |
+| `.sqrt()`       | `sqrt()`            | Float64     | Math <!-- req: object, transforms, sqrt: sqrt() returns the square root --> |
 
-<!-- req: unary-transforms-chain -->
-Results chain with any operator (e.g., `await obj.year().unique()`). Runnable examples: `examples/transforms.py`.
+Results chain with any operator (e.g., `await obj.year().unique()`). <!-- req: object, transforms, chain --> Runnable examples: `examples/transforms.py`.
 
 ## Group By Operations
 
 Pandas-style two-step: `obj.group_by('key')` returns a `GroupByQuery`, then `.sum('col')` etc.
 
-<!-- req: group-by-aggregations -->
 | Method                       | Description                       | Result Column Type                     |
 |------------------------------|-----------------------------------|----------------------------------------|
-| `.sum(col)`                  | Sum per group                     | Preserves int types, Float64 for float |
-| `.mean(col)`                 | Average per group                 | Float64                                |
-| `.min(col)`                  | Minimum per group                 | Preserves source type                  |
-| `.max(col)`                  | Maximum per group                 | Preserves source type                  |
-| `.count()`                   | Count rows per group              | UInt64 (column named `_count`)         |
-| `.std(col)`                  | Standard deviation per group      | Float64                                |
-| `.var(col)`                  | Variance per group                | Float64                                |
-| `.any(col)`                  | Arbitrary non-NULL per group      | Preserves source type                  |
-| `.group_array_distinct(col)` | Distinct values → Array per group | `Array(T)` where T is source type      |
-| `.agg({col: op})`            | Multiple aggregations             | Per-function type rules                |
+| `.sum(col)`                  | Sum per group                     | Preserves int types, Float64 for float <!-- req: object, group by, sum: group_by().sum() sums each group --> |
+| `.mean(col)`                 | Average per group                 | Float64 <!-- req: object, group by, mean: group_by().mean() averages each group --> |
+| `.min(col)`                  | Minimum per group                 | Preserves source type <!-- req: object, group by, min: group_by().min() takes each group's minimum and keeps the source type --> |
+| `.max(col)`                  | Maximum per group                 | Preserves source type <!-- req: object, group by, max: group_by().max() takes each group's maximum and keeps the source type --> |
+| `.count()`                   | Count rows per group              | UInt64 (column named `_count`) <!-- req: object, group by, count: group_by().count() counts each group's rows into _count --> |
+| `.std(col)`                  | Standard deviation per group      | Float64 <!-- req: object, group by, std: group_by().std() returns each group's Float64 standard deviation --> |
+| `.var(col)`                  | Variance per group                | Float64 <!-- req: object, group by, var: group_by().var() returns each group's Float64 variance --> |
+| `.any(col)`                  | Arbitrary non-NULL per group      | Preserves source type <!-- req: object, group by, any: group_by().any() picks one non-NULL value per group --> |
+| `.group_array_distinct(col)` | Distinct values → Array per group | `Array(T)` where T is source type <!-- req: object, group by, distinct array: group_array_distinct() collects each group's distinct values into an array --> |
+| `.agg({col: op})`            | Multiple aggregations             | Per-function type rules <!-- req: object, group by, agg: agg() computes several aggregations at once --> |
 
-<!-- req: group-by-agg-spec -->
-**`agg()` spec formats** — each dict value accepts three forms, mixable in one call:
+**`agg()` spec formats** — each dict value accepts three forms, mixable in one call: <!-- req: object, group by, agg, mixed -->
 
 | Form                       | Example                                                              | Behavior                              |
 |----------------------------|----------------------------------------------------------------------|---------------------------------------|
-| `str`                      | `{'amount': GB_SUM}`                                                 | Alias = column name (backward compat) |
-| `Agg(op, alias)`           | `{'amount': Agg(GB_SUM, 'total')}`                                   | Single op with explicit alias         |
-| `[Agg(op, alias), ...]`    | `{'amount': [Agg(GB_SUM, 'amt_sum'), Agg(GB_MEAN, 'amt_avg')]}`      | Multiple ops on the same column       |
+| `str`                      | `{'amount': GB_SUM}`                                                 | Alias = column name (backward compat) <!-- req: object, group by, agg, op: a plain op keeps the column's name --> |
+| `Agg(op, alias)`           | `{'amount': Agg(GB_SUM, 'total')}`                                   | Single op with explicit alias <!-- req: object, group by, agg, alias: Agg(op, alias) names the result column --> |
+| `[Agg(op, alias), ...]`    | `{'amount': [Agg(GB_SUM, 'amt_sum'), Agg(GB_MEAN, 'amt_avg')]}`      | Multiple ops on the same column <!-- req: object, group by, agg, list: a list of Agg computes several aggregations of one column --> |
 
-<!-- req: group-by-having -->
-Multiple group keys, View support, and chained `.having()`/`.or_having()` for post-aggregation filtering (same AND/OR pattern as WHERE). `.or_having()` requires a prior `.having()`. Result is a normal dict Object. See `examples/group_by.py`.
+- `group_by()` takes several keys and returns one row per combination. <!-- req: object, group by, many keys -->
+- Grouping a View reads only the rows the View keeps. <!-- req: object, group by, view -->
+- The result is a normal dict Object. <!-- req: object, group by, dict -->
+- `.having()` keeps the groups whose aggregate meets the condition. <!-- req: object, group by, having -->
+- Chained `.having()` calls combine with AND. <!-- req: object, group by, having, and -->
+- `.or_having()` adds a condition with OR. <!-- req: object, group by, having, or -->
+- `.or_having()` without a prior `.having()` raises `ValueError`. <!-- req: object, group by, having, or first -->
+
+See `examples/group_by.py`.
 
 **Known gap**: No `Array(T)` column support — `groupArray()`, `groupUniqArray()`, per-group concat not available.
 

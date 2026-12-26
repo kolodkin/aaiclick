@@ -94,9 +94,8 @@ by per-task refcount cleanup.
 
 # Table Schema and Structure
 
-<!-- req: no-implicit-order-column -->
 An Object's table holds only the user-declared columns — no implicit ordering
-column. Row order is opt-in: pass `data(order_by=...)` or wrap in
+column. <!-- req: object, order, no hidden column --> Row order is opt-in: pass `data(order_by=...)` or wrap in
 `View(order_by=...)`.
 
 ## Schema Patterns

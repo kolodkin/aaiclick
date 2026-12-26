@@ -113,32 +113,39 @@ async def test_check_example_reports_a_wrong_comment(tmp_path, comment, expected
     assert len(await check_example(_load(src))) == expected
 
 
-# req: user_guide/object/operators/scalar-operands, user_guide/object/operators/arithmetic-operators, user_guide/object/operators/comparison-operators, user_guide/object/operators/bitwise-operators
+# req: object, operators, arithmetic
+# req: object, operators, comparison
+# req: object, operators, bitwise
+# req: object, operators, scalar right
 async def test_basic_operators_example(ctx):
     assert await check_example(basic_operators) == []
 
 
-# req: user_guide/object/operators/arithmetic-operators, user_guide/object/operators/aggregation-operators
+# req: object, operators, arithmetic
+# req: object, aggregation, sum
 async def test_array_operators_example(ctx):
     assert await check_example(array_operators) == []
 
 
-# req: user_guide/object/operators/unary-transforms
+# req: object, transforms, year
+# req: object, transforms, lower
 async def test_transforms_example(ctx):
     assert await check_example(transforms) == []
 
 
-# req: user_guide/object/operators/aggregation-operators
+# req: object, aggregation, std
+# req: object, aggregation, var
+# req: object, aggregation, quantile
 async def test_statistics_ops_example(ctx):
     assert await check_example(statistics_ops) == []
 
 
-# req: user_guide/object/operators/group-by-aggregations
+# req: object, group by, sum
 async def test_group_by_example(ctx):
     assert await check_example(group_by) == []
 
 
-# req: user_guide/object/operators/group-by-agg-spec
+# req: object, group by, agg
 async def test_aggregation_table_example(ctx):
     assert await check_example(aggregation_table) == []
 
@@ -183,12 +190,12 @@ async def test_nearest_example(ctx):
     assert await check_example(nearest) == []
 
 
-# req: user_guide/object/operators/isin
+# req: object, isin, object
 async def test_isin_example(ctx):
     assert await check_example(isin) == []
 
 
-# req: user_guide/object/operators/row-order
+# req: object, order, order by
 async def test_order_by_example(ctx):
     assert await check_example(order_by) == []
 

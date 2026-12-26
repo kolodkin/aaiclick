@@ -26,6 +26,7 @@ DT_LITERAL = "'2024-01-15 10:30:00.000000'"
         pytest.param(True, "(SELECT CAST(true AS Bool) AS value)", "Bool", id="bool"),
         pytest.param("it's", "(SELECT CAST('it\\'s' AS String) AS value)", "String", id="str-escaped"),
         # tz-aware and naive datetimes both render as naive UTC
+# req: object, operators, scalar literal
         pytest.param(
             DT_UTC,
             f"(SELECT CAST({DT_LITERAL} AS DateTime64(3, 'UTC')) AS value)",
@@ -82,7 +83,7 @@ def test_literal_query_info_falls_back_to_table(value):
     assert literal_query_info(value) is None
 
 
-# req: user_guide/object/operators/isin-list-literals
+# req: object, isin, list, long
 async def test_isin_list_over_threshold_uses_table(ctx):
     """A list longer than LITERAL_LIST_MAX still works — through the table path."""
     obj = await create_object_from_value([0, 5, LITERAL_LIST_MAX + 5])

@@ -477,7 +477,8 @@ async def test_unique_as_named(ctx):
     assert sorted(await result.data()) == [1, 2, 3, 4]
 
 
-# req: user_guide/object/operators/unique, user_guide/object/lazy_results/lazy-operator-results
+# req: user_guide/object/lazy_results/lazy-operator-results
+# req: object, aggregation, nunique
 async def test_nunique_returns_lazy(ctx):
     obj = await create_object_from_value([1, 2, 2, 3, 3, 3, 4])
     lazy = obj.nunique()
@@ -548,7 +549,8 @@ STRING_OP_CALLS = [
 ]
 
 
-# req: user_guide/object/operators/string-regex-lazy, user_guide/object/lazy_results/lazy-operator-results
+# req: user_guide/object/lazy_results/lazy-operator-results
+# req: object, strings, lazy
 @pytest.mark.parametrize("method, args", STRING_OP_CALLS)
 async def test_string_op_returns_lazy_operator(ctx, method, args):
     """String/regex methods plan synchronously — no await, no DB round-trip."""
@@ -565,7 +567,7 @@ async def test_string_op_preview_matches_materialized(ctx, method, args):
     await assert_preview_matches_materialized(method(obj, *args))
 
 
-# req: user_guide/object/operators/string-regex-lazy
+# req: object, strings, as
 async def test_string_op_as_named(ctx):
     """obj.match(p).as_('flags') names the result table."""
     obj = await create_object_from_value(["apple", "banana", "avocado"])
@@ -590,7 +592,7 @@ async def test_chained_unary_then_string_op(ctx):
     assert await chain.data() == [1, 0]
 
 
-# req: user_guide/object/operators/string-regex-lazy
+# req: object, strings, chain
 async def test_chained_string_ops(ctx):
     """extract() then match() — each stage stays lazy until the outer await."""
     obj = await create_object_from_value(["id:123", "id:abc"])
@@ -634,7 +636,7 @@ async def test_isin_returns_lazy_operator(ctx):
     assert lazy.rhs is allowed
 
 
-# req: user_guide/object/operators/isin-list-literals
+# req: object, isin, list, literals
 async def test_isin_python_list_inlined_at_materialize(ctx):
     """A Python list rides along as the rhs and is inlined as SQL literals on await."""
     obj = await create_object_from_value(["a", "b", "c"])
