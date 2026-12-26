@@ -10,7 +10,7 @@ import {
 } from "./viewer";
 
 describe("scope keys", () => {
-  // req: designs/viewer/scope-keys
+  // req: viewer, query, scope
   test("persistent and job", () => {
     expect(scopeKey(null)).toBe("persistent");
     expect(scopeKey("nightly_etl")).toBe("job:nightly_etl");

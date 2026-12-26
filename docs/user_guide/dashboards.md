@@ -8,8 +8,7 @@ with an HTML page as a dashboard. Both work from the CLI, REST and the
 
 # Query an object
 
-<!-- req: query-object -->
-A query names an object, never a table or SQL with a `FROM`:
+A query names an object, never a table or SQL with a `FROM`: <!-- req: viewer, query, object: a query names an object and picks its columns, rows and order -->
 
 | Input      | Meaning                                                           |
 |------------|-------------------------------------------------------------------|
@@ -40,17 +39,15 @@ A query names an object, never a table or SQL with a `FROM`:
 
     The `query_object` tool takes the same fields.
 
-<!-- req: job-scope-follows-latest -->
-`job:<name>` reads the latest run with that name, so it follows each new run;
-`job:<id>` stays on one run.
+`job:<name>` reads the latest run with that name, so it follows each new run; <!-- req: viewer, query, job name: a query by job name reads the latest run -->
+`job:<id>` stays on one run. <!-- req: viewer, query, job id: a query by job id stays on that run -->
 
 To write every row to a file or stdout, use
 [`data export`](cli.md#export-an-object).
 
 !!! warning "`where` is a filter, nothing more"
-    <!-- req: where-is-a-filter -->
     A subquery, another table, a table function, a comment or a second
-    statement in `where` is rejected. To combine objects, do it in a job and
+    statement in `where` is rejected. <!-- req: viewer, query, where: a where expression can only filter the object --> To combine objects, do it in a job and
     query the result.
 
 # Dashboards

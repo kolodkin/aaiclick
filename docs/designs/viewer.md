@@ -48,14 +48,12 @@ adapter, `src/lib/viewer.ts`, converts aaiclick's wire order-by pair
 Objects are shown under a scope key — a string, so it fits the prompt, the
 URL, dashboards and CLI flags:
 
-<!-- req: scope-keys -->
 | Scope            | Tables listed                                    |
 |------------------|--------------------------------------------------|
 | `all`            | `persistent` plus every job's `j_*` rows         |
 | `persistent`     | `p_*` rows in `table_registry`                   |
-| `job:<id\|name>` | `table_registry` rows with the resolved `job_id` |
+| `job:<id\|name>` | `table_registry` rows with the resolved `job_id` <!-- req: viewer, query, scope: a listing can be limited to persistent objects or to one job --> |
 
-<!-- req: job-scope-resolution -->
 A job scope resolves like `get_job`: an id names one run, a name the latest
 run with that name. Dashboards store the key as given, so
 `job:nightly_etl` follows each new run while `job:123` stays pinned. Temp and
@@ -68,13 +66,11 @@ Every surface identifies an object as `(scope, name)`, which maps to
 
 ## Queries name an object, not a table
 
-<!-- req: object-not-table -->
 A query request carries a scope, an object name and constraints — never SQL
 with a `FROM`. `query_object` opens the object and builds the SELECT with the
 Object API, so the table name is produced inside `aaiclick/data` like for
 every other consumer; the SPA, MCP and CLI never see one.
 
-<!-- req: where-guard -->
 The `where` expression is the one free-text input. Its guard
 (`aaiclick/data/sql_utils.py`, shared with the lineage sandbox) rejects
 comments, unbalanced parentheses, statement separators, DDL/DML keywords and
@@ -89,11 +85,10 @@ objects: `future.md`.
 
 **Implementation**: `aaiclick/internal_api/task_values.py`
 
-<!-- req: task-value-listing -->
 A job's Python inputs and results are JSON in `tasks.kwargs` /
 `tasks.result` (`task_interface.md`), never tables. A job listing with
 `kind="all"` adds one row per top-level kwarg and per non-null result of
-every task; nothing is stored for it. The default `kind="object"` is the
+every task; nothing is stored for it. <!-- req: viewer, query, task values: a job listing can show the inputs and results of its tasks --> The default `kind="object"` is the
 plain object listing; `"value"` / `"ref"` list only those task rows.
 
 | Kind     | Row is                                    | `preview`                       |
@@ -128,20 +123,18 @@ A task row is addressed by task id, since task names repeat within a job:
 `<task_name>.<kwarg>` / `<task_name>.result`. Object names cannot start with
 a digit, so an address never collides with one.
 
-<!-- req: task-value-query -->
 `query_object` accepts an address in `object` under a job scope and runs no
-SQL: it returns the stored JSON as text in one `value` cell, in the kernel's
+SQL: it returns the stored JSON as text in one `value` cell, <!-- req: viewer, query, task value: a task value is read as JSON text, only within its own job --> in the kernel's
 `{meta, data}` shape — text, because a browser would round the 64-bit ids
 inside a ref. `native` is unwrapped; `pydantic` and refs come back as
-stored. `where`, `fields` and `order_by` are rejected, and a value over
-1 MiB is replaced by `{"truncated": true, "bytes": <n>}`.
+stored. `where`, `fields` and `order_by` are rejected, <!-- req: viewer, query, task value, no filter: a task value takes no filter, columns or order --> and a value over
+1 MiB is replaced by `{"truncated": true, "bytes": <n>}`. <!-- req: viewer, query, task value, too big: a value over 1 MiB is replaced by its size -->
 
 # Backend
 
 The viewer builds on three additions to `aaiclick/data` and
 `aaiclick/internal_api`:
 
-<!-- req: raw-clickhouse-output -->
 - Object listing and lookup filtered by job, and opening a job's object from
   outside a task.
 - `Object.select_sql()`: the SELECT an object reads itself with; `View` and
@@ -149,7 +142,7 @@ The viewer builds on three additions to `aaiclick/data` and
 - A raw-bytes query on the ClickHouse client returning ClickHouse's own
   output for a named format. `JSONCompact` with the `output_format_json_*`
   quoting QueryView's driver sends means the kernel renders `{meta, data}`
-  unchanged and aaiclick formats no values; CSV uses `CSVWithNames`.
+  unchanged and aaiclick formats no values; <!-- req: viewer, query, json: a query answers with ClickHouse's own JSON, column types included --> CSV uses `CSVWithNames`. <!-- req: viewer, query, csv: a query can answer with CSV that has a header row -->
 
 ## Internal API
 

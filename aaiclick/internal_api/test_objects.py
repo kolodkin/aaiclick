@@ -149,8 +149,8 @@ async def test_purge_objects_requires_time_filter():
         await objects.purge_objects(PurgeObjectsRequest())
 
 
-# req: designs/viewer/scope-keys
 # req: object, persistent, list, job
+# req: viewer, query, scope
 async def test_list_objects_job_scope_by_ref():
     job = await create_job("objs_job", _SAMPLE_TASK)
     async with task_scope(task_id=get_snowflake_id(), job_id=job.id, run_id=get_snowflake_id()):
@@ -184,7 +184,7 @@ async def test_list_objects_job_scope_by_ref():
     assert ([(o.name, o.scope) for o in filtered.items], filtered.total) == ([("persist", "global")], 2)
 
 
-# req: designs/viewer/task-value-listing
+# req: viewer, query, task values
 async def test_list_objects_kind_adds_task_rows():
     job = await create_job("kinds_job", create_task(_SAMPLE_TASK, {"n": 1}, name="t"))
     async with get_sql_session() as session:

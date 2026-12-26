@@ -12,7 +12,8 @@ from ..conftest import login
 V = f"{API_PREFIX}/viewer"
 
 
-# req: designs/viewer/kernel-contract, designs/viewer/raw-clickhouse-output, designs/viewer/surfaces
+# req: designs/viewer/kernel-contract, designs/viewer/surfaces
+# req: viewer, query, json
 async def test_query_object_route(orch_ctx, app_client):
     await create_object_from_value({"id": [1, 2], "name": ["a", "b"]}, name="http_orders", scope="global")
     response = await app_client.post(f"{V}/query", json={"object": "http_orders", "order_by": [["id", "ASC"]]})
