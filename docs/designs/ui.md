@@ -33,14 +33,12 @@ Draft, commit and Esc: [Web UI](../user_guide/ui.md#the-prompt). Clicks inside
 views commit directly. After `<command> ` the dropdown lists that command's
 values:
 
-<!-- req: dropdown-sources -->
 Each prefix's source ([UI — The prompt](../user_guide/ui.md#the-prompt)) narrows
 by `name contains`, except objects, which narrow by name prefix, and sandbox
-files, which do not narrow.
+files, which do not narrow. <!-- req: ui, prompt, list, source: each command lists its own values, and a picked row inserts the id or name -->
 
-<!-- req: dropdown-paging -->
-- Paged sources load 50 rows at a time as the list scrolls; objects and dashboards come in one page.
-- `@job <ref> task ` lists that job's tasks.
+- Paged sources load 50 rows at a time as the list scrolls; <!-- req: ui, prompt, list, pages: a list asks for the next 50 rows only while there are more --> objects and dashboards come in one page. <!-- req: ui, prompt, list, one page: dashboards come in one page and are narrowed in the browser -->
+- `@job <ref> task ` lists that job's tasks. <!-- req: ui, prompt, list, tasks of a job -->
 - Jobs and tasks narrow through the lists' `search` filter, which also matches a whole id, so a pasted id finds its row.
 - `enable` / `disable` open a confirm view, like `cancel`, then return to `@registered`.
 
@@ -54,8 +52,7 @@ files, which do not narrow.
 
 Command reference. In local mode (auth disabled) the Account and Administration groups are greyed out and marked "(Distributed mode only)"; the dropdown labels those commands the same way.
 
-<!-- req: command-registry -->
-One registry, `src/components/commands.ts`, feeds Home, the prompt dropdown and the "Unknown command" chips.
+One registry, `src/components/commands.ts`, feeds Home, the prompt dropdown and the "Unknown command" chips. <!-- req: ui, prompt, commands: every command that the UI offers is one it understands -->
 
 ## Jobs List (`@jobs`)
 

@@ -78,7 +78,7 @@ for (const [mode, userId, disabled] of [
   ["local", null, true],
   ["distributed", 1, false],
 ] as const) {
-  // req: user_guide/ui/home
+  // req: ui, prompt, home, local mode
   test(`home account groups gated by mode: ${mode}`, async ({ page, shot }) => {
     // Account and Administration need real users, so local mode greys them out.
     await stubSession(page, "admin", userId);

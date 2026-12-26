@@ -17,9 +17,8 @@ refresh on their own as jobs change.
 └──────────────────────────────────────────┘
 ```
 
-<!-- req: prompt-drives-the-view -->
 Clicks update the prompt, and the prompt drives the view; the URL carries the
-prompt, so any view is shareable and Back restores the previous one.
+prompt, so any view is shareable <!-- req: ui, prompt, address: the page address carries the prompt --> and Back restores the previous one. <!-- req: ui, prompt, back: the Back button restores the previous view -->
 
 ```
 (empty prompt)  ──────▶  Help / command reference
@@ -34,12 +33,11 @@ prompt, so any view is shareable and Back restores the previous one.
 
 # The prompt
 
-<!-- req: prompt-dropdown -->
-The input edits a draft; the view follows only the committed prompt.
+The input edits a draft; the view follows only the committed prompt. <!-- req: ui, prompt, draft: typing does not change the view -->
 
-- **Commit**: pick a row, press Enter, or type a whole argument-less command (`@jobs`, `@data`, `help`).
-- **Esc** drops the draft back to the committed prompt.
-- **Before a command** the dropdown lists matching commands; **after `<command> `** it lists that command's values, narrowed by the rest of the draft. Lists load more rows as you scroll.
+- **Commit**: pick a row, press Enter, or type a whole argument-less command (`@jobs`, `@data`, `help`). <!-- req: ui, prompt, commit: picking a row opens it -->
+- **Esc** drops the draft back to the committed prompt. <!-- req: ui, prompt, draft, escape -->
+- **Before a command** the dropdown lists matching commands; **after `<command> `** it lists that command's values, narrowed by the rest of the draft. Lists load more rows as you scroll. <!-- req: ui, prompt, list, more rows: a list loads more rows as you scroll -->
 
 | Prefix                                   | Lists                | Picked row inserts  |
 |------------------------------------------|----------------------|---------------------|
@@ -50,10 +48,9 @@ The input edits a draft; the view follows only the committed prompt.
 | `@dashboard`                             | dashboards           | `@dashboard <name>` |
 | `@sandbox`                               | sandbox files        | `@sandbox <id>`     |
 
-<!-- req: ids-in-links-names-when-typed -->
-A link the UI makes always carries an id; a typed name means "the latest". So
+A link the UI makes always carries an id; <!-- req: ui, prompt, ids: a link uses the id, and changing tabs keeps the page in place --> a typed name means "the latest". So
 `@job <name>` and `cancel <name>` open the latest run of that name, and
-`@job <ref> task <name>` that run's latest task of that name. Dropdown rows
+`@job <ref> task <name>` that run's latest task of that name. <!-- req: ui, prompt, names: a typed name opens the latest job or task with that name --> Dropdown rows
 read `name (short id)` so same-named runs can be told apart. Registered jobs,
 objects and dashboards have no id: their name is their identity.
 
@@ -61,10 +58,9 @@ objects and dashboards have no id: their name is their identity.
 
 ## Home
 
-<!-- req: home -->
-The empty prompt (or `help`) shows the command reference; clicking a row runs
+The empty prompt (or `help`) shows the command reference; <!-- req: ui, prompt, home: the empty prompt shows the home page --> clicking a row runs
 it. In local mode the Account and Administration commands are greyed out and
-marked "(Distributed mode only)".
+marked "(Distributed mode only)". <!-- req: ui, prompt, home, local mode: the account commands are greyed out in local mode -->
 
 ## Jobs and registered jobs
 

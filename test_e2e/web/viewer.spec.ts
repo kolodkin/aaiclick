@@ -90,7 +90,7 @@ test("job data tab opens object", async ({ page, shot }) => {
   await page.waitForURL((url) => decoded(url).endsWith(`@job ${jobId}`), { timeout: 5_000 });
 });
 
-// req: user_guide/ui/ids-in-links-names-when-typed
+// req: ui, prompt, ids
 test("job opened by name keeps its header on a tab click", async ({ page }) => {
   // Tabs link by id; the run a name resolved to is already loaded, so the page must not blank.
   await openPage(page, `/?p=@job ${OBJECTS_JOB}`);
@@ -122,7 +122,7 @@ test("task data tab", async ({ page, shot }) => {
   await page.getByTestId("value-view").getByTestId("object-rows").waitFor({ timeout: 15_000 });
 });
 
-// req: user_guide/ui/ids-in-links-names-when-typed
+// req: ui, prompt, names
 test("typed names open the latest job and task", async ({ page }) => {
   await openPage(page, `/?p=@job ${OBJECTS_JOB} task extract`);
   await expect(page.locator("h2").first()).toContainText("extract");

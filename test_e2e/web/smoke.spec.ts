@@ -14,7 +14,7 @@ test.beforeAll(async ({ api }) => {
   outputTaskId = (await waitForTask(api, await submitJob(api, TASK_WITH_OUTPUT), "COMPLETED")).id;
 });
 
-// req: user_guide/ui/home
+// req: ui, prompt, home
 test("home loads", async ({ page, shot }) => {
   // Root URL renders the SPA shell; openPage waits for the header prompt.
   await openPage(page, "/");
@@ -29,7 +29,7 @@ test("jobs view loads", async ({ page, shot }) => {
   await shot("jobs-view");
 });
 
-// req: user_guide/ui/home
+// req: ui, prompt, home
 test("home chip returns home", async ({ page, shot }) => {
   // The "← home" chip emits the empty prompt, which must still navigate.
   await openPage(page, "/?p=@jobs");
@@ -39,7 +39,7 @@ test("home chip returns home", async ({ page, shot }) => {
   await shot("home-chip");
 });
 
-// req: user_guide/ui/prompt-drives-the-view
+// req: ui, prompt, address
 test("prompt updates url", async ({ page, shot }) => {
   await openPage(page, "/");
   await page.fill("#prompt", "@registered");
