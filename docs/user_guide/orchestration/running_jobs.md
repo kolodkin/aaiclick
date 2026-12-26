@@ -200,14 +200,13 @@ cron expression) when its next run is due. <!-- req: job, schedule, due: a job w
 
 ## Preservation modes
 
-<!-- req: preservation-modes -->
 A `Job`'s `preservation_mode` controls which tables survive cleanup after it
 completes; task execution is identical in both modes.
 
 | Mode         | What survives after job              | Use case                       |
 |--------------|--------------------------------------|--------------------------------|
-| `NONE`       | Persistent tables only (default)     | Production runs                |
-| `FULL`       | All tables until the job TTL expires | Development / debugging        |
+| `NONE`       | Persistent tables only (default)     | Production runs <!-- req: job, preservation, none: after a NONE job only its persistent tables stay --> |
+| `FULL`       | All tables until the job TTL expires | Development / debugging <!-- req: job, preservation, full: after a FULL job all its tables stay until the job expires --> |
 
 Set the default with `AAICLICK_DEFAULT_PRESERVATION_MODE` (`NONE` or `FULL`);
 override it per submission:
@@ -225,10 +224,9 @@ await run_job(
 
 The effective mode resolves by precedence:
 
-<!-- req: preservation-mode-precedence -->
 | Level | Source                                       | Wins when                            |
 |-------|----------------------------------------------|--------------------------------------|
-| 1     | Explicit `run_job(...)` argument             | The caller passes a non-`None` value |
-| 2     | Registered job's `preservation_mode`         | The registration carries a default   |
-| 3     | `AAICLICK_DEFAULT_PRESERVATION_MODE` env var | Set in environment                   |
-| 4     | `"NONE"`                                     | Hardcoded fallback                   |
+| 1     | Explicit `run_job(...)` argument             | The caller passes a non-`None` value <!-- req: job, preservation, order, argument: the mode passed to run_job wins --> |
+| 2     | Registered job's `preservation_mode`         | The registration carries a default <!-- req: job, preservation, order, registration: without an argument the registration's mode is used --> |
+| 3     | `AAICLICK_DEFAULT_PRESERVATION_MODE` env var | Set in environment <!-- req: job, preservation, order, environment: without both, AAICLICK_DEFAULT_PRESERVATION_MODE is used, in any letter case --> |
+| 4     | `"NONE"`                                     | Hardcoded fallback <!-- req: job, preservation, order, fallback: with nothing set, the mode is NONE --> |

@@ -14,9 +14,9 @@ from aaiclick.orchestration.registered_jobs import register_job
 from ...datetime_utils import utc_now
 
 
-# req: designs/orchestration/preservation-precedence
 # req: job, schedule, due
 # req: job, schedule, defaults
+# req: job, preservation, order, registration
 async def test_check_schedules_creates_job(orch_ctx):
     """A due registered job should produce a Job + Task carrying the
     registration's config (preservation mode), not the column defaults."""

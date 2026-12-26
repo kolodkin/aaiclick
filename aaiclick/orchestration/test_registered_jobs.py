@@ -263,7 +263,8 @@ async def test_run_job_with_existing_registration(orch_ctx):
 # resolve_job_config precedence chain
 
 
-# req: user_guide/orchestration/running_jobs/preservation-mode-precedence, designs/orchestration/preservation-precedence
+# req: job, preservation, order, argument
+# req: job, preservation, order, fallback
 @pytest.mark.parametrize(
     "explicit, registered, expected",
     [
@@ -281,7 +282,8 @@ def test_resolve_job_config_without_env(monkeypatch, explicit, registered, expec
     assert resolve_job_config(explicit, registered) == expected
 
 
-# req: user_guide/orchestration/running_jobs/preservation-mode-precedence, designs/orchestration/preservation-precedence
+# req: job, preservation, order, registration
+# req: job, preservation, order, environment
 @pytest.mark.parametrize(
     "env_mode, registered",
     [
@@ -321,7 +323,7 @@ async def test_register_job_persists_preservation_mode(orch_ctx):
 # run_job inherits registered-job defaults
 
 
-# req: user_guide/orchestration/running_jobs/preservation-mode-precedence, designs/orchestration/preservation-precedence
+# req: job, preservation, order, registration
 async def test_run_job_inherits_registered_preservation_mode(orch_ctx, monkeypatch):
     monkeypatch.delenv("AAICLICK_DEFAULT_PRESERVATION_MODE", raising=False)
     await register_job(
@@ -333,7 +335,7 @@ async def test_run_job_inherits_registered_preservation_mode(orch_ctx, monkeypat
     assert job.preservation_mode == PRESERVATION_FULL
 
 
-# req: user_guide/orchestration/running_jobs/preservation-mode-precedence, user_guide/orchestration/running_jobs/preservation-modes, designs/orchestration/preservation-precedence
+# req: job, preservation, order, argument
 async def test_run_job_override_beats_registered_default(orch_ctx, monkeypatch):
     monkeypatch.delenv("AAICLICK_DEFAULT_PRESERVATION_MODE", raising=False)
     await register_job(

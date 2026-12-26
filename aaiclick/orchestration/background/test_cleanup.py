@@ -124,8 +124,9 @@ async def test_clean_task_run_then_cleanup_drops_table(bg_db):
     assert "t_orphan" not in remaining, "Orphaned table was not cleaned up"
 
 
-# req: user_guide/orchestration/running_jobs/preservation-modes, user_guide/lineage/dropped-tables, designs/orchestration/background-passes
+# req: user_guide/lineage/dropped-tables, designs/orchestration/background-passes
 # req: object, cleanup, mode, full
+# req: job, preservation, full
 async def test_cleanup_full_mode_skips_drop(bg_db):
     """Tables belonging to a FULL-mode job are preserved by cleanup."""
     await insert_job(bg_db, 777, preservation_mode="FULL")
@@ -142,8 +143,9 @@ async def test_cleanup_full_mode_skips_drop(bg_db):
     mock_ch().command.assert_not_called()
 
 
-# req: user_guide/orchestration/running_jobs/preservation-modes, designs/orchestration/background-passes
+# req: designs/orchestration/background-passes
 # req: object, cleanup, mode, none
+# req: job, preservation, none
 async def test_cleanup_none_mode_drops(bg_db):
     """Tables belonging to a NONE-mode job are dropped as normal."""
     await insert_job(bg_db, 888, preservation_mode="NONE")
