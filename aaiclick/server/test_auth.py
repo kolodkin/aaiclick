@@ -86,7 +86,7 @@ async def test_enabled_bad_signature_unauthorized(orch_ctx, enabled, anon_client
     assert Problem.model_validate(res.json()).code is ProblemCode.UNAUTHORIZED
 
 
-# req: user_guide/access/token-never-outranks-owner, architecture/security/role-ceiling
+# req: user_guide/access/token-never-outranks-owner
 async def test_api_token_resolves_live_owner_state(enabled, orch_ctx):
     """An ``aaic_`` credential is looked up in the DB and carries the owner's
     current role and the token's scope."""
@@ -102,7 +102,7 @@ async def test_api_token_resolves_live_owner_state(enabled, orch_ctx):
         await auth.resolve_principal(authorization=f"Bearer {created.token}")
 
 
-# req: user_guide/access/token-never-outranks-owner, architecture/security/role-ceiling
+# req: user_guide/access/token-never-outranks-owner
 async def test_demoted_owner_cannot_regain_admin_with_an_old_token(enabled, orch_ctx, anon_client):
     """An admin token minted before a demotion must not let its owner promote themselves back."""
     user = await users.create_user(CreateUserRequest(username="demoted", password="pw", role="admin"))
@@ -122,7 +122,7 @@ async def test_unknown_api_token_unauthorized(enabled, orch_ctx):
         await auth.resolve_principal(authorization="Bearer aaic_not-a-real-token")
 
 
-# req: architecture/security/principal-resolution, architecture/security/scope-ladder
+# req: auth, role, scope, ladder
 @pytest.mark.parametrize(
     "held, required",
     [
@@ -136,7 +136,7 @@ def test_check_scope_admits_down_the_ladder(held, required):
     auth.check_scope(principal, required)
 
 
-# req: architecture/security/principal-resolution, architecture/security/scope-ladder
+# req: auth, role, scope, ladder
 @pytest.mark.parametrize(
     "held, required",
     [
@@ -150,7 +150,7 @@ def test_check_scope_forbids_up_the_ladder(held, required):
         auth.check_scope(principal, required)
 
 
-# req: architecture/security/principal-resolution
+# req: auth, role, scope
 def test_unscoped_principal_is_bounded_by_role_alone():
     """A session carries no scope; its role sets the ceiling."""
     auth.check_scope(auth.Principal(user_id=1, role="admin", kind="session"), "admin")
@@ -159,7 +159,7 @@ def test_unscoped_principal_is_bounded_by_role_alone():
 # --- principal_to_scope --------------------------------------------------
 
 
-# req: architecture/security/principal-resolution
+# req: auth, role, scope
 @pytest.mark.parametrize(
     ("principal", "expected"),
     [

@@ -88,7 +88,6 @@ change, not a constraint migration. `audit_log` lives in `aaiclick/audit/` — s
 
 **Implementation**: `aaiclick/server/auth.py`
 
-<!-- req: principal-resolution -->
 `require_principal` reads the credential with `HTTPBearer(auto_error=False)` —
 registering the `/docs` **Authorize** box, while a missing credential still
 yields the `Problem` envelope rather than FastAPI's bare `HTTPException` — and
@@ -122,14 +121,12 @@ administers — jobs, objects, tasks, users, workers, audit. A test in
 
 What each role may do: [Access — Roles](../user_guide/access.md#roles).
 
-<!-- req: role-ceiling -->
 Authority is a property of the user: one `users.role` column, bridged to a
 scope level by `ROLE_SCOPES` (`viewer` → `read`, `member` → `write`, `admin` →
-`admin`). Every principal — session or token — is checked against that level;
+`admin`). <!-- req: auth, role, scope: each role stands for one scope --> Every principal — session or token — is checked against that level;
 a token's level is the lower of its own scope and its owner's current role.
 
-<!-- req: scope-ladder -->
-The levels are ordered; each admits itself and everything below, and each
+The levels are ordered; each admits itself and everything below, <!-- req: auth, role, scope, ladder: a scope admits itself and the scopes below it --> and each
 mirrors one REST guard:
 
 | Level   | Admits, plus everything below                                                                                      | REST guard                |

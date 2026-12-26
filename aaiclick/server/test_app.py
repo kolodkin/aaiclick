@@ -52,7 +52,6 @@ def test_all_resource_routes_are_prefixed():
         assert r.path.startswith(API_PREFIX), f"route {r.path!r} is not under {API_PREFIX}"
 
 
-# req: designs/api_server/route-guards
 # req: api, rest, guarded
 def test_every_mutating_route_names_its_scope_guard():
     """``require_principal`` only authenticates; the guard a route declares is

@@ -32,14 +32,13 @@ everything but sign-in itself.
 
 # Roles
 
-<!-- req: roles -->
 | Role     | May                                                                       |
 |----------|---------------------------------------------------------------------------|
-| `viewer` | Every read: jobs, tasks, logs, objects, dashboards                        |
-| `member` | Reads, plus saving and deleting dashboards                                |
-| `admin`  | Everything: run, cancel and register jobs, objects, users, workers, audit |
+| `viewer` | Every read: jobs, tasks, logs, objects, dashboards <!-- req: auth, role, viewer: a viewer can read everything and change nothing --> |
+| `member` | Reads, plus saving and deleting dashboards <!-- req: auth, role, member: a member can also save and delete dashboards --> |
+| `admin`  | Everything: run, cancel and register jobs, objects, users, workers, audit <!-- req: auth, role, admin: an admin can do everything --> |
 
-A user created without a role is a `viewer`. Every role may submit to the
+A user created without a role is a `viewer`. <!-- req: auth, role, default: a user created without a role is a viewer --> Every role may submit to the
 [sandbox](sandbox.md) from a signed-in session.
 
 # API tokens

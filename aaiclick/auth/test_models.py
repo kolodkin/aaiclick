@@ -29,7 +29,7 @@ async def test_user_round_trips(orch_ctx):
         assert row.disabled is False
 
 
-# req: user_guide/access/roles, architecture/security/role-ceiling
+# req: auth, role, default
 async def test_user_role_defaults_to_viewer(orch_ctx):
     """Least privilege: a user created without an explicit role only reads."""
     uid = get_snowflake_id()
@@ -55,7 +55,7 @@ async def test_refresh_token_round_trips(orch_ctx):
         assert row.token_hash == "h"
 
 
-# req: architecture/security/scope-ladder
+# req: auth, role, scope, ladder
 @pytest.mark.parametrize(
     "held, required, expected",
     [

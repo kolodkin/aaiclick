@@ -68,7 +68,6 @@ Username/password users with one role each (`viewer` / `member` / `admin`), auth
 
 - **Gating** is mode-derived, not a flag: open in local mode (synthetic admin + startup `WARNING`), enforced in distributed mode (requires `AAICLICK_JWT_SECRET`, else the server refuses to start).
 - **Login**: `POST /api/v0/auth/login` `{username, password[, totp_code]}` → access + refresh tokens; `POST /auth/refresh` rotates, `POST /auth/logout` revokes, `GET /auth/me` returns the principal. MFA and password reset are optional, configuration-driven extensions.
-<!-- req: route-guards -->
 - **Enforcement**: `HTTPBearer` extracts the credential (access JWT or `aaic_` API token); `require_principal` guards every `/api/v0/*` router, then `require_scope(...)` gates on the level a route needs (`require_write` for a member's own mutations, `require_admin` for everything else — jobs, objects, users, audit, worker control). Authorization always compares scopes: a session resolves one through its role, a token carries its own.
 - **MCP**: the `/mcp` mount requires any principal via ASGI middleware (`Depends` does not propagate into mounted sub-apps); each tool is gated by its `read` / `write` / `admin` tag (`aaiclick/server/mcp_rbac.py`).
 - **Audit**: `aaiclick/server/audit.py` records requests to `audit_log` per `AAICLICK_AUDIT_LOG`.
