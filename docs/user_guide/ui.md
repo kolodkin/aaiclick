@@ -134,8 +134,7 @@ opens one. See [Sandbox](sandbox.md).
 
 ## Account and administration
 
-<!-- req: role-gated-controls -->
 In distributed mode the header shows the signed-in user (opens `@account`)
 and a sign-out control. Admin-only actions (run, cancel, register, enable / disable) are shown to
-viewers and members **disabled with a tooltip**, not hidden. Account
+viewers and members **disabled with a tooltip**, not hidden. <!-- req: ui, access, admin actions: actions that need an admin are disabled for others --> Account
 and admin views: [Access](access.md#account-pages).

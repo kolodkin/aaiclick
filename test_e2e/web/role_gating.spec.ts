@@ -48,7 +48,7 @@ async function openRegistered(page: Page, role: string): Promise<void> {
 
 const MUTATING = ["+ Register new job", "Run", "Run…"];
 
-// req: user_guide/ui/role-gated-controls
+// req: ui, access, admin actions
 test("viewer sees mutating controls disabled", async ({ page, shot }) => {
   await openRegistered(page, "viewer");
   await shot("registered-viewer");
@@ -61,7 +61,7 @@ test("viewer sees mutating controls disabled", async ({ page, shot }) => {
   await expect(page.locator("button.toggle").first()).toBeDisabled();
 });
 
-// req: user_guide/ui/role-gated-controls
+// req: ui, access, admin actions
 test("admin sees mutating controls enabled", async ({ page, shot }) => {
   // The gate must not leak onto admins — this is what would catch an inverted
   // condition that disables the controls for everyone.
