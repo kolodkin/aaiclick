@@ -94,9 +94,8 @@ until the link is used. <!-- req: auth, invite, unused: an invited user cannot s
 
 # Admin bootstrap
 
-<!-- req: admin-bootstrap -->
 The first admin comes from `AAICLICK_ADMIN_PASSWORD` (created on startup while
-there are no users) or from the CLI, which runs with admin rights on a host
+there are no users) <!-- req: auth, admin, first: the first admin is created at startup only while there are no users --> or from the CLI, <!-- req: auth, admin, cli: users can be managed from the CLI --> which runs with admin rights on a host
 with database access:
 
 ```bash

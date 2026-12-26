@@ -194,7 +194,7 @@ def test_main_dispatches_run_job_to_handler():
     assert dispatched_args.git_sha == "b" * 40
 
 
-# req: user_guide/access/admin-bootstrap
+# req: auth, admin, cli
 def test_user_role_parsers():
     parser = build_parser()
     args = parser.parse_args(["user", "create", "u", "--role", "admin"])
@@ -449,7 +449,7 @@ def test_token_parser_flags():
     assert args.token_command == "revoke" and args.token_id == 42
 
 
-# req: user_guide/access/admin-bootstrap
+# req: auth, admin, cli
 def test_user_parser_new_commands():
     parser = build_parser()
     args = parser.parse_args(["user", "create", "sso_only", "--email", "s@example.com"])
