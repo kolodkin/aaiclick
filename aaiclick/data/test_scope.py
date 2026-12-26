@@ -14,7 +14,8 @@ from aaiclick.data.scope import (
 )
 
 
-# req: user_guide/object_context/scope-prefixes, architecture/data_model/table-name-prefixes
+# req: object, scope, from name
+# req: object, scope, table name, temp
 @pytest.mark.parametrize(
     "table, expected",
     [
@@ -64,7 +65,9 @@ def test_temp_named_regex():
     assert not TEMP_NAMED_RE.match("t_1foo_42")
 
 
-# req: user_guide/object_context/scope-prefixes, architecture/data_model/table-name-prefixes
+# req: object, scope, table name, global
+# req: object, scope, table name, job
+# req: object, scope, table name, temp named
 @pytest.mark.parametrize(
     "scope, ids, expected",
     [

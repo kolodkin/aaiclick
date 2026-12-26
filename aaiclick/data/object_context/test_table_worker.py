@@ -81,7 +81,7 @@ async def test_worker_survives_failed_drop():
     await worker.stop()
 
 
-# req: user_guide/object_context/persistent-tables-outlive-refcount, architecture/data_model/table-name-prefixes
+# req: object, scope, kept, refcount
 async def test_worker_never_drops_persistent_tables(ctx):
     """``p_*`` and ``j_<id>_*`` tables survive both refcount zero and shutdown."""
     ch = get_ch_client()

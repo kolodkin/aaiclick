@@ -44,23 +44,20 @@ Results of operators and `concat()` do too. <!-- req: object, context, stale, re
 
 Every Object belongs to one of four scopes, identified by the table-name prefix:
 
-<!-- req: scope-prefixes -->
 | Scope        | Prefix                  | Lifetime                                          | Created by                                                  |
 |--------------|-------------------------|---------------------------------------------------|-------------------------------------------------------------|
-| `temp`       | `t_<id>`                | Dropped at `object_context()` / `task_scope` exit | Unnamed objects                                             |
-| `temp_named` | `t_<name>_<id>`         | Dropped at `object_context()` / `task_scope` exit | `create_object_from_value(..., name="x")` (default)         |
-| `job`        | `j_<job_id>_<name>`     | Dropped when the owning job's TTL expires         | `create_object_from_value(..., name="x", scope="job")`      |
-| `global`     | `p_<name>`              | Forever; only `delete_persistent_object()` drops  | `create_object_from_value(..., name="x", scope="global")`   |
+| `temp`       | `t_<id>`                | Dropped at `object_context()` / `task_scope` exit | Unnamed objects <!-- req: object, scope, table name, temp: a temp table is named t_<id> --> |
+| `temp_named` | `t_<name>_<id>`         | Dropped at `object_context()` / `task_scope` exit | `create_object_from_value(..., name="x")` (default) <!-- req: object, scope, table name, temp named: a temp_named table is named t_<name>_<id> --> |
+| `job`        | `j_<job_id>_<name>`     | Dropped when the owning job's TTL expires         | `create_object_from_value(..., name="x", scope="job")` <!-- req: object, scope, table name, job: a job table is named j_<job_id>_<name> --> |
+| `global`     | `p_<name>`              | Forever; only `delete_persistent_object()` drops  | `create_object_from_value(..., name="x", scope="global")` <!-- req: object, scope, table name, global: a global table is named p_<name> --> |
 
-<!-- req: name-defaults-to-temp-named -->
 With `name` and no `scope=`, the scope is `"temp_named"` everywhere: the table
-dies with the context, but `name` shows in `system.tables` for debugging. Two
-callers passing `name="staging"` get two distinct tables — the snowflake
-disambiguates.
+dies with the context, but `name` shows in `system.tables` for debugging. <!-- req: object, scope, default: an Object with a name and no scope is temp_named -->
+Two callers passing `name="staging"` get two distinct tables — the snowflake
+disambiguates. <!-- req: object, scope, same name: two temp_named Objects of one name get two tables -->
 
-<!-- req: persistent-scopes-need-orch -->
 Persistent scopes (`"job"`, `"global"`) require an active `orch_context()`:
-orchestration owns their lifetime.
+orchestration owns their lifetime. Without one, creating the Object raises `RuntimeError`. <!-- req: object, scope, needs orchestration: a job or global Object outside orch_context() raises RuntimeError -->
 
 ```python
 # Bare object_context — name= produces a temp_named table.
@@ -86,11 +83,9 @@ async with task_scope(task_id=1, job_id=42, run_id=100):
     assert shared.table == "p_cross_job_catalog"
 ```
 
-<!-- req: persistent-tables-outlive-refcount -->
-`p_*` tables are **exempt** from job-TTL cleanup, even for expired jobs.
-`j_<id>_*` tables drop only when the job expires
-([`AAICLICK_JOB_TTL_DAYS`](environment.md#jobs-and-tasks)), not
-by per-task refcount cleanup.
+- `p_*` tables are **exempt** from job-TTL cleanup, even for expired jobs. <!-- req: object, scope, kept, global -->
+- `j_<id>_*` tables drop when the job expires ([`AAICLICK_JOB_TTL_DAYS`](environment.md#jobs-and-tasks)). <!-- req: object, scope, kept, job expiry -->
+- Neither is dropped when no Object refers to it any more. <!-- req: object, scope, kept, refcount -->
 
 # Table Schema and Structure
 

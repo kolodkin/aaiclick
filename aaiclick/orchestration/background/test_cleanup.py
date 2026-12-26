@@ -251,7 +251,7 @@ async def test_drop_tables_gives_up_after_consecutive_failures(bg_db):
     assert await _table_names(bg_db, "table_context_refs") == {f"t_{i}" for i in range(5)}
 
 
-# req: user_guide/object_context/persistent-tables-outlive-refcount, architecture/data_model/table-name-prefixes
+# req: object, scope, kept, refcount
 async def test_cleanup_skips_persistent_and_job_scoped_tables(bg_db):
     """``p_*`` and ``j_<id>_*`` tables are exempt from refcount-based cleanup."""
     await insert_context_ref(bg_db, "p_user_catalog", 100)
@@ -268,7 +268,8 @@ async def test_cleanup_skips_persistent_and_job_scoped_tables(bg_db):
     assert "t_scratch" not in remaining, "Temp table was not cleaned up"
 
 
-# req: user_guide/object_context/persistent-tables-outlive-refcount, architecture/data_model/table-name-prefixes
+# req: object, scope, kept, global
+# req: object, scope, kept, job expiry
 async def test_delete_job_data_exempts_persistent_tables(orch_ctx, bg_db):
     """``_delete_job_data`` drops ``t_*`` and ``j_*`` but never ``p_*``."""
     job_id = 555
