@@ -174,7 +174,7 @@ async def test_explode_example(ctx):
     assert await check_example(explode) == []
 
 
-# req: user_guide/ingest/nested-flattening
+# req: object, nested, round trip
 async def test_nested_arrays_example(ctx):
     assert await check_example(nested_arrays) == []
 

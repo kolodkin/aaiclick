@@ -655,6 +655,7 @@ async def test_json_single_dotted_column_renames_to_value(ctx, json_server):
     assert sorted(data) == ["CVE-1", "CVE-2"]
 
 
+# req: object, create, url, json, empty segment
 async def test_json_empty_path_segment_raises(ctx, json_server):
     """Empty segments in json_path or json_columns keys are rejected."""
     with pytest.raises(ValueError, match="empty path segment"):
@@ -678,6 +679,7 @@ async def test_json_empty_path_segment_raises(ctx, json_server):
 # =============================================================================
 
 
+# req: object, create, url, compressed
 @pytest.mark.parametrize("filename", ["sample.csv.gz", "sample.csv.xz"])
 async def test_url_compressed_input(ctx, fileserver, filename):
     """ClickHouse decompresses input by the URL's trailing codec suffix.

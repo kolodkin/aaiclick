@@ -134,21 +134,19 @@ where ClickHouse may fail to infer numeric types from zero rows.
 
 # Nested Data Flattening
 
-<!-- req: nested-flattening -->
 Nested dicts and lists-of-dicts flatten to standalone columns — better
 compression, skipping indexes, and `LowCardinality` than ClickHouse
 `Map`/`Tuple`/`JSON`. pyarrow infers the schema from all records in C++
-(no sampling, no per-item Python work); `data()` reconstructs the nesting
-by name-parsing the column names.
+(no sampling, no per-item Python work). `data()` returns the nesting it was given. <!-- req: object, nested, round trip: nested dicts and lists read back as they were given -->
 
 | Notation | Input shape                | Cardinality | Type effect                |
 |----------|----------------------------|-------------|----------------------------|
-| `.`      | dict value (nested object) | 1:1         | none — extends name only   |
-| `.*.`    | list-of-dicts value        | 1:N         | adds one `Array()` wrapper |
+| `.`      | dict value (nested object) | 1:1         | none — extends name only <!-- req: object, nested, dict column: a nested dict becomes dot-named columns with no extra Array --> |
+| `.*.`    | list-of-dicts value        | 1:N         | adds one `Array()` wrapper <!-- req: object, nested, list column: a list of dicts becomes .*. columns with one Array wrapper --> |
 
-<!-- req: star-stacking -->
 Stars stack: each extra list level around a dict adds another `*` segment
-and another `Array()` wrapper.
+and another `Array()` wrapper. <!-- req: object, nested, stars, schema: each extra list level around a dict adds one * and one Array wrapper -->
+Every depth reads back as it was given. <!-- req: object, nested, stars, round trip -->
 
 ```python
 obj = await create_object_from_value({"x": {"y": {"z": 1}}})
@@ -162,13 +160,22 @@ obj = await create_object_from_value({"a": [[{"x": 1}], [{"x": 2}]]})
 # → column a.*.*.x (Array(Array(Int64)))
 ```
 
-<!-- req: nested-ingest-strictness -->
-Ingest raises `ValueError` for anything that cannot round-trip: mismatched
-keys across records or items, non-dict items in a list of dicts, type
-conflicts, dotted keys, and empty dicts. Columns marked `FieldSpec(nullable=True)` are
-exempt at the leaf level — missing or `None` values ingest as NULL and
-read back as `None`; a `None` dict or list item still raises. All-`None`
-values infer as `Nullable(String)` and round-trip as `None`. Name-parsing applies to any
-dict-shaped read — explicit `Schema` columns, imports, and Views with
-dotted column names reconstruct the same way; a plain column colliding
-with a dotted prefix (`x` next to `x.y`) raises rather than dropping data.
+Ingest raises `ValueError` for anything that cannot round-trip:
+
+- keys that differ between records or items <!-- req: object, nested, strict, keys: records or items with different keys raise ValueError -->
+- a non-dict item in a list of dicts <!-- req: object, nested, strict, items: a non-dict item in a list of dicts raises ValueError -->
+- values of conflicting types across records <!-- req: object, nested, strict, types: conflicting types across records raise ValueError -->
+- a key that contains a dot <!-- req: object, nested, strict, dotted key: a key that contains a dot raises ValueError -->
+- an empty dict <!-- req: object, nested, strict, empty dict: an empty dict raises ValueError -->
+
+`None` values have their own rules:
+
+- In a column marked `FieldSpec(nullable=True)` a missing or `None` leaf reads back as `None`. <!-- req: object, nested, none, nullable leaf -->
+- A `None` in an unmarked column, or in place of a dict or list item, raises. <!-- req: object, nested, none, rejected -->
+- A value that is always `None` infers as `Nullable(String)` and reads back as `None`. <!-- req: object, nested, none, all none -->
+
+Name-parsing applies to any dict-shaped read:
+
+- An explicit `Schema` column with a dotted name re-nests. <!-- req: object, nested, by name, schema -->
+- A dotted column of a View re-nests. <!-- req: object, nested, by name, view -->
+- A plain column colliding with a dotted prefix (`x` next to `x.y`) raises rather than dropping data. <!-- req: object, nested, by name, collision -->
