@@ -13,8 +13,7 @@ async with object_context():
 # obj is now stale — using it raises RuntimeError
 ```
 
-<!-- req: object-context-decorator -->
-As a decorator it wraps a whole async function (the parentheses are required —
+As a decorator it wraps a whole async function <!-- req: object, context, decorator: @object_context() opens a context for each call of an async function --> (the parentheses are required —
 `object_context` is a factory):
 
 ```python
@@ -32,12 +31,13 @@ both. URLs and setup: [Deployment — Deployment Modes](deployment.md#deployment
 
 # Object Lifecycle and Staleness
 
-<!-- req: stale-on-context-exit -->
-Objects become **stale** when the context exits; every async method checks first.
+Objects become **stale** when the context exits. <!-- req: object, context, stale, exit -->
+Results of operators and `concat()` do too. <!-- req: object, context, stale, results -->
 
 !!! warning "Create and consume Objects within the same `object_context()` block"
-    <!-- req: stale-object-raises -->
-    Using a stale Object raises `RuntimeError`. Persistent objects
+    Reading a stale Object raises `RuntimeError`. <!-- req: object, context, stale, read -->
+    An operator, <!-- req: object, context, stale, operator: an operator on a stale Object raises RuntimeError --> an aggregation, <!-- req: object, context, stale, aggregation: an aggregation of a stale Object raises RuntimeError -->
+    `copy()`, `concat()` and `insert()` <!-- req: object, context, stale, table methods: copy(), concat() and insert() on a stale Object raise RuntimeError --> raise too. Persistent objects
     survive — see [Persistent Objects](persistent_objects.md).
 
 # Scopes: temp, temp_named, job, global

@@ -83,7 +83,7 @@ async def test_context_object_stale_flag(ctx):
 # Stale-object guards
 
 
-# req: user_guide/object_context/stale-object-raises
+# req: object, context, stale, read
 async def test_stale_object_prevents_data_access(ctx):
     """Test that stale objects prevent database access."""
     obj = await create_object_from_value([1, 2, 3])
@@ -96,7 +96,7 @@ async def test_stale_object_prevents_data_access(ctx):
         await obj.data()
 
 
-# req: user_guide/object_context/stale-object-raises
+# req: object, context, stale, operator
 async def test_stale_object_prevents_operators(ctx):
     """Test that stale objects prevent operator usage."""
     obj1 = await create_object_from_value([1, 2, 3])
@@ -110,7 +110,7 @@ async def test_stale_object_prevents_operators(ctx):
         await (obj1 + obj2)
 
 
-# req: user_guide/object_context/stale-object-raises
+# req: object, context, stale, aggregation
 async def test_stale_object_prevents_aggregates(ctx):
     """Test that stale objects prevent aggregate methods."""
     obj = await create_object_from_value([1, 2, 3, 4, 5])
@@ -135,7 +135,7 @@ async def test_stale_object_prevents_aggregates(ctx):
         await obj.std()
 
 
-# req: user_guide/object_context/stale-object-raises
+# req: object, context, stale, table methods
 @pytest.mark.parametrize(
     "method, args",
     [

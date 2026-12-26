@@ -9,9 +9,8 @@ Internals behind the [ObjectContext guide](../user_guide/object_context.md).
 
 # Managed Resources
 
-<!-- req: managed-resources -->
 `object_context()` sets four per-resource ContextVars for the duration of the
-block and resets each by token on exit, so nested calls are safe. Each
+block and resets each by token on exit, so nested calls are safe. <!-- req: object, context, nested: a nested object_context() has its own resources and restores the outer ones on exit --> Each
 resource lives in its own module, so it can be read without importing
 `object_context`:
 

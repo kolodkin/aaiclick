@@ -16,8 +16,7 @@ both; these are the differences.
 | `QueryStats`                    | `read_rows`, `read_bytes`, `elapsed_s` only     | also result and written counts               |
 | Change signal for live views    | in-process bus                                  | PostgreSQL `LISTEN` / `NOTIFY`               |
 
-<!-- req: one-chdb-session-per-process -->
 chdb holds one embedded engine per process. A nested context reuses the
-outer client rather than opening a second session, and a session cannot be
+outer client rather than opening a second session, <!-- req: object, context, one session: a nested orchestration context reuses the outer ClickHouse client --> and a session cannot be
 reopened in the same process after cleanup — see
 `docs/contributor/testing.md` — "chdb Session Constraint".
