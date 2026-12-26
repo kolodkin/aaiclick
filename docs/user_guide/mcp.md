@@ -7,10 +7,9 @@ dashboards and traces lineage with the same operations as the CLI and REST.
 
 # Connect an agent
 
-<!-- req: local-mode-no-credential -->
 With the server running ([Getting Started](../getting_started.md#3-start-the-server)
 or [Deployment](deployment.md)), register its `/mcp` URL with the agent.
-Local mode needs no credential:
+Local mode needs no credential: <!-- req: mcp, connect, local: a local server gives an agent every tool without a credential -->
 
 === "Claude Code"
 
@@ -26,8 +25,7 @@ Local mode needs no credential:
     url = "http://127.0.0.1:5255/mcp"
     ```
 
-<!-- req: distributed-bearer-token -->
-In distributed mode the server requires a bearer token: mint an
+In distributed mode the server requires a bearer token: <!-- req: mcp, connect, token: a distributed server answers an agent without a token with 401 --> mint an
 [API token](access.md#api-tokens) with the scope the agent's tools need and
 pass it as a header (`claude mcp add … --header "Authorization: Bearer aaic_…"`,
 or `http_headers` in the Codex entry).

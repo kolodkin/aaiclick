@@ -142,9 +142,8 @@ A mint above `ROLE_SCOPES[caller's role]` answers `422` naming the caller's own 
 
 **Implementation**: `aaiclick/server/mcp_rbac.py`
 
-<!-- req: mcp-tokens-only -->
-With auth enabled, `/mcp` takes **API tokens only** — a session JWT there is
-`401`. The surface is for unattended clients, an API token is their credential,
+With auth enabled, `/mcp` takes **API tokens only** <!-- req: mcp, connect, token, api token: an agent connects with an API token --> — a session JWT there is
+`401`. <!-- req: mcp, connect, token, no session: a web session does not work on /mcp --> The surface is for unattended clients, an API token is their credential,
 and the restriction gives every MCP principal a real level to gate on. Each
 tool's tag *is* the level it needs on [the scope ladder](../architecture/security.md#roles), and
 `tools/list` only shows what the caller may call.
@@ -160,7 +159,6 @@ tool's tag *is* the level it needs on [the scope ladder](../architecture/securit
 A tool's required level is its highest tag, so a mistagged tool fails closed
 rather than open.
 
-<!-- req: mcp-mount-middleware -->
 FastAPI's `Depends` does not reach mounted sub-apps, so the mount is wrapped in
 an ASGI middleware that checks the credential is an API token, resolves the
 principal, rejects anonymous calls with a `401` `Problem`, and stores the
@@ -168,7 +166,6 @@ principal on the ASGI scope. A FastMCP middleware then runs on every
 `tools/call` and `tools/list`, reads the principal from the current HTTP
 request and applies the table above. Denials surface as tool errors.
 
-<!-- req: mcp-local-open -->
 In local mode and for in-process clients (`fastmcp.Client(mcp)`, no HTTP
 request) the synthetic admin applies and every tool is open.
 

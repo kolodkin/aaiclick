@@ -190,7 +190,7 @@ def test_check_scope_forbids_too_little():
 # --- PrincipalAuthMiddleware ---------------------------------------------
 
 
-# req: designs/auth/mcp-tokens-only, designs/auth/mcp-mount-middleware
+# req: mcp, connect, token, api token
 async def test_mcp_mount_admits_an_api_token_and_stores_it(orch_ctx, enabled):
     """The mount only needs a principal (per-tool RBAC is in mcp_rbac.py); a read token sees no write tools."""
     headers = await api_token_headers(SCOPE_READ, role=ROLE_VIEWER)
@@ -201,7 +201,7 @@ async def test_mcp_mount_admits_an_api_token_and_stores_it(orch_ctx, enabled):
     assert "list_jobs" in names and "run_job" not in names
 
 
-# req: designs/auth/mcp-tokens-only
+# req: mcp, connect, token, no session
 async def test_mcp_mount_refuses_a_session_jwt(enabled):
     """MCP is the machine door; a session JWT belongs on REST."""
     async with mcp_http() as client:
@@ -210,7 +210,7 @@ async def test_mcp_mount_refuses_a_session_jwt(enabled):
     assert res.status_code == 401
 
 
-# req: designs/auth/mcp-local-open
+# req: mcp, connect, local
 async def test_mcp_middleware_open_in_local_mode(monkeypatch):
     monkeypatch.setattr("aaiclick.auth.config.is_local", lambda: True)
 
