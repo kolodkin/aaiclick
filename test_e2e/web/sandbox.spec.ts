@@ -21,7 +21,7 @@ test("sandbox command shown when enabled", async ({ page }) => {
   await page.locator(".cmd code", { hasText: "@sandbox" }).waitFor();
 });
 
-// req: user_guide/sandbox/any-user-submits, user_guide/sandbox/submission-lifecycle
+// req: sandbox, submit, pending
 test("submit shows row with sha", async ({ page, api, shot }) => {
   const name = uniq("hello");
   await openPage(page, "/?p=%40sandbox");

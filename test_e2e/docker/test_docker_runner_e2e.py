@@ -155,7 +155,7 @@ async def test_docker_runner_cache(orch_ctx, docker_e2e_user_repo):
     await run_cache_flow("docker_e2e_cache", docker_e2e_user_repo)
 
 
-# req: user_guide/sandbox/submission-lifecycle
+# req: sandbox, submit, jobs
 @pytest.mark.docker_e2e
 async def test_docker_runner_sandbox_submission(orch_ctx, sandbox_remote, tmp_path):
     """A sandbox submission is committed into an empty remote and every ``@job``

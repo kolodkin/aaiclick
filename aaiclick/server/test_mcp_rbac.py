@@ -78,8 +78,8 @@ async def test_every_tool_has_exactly_one_rbac_tag():
 # --- through the HTTP mount ---------------------------------------------
 
 
-# req: user_guide/sandbox/non-admin-sandbox-only
 # req: mcp, tools, scope, list
+# req: sandbox, submit, only for non-admins
 async def test_tools_list_is_filtered_by_role(orch_ctx, enabled):
     member = await api_token_headers(SCOPE_WRITE, role=ROLE_MEMBER)
     admin = await api_token_headers(SCOPE_ADMIN)
