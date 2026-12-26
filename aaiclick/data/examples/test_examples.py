@@ -183,7 +183,7 @@ async def test_nullable_example(ctx):
     assert await check_example(nullable) == []
 
 
-# req: user_guide/object/join/join-types
+# req: object, join, how, inner
 async def test_basic_join_example(ctx):
     assert await check_example(basic_join) == []
 
