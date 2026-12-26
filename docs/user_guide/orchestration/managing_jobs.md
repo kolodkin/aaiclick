@@ -36,10 +36,13 @@ Managing Jobs
 
 ## Cancel a job
 
-<!-- req: cancel-job -->
-Atomically cancels the job and all its non-terminal tasks. Workers detect
-cancellation by polling task status; a CPU-bound task won't interrupt until it
+Cancels the job and all its non-terminal tasks in one step. <!-- req: job, cancel, all tasks: cancelling a job cancels all its unfinished tasks -->
+Workers detect cancellation by polling task status; a CPU-bound task won't interrupt until it
 yields.
+
+- Finished tasks keep their status and result. <!-- req: job, cancel, finished tasks -->
+- A job that has already ended cannot be cancelled. <!-- req: job, cancel, ended job -->
+- An unknown job id is an error. <!-- req: job, cancel, unknown job -->
 
 === "Python"
 
@@ -64,10 +67,11 @@ yields.
 
 ## Re-run tasks (clear)
 
-<!-- req: clear-task -->
-`clear_task` resets a task and all its transitive downstream tasks to PENDING
-for re-run (Airflow-style "clear task"); upstream tasks and their results are
-untouched, and a finished job is reactivated.
+`clear_task` runs a task again (Airflow-style "clear task"):
+
+- The task and all its transitive downstream tasks go back to PENDING. <!-- req: task, clear, downstream -->
+- Upstream tasks and their results are untouched. <!-- req: task, clear, upstream kept -->
+- A finished job is reactivated. <!-- req: task, clear, job reactivated -->
 
 === "Python"
 

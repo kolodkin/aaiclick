@@ -166,7 +166,7 @@ async def _task_row(job_id: int) -> Task:
         return (await session.execute(select(Task).where(Task.job_id == job_id))).scalar_one()
 
 
-# req: designs/orchestration/cancel-detection
+# req: job, cancel, running task
 async def test_local_worker_cancelled_mid_run(orch_ctx):
     """Cancelling a running task kills the run; the worker reports it back by
     releasing its ownership and stamping the run, and only then does the

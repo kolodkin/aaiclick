@@ -134,7 +134,7 @@ async def test_job_stats_not_found_raises(orch_ctx):
         await jobs.job_stats(0)
 
 
-# req: user_guide/orchestration/managing_jobs/cancel-job
+# req: job, cancel, all tasks
 async def test_cancel_job_transitions_to_cancelled(orch_ctx):
     created = await create_job("to_cancel", _SAMPLE_TASK)
 
@@ -144,7 +144,7 @@ async def test_cancel_job_transitions_to_cancelled(orch_ctx):
     assert view.completed_at is not None
 
 
-# req: user_guide/orchestration/managing_jobs/cancel-job
+# req: job, cancel, ended job
 async def test_cancel_job_terminal_raises_conflict(orch_ctx):
     created = await create_job("double_cancel", _SAMPLE_TASK)
 

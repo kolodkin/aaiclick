@@ -203,14 +203,12 @@ create the scope folders.
 
 Queries live in `jobs/`; cancel and clear in `execution/claiming.py`.
 
-<!-- req: cancel-and-clear -->
 What cancel and clear do: [Managing Jobs](../user_guide/orchestration/managing_jobs.md).
 Cancel updates the job and every non-terminal task in one transaction; clear
 bumps each reset task's `run_epoch`, so an in-flight worker's late writes are
-rejected.
+rejected. <!-- req: task, clear, late writes: after a clear, the old run can no longer write the task's status -->
 
-<!-- req: cancel-detection -->
-Workers detect cancellation by polling task status. **Known limitation**: CPU-bound tasks don't interrupt until they yield.
+Workers detect cancellation by polling task status and kill the running task. <!-- req: job, cancel, running task: a worker kills the running task of a cancelled job --> **Known limitation**: CPU-bound tasks don't interrupt until they yield.
 
 # Registered Jobs
 
