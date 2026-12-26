@@ -7,14 +7,13 @@ Wire contracts between the CLI, internal API, REST, MCP and task processes.
 
 ## Shared (`aaiclick/view_models.py`)
 
-<!-- req: view-models -->
 | Model                     | Purpose                                                                                             |
 |---------------------------|-----------------------------------------------------------------------------------------------------|
-| `Page[T]`                 | Generic paged list: `items`, `total`, `next_cursor`                                                 |
-| `Problem`                 | Error shape: `title`, `status`, `detail`, `code`                                                    |
+| `Page[T]`                 | Generic paged list: `items`, `total`, `next_cursor` <!-- req: api, rest, page: a list answers with one page of items and the total --> |
+| `Problem`                 | Error shape: `title`, `status`, `detail`, `code` <!-- req: api, rest, problem: the OpenAPI document names the error shape of each route --> |
 | `RefId`                   | `int \| str` — numeric id or human-readable name                                                    |
 | `SnowflakeId`             | `int` serialized as a JSON **string** (`when_used="json"`)                                          |
-| `PageLimit`, `PageOffset` | Bounds on every `*Filter`: `1 ≤ limit ≤ MAX_PAGE_LIMIT` (1000), `offset ≥ 0`; out of range is `422` |
+| `PageLimit`, `PageOffset` | Bounds on every `*Filter`: `1 ≤ limit ≤ MAX_PAGE_LIMIT` (1000), `offset ≥ 0`; out of range is `422` <!-- req: api, rest, page, bounds: a list limit must be 1 to 1000 and an offset not negative --> |
 | `UtcDateTime`             | Request datetimes (`since`, `expires_at`, …) normalized to naive UTC                                |
 
 Inputs are `*Request` models (`RunJobRequest`, `RegisterJobRequest`, …) and one `*Filter` per list endpoint. Viewer models (`ObjectQueryRequest`, `DashboardIn`, `RunQueriesRequest` and their results) live in `aaiclick/viewer/view_models.py`; see `docs/designs/viewer.md`.
@@ -36,7 +35,7 @@ This keeps list payloads compact without a model family per surface.
 
 **Implementation**: `aaiclick/api_model.py`
 
-Every model in the OpenAPI schema extends `ApiModel`, not `BaseModel`. It sets `json_schema_serialization_defaults_required=True`, so a field with a default reads as optional going in and required coming out.
+Every model in the OpenAPI schema extends `ApiModel`, not `BaseModel`. It sets `json_schema_serialization_defaults_required=True`, so a field with a default reads as optional going in and required coming out. <!-- req: api, rest, required fields: a field that the server always sends is marked required in the OpenAPI document -->
 
 Pydantic builds two JSON schemas per model, and FastAPI picks one per role:
 
@@ -58,7 +57,6 @@ The option affects schema generation only — validation and `model_dump()` beha
 
 # Internal API Contract
 
-<!-- req: internal-api-contract -->
 Every function in `aaiclick/internal_api/` has one shape:
 
 ```python
@@ -111,8 +109,7 @@ async def list_jobs(filter: JobListFilter = JobListFilter()) -> Page[JobView]: .
 
 **Implementation**: `aaiclick/server/app.py`
 
-<!-- req: rest-surface -->
-All resource routes mount under one versioned prefix, `API_PREFIX = f"/api/{API_VERSION}"` (`API_VERSION = "v0"` in `aaiclick/view_models.py`), built once in `app.py` and passed to every `include_router(..., prefix=API_PREFIX)`. Routers declare paths **relative** to it (`/jobs`, `/execution-workers`, …), so the version lives in one place and bumping to `/api/v1` is a one-line edit.
+All resource routes mount under one versioned prefix, `API_PREFIX = f"/api/{API_VERSION}"` (`API_VERSION = "v0"` in `aaiclick/view_models.py`), built once in `app.py` and passed to every `include_router(..., prefix=API_PREFIX)`. <!-- req: api, rest, prefix: every resource route is under /api/v0 --> The OpenAPI document is under it too. <!-- req: api, rest, openapi: the OpenAPI document is served and describes the resource models --> Routers declare paths **relative** to it (`/jobs`, `/execution-workers`, …), so the version lives in one place and bumping to `/api/v1` is a one-line edit.
 
 **Why `v0`?** View models, error envelope and URL layout are still evolving; `v0` tells downstream UIs and SDK generators "experimental, may break". It graduates to `v1` once the schema settles and external callers exist.
 
@@ -129,6 +126,8 @@ A breaking change to a route or a tool schema bumps all three together. Rejected
   Slack, Supabase) all serve an unversioned `/mcp`.
 - **Per-tool versions**: not in the MCP spec. Tool names stay stable; a replaced
   tool is deprecated in its description before removal.
+
+Every route that changes something names the scope it needs. <!-- req: api, rest, guarded: a route that changes something always checks the caller's scope -->
 
 Each router is a thin wrapper running inside a request-scoped `orch_context()` via the `orch_scope` dependency, so the contextvar getters inside `internal_api` see the session/client for the call:
 

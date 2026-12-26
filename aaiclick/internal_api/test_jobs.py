@@ -176,7 +176,6 @@ async def test_run_job_creates_job_with_kwargs(orch_ctx):
     assert task.kwargs == {"x": 1}
 
 
-# req: architecture/contracts/internal-api-contract
 # req: job, run, name, dotted
 async def test_run_job_dotted_name_splits_entrypoint(orch_ctx):
     request = RunJobRequest(name="myapp.pipelines.daily_etl")
@@ -188,7 +187,6 @@ async def test_run_job_dotted_name_splits_entrypoint(orch_ctx):
     assert detail.tasks[0].entrypoint == "myapp.pipelines.daily_etl"
 
 
-# req: architecture/contracts/internal-api-contract
 # req: job, run, name, bare
 async def test_run_job_bare_name_resolves_registered_entrypoint(orch_ctx):
     """A bare name must look up the registered job's entrypoint, not reuse the name."""

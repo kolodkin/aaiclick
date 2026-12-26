@@ -74,7 +74,6 @@ A `module` entrypoint runs *inside* the shim; a `shell` argv *replaces* it, bypa
 
 # Architecture
 
-<!-- req: server-layers -->
 ```
          ┌──────── aaiclick/internal_api/ (typed domain functions) ────────┐
          │   list_jobs(filter)  → Page[JobView]                            │
@@ -90,4 +89,4 @@ A `module` entrypoint runs *inside* the shim; a `shell` argv *replaces* it, bypa
       aaiclick/__main__.py     aaiclick/server/routers/      aaiclick/server/mcp.py
 ```
 
-**Key property**: every command lives in exactly one place. The surfaces only parse input, call `internal_api.*` and render the result natively.
+**Key property**: every command lives in exactly one place. The surfaces only parse input, call `internal_api.*` and render the result natively. <!-- req: api, rest, resources: jobs, tasks, workers, objects and dashboards each have their REST routes -->
