@@ -55,7 +55,7 @@ async def test_create_job_persists_preservation_mode(orch_ctx):
     assert db_job.preservation_mode == PRESERVATION_FULL
 
 
-# req: job, preservation, order, environment, create_job
+# req: job, preservation, order, environment, create job
 async def test_create_job_env_default_applied(orch_ctx, monkeypatch):
     monkeypatch.setenv("AAICLICK_DEFAULT_PRESERVATION_MODE", "FULL")
     job = await create_job(

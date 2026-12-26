@@ -212,7 +212,7 @@ Catalog of known jobs, separate from runs. Each entry stores entrypoint, optiona
 
 `factories.py` resolves `preservation_mode` through the chain in
 [Running Jobs — Preservation modes](../user_guide/orchestration/running_jobs.md#preservation-modes);
-`create_job()` follows it like `run_job()`. <!-- req: job, preservation, order, environment, create_job: create_job takes the mode from the environment too --> `None` at a level falls through to
+`create_job()` follows it like `run_job()`. <!-- req: job, preservation, order, environment, create job: create_job takes the mode from the environment too --> `None` at a level falls through to
 the next. Scheduled runs take the registration's default; manual runs can
 override it.
 
