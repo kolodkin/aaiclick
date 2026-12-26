@@ -21,7 +21,7 @@ def add_pipeline(a: int, b: int):
     return task_result(data=total, tasks=[total])
 
 
-# req: user_guide/orchestration/tasks_and_jobs/testing-jobs
+# req: job, define, test, factory
 async def test_ajob_test_accepts_job_factory(orch_ctx):
     """A @job factory is created with the given kwargs, then run."""
     j = await ajob_test(add_pipeline, a=3, b=4)
@@ -30,6 +30,7 @@ async def test_ajob_test_accepts_job_factory(orch_ctx):
     assert await get_job_result(j) == 7
 
 
+# req: job, define, test, created job
 async def test_ajob_test_rejects_kwargs_with_created_job(orch_ctx):
     j = await add_pipeline(a=3, b=4)
 

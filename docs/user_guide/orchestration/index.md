@@ -28,8 +28,7 @@ def pipeline(x: int, y: int):
 job_test(pipeline, x=3, y=4)  # create the job and execute it synchronously
 ```
 
-<!-- req: result-argument-dependency -->
-Passing one task's result as another task's argument creates the dependency.
+Passing one task's result as another task's argument creates the dependency. <!-- req: task, define, order, argument: passing one task as another's argument makes the second wait for the first -->
 Full script: [Examples: Orchestration Basics](../../examples/orchestration_basic.md);
 guided walk-through: [tutorial chapter](../../tutorial/orchestration.md).
 

@@ -121,7 +121,8 @@ async def test_reduce_empty_raises(orch_ctx):
     assert "reduce() of empty sequence" in (j.error or "")
 
 
-# req: user_guide/orchestration/tasks_and_jobs/dynamic-task-data, user_guide/orchestration/parallel_operators/operator-result, designs/orchestration/expander-hold
+# req: user_guide/orchestration/parallel_operators/operator-result, designs/orchestration/expander-hold
+# req: task, define, children, data task
 async def test_reduce_consumer_sees_filled_result(orch_ctx):
     """A consumer of reduce() runs after every layer, not after the expander alone."""
     j = await reduce_consumer(values=[1, 2, 3, 4, 5], partition_size=2)

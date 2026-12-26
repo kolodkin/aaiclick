@@ -9,8 +9,7 @@ Internal design reference, not published on the docs site. User guide: [docs/use
 
 **Implementation**: `aaiclick/orchestration/decorators.py`
 
-<!-- req: retry-resets-to-pending -->
-`@task`, `@job` and `job_test` / `ajob_test` are user API: [Tasks and Jobs](../user_guide/orchestration/tasks_and_jobs.md). A failure with retries left resets the task to `PENDING` with `attempt` incremented.
+`@task`, `@job` and `job_test` / `ajob_test` are user API: [Tasks and Jobs](../user_guide/orchestration/tasks_and_jobs.md). A failure with retries left resets the task to `PENDING` with `attempt` incremented. <!-- req: task, define, retries, pending: a failure with retries left sets the task back to PENDING with the next attempt number -->
 
 # Runners & Entry Types
 

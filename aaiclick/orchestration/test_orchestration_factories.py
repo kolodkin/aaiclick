@@ -265,7 +265,8 @@ def test_create_task_rejects_image_with_empty_git_remote():
         create_task("m.f", image="python:3.12", git_remote="")
 
 
-# req: user_guide/orchestration/tasks_and_jobs/task-decorator
+# req: task, define, name
+# req: task, define, retries, count
 @pytest.mark.parametrize(
     "factory, name, max_retries",
     [
@@ -278,7 +279,8 @@ def test_task_decorator_sets_name_and_max_retries(factory: TaskFactory, name: st
     assert (created.name, created.max_retries) == (name, max_retries)
 
 
-# req: user_guide/orchestration/tasks_and_jobs/job-decorator
+# req: job, define, name
+# req: job, define, create
 @pytest.mark.parametrize(
     "factory, name",
     [
