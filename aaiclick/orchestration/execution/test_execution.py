@@ -311,7 +311,7 @@ async def _persisted_shell_task(command, command_env=None) -> Task:
     return task
 
 
-# req: designs/orchestration/task-logs-stream
+# req: task, logs, live
 async def test_execute_shell_task_streams_mid_run(orch_ctx, monkeypatch, tmp_path):
     """Shell output reaches task_logs while the process is still running."""
     monkeypatch.setattr("aaiclick.orchestration.logging.LOG_FLUSH_INTERVAL", 0.05)
@@ -337,7 +337,7 @@ async def test_execute_shell_task_streams_mid_run(orch_ctx, monkeypatch, tmp_pat
     assert await _current_lines() == ["first", "second"]
 
 
-# req: designs/orchestration/task-log-rows
+# req: task, logs, captured, stream
 async def test_execute_shell_task_splits_streams(orch_ctx):
     """Shell stdout and stderr keep their streams."""
     task = await _persisted_shell_task(["sh", "-c", "echo out line; echo err line 1>&2"])
@@ -356,6 +356,9 @@ _DESTINATION_CASES = [
 ]
 
 
+# req: task, logs, destination, clickhouse
+# req: task, logs, destination, console
+# req: task, logs, destination, both
 @pytest.mark.parametrize("destination, on_console, in_task_logs", _DESTINATION_CASES)
 async def test_shell_output_goes_to_task_logs_destination(
     orch_ctx, monkeypatch, capsys, destination, on_console, in_task_logs
@@ -370,6 +373,9 @@ async def test_shell_output_goes_to_task_logs_destination(
     assert ("out line" in texts) is in_task_logs
 
 
+# req: task, logs, destination, clickhouse
+# req: task, logs, destination, console
+# req: task, logs, destination, both
 @pytest.mark.parametrize("destination, on_console, in_task_logs", _DESTINATION_CASES)
 async def test_module_output_goes_to_task_logs_destination(
     orch_ctx, monkeypatch, capsys, destination, on_console, in_task_logs
@@ -383,7 +389,7 @@ async def test_module_output_goes_to_task_logs_destination(
     assert ("This is stdout" in texts) is in_task_logs
 
 
-# req: designs/orchestration/run-registration
+# req: task, logs, attempt
 async def test_register_run_inserts_running_rows(orch_ctx):
     """Each register_run call mints a distinct run_id and inserts an open RUNNING row."""
     job = await create_job("register_run_job", "aaiclick.orchestration.fixtures.sample_tasks.simple_task")
@@ -715,7 +721,7 @@ async def test_run_job_tasks_single_task(orch_ctx):
         assert tasks[0].status == TASK_COMPLETED
 
 
-# req: designs/orchestration/task-logs-stream
+# req: task, logs, captured
 async def test_run_job_tasks_streams_logs_to_clickhouse(orch_ctx):
     """Task stdout/stderr is readable cross-host via the CH task_logs stream."""
     job = await create_job("test_job_ch_log", "aaiclick.orchestration.fixtures.sample_tasks.task_with_output")
@@ -731,7 +737,7 @@ async def test_run_job_tasks_streams_logs_to_clickhouse(orch_ctx):
     assert by_text.get("Error message") == "stderr"
 
 
-# req: designs/orchestration/task-log-rows
+# req: task, logs, captured, traceback
 async def test_run_job_tasks_import_error_reaches_task_logs(orch_ctx):
     """A task whose entrypoint cannot be imported still gets a run, and the
     ImportError traceback lands in that run's task_logs — not only on the

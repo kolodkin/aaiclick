@@ -52,7 +52,9 @@ from .runner import OUTPUT_FOLLOWER_DRAIN_TIMEOUT, execute_task
 from .sqlite_handler import SqliteDbHandler
 
 
-# req: user_guide/orchestration/managing_jobs/task-logs-destination
+# req: task, logs, destination, both
+# req: task, logs, destination, clickhouse
+# req: task, logs, destination, console
 @pytest.mark.parametrize(
     "value, expected",
     [
@@ -66,7 +68,7 @@ def test_task_logs_destination(monkeypatch, value, expected):
     assert task_logs_destination() == expected
 
 
-# req: user_guide/orchestration/managing_jobs/task-logs-destination
+# req: task, logs, destination, unknown
 def test_task_logs_destination_rejects_unknown_value(monkeypatch):
     monkeypatch.setenv("AAICLICK_TASK_LOGS", "stdout")
     with pytest.raises(ValueError, match="AAICLICK_TASK_LOGS must be one of"):

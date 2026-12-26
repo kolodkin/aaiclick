@@ -197,7 +197,7 @@ async def test_module_container_honours_job_resources(orch_ctx, monkeypatch, tmp
     assert argv[argv.index("--memory") + 1] == "64m"
 
 
-# req: designs/orchestration/log-sink-per-runner
+# req: task, logs, source, module
 async def test_module_container_that_registered_its_run_is_left_alone(orch_ctx, monkeypatch, tmp_path):
     """A module image registers its own run and captures its own output, so the
     host adds no run and writes nothing — that would log every line twice."""
@@ -214,7 +214,7 @@ async def test_module_container_that_registered_its_run_is_left_alone(orch_ctx, 
     assert await read_task_logs(stored.id, run.run_id) == []
 
 
-# req: designs/orchestration/log-sink-per-runner
+# req: task, logs, source, bootstrap failure
 async def test_module_container_that_died_in_bootstrap_gets_its_output_logged(orch_ctx, monkeypatch, tmp_path):
     """A container that failed before ``execute_task`` (bad DB URL, broken
     image) registered no run and wrote no logs: the host registers the
@@ -332,9 +332,9 @@ async def test_shell_container_out_json_read_failures(orch_ctx, monkeypatch, tmp
         assert error in (stored.error or "")
 
 
-# req: designs/orchestration/log-sink-per-runner
 # req: task, java, logs
 # req: task, java, argument
+# req: task, logs, source, jvm
 async def test_jvm_container_output_reaches_task_logs(orch_ctx, monkeypatch, tmp_path):
     """The jvm shim writes no logs itself: the host registers the attempt and
     follows ``docker logs`` into task_logs. The class name is the shim's one

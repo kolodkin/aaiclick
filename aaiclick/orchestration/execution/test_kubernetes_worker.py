@@ -496,8 +496,9 @@ def _cp_targets(calls: list[list[str]]) -> list[str]:
     return [c[3].rsplit(":", 1)[1] for c in calls if c[1] == "cp"]
 
 
-# req: architecture/topology/execution-layers, designs/orchestration/run-registration
+# req: architecture/topology/execution-layers
 # req: task, interface, runner, kubernetes
+# req: task, logs, attempt
 async def test_run_shell_pod_full_lifecycle(shell_pod):
     run = shell_pod.start()
     await asyncio.sleep(0)
@@ -640,9 +641,9 @@ async def test_run_shell_pod_copy_in_failure_fails_the_task(shell_pod, monkeypat
     assert shell_pod.deleted == [_POD]
 
 
-# req: designs/orchestration/log-sink-per-runner
 # req: task, java, logs
 # req: task, java, argument
+# req: task, logs, source, jvm
 async def test_run_shell_pod_jvm_logs_reach_task_logs(orch_ctx, monkeypatch, tmp_path):
     """End to end against the fake ``kubectl`` script: the jvm shim writes no
     logs itself, so the host registers the attempt once the task container

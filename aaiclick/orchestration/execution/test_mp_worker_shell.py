@@ -44,8 +44,8 @@ async def test_shell_in_child_command_env_overlaid(orch_ctx_no_ch):
     assert success is True
 
 
-# req: designs/orchestration/log-sink-per-runner
 # req: task, shell, place, child, logs
+# req: task, logs, source, shell
 async def test_shell_in_child_streams_logs_to_clickhouse(orch_ctx_no_ch):
     """Shell output is captured to CH task_logs under a registered run_id."""
     cmd = ["sh", "-c", "echo first line; echo second line"]

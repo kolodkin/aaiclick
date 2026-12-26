@@ -418,31 +418,27 @@ With `object_context(oplog=...)` active, every Object operation in a task is log
 
 **Implementation**: `aaiclick/orchestration/logging.py`
 
-<!-- req: task-logs-stream -->
 Task stdout/stderr stream into the ClickHouse `task_logs` table every `LOG_FLUSH_INTERVAL` (2 s) with a running `seq` offset — long tasks are tailable live, and a killed run keeps everything flushed up to the last tick.
 
-<!-- req: task-log-rows -->
-- Only stdout/stderr are captured; `logging` is left alone, so a record reaches the log only if its handler writes there. A failing task prints its traceback to stderr.
-- Each row carries its `stream` (`stdout`/`stderr`, kept apart by separate pipes) and a per-line `created_at` (emit time, not flush time); the UI colors lines by keyword (`src/lib/logTone.ts`).
+- Only stdout/stderr are captured; `logging` is left alone, so a record reaches the log only if its handler writes there. A failing task prints its traceback to stderr, even when its entrypoint cannot be imported. <!-- req: task, logs, captured, traceback: a task that cannot be imported still leaves its traceback in the log -->
+- Each row carries its `stream` (`stdout`/`stderr`, kept apart by separate pipes) <!-- req: task, logs, captured, stream: each log line keeps whether it came from stdout or stderr --> and a per-line `created_at` (emit time, not flush time); the UI colors lines by keyword (`src/lib/logTone.ts`).
 - Rows are job-scoped: the background worker drops a job's `task_logs` with its `operation_log` on TTL expiry, so logs share the job's retention.
 
-<!-- req: log-sink-per-runner -->
 Every entry type writes through one sink, so log reads hit one host-independent source wherever the task ran. `module` tasks feed it in-process; otherwise the host pumps the process's pipes:
 
 | Entry type | subprocess                        | docker                           | kubernetes                                          |
 |------------|-----------------------------------|----------------------------------|-----------------------------------------------------|
-| `module`   | task child: `capture_task_output` | container: `capture_task_output` | Pod: `capture_task_output`                          |
-| `shell`    | task child: argv pipes            | host: `docker logs -f`           | host: `kubectl logs -f -c task` (merged → `stdout`) |
-| `jvm`      | — (rejected at commit)            | host: `docker logs -f`           | host: `kubectl logs -f -c task` (merged → `stdout`) |
+| `module`   | task child: `capture_task_output` | container: `capture_task_output` | Pod: `capture_task_output` <!-- req: task, logs, source, module: a module container captures its own output, so the host adds nothing --> |
+| `shell`    | task child: argv pipes            | host: `docker logs -f`           | host: `kubectl logs -f -c task` (merged → `stdout`) <!-- req: task, logs, source, shell: a shell task's output is pumped into the log by the process that started it --> |
+| `jvm`      | — (rejected at commit)            | host: `docker logs -f`           | host: `kubectl logs -f -c task` (merged → `stdout`) <!-- req: task, logs, source, jvm: the host follows a jvm container's output into the log --> |
 
-Host-side following is the default for every container entry type except `module`, so a new language SDK needs no logging code. A `module` container that exits without registering a run (bootstrap failed before `execute_task`: bad DB URL, broken image) has its output copied in by the host.
+Host-side following is the default for every container entry type except `module`, so a new language SDK needs no logging code. A `module` container that exits without registering a run (bootstrap failed before `execute_task`: bad DB URL, broken image) has its output copied in by the host. <!-- req: task, logs, source, bootstrap failure: the output of a module container that died before the task ran is copied in by the host -->
 
 `AAICLICK_TASK_LOGS` (where output goes) is in the [user guide](../user_guide/orchestration/managing_jobs.md#task-logs).
 
 ## Run registration
 
-<!-- req: run-registration -->
-Each attempt is a `task_runs` row keyed by a snowflake `run_id`, opened by a
+Each attempt is a `task_runs` row keyed by a snowflake `run_id`, <!-- req: task, logs, attempt: each attempt has its own run row and its own log --> opened by a
 shared helper in `aaiclick/orchestration/execution/runner.py` that shell
 vehicles call at launch. Shell log rows carry a real `run_id`, so task-log
 reads (latest `task_runs` row by default) work for them unchanged.
