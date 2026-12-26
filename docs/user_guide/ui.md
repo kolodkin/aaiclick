@@ -102,14 +102,15 @@ body; <!-- req: ui, jobs, detail: a job page switches between its table, graph a
 
 ## Task detail
 
-<!-- req: task-detail -->
 `@task <id>` shows the task's metadata (name, status, entrypoint, job,
 worker, attempt, times, error) above its log. The log streams while the task
-runs, whichever host ran it. A retried task gets one button per run, coloured
-by how it ended; the latest is selected. Lines are coloured by keyword (`error` / `exception` / `traceback` red, `warn`
-yellow, `debug` dim), stderr lines carry a marker bar, and "Show timestamps" reveals each line's time. A
-task that has not started says so. `@task <id> data` lists its own inputs and
-result.
+runs, whichever host ran it. `@task <id> data` lists its own inputs and result.
+
+- The log shows stdout and stderr, with a marker bar on stderr lines. <!-- req: ui, task, log -->
+- Lines are coloured by keyword: `error` / `exception` / `traceback` red, `warn` yellow, `debug` dim. <!-- req: ui, task, log, colours: log lines are coloured by words such as error -->
+- "Show timestamps" reveals each line's time. <!-- req: ui, task, log, times: a switch shows the time of each log line -->
+- A retried task gets one button per run, coloured by how it ended; the latest is selected. <!-- req: ui, task, attempts: each attempt of a task has a button that shows its log -->
+- A task that has not started says so. <!-- req: ui, task, not started -->
 
 ## Data
 

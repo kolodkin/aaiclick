@@ -47,7 +47,7 @@ test("prompt updates url", async ({ page, shot }) => {
   await shot("prompt-registered");
 });
 
-// req: user_guide/ui/task-detail
+// req: ui, task, log
 test("task view shows logs", async ({ page, shot }) => {
   // Opens `@task <id>` for a job that printed to stdout/stderr — exercising the
   // cross-host `task_logs` read path, the per-stream styling, and the 64-bit
@@ -63,7 +63,7 @@ test("task view shows logs", async ({ page, shot }) => {
   await expect(logs.locator(".src-stderr", { hasText: "This is stdout" })).toHaveCount(0);
 });
 
-// req: user_guide/ui/task-detail
+// req: ui, task, attempts
 test("task view switches between attempts", async ({ page, api, shot }, testInfo) => {
   // A retried task offers one "Task tries" button per run, colored by how the
   // run ended; the latest is shown by default and clicking an earlier one shows
@@ -95,7 +95,8 @@ test("task view switches between attempts", async ({ page, api, shot }, testInfo
   await shot("task-tries-first");
 });
 
-// req: user_guide/ui/task-detail
+// req: ui, task, log, colours
+// req: ui, task, log, times
 test("task view colors logs by keyword", async ({ page, api, shot }) => {
   // Lines are colored by keyword, timestamps show only when toggled, and the
   // toggle survives a reload.
@@ -232,7 +233,7 @@ test("task view truncates a long entrypoint from the start", async ({ page, shot
   await expect(value).toHaveText(TASK_WITH_OUTPUT);
 });
 
-// req: user_guide/ui/task-detail
+// req: ui, task, not started
 test("task view says a queued task has not started", async ({ page, api, shot }) => {
   // The three empty log states mean different things — nothing yet, nothing
   // flushed, nothing at all — and only the last is a final answer. A queued
