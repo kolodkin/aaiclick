@@ -80,14 +80,13 @@ directly; distributed mode raises, asking for `aaiclick migrate upgrade`.
 
 # Table Lifecycle & Cleanup
 
-<!-- req: job-driven-cleanup -->
 All cleanup is job-driven. The per-job `preservation_mode` gates what cleanup
 does:
 
 | Mode   | Cleanup behavior                                                |
 |--------|-----------------------------------------------------------------|
-| `NONE` | Drop unpinned tables as soon as refs fall to zero (default).    |
-| `FULL` | Skip the drop entirely — tables live until the job TTL expires. |
+| `NONE` | Drop unpinned tables as soon as refs fall to zero (default). <!-- req: object, cleanup, mode, none: preservation NONE drops a table once nothing refers to it --> |
+| `FULL` | Skip the drop entirely — tables live until the job TTL expires. <!-- req: object, cleanup, mode, full: preservation FULL keeps the tables of a job until it expires --> |
 
 Jobs completed more than `AAICLICK_JOB_TTL_DAYS` ago lose all their data: CH
 tables, oplog entries, SQL metadata.

@@ -41,7 +41,7 @@ async def _table_names(engine, table: str) -> set[str]:
         return {row[0] for row in result.fetchall()}
 
 
-# req: designs/orchestration/lifecycle-refs
+# req: object, cleanup, pin ref
 async def test_cleanup_skips_pinned_tables(bg_db):
     """Tables with a pin_ref are NOT dropped even when no run refs exist."""
     await insert_context_ref(bg_db, "t_unpinned", 100)
@@ -57,7 +57,7 @@ async def test_cleanup_skips_pinned_tables(bg_db):
     assert "t_unpinned" not in remaining, "Unpinned table was not cleaned up"
 
 
-# req: designs/orchestration/lifecycle-refs
+# req: object, cleanup, run ref, active
 async def test_cleanup_skips_tables_with_active_runs(bg_db):
     """Tables with run refs in table_run_refs are NOT dropped."""
     await insert_context_ref(bg_db, "t_active", 100)
@@ -106,7 +106,7 @@ async def test_clean_task_runs_batch_removes_multiple_run_ids(bg_db):
     assert await get_run_refs(bg_db, "t3") == {"run_3"}
 
 
-# req: designs/orchestration/lifecycle-refs
+# req: object, cleanup, crashed run
 async def test_clean_task_run_then_cleanup_drops_table(bg_db):
     """After clean_task_run removes run refs, cleanup drops the table."""
     await insert_context_ref(bg_db, "t_orphan", 100)
@@ -124,7 +124,8 @@ async def test_clean_task_run_then_cleanup_drops_table(bg_db):
     assert "t_orphan" not in remaining, "Orphaned table was not cleaned up"
 
 
-# req: user_guide/orchestration/running_jobs/preservation-modes, user_guide/lineage/dropped-tables, architecture/data_model/job-driven-cleanup, designs/orchestration/background-passes
+# req: user_guide/orchestration/running_jobs/preservation-modes, user_guide/lineage/dropped-tables, designs/orchestration/background-passes
+# req: object, cleanup, mode, full
 async def test_cleanup_full_mode_skips_drop(bg_db):
     """Tables belonging to a FULL-mode job are preserved by cleanup."""
     await insert_job(bg_db, 777, preservation_mode="FULL")
@@ -141,7 +142,8 @@ async def test_cleanup_full_mode_skips_drop(bg_db):
     mock_ch().command.assert_not_called()
 
 
-# req: user_guide/orchestration/running_jobs/preservation-modes, architecture/data_model/job-driven-cleanup, designs/orchestration/background-passes
+# req: user_guide/orchestration/running_jobs/preservation-modes, designs/orchestration/background-passes
+# req: object, cleanup, mode, none
 async def test_cleanup_none_mode_drops(bg_db):
     """Tables belonging to a NONE-mode job are dropped as normal."""
     await insert_job(bg_db, 888, preservation_mode="NONE")

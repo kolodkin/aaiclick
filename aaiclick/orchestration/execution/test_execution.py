@@ -1123,7 +1123,7 @@ async def test_hold_covers_members_added_to_a_successor_group_later(orch_ctx):
     assert await _is_ready(member.id)
 
 
-# req: designs/orchestration/child-pins
+# req: object, cleanup, pin, children
 async def test_register_returned_tasks_pins_child_input_tables(orch_ctx):
     """Dynamic children are pinned on every ephemeral table their kwargs reference.
 

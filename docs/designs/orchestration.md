@@ -299,7 +299,6 @@ The frame is linked only through membership (`group_id` / `parent_group_id`), so
 
 **Implementation**: `aaiclick/orchestration/lifecycle/`
 
-<!-- req: lifecycle-refs -->
 In distributed mode, Object table lifecycle lives in three PostgreSQL tables:
 
 | Table                | PK                         | Purpose                                      |
@@ -308,7 +307,12 @@ In distributed mode, Object table lifecycle lives in three PostgreSQL tables:
 | `table_run_refs`     | `(table_name, run_id)`     | Active run references (incref/decref)        |
 | `table_pin_refs`     | `(table_name, task_id)`    | Per-consumer pins protecting result tables   |
 
-The background worker is the sole cleanup authority.
+The background worker is the sole cleanup authority:
+
+- A table with a run ref is kept. <!-- req: object, cleanup, run ref, active -->
+- A table with a pin ref is kept. <!-- req: object, cleanup, pin ref -->
+- A crashed run's refs are removed, and then its tables are dropped. <!-- req: object, cleanup, crashed run -->
+- A run ref lasts until `task_scope` exit, even when the task no longer refers to the table. <!-- req: object, cleanup, run ref, until exit -->
 
 ```
 ExecutionWorker Process (spawns child per task)
@@ -330,8 +334,12 @@ ExecutionWorker Process (spawns child per task)
 
 ## Pin Lifecycle
 
-<!-- req: pin-lifecycle -->
 Only at runtime — when a producer returns an Object — are both the `table_name` and the upstream `task_id` known; the consumers are found through the dependencies table. This is the only point where the table→task mapping exists.
+
+- The result is pinned once for each consumer. <!-- req: object, cleanup, pin, per consumer -->
+- A consumer that succeeds releases its pins. <!-- req: object, cleanup, pin, released -->
+- A consumer that will retry keeps its pins, so the retry finds its inputs. <!-- req: object, cleanup, pin, retry -->
+- A consumer that settles to FAILED loses its pins. <!-- req: object, cleanup, pin, failed -->
 
 ```
 Task A executes, returns Object(table=T)
@@ -350,15 +358,18 @@ Task C fails
 All consumers succeeded or settled → 0 pin_refs, 0 run_refs → eligible for cleanup
 ```
 
-<!-- req: child-pins -->
-Dynamic children (map / reduce parts) exist only after their parent has pinned, so registering returned tasks pins each child on every ephemeral table its kwargs reference. The child releases them like any consumer.
+Dynamic children (map / reduce parts) exist only after their parent has pinned, so registering returned tasks pins each child on every ephemeral table its kwargs reference. <!-- req: object, cleanup, pin, children: a dynamic child is pinned on every temporary table its arguments name --> The child releases them like any consumer.
 
 ## OrchLifecycleHandler
 
 **Implementation**: `aaiclick/orchestration/orch_context.py`
 
-<!-- req: pin-fanout-edges -->
-Uses `task_id` as the `context_id` of context_refs. Pin fans out to consumers one dependency hop away through all four edge shapes (`dependency_graph.py`). A consumer releases all its pin_refs once its function returns successfully, including pins on tables it never reads (ordering edges).
+Uses `task_id` as the `context_id` of context_refs. Pin fans out to consumers one dependency hop away through all four edge shapes (`dependency_graph.py`); task to task is the plain case:
+
+- A task before a group pins its result for each member. <!-- req: object, cleanup, pin, task to group -->
+- A group before a task pins each member's result for the task. <!-- req: object, cleanup, pin, group to task -->
+- A group before a group pins each member's result for the members of the next, not for its siblings. <!-- req: object, cleanup, pin, group to group -->
+- A consumer also releases the pins on tables it never reads (ordering edges). <!-- req: object, cleanup, pin, ordering edge -->
 
 ## BackgroundWorker
 

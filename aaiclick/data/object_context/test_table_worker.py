@@ -22,7 +22,7 @@ def test_worker_decref_noop_before_start():
     worker.decref("table_456")
 
 
-# req: user_guide/object_context/refcounted-tables, architecture/data_model/job-driven-cleanup
+# req: object, cleanup, no references
 async def test_worker_refcount_drops_only_at_zero(ctx):
     """Table is dropped only when refcount reaches zero, not before."""
     ch = get_ch_client()
@@ -45,7 +45,7 @@ async def test_worker_refcount_drops_only_at_zero(ctx):
     await worker.stop()
 
 
-# req: user_guide/object_context/refcounted-tables, architecture/data_model/job-driven-cleanup
+# req: object, cleanup, context exit
 async def test_worker_stop_drops_tracked_tables(ctx):
     """stop() drops every table still holding a reference."""
     ch = get_ch_client()

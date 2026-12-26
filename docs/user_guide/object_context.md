@@ -171,10 +171,9 @@ await obj.data()  # {"a": [1, 2], "score": [0.5, None]}
 
 # Table Lifecycle Tracking
 
-<!-- req: refcounted-tables -->
-A temporary table is dropped once no live Object refers to it. On context exit
-every live Object is marked stale and released: locally the table drops at
-once, in distributed mode the background worker cleans it up.
+A temporary table is dropped once no live Object refers to it. <!-- req: object, cleanup, no references -->
+On context exit every live Object is marked stale and released: locally the
+table drops at once, <!-- req: object, cleanup, context exit: locally every live temporary table is dropped on context exit --> in distributed mode the background worker cleans it up.
 
 # Preservation Modes
 

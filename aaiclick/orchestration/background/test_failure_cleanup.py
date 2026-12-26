@@ -140,7 +140,8 @@ async def test_failure_cleanup_transitions_to_failed_no_retries(bg_db):
     assert await get_run_refs(bg_db, "t_table") == set()
 
 
-# req: designs/orchestration/pin-lifecycle
+# req: object, cleanup, pin, retry
+# req: object, cleanup, pin, failed
 @pytest.mark.parametrize(
     "max_retries, expected_pins",
     [
