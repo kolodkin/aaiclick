@@ -18,6 +18,7 @@ DT_NAIVE = datetime(2024, 1, 15, 10, 30, 0)
 DT_LITERAL = "'2024-01-15 10:30:00.000000'"
 
 
+# req: object, operators, scalar literal
 @pytest.mark.parametrize(
     "value, expected_source, expected_type",
     [
@@ -26,7 +27,6 @@ DT_LITERAL = "'2024-01-15 10:30:00.000000'"
         pytest.param(True, "(SELECT CAST(true AS Bool) AS value)", "Bool", id="bool"),
         pytest.param("it's", "(SELECT CAST('it\\'s' AS String) AS value)", "String", id="str-escaped"),
         # tz-aware and naive datetimes both render as naive UTC
-# req: object, operators, scalar literal
         pytest.param(
             DT_UTC,
             f"(SELECT CAST({DT_LITERAL} AS DateTime64(3, 'UTC')) AS value)",

@@ -57,6 +57,7 @@ async def test_markdown_view_renders_only_its_rows(ctx):
     assert await view.markdown() == "| k | v |\n|---|---|\n| b | 2 |\n| c | 3 |"
 
 
+# req: object, lazy, read, markdown
 async def test_markdown_lazy_operator_result(ctx):
     """An operator result is a lazy plan; markdown() materializes it first."""
     obj = await create_object_from_value([1, 2, 3])

@@ -140,7 +140,7 @@ async def test_multiple_copies_create_different_tables(ctx, input_value):
 # =============================================================================
 
 
-# req: user_guide/object/lazy_results/materializing-ops-name-scope
+# req: object, scope, eager name, copy
 async def test_copy_with_name_global_scope(ctx):
     """copy(name=..., scope='global') routes through the named-table path."""
     obj = await create_object_from_value([1, 2, 3])
@@ -153,7 +153,7 @@ async def test_copy_with_name_global_scope(ctx):
         await delete_persistent_object("copy_named_global", scope="global")
 
 
-# req: user_guide/object/lazy_results/materializing-ops-name-scope
+# req: object, scope, eager name, copy
 async def test_copy_with_name_temp_scope(ctx):
     """copy(name=...) defaults to temp_named scope (t_<name>_<id>)."""
     obj = await create_object_from_value([10, 20])

@@ -820,7 +820,7 @@ async def test_agg_multi_same_column_with_having(ctx):
 # =============================================================================
 
 
-# req: user_guide/object/lazy_results/materializing-ops-name-scope
+# req: object, scope, eager name, group by
 async def test_group_by_sum_with_name_global_scope(ctx):
     """sum(name=..., scope='global') routes through the named-table path."""
     obj = await create_object_from_value({"category": ["A", "A", "B"], "amount": [10, 20, 30]})
@@ -835,7 +835,7 @@ async def test_group_by_sum_with_name_global_scope(ctx):
         await delete_persistent_object("gb_sum_named_global", scope="global")
 
 
-# req: user_guide/object/lazy_results/materializing-ops-name-scope
+# req: object, scope, eager name, group by
 async def test_group_by_agg_with_name_temp_scope(ctx):
     """agg(name=...) defaults to temp_named scope (t_<name>_<id>)."""
     obj = await create_object_from_value({"category": ["A", "B"], "amount": [10, 20]})
@@ -850,7 +850,7 @@ async def test_group_by_agg_with_name_temp_scope(ctx):
     ]
 
 
-# req: user_guide/object/lazy_results/materializing-ops-name-scope
+# req: object, scope, eager name, group by
 async def test_group_by_count_with_name(ctx):
     """count() also accepts name/scope (different code path — no column arg)."""
     obj = await create_object_from_value({"category": ["A", "A", "B"]})
