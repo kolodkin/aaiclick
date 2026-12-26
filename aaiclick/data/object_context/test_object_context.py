@@ -49,7 +49,7 @@ async def test_create_object_rejects_view_schema(ctx):
         await create_object(obj.rename({"a": "x"}).schema)
 
 
-# req: user_guide/object_context/quoted-column-names
+# req: object, create, quoted names
 async def test_column_names_needing_quotes_work_end_to_end(ctx):
     """A column name with a space, or a SQL keyword, survives ingest, reads, operators, concat, insert and join."""
     obj = await create_object_from_value({"my col": [1, 2, 2], "select": [10, 20, 30]})

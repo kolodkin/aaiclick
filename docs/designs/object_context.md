@@ -27,8 +27,10 @@ Oplog recording rides the lifecycle handler (`docs/designs/oplog.md` —
 
 # Arrow Ingest
 
-<!-- req: arrow-ingest -->
 Ingest inserts are Arrow-native: `create_object_from_value()` builds a
 `pa.Table` and hands it to the client — chdb inserts it through pyarrow's
 `Python()` table function, clickhouse-connect through its native
 `insert_arrow`. Type mapping: `arrow_types.py`.
+
+- An Arrow insert appends the table's rows. <!-- req: object, create, arrow, append -->
+- Dotted column names of nested data insert too. <!-- req: object, create, arrow, dotted names -->

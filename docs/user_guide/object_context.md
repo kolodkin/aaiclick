@@ -100,39 +100,35 @@ column. <!-- req: object, order, no hidden column --> Row order is opt-in: pass 
 
 ## Schema Patterns
 
-<!-- req: schema-patterns -->
 | Data Type                    | Columns                | Rows     |
 |------------------------------|------------------------|----------|
-| Scalar                       | `value {type}`         | 1        |
-| Array/List                   | `value {type}`         | N        |
-| Dict of Scalars              | `col1`, `col2`, ...    | 1        |
-| Dict of Arrays (all lists)   | `col1`, `col2`, ...    | N        |
+| Scalar                       | `value {type}`         | 1 <!-- req: object, create, scalar: a scalar becomes a value column with 1 row --> |
+| Array/List                   | `value {type}`         | N <!-- req: object, create, list: a list becomes a value column with a row per element --> |
+| Dict of Scalars              | `col1`, `col2`, ...    | 1 <!-- req: object, create, dict of scalars: a dict of scalars becomes 1 row with a column per key --> |
+| Dict of Arrays (all lists)   | `col1`, `col2`, ...    | N <!-- req: object, create, dict of lists: a dict of lists becomes a row per element with a column per key --> |
 | Dict Mixing Scalars + Lists  | `col1`, `col2`, ...    | 1        |
 
-<!-- req: mixed-dict-is-one-record -->
 A dict routes to parallel arrays (one row per element) only when **all** values
 are lists; a mixed dict is a single record whose lists become `Array(T)`
-columns (`{"id": 1, "tags": ["a"]}` → `id` Int64, `tags` Array(String)).
+columns (`{"id": 1, "tags": ["a"]}` → `id` Int64, `tags` Array(String)). <!-- req: object, create, mixed dict: a dict mixing scalars and lists is one row, its lists Array columns -->
 
-<!-- req: quoted-column-names -->
-Column names are backtick-quoted in generated SQL, except where `copy()` and
-`group_by()` write their result: a name that needs quoting fails there.
+A column name with a space, or an SQL keyword, works in ingest, reads,
+operators and joins. <!-- req: object, create, quoted names --> `copy()` and `group_by()` do not quote the
+names they write, so such a name fails there.
 
 # Supported Data Types
 
-<!-- req: inferred-types -->
 `create_object_from_value()` maps `int` → `Int64`, `float` → `Float64`, `bool` →
-`Bool`, `str` → `String`, `datetime` → `DateTime64(3, 'UTC')`.
+`Bool`, `str` → `String`, `datetime` → `DateTime64(3, 'UTC')`. <!-- req: object, create, inferred types: the Python type picks the ClickHouse column type -->
 
-<!-- req: datetime-utc -->
-For explicit schemas use `ColumnInfo("DateTime64(3, 'UTC')")`. DateTime64 values
-return as timezone-aware `datetime(tzinfo=utc)`.
+DateTime64 values return as timezone-aware `datetime(tzinfo=utc)`. <!-- req: object, create, datetime -->
+For explicit schemas use `ColumnInfo("DateTime64(3, 'UTC')")`. <!-- req: object, create, datetime, schema: an explicit DateTime64 column reads back as UTC datetimes -->
 
 # Field Specifications
 
-<!-- req: field-specs -->
 `fields=` on `create_object_from_value()` maps column names to `FieldSpec`s,
-overriding inferred properties without a full `Schema`:
+overriding inferred properties without a full `Schema`. <!-- req: object, create, field spec --> It works
+with every input shape: scalars, lists, dicts and records. <!-- req: object, create, field spec, shapes -->
 
 ```python
 from aaiclick import create_object_from_value, FieldSpec
@@ -170,12 +166,13 @@ await obj.data()  # {"a": [1, 2], "score": [0.5, None]}
 
 | Attribute         | Default | Description                                                    |
 |-------------------|---------|----------------------------------------------------------------|
-| `nullable`        | `False` | Wrap column type in `Nullable()`                               |
-| `low_cardinality` | `False` | Wrap column type in `LowCardinality()`                         |
-| `type`            | `None`  | Override the inferred base type (`'Float32'` vs. `'Float64'`)  |
+| `nullable`        | `False` | Wrap column type in `Nullable()` <!-- req: object, create, field spec, nullable: FieldSpec(nullable=True) makes a Nullable column --> |
+| `low_cardinality` | `False` | Wrap column type in `LowCardinality()` <!-- req: object, create, field spec, low cardinality: FieldSpec(low_cardinality=True) makes a LowCardinality column --> |
+| `type`            | `None`  | Override the inferred base type (`'Float32'` vs. `'Float64'`) <!-- req: object, create, field spec, type: FieldSpec(type=...) overrides the inferred type --> |
 
-<!-- req: unknown-field-raises -->
-An unknown column name in `fields` raises `ValueError`.
+- Several columns can have a `FieldSpec`, each its own. <!-- req: object, create, field spec, several -->
+- In records, a nullable column takes missing and `None` values. <!-- req: object, create, field spec, none -->
+- An unknown column name in `fields` raises `ValueError`. <!-- req: object, create, field spec, unknown column -->
 
 # Table Lifecycle Tracking
 
