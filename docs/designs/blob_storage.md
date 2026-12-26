@@ -68,14 +68,12 @@ SETTINGS max_http_get_redirects = 10
 
 **Implementation**: `aaiclick/data/object_context/ch_client.py`
 
-<!-- req: export-to-bucket -->
 A URL target runs `INSERT INTO FUNCTION s3(url, format) SELECT ...` on both
 backends (an `http(s)://` target is always S3), so bytes never pass through Python. A local path is chdb-only
 (`INSERT INTO FUNCTION file()`): a remote server cannot reach the client's
 disk, so it raises. `s3_truncate_on_insert` follows
 `overwrite`; an existing key is otherwise ClickHouse's error.
 
-<!-- req: export-format -->
 The format comes from the extension, mapped as ClickHouse maps it (`.csv` is
 headerless `CSV`), or from `format=`, which takes any output format.
 

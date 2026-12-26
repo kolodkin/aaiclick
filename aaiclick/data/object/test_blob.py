@@ -239,7 +239,7 @@ async def server_reaches_store(request, ctx) -> None:
 # =============================================================================
 
 
-# req: user_guide/object/export/export-bucket, designs/blob_storage/export-to-bucket
+# req: object, export, bucket, written
 async def test_export_writes_the_file(ctx, store):
     obj = await create_object_from_value(SAMPLE_TABLE)
     url = store.url("export/sample.parquet")
@@ -247,7 +247,7 @@ async def test_export_writes_the_file(ctx, store):
     assert store.read_parquet("export/sample.parquet") == SAMPLE_TABLE
 
 
-# req: user_guide/object/export/export-bucket
+# req: object, export, bucket, view
 async def test_export_honors_view_constraints(ctx, store):
     obj = await create_object_from_value(SAMPLE_TABLE)
     view = obj.view(where="score > 15", order_by="id", limit=1)
@@ -255,7 +255,8 @@ async def test_export_honors_view_constraints(ctx, store):
     assert store.read_parquet("export/view.parquet") == {"id": [2], "name": ["bob"], "score": [20.0]}
 
 
-# req: user_guide/object/export/export-bucket, designs/blob_storage/export-to-bucket, designs/blob_storage/azure-collection-handling
+# req: designs/blob_storage/azure-collection-handling
+# req: object, export, bucket, overwrite
 async def test_export_to_existing_key_needs_overwrite(ctx, store):
     url = store.url("export/twice.parquet")
     await (await create_object_from_value([1, 2])).export(url, overwrite=True, connection=store.connection)
@@ -267,7 +268,7 @@ async def test_export_to_existing_key_needs_overwrite(ctx, store):
     assert store.read_parquet("export/twice.parquet") == {"value": [7, 8, 9]}
 
 
-# req: user_guide/object/export/export-ch-settings
+# req: object, export, settings, bucket
 async def test_export_to_bucket_applies_ch_settings(ctx, bucket):
     obj = await create_object_from_value(SAMPLE_TABLE)
     await obj.export(
@@ -278,7 +279,8 @@ async def test_export_to_bucket_applies_ch_settings(ctx, bucket):
     assert bucket.parquet_compression("export/settings.parquet") == "SNAPPY"
 
 
-# req: user_guide/object/export/export-reserved-bucket-settings, designs/blob_storage/azure-collection-handling
+# req: designs/blob_storage/azure-collection-handling
+# req: object, export, settings, reserved
 @pytest.mark.parametrize(
     "url, connection, setting",
     [
@@ -295,6 +297,7 @@ async def test_export_rejects_reserved_ch_settings(ctx, url, connection, setting
         await obj.export(url, connection=connection, ch_settings={setting: 1})
 
 
+# req: object, export, bucket, scheme
 async def test_export_rejects_unsupported_scheme(ctx):
     obj = await create_object_from_value([1])
     with pytest.raises(ValueError, match="http, https, s3 or az"):
@@ -322,7 +325,7 @@ async def test_export_open_round_trip(ctx, store, extension):
     assert await opened.data() == SAMPLE_TABLE
 
 
-# req: user_guide/object/blob_storage/open-object-from-url-rules, designs/blob_storage/export-format
+# req: user_guide/object/blob_storage/open-object-from-url-rules
 @pytest.mark.parametrize(
     "format, expected",
     [

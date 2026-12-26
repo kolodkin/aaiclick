@@ -75,7 +75,8 @@ async def test_open_local_relative_path(ctx, tmp_path, monkeypatch):
     assert await (await open_object_from_url("rel.parquet")).data() == [1, 2, 3]
 
 
-# req: user_guide/object/export/export-local-needs-chdb, user_guide/object/blob_storage/open-local-file, architecture/backends/backend-capabilities, designs/blob_storage/located-object-rules, designs/blob_storage/export-to-bucket
+# req: user_guide/object/blob_storage/open-local-file, architecture/backends/backend-capabilities, designs/blob_storage/located-object-rules
+# req: object, export, local needs chdb
 @pytest.mark.skipif(is_chdb(), reason="chdb reads and writes local files")
 async def test_local_paths_rejected_on_remote_server(ctx, tmp_path):
     path = str(tmp_path / "sample.parquet")
