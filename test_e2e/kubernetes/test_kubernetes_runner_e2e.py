@@ -141,7 +141,7 @@ async def _until(predicate, timeout: float = 300.0, what: str = "condition"):
         raise AssertionError(f"{e}; pods={await _managed_pods()}") from None
 
 
-# req: user_guide/deployment/worker-drives-many-pods
+# req: runner, kubernetes, many pods
 @pytest.mark.kubernetes_e2e
 async def test_concurrent_pods_one_worker(orch_ctx, kubernetes_e2e_user_repo):
     """One worker drives the fan-out's Pods at the same time: the peak number
@@ -174,7 +174,7 @@ async def test_concurrent_pods_one_worker(orch_ctx, kubernetes_e2e_user_repo):
     assert peak >= 2, peak
 
 
-# req: user_guide/deployment/worker-drives-many-pods
+# req: runner, kubernetes, restart
 @pytest.mark.kubernetes_e2e
 async def test_worker_restart_adopts_pods(orch_ctx, kubernetes_e2e_user_repo, tmp_path):
     """Stopping the worker mid-run leaves a module Pod and a shell Pod
@@ -269,7 +269,8 @@ async def test_kubernetes_runner_default_requests(orch_ctx, tmp_path):
     assert resources == {"requests": {"cpu": "1", "memory": "1Gi"}}, resources
 
 
-# req: user_guide/deployment/worker-drives-many-pods
+# req: runner, kubernetes, not started
+# req: runner, kubernetes, limits, per job
 @pytest.mark.kubernetes_e2e
 async def test_unschedulable_job_does_not_block_others(orch_ctx, monkeypatch, tmp_path):
     """A job no node can fit stays Pending; another job completes meanwhile

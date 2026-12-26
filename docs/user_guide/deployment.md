@@ -196,14 +196,14 @@ worker, `buildkitd`, and dev PostgreSQL + ClickHouse under `devDependencies`,
 off by default and switched on above for evaluation. They keep no volumes: for anything real,
 leave them off and point `env.sqlUrl` / `env.chUrl` at managed databases.
 
-<!-- req: worker-drives-many-pods -->
-One worker replica drives many Pods at once, bounded by what the cluster
-schedules: it stops claiming while a job has `AAICLICK_K8S_MAX_PENDING` (10)
-unscheduled Pods, or `AAICLICK_K8S_MAX_PENDING_TOTAL` (4× that) in all, and
-`AAICLICK_K8S_MAX_PODS` optionally caps live Pods. A Pod not started within
-`AAICLICK_K8S_PENDING_TIMEOUT` (900 s) fails with the scheduler's reason and
-retries as any failure. Pods survive a worker restart; the next worker adopts
-them. Worker replicas are for availability, not throughput.
+One worker replica drives many Pods at once, <!-- req: runner, kubernetes, many pods: one worker runs many Pods at the same time --> bounded by what the cluster
+schedules. Worker replicas are for availability, not throughput.
+
+- It takes no more tasks of a job that has `AAICLICK_K8S_MAX_PENDING` (10) unscheduled Pods; other jobs go on. <!-- req: runner, kubernetes, limits, per job: a job with too many Pods waiting for a node gets no more, while other jobs go on -->
+- It takes no more tasks at all with `AAICLICK_K8S_MAX_PENDING_TOTAL` (4× that) unscheduled Pods. <!-- req: runner, kubernetes, limits, total: claiming stops when too many Pods in all wait for a node -->
+- `AAICLICK_K8S_MAX_PODS` optionally caps live Pods. <!-- req: runner, kubernetes, limits, live pods -->
+- A Pod not started within `AAICLICK_K8S_PENDING_TIMEOUT` (900 s) fails with the scheduler's reason and retries as any failure. <!-- req: runner, kubernetes, not started: a Pod that does not start in time fails with the scheduler's reason -->
+- Pods survive a worker restart; the next worker adopts them. <!-- req: runner, kubernetes, restart: Pods go on over a worker restart, and the next worker takes them -->
 
 The worker's ServiceAccount needs the RBAC in `rbac.yaml`, or every `kubectl`
 call returns 403 — see [Kubernetes dispatching worker](#kubernetes-dispatching-worker). Run jobs with
