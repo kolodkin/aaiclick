@@ -145,7 +145,7 @@ async def test_token_routes_422_in_local_mode(orch_ctx, app_client, monkeypatch)
     assert res.status_code == 422 and res.json()["code"] == "invalid"
 
 
-# req: designs/auth/mfa-login
+# req: auth, mfa, sign in
 async def test_login_mfa_required_problem_code(orch_ctx, app_client, enabled):
     view = await users.create_user(CreateUserRequest(username="mfa", password="pw"))
     setup = await auth_api.mfa_setup(view.id)

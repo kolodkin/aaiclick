@@ -179,27 +179,24 @@ The `user` / `token` / `audit` CLI verbs are thin in-process renderers over `int
 
 **Implementation**: `aaiclick/auth/security.py`
 
-<!-- req: totp -->
 TOTP (RFC 6238: SHA-1, 30 s step, 6 digits, ±1 step drift) on the standard
-library — no new dependency. Any authenticator app works from the `otpauth://`
+library — no new dependency. <!-- req: auth, mfa, codes: codes follow RFC 6238 and may be one step early or late --> Any authenticator app works from the `otpauth://`
 URI or the base32 secret.
 
-<!-- req: mfa-routes -->
 | Route                        | Guard   | Purpose                                                          |
 |------------------------------|---------|------------------------------------------------------------------|
-| `POST /auth/me/mfa/setup`    | session | Generate a pending secret → `MfaSetupView {secret, otpauth_uri}` |
-| `POST /auth/me/mfa/enable`   | session | `{code}` — verify against the pending secret, set `mfa_enabled`  |
+| `POST /auth/me/mfa/setup`    | session | Generate a pending secret → `MfaSetupView {secret, otpauth_uri}` <!-- req: auth, mfa, setup: MFA is off until the first code is confirmed --> |
+| `POST /auth/me/mfa/enable`   | session | `{code}` — verify against the pending secret, set `mfa_enabled` <!-- req: auth, mfa, setup, order: MFA cannot be set up twice, or confirmed before it is set up --> |
 | `POST /auth/me/mfa/disable`  | session | `{password, code}` — both factors required to turn it off        |
 | `POST /users/{id}/mfa/reset` | admin   | Clear the secret and flag (lost-device recovery)                 |
 
-<!-- req: mfa-login -->
 Login with `mfa_enabled`: `{username, password}` alone → `401`
-`code="mfa_required"`; a wrong `totp_code` → plain `401`. Each code admits once:
+`code="mfa_required"`; a wrong password or `totp_code` → plain `401`. <!-- req: auth, mfa, sign in, wrong password: a sign-in with a wrong password does not say that MFA is on --> Each code admits once:
 an accepted code's time step is claimed in `totp_last_step` (conditional update,
 so racing logins cannot both win), and a code at or before it is refused —
 including the code that just confirmed enrollment. Enabling MFA revokes the
 user's other refresh tokens so every open session re-authenticates with the
-second factor. There are no recovery codes: the admin reset is the recovery
+second factor. <!-- req: auth, mfa, sessions: turning MFA on ends the user's open sessions --> There are no recovery codes: the admin reset is the recovery
 path, matching the CLI-first admin model.
 
 # Password Reset

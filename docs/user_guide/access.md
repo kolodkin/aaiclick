@@ -67,11 +67,13 @@ python -m aaiclick token revoke <id>
 
 # Multi-factor auth
 
-<!-- req: mfa -->
 Turn on multi-factor auth from `@account`: scan the QR code (or enter the
-secret) in any authenticator app, then confirm with a code. Turning it off
-needs both the password and a code. Each code works once. There are no
-recovery codes: an admin resets a lost device from `@users`.
+secret) in any authenticator app, then confirm with a code.
+
+- Once it is on, sign-in needs the password and a code. <!-- req: auth, mfa, sign in -->
+- Turning it off needs both the password and a code. <!-- req: auth, mfa, turn off: turning MFA off needs the password and a code -->
+- Each code works once. <!-- req: auth, mfa, code once: an authenticator code works once -->
+- There are no recovery codes: an admin resets a lost device from `@users`. <!-- req: auth, mfa, reset: an admin can turn MFA off for a user who lost the device -->
 
 # Password reset and invites
 
