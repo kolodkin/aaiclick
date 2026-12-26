@@ -84,10 +84,9 @@ Tier 2 replay needs a `FULL` run: `NONE` keeps only persistent tables. Modes and
 
 **Implementation**: `aaiclick/oplog/query_sandbox.py`
 
-<!-- req: tool-scope -->
 Every tool takes `target_table` (plus `direction` / `max_depth`) and
 resolves its scope server-side from that table's lineage graph, so a caller
-cannot widen it:
+cannot widen it: <!-- req: lineage, tools, schema, scope: the columns of a table outside the graph are refused -->
 
 ```python
 async def lineage_graph(target_table: str, ...) -> OplogGraph:
@@ -131,11 +130,10 @@ table position that is not a graph table is rejected. Safety rails:
 
 ## Tool Result Types
 
-<!-- req: tool-result-types -->
 Pydantic models, so they serialize through MCP unchanged. A refused query
 raises `SandboxError` with a `kind` (`not_select`, `out_of_scope`,
 `invalid_argument`), mapped to `Invalid`; a target with no lineage, or a
-failing `DESCRIBE`, maps to `NotFound`. MCP surfaces both as a tool error
+failing `DESCRIBE`, maps to `NotFound`. <!-- req: lineage, tools, not found: a table without lineage, or one that was dropped, answers not found --> MCP surfaces both as a tool error
 carrying the message.
 
 # Why

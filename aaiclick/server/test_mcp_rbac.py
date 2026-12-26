@@ -118,7 +118,6 @@ async def test_anonymous_gets_401_problem(orch_ctx, enabled):
     assert res.headers["www-authenticate"] == "Bearer"
 
 
-# req: user_guide/lineage/dropped-tables
 # req: mcp, tools, scope
 async def test_read_token_cannot_run_job(orch_ctx, enabled):
     """``run_job`` is an admin tool: a read-scoped token is refused even when its owner is an admin."""

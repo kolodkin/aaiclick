@@ -124,7 +124,6 @@ async def test_clean_task_run_then_cleanup_drops_table(bg_db):
     assert "t_orphan" not in remaining, "Orphaned table was not cleaned up"
 
 
-# req: user_guide/lineage/dropped-tables
 # req: object, cleanup, mode, full
 # req: job, preservation, full
 async def test_cleanup_full_mode_skips_drop(bg_db):

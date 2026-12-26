@@ -41,7 +41,6 @@ produced the table. <!-- req: lineage, log, one record: creating an object from 
 
 # Graph Queries
 
-<!-- req: graph-traversal -->
 Graph traversal over `operation_log` by recursive CTE traces upstream
-lineage; the MCP server exposes the graph to agents — see
+lineage; <!-- req: lineage, tools, graph, whole chain: the graph reaches back through every operation to the first inputs --> the MCP server exposes the graph to agents — see
 [Lineage via MCP](lineage.md).

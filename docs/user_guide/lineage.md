@@ -16,18 +16,16 @@ days after the job completes.
 
 # Tools
 
-<!-- req: lineage-tools -->
 | Tool                                  | Purpose                                                                                        |
 |---------------------------------------|------------------------------------------------------------------------------------------------|
-| `lineage_graph(target_table)`         | The operation graph behind a table — each node carries its rendered `sql_template`             |
-| `lineage_nodes(target_table)`         | Every table in that graph with its kind (input / intermediate / target) and whether it is live |
-| `lineage_schema(table, target_table)` | Columns and types for one table in the graph                                                   |
-| `lineage_query(sql, target_table)`    | A read-only, row-capped `SELECT` scoped to the graph                                           |
+| `lineage_graph(target_table)`         | The operation graph behind a table — each node carries its rendered `sql_template` <!-- req: lineage, tools, graph: lineage_graph shows the operations behind a table --> |
+| `lineage_nodes(target_table)`         | Every table in that graph with its kind (input / intermediate / target) and whether it is live <!-- req: lineage, tools, nodes: lineage_nodes lists every table in the graph and its kind --> |
+| `lineage_schema(table, target_table)` | Columns and types for one table in the graph <!-- req: lineage, tools, schema: lineage_schema gives the columns of a table in the graph --> |
+| `lineage_query(sql, target_table)`    | A read-only, row-capped `SELECT` scoped to the graph <!-- req: lineage, tools, rows: lineage_query returns rows of a table in the graph, up to a limit --> |
 
-<!-- req: direction-depth-and-skill -->
 All four take `direction` (`"backward"` default, or `"forward"`) and
-`max_depth`. The server's [skill](mcp.md#tools) gives the agent the triage order: graph SQL first, `lineage_nodes` for dropped
-tables, `lineage_schema` before any query, `lineage_query` rows as evidence.
+`max_depth`. <!-- req: lineage, tools, direction: the tools look backward or forward, up to a depth --> The server's [skill](mcp.md#tools) gives the agent the triage order: graph SQL first, `lineage_nodes` for dropped
+tables, `lineage_schema` before any query, `lineage_query` rows as evidence. <!-- req: lineage, tools, skill: the server gives the agent a skill that explains the order of the tools -->
 
 !!! warning "`lineage_query` reaches only the target's lineage"
     <!-- req: lineage-query-scope -->
@@ -36,9 +34,8 @@ tables, `lineage_schema` before any query, `lineage_query` rows as evidence.
     rejected. Write a CTE as a subquery in `FROM`, and use
     `has(column, value)` rather than `IN` for an array column.
 
-<!-- req: dropped-tables -->
 A table that `lineage_nodes` reports as `live: false` was cleaned up
-after the run. Re-run the job with `preservation_mode="FULL"` (`run_job`,
+after the run. <!-- req: lineage, tools, nodes, dropped: a table that was cleaned up is marked as not live --> Re-run the job with `preservation_mode="FULL"` (`run_job`,
 an admin tool — a [read-scoped token](mcp.md#connect-an-agent) cannot call it) and query the
 new run's tables.
 
