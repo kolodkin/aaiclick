@@ -161,8 +161,8 @@ async def test_login_mfa_required_problem_code(orch_ctx, app_client, enabled):
     assert ok.status_code == 200
 
 
-# req: user_guide/access/password-reset, designs/auth/reset-mint-redeem
 # req: auth, config, open paths
+# req: auth, reset, public
 async def test_password_reset_routes(orch_ctx, enabled, anon_client, app_client):
     """``enabled`` precedes ``app_client`` so the fixture mints its admin header."""
     view = await users.create_user(CreateUserRequest(username="reset_me", password="old"))

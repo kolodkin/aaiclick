@@ -77,11 +77,10 @@ secret) in any authenticator app, then confirm with a code.
 
 # Password reset and invites
 
-<!-- req: password-reset -->
 An admin mints a one-time reset link from `@users` or with
-`aaiclick user reset-link <user_id>` and hands it over; it expires after
-`AAICLICK_PASSWORD_RESET_TTL`. Opening it shows the new-password form, and
-setting a password signs the user out everywhere. There is no "email me a
+`aaiclick user reset-link <user_id>` and hands it over. <!-- req: auth, reset, link: an admin creates a link that sets a new password once -->
+It expires after `AAICLICK_PASSWORD_RESET_TTL`. <!-- req: auth, reset, link, expiry: a reset link expires --> Opening it shows the new-password form, and
+setting a password signs the user out everywhere. <!-- req: auth, reset, signs out: a password reset signs the user out everywhere --> There is no "email me a
 link": **Forgot password?** tells the user to ask an admin.
 
 <!-- req: invites -->

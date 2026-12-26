@@ -86,7 +86,7 @@ async def test_rotate_refresh_rejects_a_revoked_row(orch_ctx):
     assert not await store.rotate_refresh(rt.id)
 
 
-# req: designs/auth/reset-token
+# req: auth, reset, link
 async def test_consume_password_reset_is_single_use_under_concurrency(orch_ctx):
     """Two redemptions racing on one reset token: exactly one gets the row."""
     u = await store.create_user(username="ivan", password_hash="h")
@@ -97,7 +97,7 @@ async def test_consume_password_reset_is_single_use_under_concurrency(orch_ctx):
     assert sum(row is not None for row in rows) == 1
 
 
-# req: designs/auth/reset-token
+# req: auth, reset, link, expiry
 async def test_consume_password_reset_rejects_expired(orch_ctx):
     u = await store.create_user(username="judy", password_hash="h")
     await store.create_password_reset(user_id=u.id, token_hash="r2", ttl=-1)

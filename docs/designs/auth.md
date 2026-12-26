@@ -203,21 +203,19 @@ path, matching the CLI-first admin model.
 
 **Implementation**: `aaiclick/internal_api/password_reset.py`
 
-<!-- req: reset-token -->
 A reset token is a one-time secret bound to a user with a short TTL
 (`AAICLICK_PASSWORD_RESET_TTL`). Consuming it sets the password and revokes the
-user's sessions, like an admin reset.
+user's sessions, like an admin reset. Any other password change voids the
+links that are still open. <!-- req: auth, reset, link, void: a password change makes older reset links useless -->
 
-<!-- req: reset-mint-redeem -->
 - **Mint**: `POST /users/{id}/password-reset` (admin) →
   `PasswordResetLinkView {token, expires_at, url}`; the operator hands the link
   over out of band. CLI: `aaiclick user reset-link <user_id>`.
 - **Redeem**: `POST /auth/password-reset {token, new_password}` (public) →
-  `204`, or `401` for an unknown / expired / consumed token.
+  `204`, or `401` for an unknown / expired / consumed token. <!-- req: auth, reset, public: a user redeems a reset link without signing in, and an unknown token gets 401 -->
 
-<!-- req: reset-link-url -->
 The link is `AAICLICK_PUBLIC_URL/?p=reset%20<token>`, which the SPA routes to
-the new-password form; without that variable only the raw `token` is returned.
+the new-password form; without that variable only the raw `token` is returned. <!-- req: auth, reset, link, public url: the link is a full address only when AAICLICK_PUBLIC_URL is set -->
 
 There is no self-service "email me a link" flow — mail delivery is not
 implemented (`docs/designs/future.md`). The SPA's **Forgot password?** link
