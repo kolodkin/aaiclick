@@ -102,7 +102,7 @@ async def derived(orch_shared_ctx) -> DerivedTables:
         )
 
 
-# req: designs/oplog/instrumentation-points
+# req: lineage, log, parameters
 @pytest.mark.parametrize(
     "target, operation, sources",
     [

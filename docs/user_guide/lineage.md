@@ -7,11 +7,10 @@ this value get here?* against the live tables.
 
 # What is recorded
 
-<!-- req: operation-log -->
 Every Object operation — creation, operators, aggregations, `group_by`,
 `concat`, `insert`, `copy` — is appended to an operation log in ClickHouse
 with its SQL template, input tables and the job, task and run that produced
-it. Records live as long as their job: the background worker deletes them,
+it. <!-- req: lineage, log, record: each operation on an object is recorded with the job, task and run that did it --> Records live as long as their job: the background worker deletes them,
 with the job's tables, [`AAICLICK_JOB_TTL_DAYS`](environment.md#jobs-and-tasks)
 days after the job completes.
 

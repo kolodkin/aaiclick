@@ -296,7 +296,6 @@ async def _log_job_ids(ch: ChClient, table: str) -> set[int]:
     return {row[0] for row in result.result_rows}
 
 
-# req: user_guide/lineage/operation-log
 # req: task, logs, retention
 # req: worker, background, expired job
 async def test_delete_job_data_purges_ch_log_tables(orch_ctx, bg_db):

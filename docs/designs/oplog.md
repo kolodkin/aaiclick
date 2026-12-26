@@ -13,7 +13,6 @@ debugging.
 
 **Implementation**: `aaiclick/oplog/oplog_api.py`
 
-<!-- req: recording -->
 Recording delegates to the active lifecycle handler. Under a bare
 `object_context()` (local mode) it is a no-op. Inside a task, the
 orchestration handler enqueues each record on the same FIFO queue as
@@ -23,24 +22,22 @@ enqueues the `table_registry` row the same way.
 
 # Instrumentation Points
 
-<!-- req: instrumentation-points -->
 | Operation                           | `operation`              | `kwargs`                                                     |
 |-------------------------------------|--------------------------|--------------------------------------------------------------|
 | `create_object()`                   | (none — registry only)   | —                                                            |
 | `create_object_from_value()`        | `"create_from_value"`    | `{}`                                                         |
-| Binary operators                    | `"+"`, `"-"`, etc.       | `{"left": ..., "right": ...}`; a literal operand is left out |
+| Binary operators                    | `"+"`, `"-"`, etc.       | `{"left": ..., "right": ...}`; a literal operand is left out <!-- req: lineage, log, inputs: a record names the tables that the operation read --> |
 | Aggregations, `nunique`, `group_by` | `"sum"`, `"group_by"`, … | `{"source": ...}`                                            |
 | `isin`                              | `"isin"`                 | `{"source": ..., "other": ...}`                              |
-| `join`                              | `"join"`                 | `left`, `right`, `left_on`, `right_on`, `how`                |
+| `join`                              | `"join"`                 | `left`, `right`, `left_on`, `right_on`, `how` <!-- req: lineage, log, parameters: join keys and other parameters are not taken for input tables --> |
 | `nearest`                           | `"nearest"`              | `left`, `right`, `on`, `k`, `metric`                         |
 | `concat`                            | `"concat"`               | `{"source_0": ..., "source_1": ..., ...}`                    |
 | `insert`                            | `"insert"`               | `{"source": ..., "target": ...}`                             |
 | `copy()`                            | `"copy"`                 | `{"source": ...}`                                            |
 
-<!-- req: registry-only-create -->
 `create_object()` only registers the table, never records an operation, to
 avoid double-counting — the higher-level function records the operation that
-produced the table.
+produced the table. <!-- req: lineage, log, one record: creating an object from values makes one record -->
 
 # Graph Queries
 
