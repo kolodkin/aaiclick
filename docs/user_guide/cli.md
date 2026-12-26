@@ -27,9 +27,8 @@ Settings come from the environment — see
 
 # Export an object
 
-<!-- req: export-object -->
 `data export` writes every row of an object, with no `limit`, as the bytes
-ClickHouse produced. `--scope`, `--where`, `--fields` and `--order-by` work as
+ClickHouse produced. <!-- req: viewer, export, all rows: an export has every row of the object --> `--scope`, `--where`, `--fields` and `--order-by` work as
 in [`data query`](dashboards.md#query-an-object). CLI only.
 
 ```bash
@@ -40,17 +39,16 @@ python -m aaiclick data export report_html --scope job:nightly_etl > report.html
 
 | Flag       | Meaning                                                                    |
 |------------|----------------------------------------------------------------------------|
-| `-o PATH`  | File to write, replaced only when the export succeeds; `-` or none: stdout |
-| `--format` | Any ClickHouse format name, or `raw`; default is the extension of `-o`     |
+| `-o PATH`  | File to write, replaced only when the export succeeds; `-` or none: stdout <!-- req: viewer, export, target: an export goes to stdout or to the file you name --> |
+| `--format` | Any ClickHouse format name, or `raw`; default is the extension of `-o` <!-- req: viewer, export, format: the format is the one you give, or the one of the file extension --> |
 
-<!-- req: export-raw -->
 `raw` writes one `String` cell byte for byte, with no header, quoting or
-trailing newline: the way to get a stored HTML page or SVG back out. It
+trailing newline: <!-- req: viewer, export, raw: a raw export is the exact bytes of one text cell --> the way to get a stored HTML page or SVG back out. It
 applies with `--format raw`, with neither `--format` nor `-o`, and when `-o`
 has an extension that names no format (`.html`, `.txt`). The result must be
-exactly one `String` column and one row; narrow it with `--fields` and
+exactly one `String` column and one row; <!-- req: viewer, export, raw, one cell: a raw export of more than one cell, or of another type, is refused --> narrow it with `--fields` and
 `--where`. A task value (`data export <task_id> --scope job:<ref>`) is always
-its JSON text, whatever the format.
+its JSON text, whatever the format. <!-- req: viewer, export, task value: a task value is exported as its JSON text in any format -->
 
 !!! warning "`.csv` has no header row"
     The `.csv` extension maps to ClickHouse `CSV`, as in `Object.export()`.
