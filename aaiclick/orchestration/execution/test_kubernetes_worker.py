@@ -216,7 +216,7 @@ def test_shell_pod_manifest_has_io_helpers_and_shared_volume(monkeypatch):
     assert spec["volumes"] == [{"name": "aaiclick-io", "emptyDir": {}}]
 
 
-# req: designs/orchestration/cache-layout
+# req: task, cache, volume, kubernetes
 def test_pod_manifests_mount_the_cache_claim_into_the_task_container_only(monkeypatch):
     monkeypatch.setenv("AAICLICK_K8S_CACHE_PVC", "models")
     common = {

@@ -69,7 +69,7 @@ async def test_kubernetes_runner_jvm_fanout(orch_ctx, kubernetes_e2e_user_repo, 
     await run_jvm_fanout_flow("kubernetes_e2e_jvm_fanout", kubernetes_e2e_user_repo, jvm_task_image)
 
 
-# req: user_guide/deployment/cache-shared-across-containers
+# req: task, cache, volume, shared
 @pytest.mark.kubernetes_e2e
 async def test_kubernetes_runner_cache(orch_ctx, kubernetes_e2e_user_repo):
     """Pods of two jobs and of a second image share the global cache on the

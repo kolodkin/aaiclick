@@ -143,15 +143,14 @@ Atomically claims the oldest pending task whose dependencies are all satisfied, 
 What a task sees:
 [Cache directories](../user_guide/orchestration/runners.md#cache-directories).
 
-<!-- req: cache-layout -->
 One root per deployment, `AAICLICK_CACHE_DIR` on the worker, holding
 `global/` and `jobs/<job_id>/`. A task reaches its two folders per runner:
 
 | Runner     | The task's global and job folder                                                                    |
 |------------|-----------------------------------------------------------------------------------------------------|
 | subprocess | The worker's own paths                                                                              |
-| docker     | `<host root>/global` and `/jobs/<job_id>`, bind-mounted                                             |
-| kubernetes | Claim `AAICLICK_K8S_CACHE_PVC`, `subPath` `global` and `jobs/<job_id>`, in the `task` container only |
+| docker     | `<host root>/global` and `/jobs/<job_id>`, bind-mounted <!-- req: task, cache, volume, docker: a docker task gets its two cache folders as bind mounts --> |
+| kubernetes | Claim `AAICLICK_K8S_CACHE_PVC`, `subPath` `global` and `jobs/<job_id>`, in the `task` container only <!-- req: task, cache, volume, kubernetes: a Pod's task container gets the cache claim, its helpers do not --> |
 
 The docker host root is `AAICLICK_DOCKER_CACHE_DIR`, else an explicitly set
 `AAICLICK_CACHE_DIR`.
@@ -159,9 +158,9 @@ The docker host root is `AAICLICK_DOCKER_CACHE_DIR`, else an explicitly set
 - **Container paths are fixed**: `/tmp/aaiclick-cache/global` and
   `/tmp/aaiclick-cache/job`, always in the two variables, mounted or not.
 - **The worker creates** the two scope folders before a container launch,
-  world-writable like the docker IO dir, so an image of any uid can write.
+  world-writable like the docker IO dir, so an image of any uid can write. <!-- req: task, cache, volume, any user: the scope folders are writable for any user -->
   It must therefore see the root. A task running in the worker does the same
-  for its scope, and refuses a named folder that is a symlink: a container
+  for its scope, <!-- req: task, cache, volume, any user, worker task: a task in the worker leaves the scope folders writable for containers --> and refuses a named folder that is a symlink: a container
   could point it anywhere on the worker's host.
 - **Injection**: the runner binds each cache parameter after resolving
   kwargs, so a stored kwarg of that name never reaches the function. In a
@@ -182,17 +181,17 @@ into a `-v` flag verbatim, hence no `:` or `,`.
 
 **Implementation**: `aaiclick/orchestration/execution/cache_sweep.py`
 
-<!-- req: cache-sweep -->
 Every worker sweeps its own root at start and every 60 s, removing each folder
-under `jobs/` whose job row has ended.
+under `jobs/` whose job row has ended. <!-- req: task, cache, removal, only ended: folders of running or unknown jobs stay -->
 
 - A folder with no job row, or with a non-numeric name, is left alone: another
   deployment may share the root.
 - A folder is renamed to `.<job_id>.<ns>.removing` and deleted under that
   name, so a job re-run meanwhile starts on a new folder; a worker's first
-  sweep finishes removals that were interrupted.
+  sweep finishes removals that were interrupted. <!-- req: task, cache, removal, resumes: a sweep finishes a removal that was cut short -->
 - Removal is best effort: a folder the worker cannot delete, written by
-  another uid, is logged once and skipped from then on.
+  another uid, is logged once and skipped from then on. <!-- req: task, cache, removal, warns once: a folder that cannot be deleted is logged once --> It does not block the job's next removal. <!-- req: task, cache, removal, resumes, stuck -->
+- Several workers may sweep one root at the same time. <!-- req: task, cache, removal, several workers -->
 
 **Why the worker, not the background worker:** the worker always sees its own
 root, in local mode and with no volume configured too, and already needs it to

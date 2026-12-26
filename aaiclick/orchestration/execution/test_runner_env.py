@@ -83,7 +83,7 @@ def test_validate_worker_runner_accepts(monkeypatch, value):
     validate_worker_runner()
 
 
-# req: user_guide/deployment/cache-config-validation
+# req: task, cache, volume, check, docker path
 def test_validate_worker_runner_rejects_a_bad_cache_dir(monkeypatch):
     monkeypatch.setenv(ENV_WORKER_RUNNER, RUNNER_DOCKER)
     monkeypatch.setenv("AAICLICK_DOCKER_CACHE_DIR", "relative/cache")

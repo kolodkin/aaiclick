@@ -24,7 +24,7 @@ async def _finished_job_folder(cache_root: Path) -> Path:
     return folder
 
 
-# req: designs/orchestration/cache-sweep
+# req: task, cache, removal, only ended
 async def test_sweep_removes_only_finished_jobs(orch_ctx, cache_root):
     finished = await _finished_job_folder(cache_root)
     pending_job = await create_job("cache_pending", create_task(_PROBE, name="cache_pending"))
@@ -42,7 +42,7 @@ async def test_sweep_removes_only_finished_jobs(orch_ctx, cache_root):
     assert (cache_root / "global" / "probe").is_dir()
 
 
-# req: designs/orchestration/cache-sweep
+# req: task, cache, removal, warns once
 async def test_undeletable_folder_warns_once(orch_ctx, cache_root, monkeypatch, caplog):
     finished = await _finished_job_folder(cache_root)
     # rmtree(ignore_errors=True) leaves what it cannot delete and returns.
@@ -57,7 +57,7 @@ async def test_undeletable_folder_warns_once(orch_ctx, cache_root, monkeypatch, 
     assert finished.name in caplog.records[0].getMessage()
 
 
-# req: designs/orchestration/cache-sweep
+# req: task, cache, removal, resumes
 async def test_sweep_finishes_a_removal_an_earlier_sweep_started(orch_ctx, cache_root):
     interrupted = cache_root / "jobs" / ".5.removing"
     (interrupted / "tiles").mkdir(parents=True)
@@ -67,7 +67,7 @@ async def test_sweep_finishes_a_removal_an_earlier_sweep_started(orch_ctx, cache
     assert not interrupted.exists()
 
 
-# req: designs/orchestration/cache-sweep
+# req: task, cache, removal, resumes, stuck
 async def test_stuck_removal_does_not_block_the_next_one(orch_ctx, cache_root):
     finished = await _finished_job_folder(cache_root)
     stuck = finished.with_name(f".{finished.name}.removing")
@@ -78,7 +78,7 @@ async def test_stuck_removal_does_not_block_the_next_one(orch_ctx, cache_root):
     assert not finished.exists()
 
 
-# req: designs/orchestration/cache-sweep
+# req: task, cache, removal, several workers
 async def test_two_workers_sweeping_one_root_do_not_warn(orch_ctx, cache_root, caplog):
     finished = await _finished_job_folder(cache_root)
     with caplog.at_level(logging.WARNING, logger=cache_sweep.__name__):
@@ -88,7 +88,7 @@ async def test_two_workers_sweeping_one_root_do_not_warn(orch_ctx, cache_root, c
     assert caplog.records == []
 
 
-# req: user_guide/orchestration/runners/cache-job-removed
+# req: task, cache, removal
 async def test_sweeper_runs_while_the_worker_does(orch_ctx, cache_root):
     finished = await _finished_job_folder(cache_root)
     async with job_cache_sweeper(interval=0.01):

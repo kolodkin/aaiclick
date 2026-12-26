@@ -146,7 +146,7 @@ async def test_docker_runner_default_resources(orch_ctx, tmp_path):
     assert task.result == native_ref({"cpu": ["100000", "100000"], "memory": [str(2**30)]}), task.result
 
 
-# req: user_guide/deployment/cache-shared-across-containers
+# req: task, cache, volume, shared
 @pytest.mark.docker_e2e
 async def test_docker_runner_cache(orch_ctx, docker_e2e_user_repo):
     """Containers of two jobs and of a second image share the global cache

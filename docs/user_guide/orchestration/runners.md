@@ -252,16 +252,14 @@ The environment the command sees:
 A task gets two folders that outlive its process or container, for files it
 should not download or compute twice: model weights, datasets, package caches.
 
-<!-- req: cache-scopes -->
 | Type          | Folder                               | Lifetime                   |
 |---------------|--------------------------------------|----------------------------|
-| `GlobalCache` | One, shared by the tasks of all jobs | Kept until you remove it   |
-| `JobCache`    | One per job, shared by its tasks     | Removed after the job ends |
+| `GlobalCache` | One, shared by the tasks of all jobs | Kept until you remove it <!-- req: task, cache, global: all jobs share one global cache folder --> |
+| `JobCache`    | One per job, shared by its tasks     | Removed after the job ends <!-- req: task, cache, job: the tasks of a job share a cache folder that no other job sees --> |
 
-<!-- req: cache-injection -->
 Declare a parameter with one of the two types and the framework fills it in;
-callers pass nothing, and passing a value raises `TypeError`. `cache.path` is
-a `pathlib.Path` to a folder that already exists.
+callers pass nothing, and passing a value raises `TypeError`. <!-- req: task, cache, parameter, not passed: passing a cache argument raises TypeError -->
+`cache.path` is a `pathlib.Path` to a folder that already exists. <!-- req: task, cache, parameter, path: a cache parameter arrives with a folder that exists -->
 
 ```python
 from aaiclick.orchestration import GlobalCache, JobCache, task
@@ -277,18 +275,16 @@ async def tile(scene: str, scratch: JobCache = JobCache("tiles")) -> str:
     ...
 ```
 
-<!-- req: cache-names -->
 A default such as `GlobalCache("clip")` selects the folder `clip` inside the
-scope; without a default the parameter is the scope's own folder. A name is
-one path segment of letters, digits, `.`, `_` and `-`; anything else raises
-`ValueError`.
+scope; without a default the parameter is the scope's own folder. <!-- req: task, cache, name, folder: a named cache is a folder of that name inside the scope -->
+A name is one path segment of letters, digits, `.`, `_` and `-`; anything else raises
+`ValueError`. <!-- req: task, cache, name, invalid -->
 
 To call a task function directly, as a test does, pass a bound one:
 `GlobalCache(path=tmp_path)`.
 
-<!-- req: cache-job-removed -->
 After a job completes, fails or is cancelled, its `JobCache` folder is removed
-within about a minute; aaiclick never removes the global cache. A task re-run
+within about a minute; <!-- req: task, cache, removal: the job cache folder is removed soon after the job ends --> aaiclick never removes the global cache. A task re-run
 in a finished job finds an empty job cache, so treat both scopes as possibly
 empty and refill what is missing.
 

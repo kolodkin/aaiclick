@@ -94,7 +94,7 @@ def test_build_docker_run_cmd_shape():
     )
 
 
-# req: designs/orchestration/cache-layout
+# req: task, cache, volume, docker
 @pytest.mark.parametrize(
     "env",
     [

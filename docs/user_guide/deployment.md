@@ -304,9 +304,8 @@ set up. Task containers need a volume:
 | Helm       | `--set cache.enabled=true`, or `cache.existingClaim=<name>` for your own claim    | A PersistentVolumeClaim                      |
 | Own worker | `AAICLICK_CACHE_DIR`, plus `AAICLICK_K8S_CACHE_PVC` on Kubernetes                 | The same, set by hand                        |
 
-<!-- req: cache-shared-across-containers -->
 With a volume, the [scopes](orchestration/runners.md#cache-directories) hold
-across task containers, whatever their job or image.
+across task containers, whatever their job or image. <!-- req: task, cache, volume, shared: with a volume, containers of any job and image share the global cache -->
 
 **Docker**: set `AAICLICK_CACHE_DIR` on the worker to a directory the worker
 and the Docker host see at the same path — a worker in a container mounts it
@@ -326,10 +325,11 @@ chart's claim asks for `ReadWriteMany` and 20Gi, and survives
 `helm uninstall`. Task Pods on several nodes need `ReadWriteMany` storage
 (NFS, CephFS, EFS); `ReadWriteOnce` works only while they share one node.
 
-<!-- req: cache-config-validation -->
-With a cache volume set, the worker refuses to start, naming the variable,
-when `AAICLICK_CACHE_DIR` is unset, missing or not writable for it, or when
-the Docker host path is not absolute or holds `:` or `,`.
+With a cache volume set, the worker refuses to start, naming the variable, when:
+
+- `AAICLICK_CACHE_DIR` is unset; <!-- req: task, cache, volume, check, unset: a worker with a cache volume needs AAICLICK_CACHE_DIR -->
+- that folder is missing <!-- req: task, cache, volume, check, missing: the cache folder must exist when the worker starts --> or not writable for the worker;
+- the Docker host path is not absolute or holds `:` or `,`. <!-- req: task, cache, volume, check, docker path: a relative Docker cache path, or one with a colon or a comma, is refused -->
 
 # Workers
 
