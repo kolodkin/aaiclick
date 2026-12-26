@@ -107,7 +107,7 @@ async def test_isin_with_view_allowed(ctx):
 # =============================================================================
 
 
-# req: user_guide/object/views/domain-helpers
+# req: object, view, helpers, isin
 async def test_with_isin_basic(ctx):
     """with_isin() adds a boolean column indicating membership."""
     obj = await create_object_from_value(
@@ -124,7 +124,7 @@ async def test_with_isin_basic(ctx):
     assert result["value"] == [1, 2, 3, 4]
 
 
-# req: user_guide/object/views/domain-helpers
+# req: object, view, helpers, alias
 async def test_with_isin_custom_alias(ctx):
     """with_isin() respects alias parameter."""
     obj = await create_object_from_value(

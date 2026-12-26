@@ -94,7 +94,6 @@ tables, oplog entries, SQL metadata.
 
 # Schema Storage
 
-<!-- req: schema-in-sql -->
 Per-table fieldtype and column metadata live as a serialised `Schema`
 (Pydantic JSON) in the SQL `table_registry.schema_doc` column, read back to
 hydrate the in-memory `Schema`. There is no per-column ClickHouse `COMMENT`
@@ -102,7 +101,7 @@ storage — DDL emits user columns only.
 
 `Schema` = "what a table is" and `ViewSchema` = "how to read it", and the
 registry can never see the latter: `create_object()` is the registry's only
-writer and rejects a `ViewSchema`. View operators (`where`, `rename`,
+writer and rejects a `ViewSchema`. <!-- req: object, create, view schema: create_object() rejects a View's schema --> View operators (`where`, `rename`,
 `with_columns`, `explode`, column selection) never create a table or a
 registry row — only `copy()` does.
 

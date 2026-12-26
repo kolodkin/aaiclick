@@ -648,8 +648,8 @@ async def test_group_by_having_and_or_mixed(ctx):
     assert "B" not in cats
 
 
-# req: user_guide/object/views/or-where-requires-where
 # req: object, group by, having, or first
+# req: object, group by, or having, prior
 async def test_group_by_or_having_without_having_raises(ctx):
     """or_having() without prior having() raises ValueError."""
     obj = await create_object_from_value(

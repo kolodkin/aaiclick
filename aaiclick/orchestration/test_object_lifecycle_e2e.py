@@ -329,7 +329,7 @@ async def test_diamond(orch_ctx):
     assert len(pins) >= 5
 
 
-# req: designs/orchestration/view-lifecycle
+# req: object, view, lifecycle, source kept
 async def test_view_concat_lifecycle(orch_ctx):
     """View created mid-loop does not prematurely decref the underlying table.
 

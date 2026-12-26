@@ -388,12 +388,11 @@ Views share the underlying ClickHouse table with their source Object, which inte
 
 **`table_run_refs` is a set, not a counter.** The PK `(table_name, run_id)` allows one row per table per run (`INSERT … ON CONFLICT DO NOTHING`). A second `incref` in the same run is a no-op; the matching `decref` still deletes the one row.
 
-<!-- req: view-lifecycle -->
-**Views do not own lifecycle refs.** Only the source Object that registered the table (and actually inserted the `table_run_refs` row) issues the matching `decref`, so a View's `__del__` cannot delete the source's run_ref while the source is still alive.
+**Views do not own lifecycle refs.** Dropping a View never drops the table its source still uses. <!-- req: object, view, lifecycle, source kept --> Only the source Object that registered the table (and actually inserted the `table_run_refs` row) issues the matching `decref`, so a View's `__del__` cannot delete the source's run_ref while the source is still alive.
 
 **Within a task**, a View holds a Python reference to its source, keeping it alive as long as the View is. When the View is GC'd and the source has no other refs, the source is GC'd too and its `decref` fires normally.
 
-**Across tasks**, Views use the same PIN mechanism as Objects:
+**Across tasks**, Views use the same PIN mechanism as Objects, and arrive with their computed, renamed and exploded columns: <!-- req: object, view, lifecycle, across tasks: a View passed to another task keeps its computed, renamed and exploded columns -->
 
 ```
 Task A returns View(table=T)

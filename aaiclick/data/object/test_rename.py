@@ -9,7 +9,7 @@ from aaiclick.data.models import FIELDTYPE_ARRAY, FIELDTYPE_DICT, ColumnInfo, Co
 from aaiclick.data.object_context import create_object
 
 
-# req: user_guide/object/views/rename
+# req: object, view, rename, names
 async def test_rename_basic(ctx):
     """Renamed columns appear under new names in data()."""
     schema = Schema(
@@ -32,7 +32,7 @@ async def test_rename_basic(ctx):
     assert data["keep_me"] == [42]
 
 
-# req: user_guide/object/views/rename
+# req: object, view, rename, insert
 async def test_rename_insert_into_target(ctx):
     """Renamed view can be inserted into target with matching column names."""
     # Source has "src_col", target expects "dst_col"
@@ -64,7 +64,7 @@ async def test_rename_insert_into_target(ctx):
     assert data["shared"] == [10]
 
 
-# req: user_guide/object/views/rename
+# req: object, view, rename, computed
 async def test_rename_with_computed_columns(ctx):
     """rename() + with_columns() can be chained."""
     schema = Schema(
@@ -87,7 +87,7 @@ async def test_rename_with_computed_columns(ctx):
     assert data["doubled"] == [10]
 
 
-# req: user_guide/object/views/rename-chaining
+# req: object, view, rename, collision
 async def test_rename_collision_raises(ctx):
     """Renaming to an existing non-renamed column name raises."""
     schema = Schema(
@@ -102,6 +102,7 @@ async def test_rename_collision_raises(ctx):
         obj.rename({"col_a": "col_b"})
 
 
+# req: object, view, rename, invalid
 @pytest.mark.parametrize(
     "mapping, match",
     [
@@ -115,6 +116,7 @@ async def test_rename_invalid_mapping_raises(ctx, mapping, match):
         obj.rename(mapping)
 
 
+# req: object, view, rename, collision
 async def test_rename_duplicate_new_names_raises(ctx):
     """Duplicate new names in rename mapping raises."""
     schema = Schema(
@@ -129,6 +131,7 @@ async def test_rename_duplicate_new_names_raises(ctx):
         obj.rename({"col_a": "same", "col_b": "same"})
 
 
+# req: object, view, rename, collision
 async def test_rename_swap_raises(ctx):
     """Regression: a rename whose target reuses an existing column name
     being renamed away (e.g. ``{"genres": "genres_str", "genres_array":
@@ -152,6 +155,7 @@ async def test_rename_swap_raises(ctx):
         obj.rename({"genres": "genres_str", "genres_array": "genres"})
 
 
+# req: object, view, rename, copy
 async def test_copy_after_rename_uses_new_names(ctx):
     """Regression: copy() on a renamed View must use post-rename names in
     both the destination schema and the INSERT/SELECT.
@@ -181,6 +185,7 @@ async def test_copy_after_rename_uses_new_names(ctx):
     assert data["genres"] == [["Action", "Drama"]]
 
 
+# req: object, view, rename, select
 async def test_select_columns_after_rename(ctx):
     """Regression: ``View.__getitem__`` on a renamed View must accept the
     post-rename names.
@@ -211,6 +216,7 @@ async def test_select_columns_after_rename(ctx):
     assert data["genres"] == [["Action", "Drama"]]
 
 
+# req: object, view, rename, select
 async def test_rename_after_column_selection(ctx):
     """Regression: rename() chained after a field selection must apply.
 
@@ -225,6 +231,7 @@ async def test_rename_after_column_selection(ctx):
     assert data["c"] == [10, 20, 30]
 
 
+# req: object, view, rename, copy
 async def test_copy_after_rename_following_selection(ctx):
     """Regression: the same pre-rename ``selected_fields`` made ``copy()``
     raise ``KeyError`` on the old name — ``_get_copy_info`` keys its columns
@@ -238,6 +245,7 @@ async def test_copy_after_rename_following_selection(ctx):
     assert data["c"] == [10, 20, 30]
 
 
+# req: object, view, rename, select
 async def test_rename_after_selection_keeps_earlier_rename(ctx):
     """A rename chained after a selection must compose with the View's
     existing renames rather than replacing them."""
@@ -251,6 +259,7 @@ async def test_rename_after_selection_keeps_earlier_rename(ctx):
     assert data["y"] == [10, 20]
 
 
+# req: object, view, rename, collision
 async def test_rename_rejects_alias_already_used_by_an_earlier_rename(ctx):
     """Composed renames must not alias two columns to the same name — that
     emits ``a AS x, c AS x``, which ClickHouse rejects as an ambiguous alias."""
@@ -260,6 +269,7 @@ async def test_rename_rejects_alias_already_used_by_an_earlier_rename(ctx):
         obj.rename({"a": "x"}).rename({"c": "x"})
 
 
+# req: object, view, rename, copy
 async def test_copy_orders_by_pre_rename_column_name(ctx):
     """``data()`` accepts the pre-rename spelling in ``order_by`` because the
     source column is still in scope. ``copy()`` applies the order in a wrapper
@@ -274,6 +284,7 @@ async def test_copy_orders_by_pre_rename_column_name(ctx):
     assert sorted((await copied.data())["x"], reverse=True) == [3, 2]
 
 
+# req: object, view, rename, copy
 async def test_copy_keeps_post_rename_order_by_working(ctx):
     """The post-rename spelling already worked and must keep working."""
     obj = await create_object_from_value({"a": [3, 1, 2], "b": [30, 10, 20]})
@@ -294,6 +305,7 @@ async def test_copy_passes_expression_order_by_through_unchanged(ctx):
     assert sorted((await copied.data())["b"]) == [20, 30]
 
 
+# req: object, view, rename, copy
 async def test_copy_remaps_multi_key_order_by(ctx):
     """Every term of a comma-separated order is rewritten."""
     obj = await create_object_from_value({"a": [1, 1, 2], "b": [30, 10, 20]})
@@ -302,6 +314,7 @@ async def test_copy_remaps_multi_key_order_by(ctx):
     assert (await (await view.copy()).data())["y"] == [30, 10, 20]
 
 
+# req: object, view, rename, operator
 async def test_renamed_field_operator_keeps_source_type(ctx):
     """Selecting a renamed field keeps the source column's type and nullability
     — not the Float64 fallback — so NULLs survive arithmetic."""

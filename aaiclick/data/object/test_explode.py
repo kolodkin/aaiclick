@@ -13,7 +13,7 @@ from aaiclick.data.object import View
 # =============================================================================
 
 
-# req: user_guide/object/views/explode
+# req: object, view, explode, rows
 async def test_explode_single_column_data(ctx):
     """Exploding a single Array column returns each element as its own row."""
     obj = await create_object_from_value(
@@ -29,7 +29,7 @@ async def test_explode_single_column_data(ctx):
     assert result["tags"] == ["python", "rust", "python", "go"]
 
 
-# req: user_guide/object/views/explode
+# req: object, view, explode, type
 async def test_explode_schema_type_change(ctx):
     """Exploded column changes from Array(T) to T in the materialized schema."""
     obj = await create_object_from_value(
@@ -50,6 +50,7 @@ async def test_explode_schema_type_change(ctx):
 # =============================================================================
 
 
+# req: object, view, explode, aggregation
 async def test_explode_unique(ctx):
     """Explode + unique() deduplicates array elements across rows."""
     obj = await create_object_from_value(
@@ -64,6 +65,7 @@ async def test_explode_unique(ctx):
     assert result == ["go", "python", "rust"]
 
 
+# req: object, view, explode, aggregation
 async def test_explode_group_by_count(ctx):
     """Explode + group_by + count aggregates per-element frequency."""
     obj = await create_object_from_value(
@@ -81,6 +83,7 @@ async def test_explode_group_by_count(ctx):
     assert counts["go"] == 1
 
 
+# req: object, view, explode, aggregation
 async def test_explode_scalar_max(ctx):
     """Explode + max() returns the max over all array elements."""
     obj = await create_object_from_value(
@@ -93,6 +96,7 @@ async def test_explode_scalar_max(ctx):
     assert await result_obj.data() == 95
 
 
+# req: object, view, explode, aggregation
 async def test_explode_scalar_sum(ctx):
     """Explode + sum() sums all array elements across all rows."""
     obj = await create_object_from_value(
@@ -110,7 +114,7 @@ async def test_explode_scalar_sum(ctx):
 # =============================================================================
 
 
-# req: user_guide/object/views/explode
+# req: object, view, explode, zip
 async def test_explode_multi_column_zip(ctx):
     """Exploding multiple columns zips them (not a cartesian product)."""
     obj = await create_object_from_value(
@@ -136,7 +140,7 @@ async def test_explode_multi_column_zip(ctx):
 # =============================================================================
 
 
-# req: user_guide/object/views/explode
+# req: object, view, explode, left
 async def test_left_explode_preserves_empty_arrays(ctx):
     """LEFT ARRAY JOIN keeps rows with empty arrays.
 
@@ -158,7 +162,7 @@ async def test_left_explode_preserves_empty_arrays(ctx):
     assert result["tags"][bob_idx] == ""
 
 
-# req: user_guide/object/views/explode
+# req: object, view, explode, empty
 async def test_default_explode_drops_empty_arrays(ctx):
     """Default ARRAY JOIN (non-left) drops rows with empty arrays."""
     obj = await create_object_from_value(
@@ -178,6 +182,7 @@ async def test_default_explode_drops_empty_arrays(ctx):
 # =============================================================================
 
 
+# req: object, view, explode, where
 async def test_explode_chained_where(ctx):
     """Explode followed by where() correctly filters exploded rows."""
     obj = await create_object_from_value(
@@ -192,6 +197,7 @@ async def test_explode_chained_where(ctx):
     assert all(u == "Alice" for u in result["user"])
 
 
+# req: object, view, explode, copy
 async def test_explode_materialized_copy(ctx):
     """copy() on an exploded view creates a real table with new IDs."""
     obj = await create_object_from_value(
@@ -207,6 +213,7 @@ async def test_explode_materialized_copy(ctx):
     assert sorted(result["tags"]) == ["go", "python", "rust"]
 
 
+# req: object, view, explode, copy
 async def test_explode_selected_field_copy_type(ctx):
     """copy() on explode + field selection produces correct scalar type, not Array."""
     obj = await create_object_from_value(
@@ -227,6 +234,7 @@ async def test_explode_selected_field_copy_type(ctx):
 # =============================================================================
 
 
+# req: object, view, explode, invalid
 @pytest.mark.parametrize(
     "value, columns, match",
     [
@@ -249,6 +257,7 @@ async def test_explode_invalid_raises(ctx, value, columns, match):
 # =============================================================================
 
 
+# req: object, view, explode, computed
 async def test_explode_computed_column(ctx):
     """with_columns(Computed array) + explode() produces one row per element."""
     obj = await create_object_from_value(
@@ -263,6 +272,7 @@ async def test_explode_computed_column(ctx):
     assert len(result["parts"]) == 5
 
 
+# req: object, view, explode, computed
 async def test_explode_computed_column_copy(ctx):
     """copy() on a with_columns + explode view materializes individual elements."""
     obj = await create_object_from_value(

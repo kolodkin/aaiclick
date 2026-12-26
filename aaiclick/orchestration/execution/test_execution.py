@@ -557,7 +557,8 @@ async def test_task_object_result_round_trips(orch_ctx):
         assert await result.data() == [10, 20, 30]
 
 
-# req: user_guide/task_api_python/inputs-and-results, designs/orchestration/view-lifecycle
+# req: user_guide/task_api_python/inputs-and-results
+# req: object, view, lifecycle, across tasks
 @pytest.mark.parametrize(
     "modifier, expected",
     [

@@ -150,12 +150,14 @@ async def test_aggregation_table_example(ctx):
     assert await check_example(aggregation_table) == []
 
 
-# req: user_guide/object/views/views, user_guide/object/views/chained-where
+# req: object, view, where, first
+# req: object, view, where, and
 async def test_views_example(ctx):
     assert await check_example(views) == []
 
 
-# req: user_guide/object/views/column-selection
+# req: object, view, select, one
+# req: object, view, select, many
 async def test_dict_selectors_example(ctx):
     assert await check_example(dict_selectors) == []
 
@@ -165,7 +167,7 @@ async def test_data_manipulation_example(ctx):
     assert await check_example(data_manipulation) == []
 
 
-# req: user_guide/object/views/explode
+# req: object, view, explode, rows
 async def test_explode_example(ctx):
     assert await check_example(explode) == []
 
