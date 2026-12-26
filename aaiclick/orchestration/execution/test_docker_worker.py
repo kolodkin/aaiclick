@@ -283,7 +283,6 @@ esac
 """
 
 
-# req: architecture/topology/execution-layers
 # req: task, interface, runner, docker
 async def test_shell_container_round_trips_in_and_out_json(orch_ctx, monkeypatch, tmp_path):
     """The host writes the resolved kwargs into the container, reads back what

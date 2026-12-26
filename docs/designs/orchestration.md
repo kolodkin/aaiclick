@@ -73,7 +73,6 @@ A run cannot turn a containerized registration back into a subprocess.
 - The App key lives on the worker alone. Giving it to the API server too would put a key that can read every installed repo on the most exposed process, to save typing `--git-sha`.
 - Consequence: the API server and scheduler cannot resolve a private branch; they need an explicit `git_sha`. The upgrade path, if that ever matters, is a git credential helper command wired into the images, which covers every git call.
 
-<!-- req: worker-prerequisites -->
 **Worker prerequisites** beyond the [Worker runner](../architecture/topology.md#worker-runner) table (every `build` also needs `AAICLICK_BUILDKIT_ADDR`):
 
 - **`docker`** — Docker daemon + CLI (`AAICLICK_DOCKER_BIN`, default `docker`) on every worker that may run the job, to `docker run` tasks and `--load` local builds.

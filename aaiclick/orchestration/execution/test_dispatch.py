@@ -44,7 +44,6 @@ class _FakeSession:
         return _FakeResult(self._value)
 
 
-# req: designs/orchestration/worker-prerequisites
 # req: task, java, container only
 async def test_jvm_without_container_runner_fails_instead_of_python_child():
     task = _task(entrypoint="com.example.Pipeline", image_source=None)
@@ -57,6 +56,7 @@ async def test_jvm_without_container_runner_fails_instead_of_python_child():
 
 # req: designs/kubernetes_runner/resolved-at-dispatch
 # req: task, shell, place, no image
+# req: runner, mode, by worker
 async def test_null_image_source_dispatches_subprocess_whatever_the_worker_runner(monkeypatch):
     monkeypatch.setenv(ENV_WORKER_RUNNER, "kubernetes")
     resolved = await dispatch.resolve_dispatch(_task(image_source=None))
@@ -64,12 +64,14 @@ async def test_null_image_source_dispatches_subprocess_whatever_the_worker_runne
     assert resolved.image_source is None
 
 
+# req: runner, mode, not set
 async def testresolve_dispatch_without_worker_runner_raises(monkeypatch):
     monkeypatch.delenv(ENV_WORKER_RUNNER, raising=False)
     with pytest.raises(DispatchError, match="AAICLICK_RUNNER"):
         await dispatch.resolve_dispatch(_task(image_source=PREBUILT))
 
 
+# req: runner, mode, by worker
 @pytest.mark.parametrize(
     "runner, resources, pod_config",
     [

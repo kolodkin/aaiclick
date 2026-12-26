@@ -17,10 +17,9 @@ Two independent dials control how a task runs:
 | **docker**               | Container via the worker's Docker daemon | Docker daemon + CLI (`AAICLICK_DOCKER_BIN`)            |
 | **kubernetes**           | Pod in a cluster                         | `kubectl` (+ Docker & `AAICLICK_REGISTRY` for `build`) |
 
-<!-- req: container-runners-need-distributed -->
 `docker` and `kubernetes` require the distributed backends: a container or Pod
 reaches shared ClickHouse + PostgreSQL over the network, but embedded chdb and a
-local SQLite file cannot be shared into it. A task with no image runs in either
+local SQLite file cannot be shared into it. <!-- req: runner, mode, distributed only: a job with an image is refused on the local backends --> A task with no image runs in either
 mode: in a child process of a distributed worker, inside the server in local
 mode.
 
@@ -54,7 +53,7 @@ Defaults resolve at submission, so the stored task always names a concrete
 commit. <!-- req: image, source, defaults, at submission: the stored task names a concrete commit --> Any `--git-*` option turns the build on. <!-- req: image, source, defaults, build on -->
 The working tree is read only when no remote is given or registered. <!-- req: image, source, defaults, working tree -->
 A task with an image fails, naming `AAICLICK_RUNNER`, where no container
-runner is set: a worker without `AAICLICK_RUNNER`, local mode, or `job_test`.
+runner is set: a worker without `AAICLICK_RUNNER`, local mode, or `job_test`. <!-- req: runner, mode, not set: a task with an image fails and names AAICLICK_RUNNER where no container runner is set -->
 
 Each distinct image gets one `build-image` task that every task on that image
 depends on; <!-- req: image, build, task: each image of a job gets one build task that its tasks wait for --> it is an ordinary task in the job graph (retries, logs, UI).

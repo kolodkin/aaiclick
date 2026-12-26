@@ -365,8 +365,7 @@ docker run \
   python -m aaiclick execution-worker start
 ```
 
-<!-- req: dispatching-worker-refuses-chdb -->
-A dispatching worker needs a ClickHouse server; with chdb it refuses to start.
+A dispatching worker needs a ClickHouse server; <!-- req: runner, mode, no chdb: a worker that starts containers refuses to run with chdb --> with chdb it refuses to start.
 
 The image runs as non-root `aaiclick`: add the container to the socket's group
 (or run with `--user root`).

@@ -814,7 +814,6 @@ def _shell_job_coro(name: str, command: list[str], kwargs: dict | None = None):
     return create_job(name, create_task(None, kwargs, name=name, entry_type="shell", command=command))
 
 
-# req: architecture/topology/execution-layers
 # req: task, interface, input
 # req: task, interface, result, stored
 # req: task, interface, runner, host

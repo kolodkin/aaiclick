@@ -65,7 +65,6 @@ def test_validate_worker_runner_rejects_unknown(monkeypatch):
         validate_worker_runner()
 
 
-# req: designs/orchestration/worker-prerequisites
 # req: image, build, mode, kubernetes
 def test_validate_worker_runner_rejects_kubernetes_with_local_build(monkeypatch):
     monkeypatch.setenv(ENV_WORKER_RUNNER, "kubernetes")

@@ -496,7 +496,6 @@ def _cp_targets(calls: list[list[str]]) -> list[str]:
     return [c[3].rsplit(":", 1)[1] for c in calls if c[1] == "cp"]
 
 
-# req: architecture/topology/execution-layers
 # req: task, interface, runner, kubernetes
 # req: task, logs, attempt
 async def test_run_shell_pod_full_lifecycle(shell_pod):

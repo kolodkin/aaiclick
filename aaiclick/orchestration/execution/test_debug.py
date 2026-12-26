@@ -38,6 +38,7 @@ async def test_ajob_test_rejects_kwargs_with_created_job(orch_ctx):
         await ajob_test(j, a=1)
 
 
+# req: runner, mode, not set
 async def test_ajob_test_refuses_container_task(orch_ctx):
     """job_test runs in-process and has no container runner: a task that
     declares an image fails the job naming AAICLICK_RUNNER."""

@@ -423,7 +423,8 @@ async def test_run_job_resources_fall_back_to_registration(orch_ctx, monkeypatch
     assert job.resources == {"cpus": "2"}
 
 
-# req: user_guide/orchestration/runners/container-runners-need-distributed, architecture/topology/worker-runner, architecture/backends/backend-capabilities
+# req: architecture/backends/backend-capabilities
+# req: runner, mode, distributed only
 async def test_run_job_rejects_container_source_in_local_mode(orch_ctx, monkeypatch):
     monkeypatch.setattr(registered_jobs_module, "is_local", lambda: True)
     with pytest.raises(ValueError, match="distributed mode"):

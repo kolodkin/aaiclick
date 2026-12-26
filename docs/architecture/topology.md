@@ -43,10 +43,9 @@ Accepted limit: anything a revision does that `create_all` would not (a backfill
 
 **Implementation**: `aaiclick/orchestration/execution/runner_env.py`
 
-<!-- req: worker-runner -->
 The runner a task gets ([Runners — Runner modes](../user_guide/orchestration/runners.md#runner-modes))
 is a property of the worker's deployment, read once from `AAICLICK_RUNNER`, not
-of the job: the compose stack ships the `aaiclick-docker` worker with the host
+of the job: <!-- req: runner, mode, by worker: the worker's AAICLICK_RUNNER decides between container and Pod, not the job --> the compose stack ships the `aaiclick-docker` worker with the host
 socket mounted, the helm chart the `aaiclick-kubectl` worker with a
 ServiceAccount, and a claimed task runs on whatever its worker has.
 
@@ -59,7 +58,6 @@ ServiceAccount, and a claimed task runs on whatever its worker has.
 
 **Implementation**: `aaiclick/orchestration/execution/dispatch.py`
 
-<!-- req: execution-layers -->
 A runner's *invocation* sits at a different layer than the task it runs; the `module` path blurs the two. Every runner has the same three layers:
 
 1. **Host worker** — the runner's ExecuteFn (`mp_worker.py`, `docker_worker.py`, `kubernetes_worker.py`): claim, heartbeat, cancellation poll, wait, result read.
