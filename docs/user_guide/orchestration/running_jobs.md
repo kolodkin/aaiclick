@@ -56,25 +56,24 @@ All three surfaces also accept `preservation_mode` and the runner fields —
 
 ## Wait for completion
 
-<!-- req: job-wait -->
-`run-job` returns as soon as the job is queued. `--progress` blocks until it
-reaches a terminal status; `job wait` does the same for an already-submitted job,
-by id or name:
+- `run-job` returns as soon as the job is queued. <!-- req: job, wait, not by default -->
+- `run-job --progress` blocks until the job has ended. <!-- req: job, wait, progress -->
+- `job wait` does the same for an already-submitted job, by id or name. <!-- req: job, wait, submitted -->
+
 
 ```bash
 python -m aaiclick run-job crawl --set url=https://example.com --progress
 python -m aaiclick job wait crawl --timeout 900
 ```
 
-<!-- req: job-wait-exit-status -->
-Both re-print the task table whenever the status counts change and exit
-**non-zero** on failure, cancellation, or timeout (`--timeout`, default
-`AAICLICK_JOB_WAIT_TIMEOUT`, 3600 s — a timeout stops watching while the job
-keeps running), so `set -e` scripts and CI stop on a failed run. Failures print the failing task's full error
-and its `task get` command; `--json` emits the final stats as one parseable
-document, with diagnostics on stderr.
+Both exit **non-zero** when the run did not succeed, so `set -e` scripts and CI stop on it:
 
-<!-- req: wait-dotted-run-by-name -->
+- The task table is printed again only when the status counts change. <!-- req: job, wait, table -->
+- A failed job exits non-zero and prints the failing task's full error and its `task get` command. <!-- req: job, wait, failed: waiting for a failed job exits non-zero and prints the failing task's full error -->
+- A cancelled job ends the wait too. <!-- req: job, wait, cancelled -->
+- A timeout exits non-zero: `--timeout`, by default `AAICLICK_JOB_WAIT_TIMEOUT`, 3600 s. <!-- req: job, wait, timeout: a wait that reaches its timeout, one hour by default, exits non-zero --> It stops watching while the job keeps running.
+- `--json` prints the final stats as one parseable document, with diagnostics on stderr. <!-- req: job, wait, json -->
+
 The wait follows the returned job id, so an unregistered dotted entrypoint
 blocks and reports the same way.
 
@@ -84,6 +83,8 @@ python -m aaiclick run-job myapp.pipelines.crawl --set depth=3 --progress
 # A dotted run is named after the last segment, so it is waitable by name too:
 python -m aaiclick job wait crawl
 ```
+
+When several jobs have the name, the latest one is meant. <!-- req: job, wait, submitted, latest: a job name means the latest job of that name -->
 
 !!! warning "A bare name that was never registered is not an entrypoint"
     With no `crawl` registration, `run-job crawl` is rejected before anything

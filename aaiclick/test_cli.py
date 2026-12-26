@@ -295,7 +295,8 @@ async def _seed_job(job_status: JobStatus | None, entrypoint: str, *, task_error
     return job.id
 
 
-# req: user_guide/orchestration/running_jobs/job-wait-exit-status, designs/api_server/cli-rendering-contract
+# req: designs/api_server/cli-rendering-contract
+# req: job, wait, failed
 async def test_job_wait_exits_nonzero_and_reports_the_failed_task(orch_ctx, capsys):
     """CI and ``set -e`` scripts key off the exit code; the operator keys off
     knowing which task blew up."""
@@ -308,14 +309,14 @@ async def test_job_wait_exits_nonzero_and_reports_the_failed_task(orch_ctx, caps
     assert "exploding_task" in capsys.readouterr().out
 
 
-# req: user_guide/orchestration/running_jobs/job-wait
+# req: job, wait, submitted
 async def test_job_wait_returns_cleanly_when_job_completed(orch_ctx):
     job_id = await _seed_job(JOB_COMPLETED, "mod.ok")
 
     await run_cli("job", "wait", str(job_id))
 
 
-# req: user_guide/orchestration/running_jobs/job-wait-exit-status
+# req: job, wait, timeout
 async def test_job_wait_timeout_exits_nonzero(orch_ctx, capsys):
     job_id = await _seed_job(None, "mod.stuck_task")
 
@@ -337,7 +338,7 @@ async def test_run_job_bare_unregistered_name_is_rejected(orch_ctx, capsys):
         assert (await session.execute(select(Job))).first() is None
 
 
-# req: user_guide/orchestration/running_jobs/job-wait
+# req: job, wait, not by default
 async def test_run_job_does_not_block_without_progress(orch_ctx):
     """``run-job`` stays fire-and-forget by default."""
     with patch("aaiclick.__main__.cli_wait.wait_for_job") as waiter:
@@ -355,7 +356,8 @@ async def test_run_job_progress_waits_for_the_job(orch_ctx, capsys):
     assert "did not reach a terminal" in capsys.readouterr().err
 
 
-# req: user_guide/orchestration/running_jobs/job-wait-exit-status, designs/api_server/cli-rendering-contract
+# req: designs/api_server/cli-rendering-contract
+# req: job, wait, json
 async def test_job_wait_json_output_stays_parseable_on_failure(orch_ctx, capsys):
     """``--json`` must emit exactly one JSON document — a trailing human-readable
     failure block would break ``jq`` consumers."""
@@ -367,7 +369,8 @@ async def test_job_wait_json_output_stays_parseable_on_failure(orch_ctx, capsys)
     json.loads(capsys.readouterr().out)
 
 
-# req: user_guide/orchestration/running_jobs/job-wait-exit-status
+# req: job, wait, json
+# req: job, wait, timeout
 async def test_job_wait_json_timeout_keeps_stdout_clean_and_diagnoses_on_stderr(orch_ctx, capsys):
     """Under --json nothing has streamed progress, so the timeout still has to
     name the stuck task — on stderr, leaving stdout parseable."""

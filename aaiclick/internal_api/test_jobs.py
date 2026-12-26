@@ -92,7 +92,7 @@ async def test_get_job_by_numeric_string(orch_ctx):
     assert detail.id == created.id
 
 
-# req: user_guide/orchestration/running_jobs/wait-dotted-run-by-name
+# req: job, wait, submitted, latest
 async def test_get_job_by_name_returns_latest(orch_ctx):
     older = await create_job("twice", _SAMPLE_TASK)
     newer = await create_job("twice", _SAMPLE_TASK)
@@ -176,7 +176,7 @@ async def test_run_job_creates_job_with_kwargs(orch_ctx):
     assert task.kwargs == {"x": 1}
 
 
-# req: user_guide/orchestration/running_jobs/wait-dotted-run-by-name, architecture/contracts/internal-api-contract
+# req: architecture/contracts/internal-api-contract
 # req: job, run, name, dotted
 async def test_run_job_dotted_name_splits_entrypoint(orch_ctx):
     request = RunJobRequest(name="myapp.pipelines.daily_etl")
