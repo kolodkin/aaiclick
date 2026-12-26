@@ -93,11 +93,13 @@ When several jobs have the name, the latest one is meant. <!-- req: job, wait, s
 
 ## Register a job
 
-<!-- req: register-job -->
 The catalog of known jobs, separate from individual runs. Each entry stores an
 entrypoint, optional cron schedule, default kwargs, preservation-mode default,
-runner defaults, and enabled flag. `name` defaults to the last dotted segment
-of `entrypoint`.
+runner defaults, and enabled flag. <!-- req: job, register, entry: a registration stores the entrypoint and the defaults of its runs -->
+
+- A new registration is enabled. <!-- req: job, register, enabled -->
+- With a schedule it gets its next run time. <!-- req: job, register, next run -->
+- `register-job` takes the last dotted part of `entrypoint` as the default `name`. <!-- req: job, register, name, default -->
 
 === "Python"
 
@@ -129,26 +131,23 @@ of `entrypoint`.
       -d '{"name": "crawl", "entrypoint": "myapp.pipelines.crawl", "schedule": "0 8 * * *", "default_kwargs": {"depth": 3}}'
     ```
 
-<!-- req: register-job-runner -->
 Where a job runs is set here too: nothing → a subprocess on the worker,
-`--image` → a container from that image, `--build` → a container built from
-your repo (Python and REST: `image` / `build`). Flags, defaults and container
+`--image` → a container from that image, <!-- req: job, register, image: a registration can name the image its runs use -->
+`--build` → a container built from your repo <!-- req: job, register, build: a registration can ask for an image built from the repo -->
+(Python and REST: `image` / `build`). Build options without `build` are refused. <!-- req: job, register, build, options alone --> Flags, defaults and container
 vs Pod: [Runners](runners.md).
 
-<!-- req: job-name-rule -->
 Job names follow the [object name rule](../persistent_objects.md#names): letters,
-digits and `_`, not starting with a digit, at most 128 characters. Others fail with HTTP 422; names
-registered before the rule keep running.
+digits and `_`, not starting with a digit, at most 128 characters. Others fail with HTTP 422; <!-- req: job, register, name, rule: a job name that breaks the name rule is refused -->
+names registered before the rule keep running. <!-- req: job, register, name, rule, older -->
 
-<!-- req: register-job-replace -->
-Registering an existing name fails (HTTP 409). Pass `--replace` (Python
+Registering an existing name fails (HTTP 409). <!-- req: job, register, duplicate --> Pass `--replace` (Python
 `replace=True`, REST/MCP `"replace": true`) to overwrite it — e.g. after a
 signature change leaves stale `default_kwargs`. Every field is replaced: omitting `--schedule`
-clears the schedule, and `enabled` resets to true.
+clears the schedule, and `enabled` resets to true. <!-- req: job, register, replace: replacing a registration sets every field again, also the ones left out -->
 
 ## Enable, disable, unregister, list registrations
 
-<!-- req: manage-registrations -->
 === "Python"
 
     ```python
@@ -184,6 +183,11 @@ clears the schedule, and `enabled` resets to true.
     curl -X DELETE http://127.0.0.1:5255/api/v0/registered-jobs/crawl
     curl http://127.0.0.1:5255/api/v0/registered-jobs
     ```
+
+- Enabling a scheduled job gives it a next run time again. <!-- req: job, register, enable -->
+- A disabled job has no next run. <!-- req: job, register, disable -->
+- Unregistering a job keeps its past runs, no longer linked to it. <!-- req: job, register, unregister -->
+- The list shows all registrations, or only the enabled ones. <!-- req: job, register, list -->
 
 ## Cron scheduling
 

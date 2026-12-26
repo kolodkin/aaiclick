@@ -226,7 +226,7 @@ async def test_run_job_accepts_a_hyphenated_name(orch_ctx):
     assert view.name == "my-job"
 
 
-# req: user_guide/orchestration/running_jobs/job-name-rule
+# req: job, register, name, rule, older
 async def test_run_job_still_runs_a_registered_name_from_before_the_rule(orch_ctx):
     # Registered before names were checked: written straight to the catalog.
     async with get_sql_session() as session:

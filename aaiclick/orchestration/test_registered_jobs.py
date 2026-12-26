@@ -52,7 +52,7 @@ def test_compute_next_run(schedule, after, expected):
     assert compute_next_run(schedule, after=after) == expected
 
 
-# req: user_guide/orchestration/running_jobs/register-job
+# req: job, register, enabled
 async def test_register_job(orch_ctx):
     """An unscheduled registration persists enabled, with no next run."""
     await register_job(
@@ -66,7 +66,7 @@ async def test_register_job(orch_ctx):
     assert job.next_run_at is None
 
 
-# req: user_guide/orchestration/running_jobs/register-job
+# req: job, register, next run
 async def test_register_job_with_schedule(orch_ctx):
     job = await register_job(
         name="scheduled_etl",
@@ -78,7 +78,7 @@ async def test_register_job_with_schedule(orch_ctx):
     assert job.next_run_at > utc_now()
 
 
-# req: user_guide/orchestration/running_jobs/register-job, designs/orchestration/registered-job-catalog
+# req: job, register, entry
 async def test_register_job_with_kwargs(orch_ctx):
     await register_job(
         name="param_etl",
@@ -90,7 +90,7 @@ async def test_register_job_with_kwargs(orch_ctx):
     assert job.default_kwargs == {"url": "https://example.com/data.parquet"}
 
 
-# req: user_guide/orchestration/running_jobs/register-job-replace, designs/orchestration/registered-job-catalog
+# req: job, register, duplicate
 async def test_register_job_duplicate_raises(orch_ctx):
     await register_job(name="dup_job", entrypoint="myapp.dup")
     with pytest.raises(ValueError, match="already exists"):
@@ -132,7 +132,7 @@ async def test_replace_creates_new(orch_ctx):
     assert job.next_run_at is not None
 
 
-# req: user_guide/orchestration/running_jobs/register-job-replace, designs/orchestration/registered-job-catalog
+# req: job, register, replace
 async def test_replace_updates_existing(orch_ctx):
     original = await register_job(
         name="upsert_existing",
@@ -153,7 +153,7 @@ async def test_replace_updates_existing(orch_ctx):
     assert updated.updated_at > original.updated_at
 
 
-# req: user_guide/orchestration/running_jobs/manage-registrations, designs/orchestration/registered-job-catalog
+# req: job, register, enable
 async def test_enable_job(orch_ctx):
     created = await register_job(
         name="to_enable",
@@ -172,7 +172,7 @@ async def test_enable_job_not_found(orch_ctx):
         await enable_job("ghost_job")
 
 
-# req: user_guide/orchestration/running_jobs/manage-registrations, designs/orchestration/registered-job-catalog
+# req: job, register, disable
 async def test_disable_job(orch_ctx):
     created = await register_job(
         name="to_disable",
@@ -190,7 +190,7 @@ async def test_disable_job_not_found(orch_ctx):
         await disable_job("ghost_job")
 
 
-# req: user_guide/orchestration/running_jobs/manage-registrations
+# req: job, register, list
 async def test_list_registered_jobs(orch_ctx):
     await register_job(name="list_a", entrypoint="myapp.a")
     await register_job(name="list_b", entrypoint="myapp.b", enabled=False)
@@ -378,7 +378,7 @@ async def test_run_job_image_and_build_mutually_exclusive():
         await run_job("j", "m.f", image="python:3.12", build=True)
 
 
-# req: user_guide/orchestration/running_jobs/register-job-runner
+# req: job, register, build, options alone
 @pytest.mark.parametrize("replace", [False, True])
 @pytest.mark.parametrize(
     "fields, message",
@@ -395,7 +395,8 @@ async def test_registration_rejects_build_modifiers_without_build(orch_ctx, repl
     assert await get_registered_job("bad_reg") is None
 
 
-# req: user_guide/orchestration/running_jobs/register-job-runner, designs/kubernetes_runner/job-resources
+# req: designs/kubernetes_runner/job-resources
+# req: job, register, build
 async def test_register_job_persists_build_and_resources(orch_ctx):
     await register_job(
         name="built",
@@ -452,7 +453,7 @@ async def test_run_job_shell_creates_shell_task(orch_ctx):
     assert task.command_env == {"FOO": "bar"}
 
 
-# req: user_guide/orchestration/running_jobs/register-job-runner
+# req: job, register, image
 async def test_register_job_with_image(orch_ctx):
     await register_job(
         name="prebuilt_job",

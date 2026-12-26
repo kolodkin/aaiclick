@@ -102,7 +102,7 @@ async def test_run_job_rejects_image_with_build(orch_ctx, capsys):
     assert "mutually exclusive" in capsys.readouterr().err
 
 
-# req: user_guide/orchestration/running_jobs/register-job-runner
+# req: job, register, build
 def test_register_job_build_flag_parses():
     args = build_parser().parse_args(["register-job", "m.f", "--build", "--git-remote", "git@x:r.git"])
     assert args.build is True
@@ -140,7 +140,8 @@ async def test_cli_debug_env_reraises_for_the_traceback(monkeypatch):
         await run_cli("run-job", "j", "--command-env", "bad")
 
 
-# req: user_guide/orchestration/running_jobs/register-job, user_guide/orchestration/running_jobs/register-job-runner
+# req: job, register, image
+# req: job, register, name, default
 async def test_register_job_persists_image(orch_ctx, capsys):
     await run_cli("register-job", "myapp.jobs.etl", "--image", "myrepo/img:1")
 
@@ -262,7 +263,8 @@ async def test_register_job_set_merges_into_default_kwargs(orch_ctx):
     assert (await _only_registered_job()).default_kwargs == {"corpus_size": 300}
 
 
-# req: user_guide/orchestration/running_jobs/register-job-replace
+# req: job, register, replace
+# req: job, register, duplicate
 async def test_register_job_replace_overwrites_existing(orch_ctx):
     await run_cli("register-job", _VALID_ENTRYPOINT, "--kwargs", '{"x": 5, "y": 6}', "--schedule", "0 8 * * *")
 
