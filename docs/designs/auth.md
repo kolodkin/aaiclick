@@ -148,16 +148,14 @@ and the restriction gives every MCP principal a real level to gate on. Each
 tool's tag *is* the level it needs on [the scope ladder](../architecture/security.md#roles), and
 `tools/list` only shows what the caller may call.
 
-<!-- req: mcp-tool-tags -->
 | Tag     | Needs                    | Tools                                                                                                                                                                                                                                                                                                                   |
 |---------|--------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `read`  | `read`; any user         | `list_jobs`, `get_job`, `job_stats`, `list_registered_jobs`, `list_tasks`, `get_task`, `get_task_logs`, `list_execution_workers`, `list_objects`, `get_object`, `lineage_graph`, `lineage_nodes`, `lineage_query`, `lineage_schema`, `query_object`, `list_dashboards`, `get_dashboard`, `run_dashboard`, `run_queries` |
+| `read`  | `read`; any user         | `list_jobs`, `get_job`, `job_stats`, `list_registered_jobs`, `list_tasks`, `get_task`, `get_task_logs`, `list_execution_workers`, `list_objects`, `get_object`, `lineage_graph`, `lineage_nodes`, `lineage_query`, `lineage_schema`, `query_object`, `list_dashboards`, `get_dashboard`, `run_dashboard`, `run_queries` <!-- req: mcp, tools, scope, one tag: every tool has exactly one of the three scope tags --> |
 | `write` | `write`; member or admin | `save_dashboard`, `delete_dashboard`                                                                                                                                                                                                                                                                                    |
 | `admin` | `admin`; admin           | `cancel_job`, `run_job`, `register_job`, `enable_job`, `disable_job`, `unregister_job`, `clear_task`, `delete_object`, `purge_objects`, `setup`, `migrate`                                                                                                                                                              |
 
-<!-- req: mcp-fail-closed -->
 A tool's required level is its highest tag, so a mistagged tool fails closed
-rather than open.
+rather than open. <!-- req: mcp, tools, scope, highest tag: a tool with two scope tags needs the higher one -->
 
 FastAPI's `Depends` does not reach mounted sub-apps, so the mount is wrapped in
 an ASGI middleware that checks the credential is an API token, resolves the

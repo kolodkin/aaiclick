@@ -172,8 +172,7 @@ A `text/event-stream` of payload-free `changed` events, fed by Postgres `LISTEN`
 
 **Implementation**: `aaiclick/server/mcp.py`
 
-<!-- req: mcp-surface -->
-A module-level `mcp = FastMCP("aaiclick", version=API_VERSION)` (see [Contract version](#contract-version)); each tool wraps one internal API call inside its context:
+A module-level `mcp = FastMCP("aaiclick", version=API_VERSION)` (see [Contract version](#contract-version)); each tool wraps one internal API call inside its context: <!-- req: mcp, tools, set: the server offers one tool for each operation -->
 
 ```python
 @mcp.tool(tags={TAG_READ})
@@ -182,7 +181,7 @@ async def list_jobs(filter: JobListFilter | None = None) -> Page[JobView]:
         return await jobs_api.list_jobs(filter)
 ```
 
-The app mounts it at `/mcp` and chains `mcp.http_app()`'s lifespan into its own. FastMCP generates tool schemas from the pydantic types, so inputs and outputs match REST.
+The app mounts it at `/mcp` and chains `mcp.http_app()`'s lifespan into its own. FastMCP generates tool schemas from the pydantic types, so inputs and outputs match REST. <!-- req: mcp, tools, typed: a tool returns the same typed result as the operation behind it -->
 
 **Stack**: the standalone `fastmcp` package (4.x) on the official `mcp` SDK v2. Not the SDK's own `MCPServer` (v1's `mcp.server.fastmcp`): the RBAC gate needs FastMCP's typed `on_list_tools` / `on_call_tool` middleware and tool tags. The server negotiates the newest protocol (`2026-07-28`) and still answers the legacy `initialize` handshake.
 

@@ -27,7 +27,7 @@ def _principal(*, role: Role = ROLE_ADMIN, scope: ScopeLevel = SCOPE_ADMIN):
 # --- authorize_tool ------------------------------------------------------
 
 
-# req: designs/auth/mcp-tool-tags
+# req: mcp, tools, scope
 @pytest.mark.parametrize(
     ("principal", "tags"),
     [
@@ -41,7 +41,7 @@ def test_authorize_tool_allows(enabled, principal, tags):
     authorize_tool(principal, tags)
 
 
-# req: designs/auth/mcp-tool-tags
+# req: mcp, tools, scope
 @pytest.mark.parametrize(
     ("principal", "tags"),
     [
@@ -54,7 +54,7 @@ def test_authorize_tool_forbids(enabled, principal, tags):
         authorize_tool(principal, tags)
 
 
-# req: designs/auth/mcp-fail-closed
+# req: mcp, tools, scope, highest tag
 def test_a_tool_needs_its_highest_tag(enabled):
     """A tool tagged both ``read`` and ``admin`` is an admin tool: a mistag fails closed."""
     with pytest.raises(Forbidden):
@@ -70,7 +70,7 @@ def test_authorize_tool_local_mode_is_admin():
     authorize_tool(synthetic, {TAG_ADMIN})
 
 
-# req: architecture/contracts/mcp-surface, designs/auth/mcp-tool-tags
+# req: mcp, tools, scope, one tag
 async def test_every_tool_has_exactly_one_rbac_tag():
     tools = await mcp.list_tools(run_middleware=False)
     assert tools and all(len(t.tags & {TAG_READ, TAG_WRITE, TAG_ADMIN}) == 1 for t in tools)
@@ -79,7 +79,8 @@ async def test_every_tool_has_exactly_one_rbac_tag():
 # --- through the HTTP mount ---------------------------------------------
 
 
-# req: user_guide/sandbox/non-admin-sandbox-only, user_guide/mcp/tools, architecture/contracts/mcp-surface
+# req: user_guide/sandbox/non-admin-sandbox-only
+# req: mcp, tools, scope, list
 async def test_tools_list_is_filtered_by_role(orch_ctx, enabled):
     member = await api_token_headers(SCOPE_WRITE, role=ROLE_MEMBER)
     admin = await api_token_headers(SCOPE_ADMIN)
@@ -92,7 +93,7 @@ async def test_tools_list_is_filtered_by_role(orch_ctx, enabled):
         assert len(names) == len(await mcp.list_tools(run_middleware=False))
 
 
-# req: designs/auth/mcp-tool-tags
+# req: mcp, tools, scope
 async def test_member_can_read_but_not_admin(orch_ctx, enabled):
     """A member reads and makes their own writes; job mutations need admin."""
     member = await api_token_headers(SCOPE_WRITE, role=ROLE_MEMBER)
@@ -118,7 +119,8 @@ async def test_anonymous_gets_401_problem(orch_ctx, enabled):
     assert res.headers["www-authenticate"] == "Bearer"
 
 
-# req: user_guide/lineage/dropped-tables, designs/auth/mcp-tool-tags
+# req: user_guide/lineage/dropped-tables
+# req: mcp, tools, scope
 async def test_read_token_cannot_run_job(orch_ctx, enabled):
     """``run_job`` is an admin tool: a read-scoped token is refused even when its owner is an admin."""
     reader = await api_token_headers(SCOPE_READ)

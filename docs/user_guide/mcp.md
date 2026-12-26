@@ -32,15 +32,14 @@ or `http_headers` in the Codex entry).
 
 # Tools
 
-<!-- req: tools -->
-Each tool needs the `read`, `write` or `admin` scope; `tools/list` shows only
-what the caller's token allows. The server's `aaiclick` skill (resource
+Each tool needs the `read`, `write` or `admin` scope; <!-- req: mcp, tools, scope: a token can call only the tools that its scope and its owner's role allow --> `tools/list` shows only
+what the caller's token allows. <!-- req: mcp, tools, scope, list: an agent sees only the tools it may call --> The server's `aaiclick` skill (resource
 `skill://aaiclick/SKILL.md`, named in the server instructions) tells the agent
 how to use them.
 
 | Area       | `read`                                                              | `write`                              | `admin`                                                                                |
 |------------|---------------------------------------------------------------------|--------------------------------------|----------------------------------------------------------------------------------------|
-| Jobs       | `list_jobs`, `get_job`, `job_stats`, `list_registered_jobs`         |                                      | `run_job`, `cancel_job`, `register_job`, `enable_job`, `disable_job`, `unregister_job` |
+| Jobs       | `list_jobs`, `get_job`, `job_stats`, `list_registered_jobs`         |                                      | `run_job`, `cancel_job`, `register_job`, `enable_job`, `disable_job`, `unregister_job` <!-- req: mcp, tools, listed: the MCP page names every tool --> |
 | Tasks      | `list_tasks`, `get_task`, `get_task_logs`                           |                                      | `clear_task`                                                                           |
 | Workers    | `list_execution_workers`                                            |                                      |                                                                                        |
 | Objects    | `list_objects`, `get_object`, `query_object`                        |                                      | `delete_object`, `purge_objects`                                                       |

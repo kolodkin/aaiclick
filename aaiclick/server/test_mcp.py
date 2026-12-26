@@ -93,14 +93,14 @@ async def mcp_client() -> AsyncIterator[Client]:
         yield client
 
 
-# req: user_guide/mcp/tools
+# req: mcp, tools, set
 async def test_registered_tools_match_expected(mcp_client):
     tools = await mcp_client.list_tools()
     names = {t.name for t in tools}
     assert names == EXPECTED_TOOLS
 
 
-# req: user_guide/mcp/tools
+# req: mcp, tools, listed
 def test_user_guide_lists_every_tool():
     page = (Path(__file__).resolve().parents[2] / "docs/user_guide/mcp.md").read_text()
     assert {name for name in EXPECTED_TOOLS if f"`{name}`" not in page} == set()
@@ -216,7 +216,8 @@ async def test_get_object_returns_detail(orch_ctx, mcp_client):
     assert detail.name == "mcp_obj_detail"
 
 
-# req: user_guide/lineage/lineage-tools, architecture/contracts/mcp-surface, designs/lineage/tool-result-types
+# req: user_guide/lineage/lineage-tools, designs/lineage/tool-result-types
+# req: mcp, tools, typed
 async def test_lineage_graph_returns_graph(orch_ctx, mcp_client):
     async with task_scope(task_id=1, job_id=1, run_id=100):
         a = await create_object_from_value([1, 2])
@@ -232,7 +233,8 @@ async def test_lineage_graph_returns_graph(orch_ctx, mcp_client):
     assert {n.table for n in parsed.nodes} == {a.table, b.table, concat.table}
 
 
-# req: user_guide/lineage/lineage-tools, architecture/contracts/mcp-surface
+# req: user_guide/lineage/lineage-tools
+# req: mcp, tools, typed
 async def test_lineage_nodes_returns_kind_and_liveness(orch_ctx, mcp_client, revenue_lineage):
     result = await mcp_client.call_tool("lineage_nodes", {"target_table": "p_mcp_revenue"})
 
@@ -286,7 +288,8 @@ async def test_instructions_point_to_the_skill(mcp_client):
     assert positions == sorted(positions)
 
 
-# req: user_guide/lineage/lineage-tools, architecture/contracts/mcp-surface, designs/lineage/tool-result-types
+# req: user_guide/lineage/lineage-tools, designs/lineage/tool-result-types
+# req: mcp, tools, typed
 async def test_lineage_query_returns_query_result(orch_ctx, mcp_client, revenue_lineage):
     result = await mcp_client.call_tool(
         "lineage_query",
@@ -313,7 +316,8 @@ async def test_lineage_query_rejects_out_of_scope(orch_ctx, mcp_client, revenue_
         )
 
 
-# req: user_guide/lineage/lineage-tools, architecture/contracts/mcp-surface, designs/lineage/tool-result-types
+# req: user_guide/lineage/lineage-tools, designs/lineage/tool-result-types
+# req: mcp, tools, typed
 async def test_lineage_schema_returns_columns(orch_ctx, mcp_client, revenue_lineage):
     result = await mcp_client.call_tool(
         "lineage_schema",
