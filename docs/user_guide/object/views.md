@@ -184,8 +184,14 @@ await consolidated.insert(kev_view)
 
 # The copy() Method
 
-<!-- req: copy -->
-Full data copy → new Object. Works on both Objects and Views — filters, computed columns, and ORDER BY are preserved.
+Full data copy → new Object. Works on both Objects and Views. <!-- req: object, copy -->
+
+- A scalar Object copies with its value and type. <!-- req: object, copy, scalar -->
+- An array Object copies with all its values. <!-- req: object, copy, array -->
+- Each copy is a table of its own. <!-- req: object, copy, new table -->
+- A View with `order_by` and `limit` copies the rows it shows, not any `n` rows. <!-- req: object, copy, ordered view -->
+- A one-column selection copies into an array Object. <!-- req: object, copy, one column -->
+- A multi-column selection copies into a dict Object. <!-- req: object, copy, many columns -->
 
 ```python
 # Copy an array Object
