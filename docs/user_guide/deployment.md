@@ -81,10 +81,9 @@ done
 sh env.init.sh && docker compose up
 ```
 
-<!-- req: env-init -->
 `env.init.sh` writes `.env` from `.env.template` with every credential as a
-random value, then prints the admin login once. It never overwrites an
-existing `.env`. The compose file only references `.env`, so it can be
+random value, then prints the admin login once. <!-- req: deploy, compose, env file: env.init.sh writes random credentials to .env and prints the admin login -->
+It never overwrites an existing `.env`. <!-- req: deploy, compose, env file, kept --> The compose file only references `.env`, so it can be
 committed; `up` without `.env` fails naming the missing variable. Set
 `AAICLICK_IMAGE_TAG` in `.env` to the release you fetched (`latest` by
 default).
@@ -94,12 +93,11 @@ Wrote .env (keep it out of git)
 Admin login: admin / <generated>
 ```
 
-<!-- req: compose-stack -->
-`up` brings up the whole stack — there are no profiles. A one-shot `migrate`
+`up` brings up the whole stack — there are no profiles. <!-- req: deploy, compose, stack: docker compose up starts a server that answers and a worker that is registered --> A one-shot `migrate`
 service applies the schema before the server starts. The UI is at
 <http://127.0.0.1:5255>; the worker image carries the Docker CLI and runs
 `--image` / `--build` tasks as containers on the host's daemon. Drive jobs
-from inside the server container:
+from inside the server container: <!-- req: deploy, compose, jobs: a job started inside the server container runs to its end -->
 
 ```bash
 docker compose exec server python -m aaiclick register-job my_pipeline.my_pipeline
