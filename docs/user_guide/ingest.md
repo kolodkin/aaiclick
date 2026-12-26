@@ -24,30 +24,38 @@ Unions any number of sources (`obj.concat(a, b, c)`, or standalone `concat(a, b,
 
 # insert()
 
-<!-- req: insert-sources -->
-Inserts any number of sources (`obj.insert(a, b, c)`) into an existing Object, one `INSERT INTO ... SELECT CAST(...)` per source. Target must be array; sources can be Objects, scalars, or lists.
+Inserts any number of sources (`obj.insert(a, b, c)`) into an existing Object, one `INSERT INTO ... SELECT CAST(...)` per source. <!-- req: object, insert: insert() adds the rows of any number of sources to an existing Object -->
 
-<!-- req: insert-union -->
-- **Union**: same row-order and `aai_id` rules as `concat()`
-<!-- req: insert-subset-columns -->
-- **Subset columns**: sources don't need all target columns; missing ones get ClickHouse defaults
-<!-- req: insert-view-sources -->
-- **View support**: sources can be Views with `where()`, `with_columns()`, field selection, etc.
-<!-- req: insert-type-casting -->
-- **Type casting**: source column types are `CAST` to target column types
+- It changes the Object in place; the table stays the same. <!-- req: object, insert, in place -->
+- A source can be an Object. <!-- req: object, insert, source, object -->
+- A source can be a scalar. <!-- req: object, insert, source, scalar -->
+- A source can be a list. <!-- req: object, insert, source, list -->
+- One call takes several sources, of mixed kinds. <!-- req: object, insert, source, many -->
+- A scalar target raises `ValueError`. <!-- req: object, insert, scalar target -->
+
+- **Union**: same row-order and `aai_id` rules as `concat()`; inserting a source twice adds its rows twice. <!-- req: object, insert, same source: inserting a source twice adds its rows twice -->
+- **Subset columns**: a target column the source lacks gets NULL if it is nullable. <!-- req: object, insert, columns, missing nullable -->
+- A missing column that is not nullable gets the ClickHouse default. <!-- req: object, insert, columns, missing default -->
+- A source column the target lacks is skipped. <!-- req: object, insert, columns, extra -->
+- **View support**: a source View inserts only the rows its `where`, `limit`, `offset` and `order_by` pick. <!-- req: object, insert, view, rows -->
+- A field selection inserts that field. <!-- req: object, insert, view, selection -->
+- Computed columns are inserted like any column. <!-- req: object, insert, view, computed -->
+- **Type casting**: numbers are `CAST` to the target column type, so a float going into an int column is truncated. <!-- req: object, insert, cast: numbers are cast to the target column type -->
 
 # insert_from_url()
 
-<!-- req: insert-from-url -->
-Insert data from a URL into an existing Object. `create_object_from_url()` loads
-a URL into a new Object instead, and is the one that takes `json_path`,
-`json_columns` and `column_types`.
+Insert data from a URL into an existing Object. <!-- req: object, insert, url, append: insert_from_url() adds the rows of a URL to an existing Object -->
+`create_object_from_url()` loads a URL into a new Object instead, and is the one
+that takes `json_path`, `json_columns` and `column_types`.
+
+- Without `columns` it reads the Object's own columns. <!-- req: object, insert, url, own columns -->
+- `where=` filters the rows it inserts. <!-- req: object, insert, url, where -->
 
 ## Supported URL input formats
 
-<!-- req: url-formats -->
-Both functions accept any format ClickHouse's `url()` table function reads.
+Both functions accept any format ClickHouse's `url()` table function reads. <!-- req: object, create, url, format: a URL loads in any format that ClickHouse reads, named by format= -->
 Pass it explicitly with `format=...`; the file extension is not consulted.
+A compressed file (`.csv.gz`) is decompressed by its suffix. <!-- req: object, create, url, compressed -->
 Headerless formats expose columns as `c1`, `c2`, …. The common ones:
 
 | Format                      | Notes                                                      |
@@ -92,15 +100,18 @@ await create_object_from_url(
 
 ## JSON-blob mode
 
-<!-- req: json-blob-mode -->
 For JSON APIs that wrap rows in an envelope (e.g.
 `{"vulnerabilities": [...]}`), pass `RawBLOB` or `JSONAsString` plus
 `json_path` and `json_columns`. ClickHouse loads the document as one string
-and applies `JSONExtract` per field. Dots walk nesting in both parameters — `json_path="result.vulnerabilities"` reaches an array
-inside an envelope, `"cve.id"` a nested field of each element (keys
-literally containing `.` are not addressable). Dotted keys become
-dot-notation columns that `data()` re-nests — see
-[Nested Data Flattening](#nested-data-flattening):
+and applies `JSONExtract` per field.
+
+- `RawBLOB` loads the named fields of each element, with the types given. <!-- req: object, create, url, json, raw blob -->
+- `JSONAsString` does the same. <!-- req: object, create, url, json, as string -->
+- Dots in `json_path` walk nesting: `"result.vulnerabilities"` reaches an array inside an envelope. <!-- req: object, create, url, json, nested path -->
+- Dots in a `json_columns` key reach a nested field of each element (`"cve.id"`), and `data()` re-nests it — see [Nested Data Flattening](#nested-data-flattening). <!-- req: object, create, url, json, nested column -->
+- An empty segment in either (`"result..x"`) raises `ValueError`. <!-- req: object, create, url, json, empty segment -->
+
+Keys that literally contain `.` are not addressable.
 
 ```python
 await create_object_from_url(
@@ -117,9 +128,8 @@ await create_object_from_url(
 
 ## Type inference
 
-<!-- req: column-types-skip-inference -->
 The loader discovers column types with `DESCRIBE (SELECT … FROM url(…) LIMIT 0)`.
-Pass `column_types=` to skip that round-trip — useful for headerless CSV/TSV,
+Pass `column_types=` to skip that round-trip <!-- req: object, create, url, column types: column_types= sets the types and skips the DESCRIBE --> — useful for headerless CSV/TSV,
 where ClickHouse may fail to infer numeric types from zero rows.
 
 # Nested Data Flattening
