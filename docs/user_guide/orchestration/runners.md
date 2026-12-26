@@ -123,40 +123,37 @@ For the released `aaiclick` container images, see
 
 ## Default Dockerfile
 
-<!-- req: default-dockerfile -->
 A git build (`--build`) whose repo has no `Dockerfile` gets a thin layer on the
 [runner base image](../container_images.md#runner-base), pinned to the worker's
 aaiclick version:
 
-- It copies the repo to `/src` and sets `WORKDIR /src` without installing it,
+- It copies the repo to `/src` and sets `WORKDIR /src` without installing it, <!-- req: image, dockerfile, default: a repo without a Dockerfile is copied into the runner base image -->
   so entrypoints resolve from the copied tree: `jobs/my_job.py` is `jobs.my_job.entry`, and
   every directory on the path must be an importable package name (`abc-123` or
   `2026-10-09` cannot be imported).
-<!-- req: base-image-tag -->
 - `AAICLICK_BASE_IMAGE` on the worker picks another base: an rc tag, or a
   locally built image when the worker runs from a git checkout (a developer's
   machine, or CI running the e2e from source). Such a version,
   `0.0.1.dev50+g...`, has no published image; the tag rule drops the `+...`
-  segment so the reference stays valid.
+  segment so the reference stays valid. <!-- req: image, dockerfile, base, tag: the base image tag is the worker's version without its local part -->
 - To customize, check in a `Dockerfile` (`python -m aaiclick docker init`
-  scaffolds one). An explicit `dockerfile=` path that is missing still fails.
+  scaffolds one). An explicit `dockerfile=` path that is missing still fails. <!-- req: image, dockerfile, explicit, missing: a named Dockerfile that is missing fails the build -->
 
-<!-- req: manifest-install -->
 The default honours a dependency manifest at the repo root:
 
 | Found at repo root                                   | Template | Install step                                                        |
 |------------------------------------------------------|----------|---------------------------------------------------------------------|
-| none of the below                                    | python   | none — the thin layer alone                                         |
-| `uv.lock` with `pyproject.toml`                      | python   | `uv export --frozen --no-dev` → `uv pip install`                    |
-| `requirements.txt` (otherwise)                       | python   | `uv pip install -r requirements.txt`                                |
-| `pyproject.toml` with a `[project]` table            | python   | `uv pip install -r pyproject.toml`                                  |
-| `pom.xml`, no Python manifest                        | jvm      | `mvn package`, SDK shim as `ENTRYPOINT`                             |
-| `pom.xml` **and** a Python manifest                  | error    | build fails: check in a `Dockerfile`                                |
+| none of the below                                    | python   | none — the thin layer alone <!-- req: image, dockerfile, manifest, none: a repo without a manifest gets no install step --> |
+| `uv.lock` with `pyproject.toml`                      | python   | `uv export --frozen --no-dev` → `uv pip install` <!-- req: image, dockerfile, manifest, uv lock: a uv.lock is installed as locked --> |
+| `requirements.txt` (otherwise)                       | python   | `uv pip install -r requirements.txt` <!-- req: image, dockerfile, manifest, requirements: a requirements.txt is installed --> |
+| `pyproject.toml` with a `[project]` table            | python   | `uv pip install -r pyproject.toml` <!-- req: image, dockerfile, manifest, pyproject: the dependencies of a pyproject.toml are installed --> |
+| `pom.xml`, no Python manifest                        | jvm      | `mvn package`, SDK shim as `ENTRYPOINT` <!-- req: image, dockerfile, manifest, maven: a pom.xml is built with Maven into a JVM image --> |
+| `pom.xml` **and** a Python manifest                  | error    | build fails: check in a `Dockerfile` <!-- req: image, dockerfile, manifest, both: a pom.xml next to a Python manifest fails the build --> |
 
 `uv` uses the worker's `PIP_*` index settings with the checkout mounted as its
 working directory, so `-r` / `-c` includes, path and workspace dependencies
 resolve. aaiclick and its dependencies keep the base image's versions whatever
-the manifest pins, so a user lock cannot downgrade them. The project itself is
+the manifest pins, so a user lock cannot downgrade them. <!-- req: image, dockerfile, manifest, base versions: a manifest cannot change aaiclick or its dependencies in the image --> The project itself is
 never `pip install .`-ed. Limits:
 
 - Installs from the checkout must be non-editable: the mount is gone at
@@ -176,10 +173,9 @@ never `pip install .`-ed. Limits:
 Beyond these, check in a `Dockerfile`.
 
 !!! warning "Private index URLs are secrets, not build-args"
-    <!-- req: index-urls-as-secrets -->
     `AAICLICK_PIP_INDEX_URL` / `AAICLICK_PIP_EXTRA_INDEX_URL` may embed a
     token, so a Dockerfile that declares `ARG PIP_INDEX_URL` no longer receives
-    them. Mount them into the step that installs:
+    them. <!-- req: image, dockerfile, secrets: private index URLs reach a build only as mounted secrets --> Mount them into the step that installs:
 
     ```dockerfile
     # syntax=docker/dockerfile:1

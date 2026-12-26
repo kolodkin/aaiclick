@@ -288,7 +288,7 @@ def test_check_child_build_remote_trusts_parent_repo_any_scheme(monkeypatch):
         check_child_build_remote("git://git.internal/other.git", "git://git.internal/repo.git")
 
 
-# req: designs/orchestration/default-dockerfile
+# req: image, dockerfile, default, same image
 @pytest.mark.parametrize("dockerfile", [None, "Dockerfile", "./Dockerfile"])
 def test_default_dockerfile_spellings_share_build_identity(dockerfile):
     """Dedup key and tag agree: every spelling of the default is one build."""

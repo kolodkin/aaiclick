@@ -76,7 +76,11 @@ def test_e2e_fixture_dockerfile_matches_template():
 _PROJECT = "[project]\nname = 'x'\n"
 
 
-# req: user_guide/orchestration/runners/manifest-install
+# req: image, dockerfile, manifest, none
+# req: image, dockerfile, manifest, uv lock
+# req: image, dockerfile, manifest, requirements
+# req: image, dockerfile, manifest, pyproject
+# req: image, dockerfile, manifest, maven
 @pytest.mark.parametrize(
     "files, expected",
     [
@@ -129,7 +133,7 @@ def test_detect_manifest_requirements_directory_is_not_a_manifest(tmp_path):
     assert detect_manifest(tmp_path) == MANIFEST_NONE
 
 
-# req: user_guide/orchestration/runners/manifest-install
+# req: image, dockerfile, manifest, both
 def test_detect_manifest_pom_with_python_manifest_is_ambiguous(tmp_path):
     (tmp_path / "pom.xml").write_text("<project/>")
     (tmp_path / "requirements.txt").write_text("")
@@ -137,14 +141,18 @@ def test_detect_manifest_pom_with_python_manifest_is_ambiguous(tmp_path):
         detect_manifest(tmp_path)
 
 
-# req: user_guide/orchestration/runners/default-dockerfile
+# req: image, dockerfile, default
+# req: image, dockerfile, manifest, none
 def test_render_default_dockerfile_none_is_the_thin_layer():
     text = render_default_dockerfile(MANIFEST_NONE)
     assert "\nRUN " not in text and "\nUSER " not in text
     assert text.endswith("FROM ${BASE_IMAGE}\nCOPY --chown=aaiclick:aaiclick . /src\nWORKDIR /src\n")
 
 
-# req: user_guide/orchestration/runners/manifest-install
+# req: image, dockerfile, manifest, uv lock
+# req: image, dockerfile, manifest, requirements
+# req: image, dockerfile, manifest, pyproject
+# req: image, dockerfile, manifest, base versions
 @pytest.mark.parametrize(
     "kind, requirements",
     [
@@ -177,7 +185,7 @@ def test_render_default_dockerfile_python_install_block(kind, requirements):
     )
 
 
-# req: user_guide/orchestration/runners/manifest-install
+# req: image, dockerfile, manifest, maven
 def test_render_default_dockerfile_jvm():
     text = render_default_dockerfile(MANIFEST_POM)
     assert text.index("FROM maven:") < text.index("COPY . /build") < text.index("FROM eclipse-temurin:")
@@ -190,7 +198,7 @@ _SECRET_MOUNTS = (
 )
 
 
-# req: user_guide/orchestration/runners/index-urls-as-secrets
+# req: image, dockerfile, secrets
 @pytest.mark.parametrize(
     "text",
     [

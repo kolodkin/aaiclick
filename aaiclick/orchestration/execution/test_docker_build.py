@@ -33,6 +33,7 @@ async def test_collect_build_args_omits_unset_values(monkeypatch):
     assert not any(a.startswith("PIP_TRUSTED_HOST=") for a in args)
 
 
+# req: image, dockerfile, secrets, not build args
 async def test_index_urls_are_secrets_not_build_args(monkeypatch):
     monkeypatch.setenv("AAICLICK_PIP_INDEX_URL", "http://tok@pypi.test/simple/")
     monkeypatch.setenv("AAICLICK_PIP_EXTRA_INDEX_URL", "http://extra.test/simple/")
@@ -95,7 +96,7 @@ async def test_build_image_to_tag_clones_with_github_app_credentials(monkeypatch
     assert docker_build._git_clone_at_sha.await_args.kwargs == {"env": {"X": "1"}}
 
 
-# req: designs/orchestration/default-dockerfile
+# req: image, dockerfile, explicit, missing
 async def test_build_image_to_tag_explicit_missing_dockerfile_raises(monkeypatch):
     """The default-Dockerfile fallback applies only to the implicit ``Dockerfile``;
     an explicitly named path that is absent is a user error."""
@@ -106,7 +107,7 @@ async def test_build_image_to_tag_explicit_missing_dockerfile_raises(monkeypatch
         await docker_build.build_image_to_tag(source, docker_config.compute_image_tag(source))
 
 
-# req: designs/orchestration/default-dockerfile
+# req: image, dockerfile, explicit, outside
 @pytest.mark.parametrize("dockerfile", ["/etc/passwd", "../outside/Dockerfile"])
 async def test_build_image_to_tag_dockerfile_outside_checkout_raises(monkeypatch, dockerfile):
     """A declared ``dockerfile`` must stay inside the checkout: buildx would
@@ -142,7 +143,8 @@ def _stub_build_path(monkeypatch, clone_files: dict[str, str]) -> list[dict[str,
     return built
 
 
-# req: designs/orchestration/default-dockerfile
+# req: image, dockerfile, default
+# req: image, dockerfile, default, dockerignore
 @pytest.mark.parametrize(
     "clone_files, kind",
     [
@@ -161,7 +163,7 @@ async def test_build_image_to_tag_repo_without_dockerfile_builds_with_default(mo
     assert built == [{**clone_files, "Dockerfile": render_default_dockerfile(kind), ".dockerignore": ".git\n"}]
 
 
-# req: designs/orchestration/default-dockerfile
+# req: image, dockerfile, default, dockerignore
 async def test_build_image_to_tag_default_keeps_repo_dockerignore(monkeypatch):
     built = _stub_build_path(monkeypatch, {".dockerignore": "data/\n"})
     source = ImageBuild(git_remote="https://example.com/repo.git", git_sha="a" * 40)
@@ -171,7 +173,7 @@ async def test_build_image_to_tag_default_keeps_repo_dockerignore(monkeypatch):
     assert built[0][".dockerignore"] == "data/\n"
 
 
-# req: designs/orchestration/default-dockerfile
+# req: image, dockerfile, checked in
 async def test_build_image_to_tag_checked_in_dockerfile_wins_over_default(monkeypatch):
     """A checked-in Dockerfile builds as is: nothing is written into the checkout."""
     built = _stub_build_path(monkeypatch, {"Dockerfile": "FROM python:3.12\n", "requirements.txt": "six\n"})
@@ -182,7 +184,7 @@ async def test_build_image_to_tag_checked_in_dockerfile_wins_over_default(monkey
     assert built == [{"Dockerfile": "FROM python:3.12\n", "requirements.txt": "six\n"}]
 
 
-# req: designs/orchestration/default-dockerfile
+# req: image, dockerfile, base, choice
 @pytest.mark.parametrize(
     "version, env_base_image, expected",
     [
@@ -327,6 +329,7 @@ async def test_build_image_to_tag_cache_hit_skips_build(monkeypatch, registry):
 
 # req: image, build, mode, registry
 # req: image, build, mode, local
+# req: image, dockerfile, secrets, not build args
 @pytest.mark.parametrize("push, flag, absent", [(True, "--push", "--load"), (False, "--load", "--push")])
 async def test_buildx_build_argv(monkeypatch, push, flag, absent):
     monkeypatch.setenv("AAICLICK_BUILDKIT_ADDR", "tcp://buildkitd:1234")
