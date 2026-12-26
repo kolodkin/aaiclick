@@ -18,44 +18,41 @@ invocation is the image's own `ENTRYPOINT` (the SDK shim) plus the class
 name as its one argument, and layer-3 is the shim reflecting and invoking
 the `@AaiTask` method.
 
-<!-- req: jvm-dispatch -->
 A `jvm` task is dispatched exactly like a container `shell` task: the worker
 resolves its kwargs into `in.json`, launches the container / Pod on the shell
 vehicle with **only** `command_env` and `AAICLICK_IO_DIR` (no DB credentials
 reach the image), waits, and reads `out.json` back. The one difference is the
-argv: the class name, for the image's `ENTRYPOINT` (the SDK bootstrap); the
+argv: the class name, for the image's `ENTRYPOINT` (the SDK bootstrap); <!-- req: task, java, argument: a jvm container gets the class name as its one argument --> the
 runner cannot know a JVM classpath, the image owns it. The shim never touches
 `task_runs` or `task_logs`, so the host registers each attempt and follows
-the container's output into `task_logs`.
+the container's output into `task_logs`. <!-- req: task, java, logs: the host copies a jvm container's output into the task log -->
 
 ## `jvm` entry type
 
 **Implementation**: `aaiclick/orchestration/runner_config.py`
 
-<!-- req: jvm-entry-type -->
 - `"jvm"` is an `EntryType` value on a plain String column, so adding it
   needed no migration. `tasks.entrypoint` holds the Java class name
   (`com.example.Pipeline`), or `com.example.Pipeline#method` when the class
-  annotates more than one method.
-- `command` is rejected (like `module`); the runner passes the class name as
+  annotates more than one method. <!-- req: task, java, entrypoint: a jvm task takes a class name string, not a Python function -->
+- `command` is rejected (like `module`); <!-- req: task, java, no command: a jvm task cannot have a command --> the runner passes the class name as
   the argv. `command_env` is injected as for `shell`.
 - The CLI (`--entry-type jvm`) and `run_job` accept it; the class name rides
   in the existing `name` / `entrypoint` fields.
 
 ## Validation
 
-<!-- req: jvm-validation -->
 Enforced at commit and at submission (`run_job`):
 
 - A `jvm` task's kwargs may carry only plain values, `native` wrappers, and
   upstream refs — the file data plane, shared with `shell`. Object/View,
   pydantic, callable, and group refs at any depth are rejected at commit
-  (each kwarg checked on its own, as the host resolves them).
+  (each kwarg checked on its own, as the host resolves them). <!-- req: task, java, plain only: a jvm task's kwargs hold only plain values and upstream refs, at any depth -->
 - A `jvm` task requires its own `image_source` on a docker/kubernetes job —
   there is no host-subprocess JVM contract, so a `jvm` task that would fall
-  back to the subprocess runner is rejected. It never inherits the committing
-  task's Python image, which has no JVM entrypoint.
-- A `jvm` task's entrypoint (class name) must be non-empty.
+  back to the subprocess runner is rejected. <!-- req: task, java, image required: a jvm task without an image source is rejected -->
+- It never inherits the committing task's Python image, which has no JVM entrypoint. <!-- req: task, java, image required, not inherited -->
+- A `jvm` task's entrypoint (class name) must be non-empty. <!-- req: task, java, entrypoint, not empty -->
 - Results are never auto-converted to Objects: the shim writes `native`
   values (or a returned task DAG), which downstream Python tasks consume as
   native values.

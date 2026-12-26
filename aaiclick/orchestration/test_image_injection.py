@@ -30,7 +30,8 @@ def test_stamp_inherited_image_fills_only_undeclared():
     assert inherited.image_source == BUILD_A
 
 
-# req: designs/orchestration/child-image-inheritance, designs/java-sdk/jvm-validation
+# req: designs/orchestration/child-image-inheritance
+# req: task, java, image required, not inherited
 @pytest.mark.parametrize(
     "parent_entry_type, child, inherits",
     [
@@ -75,9 +76,10 @@ def test_validate_plain_data_plane_accepts(kwargs):
     validate_plain_data_plane_tasks([_jvm_task(kwargs)])
 
 
-# req: designs/java-sdk/jvm-validation
 # req: task, interface, input, plain only
 # req: task, interface, vocabulary, reserved
+# req: task, java, plain only
+# req: task, java, image required
 @pytest.mark.parametrize(
     "kwargs, image_source, match",
     [
@@ -107,7 +109,7 @@ def test_validate_plain_data_plane_rejects_shell_object_ref():
         validate_plain_data_plane_tasks([t])
 
 
-# req: designs/java-sdk/jvm-validation
+# req: task, java, entrypoint, not empty
 def test_validate_plain_data_plane_jvm_requires_entrypoint():
     t = _jvm_task()
     t.entrypoint = ""
@@ -195,7 +197,7 @@ async def test_commit_tasks_stamps_and_injects_for_docker_job(orch_ctx_no_ch, mo
     assert build.id in {d.previous_id for d in deps}
 
 
-# req: designs/java-sdk/jvm-validation
+# req: task, java, image required, not inherited
 async def test_commit_tasks_rejects_jvm_task_without_own_image(orch_ctx_no_ch):
     """The committing task's image is not a substitute for a jvm task's own."""
     job = await create_job("j", "m.entry")

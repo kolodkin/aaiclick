@@ -45,6 +45,7 @@ class _FakeSession:
 
 
 # req: designs/orchestration/worker-prerequisites
+# req: task, java, container only
 async def test_jvm_without_container_runner_fails_instead_of_python_child():
     task = _task(entrypoint="com.example.Pipeline", image_source=None)
     task.entry_type = "jvm"
@@ -117,7 +118,7 @@ async def testresolve_dispatch_jvm_command_is_the_class_name(monkeypatch):
     assert (resolved.entry_type, resolved.command) == ("jvm", ["com.example.Pipeline"])
 
 
-# req: designs/java-sdk/jvm-dispatch
+# req: task, java, argument
 async def test_dispatch_jvm_uses_shell_vehicle(monkeypatch):
     resolved = JobDispatch(RUNNER_DOCKER, None, "jvm", ["com.example.Pipeline"], image_source=PREBUILT)
     monkeypatch.setattr(dispatch, "resolve_dispatch", AsyncMock(return_value=resolved))

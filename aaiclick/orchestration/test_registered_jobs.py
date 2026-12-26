@@ -359,7 +359,7 @@ async def test_run_job_shell_requires_command():
         await run_job("j", "", entry_type="shell", command=None)
 
 
-# req: designs/java-sdk/jvm-validation
+# req: task, java, image required
 async def test_run_job_jvm_requires_image_source(orch_ctx):
     # No registration and no image ⇒ subprocess — jvm has no host-JVM contract
     with pytest.raises(ValueError, match="jvm.*image source"):

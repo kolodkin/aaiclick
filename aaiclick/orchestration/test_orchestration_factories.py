@@ -141,14 +141,14 @@ def test_data_list(orch_ctx, items, expected):
     assert result.tasks == []
 
 
-# req: designs/java-sdk/jvm-entry-type
+# req: task, java, entrypoint
 def test_create_task_jvm_takes_class_name_string():
     task = create_task("com.example.Pipeline#aggregate", {"window": 7}, entry_type="jvm")
     assert task.entrypoint == "com.example.Pipeline#aggregate"
     assert task.name == "Pipeline#aggregate"
 
 
-# req: designs/java-sdk/jvm-entry-type
+# req: task, java, entrypoint
 def test_create_task_jvm_rejects_callable():
     with pytest.raises(ValueError, match="jvm.*class name"):
         create_task(lambda: None, entry_type="jvm")

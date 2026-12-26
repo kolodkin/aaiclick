@@ -332,7 +332,9 @@ async def test_shell_container_out_json_read_failures(orch_ctx, monkeypatch, tmp
         assert error in (stored.error or "")
 
 
-# req: designs/orchestration/log-sink-per-runner, designs/java-sdk/jvm-dispatch
+# req: designs/orchestration/log-sink-per-runner
+# req: task, java, logs
+# req: task, java, argument
 async def test_jvm_container_output_reaches_task_logs(orch_ctx, monkeypatch, tmp_path):
     """The jvm shim writes no logs itself: the host registers the attempt and
     follows ``docker logs`` into task_logs. The class name is the shim's one

@@ -640,7 +640,9 @@ async def test_run_shell_pod_copy_in_failure_fails_the_task(shell_pod, monkeypat
     assert shell_pod.deleted == [_POD]
 
 
-# req: designs/orchestration/log-sink-per-runner, designs/java-sdk/jvm-dispatch
+# req: designs/orchestration/log-sink-per-runner
+# req: task, java, logs
+# req: task, java, argument
 async def test_run_shell_pod_jvm_logs_reach_task_logs(orch_ctx, monkeypatch, tmp_path):
     """End to end against the fake ``kubectl`` script: the jvm shim writes no
     logs itself, so the host registers the attempt once the task container

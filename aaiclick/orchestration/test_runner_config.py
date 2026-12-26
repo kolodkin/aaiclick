@@ -50,8 +50,8 @@ def test_validate_image_exclusivity_accepts_one_side():
     validate_image_exclusivity(None, "a" * 40, build=True)
 
 
-# req: designs/java-sdk/jvm-entry-type
 # req: task, shell, command required
+# req: task, java, no command
 @pytest.mark.parametrize(
     "entry_type, command, match",
     [
