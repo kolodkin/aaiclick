@@ -69,6 +69,7 @@ async def test_git_clone_passes_remote_and_sha_after_end_of_options(monkeypatch)
     assert ("git", "-C", "/work", "fetch", "--depth=1", "--quiet", "origin", "--", sha) in argvs
 
 
+# req: image, private repo, token, fetch only
 async def test_git_clone_gives_auth_env_to_the_fetch_only(monkeypatch):
     """The token overlay reaches the one command that talks to the remote.
     No e2e covers this: a real private clone needs a real GitHub App key."""
@@ -82,7 +83,7 @@ async def test_git_clone_gives_auth_env_to_the_fetch_only(monkeypatch):
     assert [argv[3] for argv in with_env] == ["fetch"]
 
 
-# req: designs/orchestration/private-repo-split
+# req: image, private repo, token, clone
 async def test_build_image_to_tag_clones_with_github_app_credentials(monkeypatch):
     _stub_modes(monkeypatch, registry="registry.example:5000", have_image=False)
     monkeypatch.setattr(docker_build, "git_auth_env", AsyncMock(return_value={"X": "1"}))

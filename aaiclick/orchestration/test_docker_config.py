@@ -190,14 +190,14 @@ def remote_repo(tmp_path):
     return str(repo), main_sha, feature_sha
 
 
-# req: designs/orchestration/private-repo-split
 # req: image, source, defaults, branch
+# req: image, private repo, branch
 async def test_resolve_remote_head_default_branch(remote_repo):
     url, main_sha, _ = remote_repo
     assert await resolve_remote_head(url, None) == RemoteHead(sha=main_sha, branch="main")
 
 
-# req: designs/orchestration/private-repo-split
+# req: image, private repo, branch
 async def test_resolve_remote_head_named_branch(remote_repo):
     url, _, feature_sha = remote_repo
     assert await resolve_remote_head(url, "feature") == RemoteHead(sha=feature_sha, branch="feature")

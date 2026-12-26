@@ -78,7 +78,6 @@ variables. <!-- req: image, build, mode, one only: a build with both build modes
 Kubernetes `build` sources need registry mode: the cluster cannot
 pull from a worker's daemon. <!-- req: image, build, mode, kubernetes: a kubernetes worker refuses the local build mode -->
 
-<!-- req: github-app-clone -->
 **Private GitHub repos.** Give the worker a
 [GitHub App](https://docs.github.com/en/apps/creating-github-apps) key and its
 clone authenticates on its own:
@@ -91,16 +90,17 @@ clone authenticates on its own:
 - The App needs the **Contents: read** repository permission and must be
   installed on each repo to build.
 - Any `github.com` remote works: `https://github.com/org/repo`,
-  `git@github.com:org/repo.git`, `ssh://git@github.com/org/repo`. An SSH
-  remote is fetched over HTTPS.
-- Each build mints its own one-hour token, limited to that repo, read-only.
+  `git@github.com:org/repo.git`, `ssh://git@github.com/org/repo`. <!-- req: image, private repo, remote, github: every form of a github.com remote gets a token -->
+- An SSH remote is fetched over HTTPS. <!-- req: image, private repo, remote, ssh -->
+- Remotes on other hosts get no token. <!-- req: image, private repo, remote, other host -->
+- Each build mints its own one-hour token, limited to that repo, read-only. <!-- req: image, private repo, token, scope: the token reads only the repo that is built -->
 - When GitHub will not issue a token (App not installed on the repo, missing
   permission, outage), the clone goes ahead without credentials and the build
-  task's log says why: a public repo still builds, a private one fails in git.
+  task's log says why: a public repo still builds, a private one fails in git. <!-- req: image, private repo, token, refused: when GitHub gives no token, the clone goes on without credentials and the log says why -->
 - A remote that carries its own password (`https://user:token@github.com/...`)
-  is left alone.
+  is left alone. <!-- req: image, private repo, remote, own password: a remote with its own password gets no token -->
 - Setting only one of the two fails every build that has to clone, naming
-  the other.
+  the other. <!-- req: image, private repo, settings, both: with only one of the two App settings, a build fails and names the other -->
 
 Setup per deployment: [Docker Compose](../deployment.md#docker-compose-mode),
 [Kubernetes](../deployment.md#kubernetes-mode).
