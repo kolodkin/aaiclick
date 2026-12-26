@@ -130,7 +130,7 @@ async def _build_tasks_and_edges(job_id: int) -> tuple[list[Task], set[tuple[int
     return list(builds), {(d.previous_id, d.next_id) for d in deps}
 
 
-# req: user_guide/orchestration/runners/build-image-task, designs/orchestration/build-task-injection
+# req: image, build, task
 async def test_commit_tasks_injects_one_build_task_per_image(orch_ctx_no_ch, monkeypatch):
     monkeypatch.setenv("AAICLICK_REGISTRY", "registry.example:5000")
     job_id = (await create_job("j", "m.entry")).id
@@ -150,7 +150,7 @@ async def test_commit_tasks_injects_one_build_task_per_image(orch_ctx_no_ch, mon
     assert (by_sha["b" * 40], t3.id) in edges
 
 
-# req: user_guide/orchestration/runners/build-image-task, designs/orchestration/build-task-injection
+# req: image, build, task
 async def test_commit_tasks_reuses_existing_build_task_in_job(orch_ctx_no_ch, monkeypatch):
     monkeypatch.setenv("AAICLICK_REGISTRY", "registry.example:5000")
     job_id = (await create_job("j", "m.entry")).id
@@ -167,8 +167,8 @@ async def test_commit_tasks_reuses_existing_build_task_in_job(orch_ctx_no_ch, mo
     assert {(builds[0].id, first.id), (builds[0].id, second.id)} <= edges
 
 
-# req: designs/orchestration/build-task-injection
 # req: image, source, child, inherited
+# req: image, build, task
 async def test_commit_tasks_stamps_and_injects_for_docker_job(orch_ctx_no_ch, monkeypatch):
     """commit_tasks on a docker job: undeclared tasks inherit the committing
     task's image, and a build task + edges appear in the same commit."""

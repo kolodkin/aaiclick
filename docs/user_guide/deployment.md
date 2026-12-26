@@ -124,10 +124,9 @@ docker compose exec server python -m aaiclick run-job my_pipeline --progress
 | `worker.AAICLICK_CACHE_DIR`                                 | Commented out: a volume for task cache directories — [Cache volume](#cache-volume)                                                |
 | `server.AAICLICK_SANDBOX`                                   | Git remote that enables the [sandbox](sandbox.md) page                                                                            |
 
-<!-- req: compose-git-build -->
 A `--build` job's image is built from its git source on the stack's
 `buildkitd`, loaded into the host's Docker daemon, and run as a container from
-there, with no registry:
+there, with no registry: <!-- req: image, build, compose: the compose stack builds a job image from git and runs it without a registry -->
 
 ```bash
 docker compose exec server python -m aaiclick register-job my_pipeline.my_pipeline \
@@ -433,10 +432,9 @@ or using a private image, need the Role widened to that namespace and
 `AAICLICK_K8S_IMAGE_PULL_SECRET` set.
 
 !!! warning "`build` sources need buildkitd and a registry"
-    <!-- req: k8s-build-on-buildkitd -->
     A host-pinned `build-image` task runs `docker buildx build --push` on the
     worker against `AAICLICK_BUILDKIT_ADDR` (the chart's `buildkitd`, enabled by
-    default) — no Docker daemon. Set `env.registry` to a registry both
+    default) — no Docker daemon. <!-- req: image, build, kubernetes: a kubernetes worker builds and pushes the image without a Docker daemon --> Set `env.registry` to a registry both
     buildkitd and the cluster reach: see
     [Registry for `--build`](#registry-for-build). With prebuilt images,
     submit with `image=` and no build runs.

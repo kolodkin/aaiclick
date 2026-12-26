@@ -56,29 +56,27 @@ The working tree is read only when no remote is given or registered. <!-- req: i
 A task with an image fails, naming `AAICLICK_RUNNER`, where no container
 runner is set: a worker without `AAICLICK_RUNNER`, local mode, or `job_test`.
 
-<!-- req: build-image-task -->
 Each distinct image gets one `build-image` task that every task on that image
-depends on; it is an ordinary task in the job graph (retries, logs, UI). The
+depends on; <!-- req: image, build, task: each image of a job gets one build task that its tasks wait for --> it is an ordinary task in the job graph (retries, logs, UI).
+A prebuilt image gets none. <!-- req: image, build, task, prebuilt: a job with a prebuilt image has no build task --> The
 worker running it picks one of two mutually exclusive build modes:
 
-<!-- req: build-modes -->
 | Env var                    | Mode     | What the build task does                                                              |
 |----------------------------|----------|---------------------------------------------------------------------------------------|
-| `AAICLICK_REGISTRY=<host>` | registry | Skips if the registry has the image, else builds and pushes; every worker pulls it    |
-| `AAICLICK_LOCAL_BUILD=1`   | local    | Builds and loads into the worker's own Docker daemon, no push — single-host only      |
+| `AAICLICK_REGISTRY=<host>` | registry | Skips if the registry has the image, else builds and pushes; every worker pulls it <!-- req: image, build, mode, registry: with AAICLICK_REGISTRY the image is built once and pushed to that registry --> |
+| `AAICLICK_LOCAL_BUILD=1`   | local    | Builds and loads into the worker's own Docker daemon, no push — single-host only <!-- req: image, build, mode, local: with AAICLICK_LOCAL_BUILD the image is loaded into the worker's own Docker daemon --> |
 
-Either way the build runs on the buildkitd at `AAICLICK_BUILDKIT_ADDR`, not on
+Either way the build runs on the buildkitd at `AAICLICK_BUILDKIT_ADDR`, <!-- req: image, build, buildkitd, address: a build needs AAICLICK_BUILDKIT_ADDR --> not on
 the worker's daemon, so Dockerfile steps never see the worker's credentials.
 
-<!-- req: registry-insecure -->
 `AAICLICK_REGISTRY_INSECURE=1` pushes to a registry without TLS over plain
-HTTP, with no buildkitd config; `localhost` needs no flag. Each host or node
+HTTP, with no buildkitd config; <!-- req: image, build, registry, insecure: AAICLICK_REGISTRY_INSECURE=1 pushes over plain HTTP --> `localhost` needs no flag. Each host or node
 that pulls needs its own plain-HTTP setting for that registry.
 
-<!-- req: build-mode-required -->
 Setting both, or neither, fails the build task with an error naming the two
-variables. Kubernetes `build` sources need registry mode: the cluster cannot
-pull from a worker's daemon.
+variables. <!-- req: image, build, mode, one only: a build with both build modes set, or with none, fails -->
+Kubernetes `build` sources need registry mode: the cluster cannot
+pull from a worker's daemon. <!-- req: image, build, mode, kubernetes: a kubernetes worker refuses the local build mode -->
 
 <!-- req: github-app-clone -->
 **Private GitHub repos.** Give the worker a

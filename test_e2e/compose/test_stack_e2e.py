@@ -100,7 +100,7 @@ def test_shell_job_round_trip(compose_dir):
     pytest.fail(f"compose-smoke did not complete within {JOB_TIMEOUT_S}s")
 
 
-# req: user_guide/deployment/compose-git-build
+# req: image, build, compose
 @pytest.mark.skipif("GITHUB_SHA" not in os.environ, reason="needs a pushed commit to build")
 def test_git_build_round_trip(compose_dir):
     remote = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}.git"

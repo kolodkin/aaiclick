@@ -22,7 +22,7 @@ from aaiclick.orchestration.models import RegisteredJob
 from aaiclick.orchestration.runner_config import ImageBuild, ImagePrebuilt
 
 
-# req: designs/orchestration/build-task-injection
+# req: image, build, task, one per image
 def test_image_key_stable_and_distinguishes_fields():
     a = ImageBuild(git_remote="git@x:r.git", git_sha="a" * 40, dockerfile=None)
     a_again = ImageBuild(git_remote="git@x:r.git", git_sha="a" * 40, git_branch="ignored", dockerfile=None)
@@ -35,7 +35,8 @@ def test_image_key_stable_and_distinguishes_fields():
     assert image_key(a) != image_key(c)  # dockerfile matters
 
 
-# req: user_guide/orchestration/runners/build-modes, designs/orchestration/build-modes
+# req: image, build, mode, registry
+# req: image, build, mode, local
 @pytest.mark.parametrize(
     "registry, local_build, expected",
     [
@@ -50,7 +51,7 @@ def test_get_build_mode(monkeypatch, registry, local_build, expected):
     assert get_build_mode() == expected
 
 
-# req: user_guide/orchestration/runners/build-mode-required, designs/orchestration/build-modes
+# req: image, build, mode, one only
 @pytest.mark.parametrize(
     "registry, local_build, match",
     [
@@ -213,7 +214,7 @@ async def test_resolve_remote_head_unreachable_remote(tmp_path):
         await resolve_remote_head(str(tmp_path / "nowhere"), None)
 
 
-# req: designs/orchestration/build-modes
+# req: image, build, tag
 @pytest.mark.parametrize(
     "dockerfile, suffix",
     [
@@ -268,7 +269,7 @@ def test_resource_flags_rejects(resources, match):
         resource_flags(resources)
 
 
-# req: user_guide/orchestration/runners/build-modes
+# req: image, build, buildkitd, address
 def test_get_buildkit_addr(monkeypatch):
     monkeypatch.setenv("AAICLICK_BUILDKIT_ADDR", "tcp://buildkitd:1234")
     assert get_buildkit_addr() == "tcp://buildkitd:1234"

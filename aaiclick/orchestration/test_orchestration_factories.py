@@ -199,7 +199,7 @@ async def _task_entrypoints(job_id: int) -> list[str]:
     return [t.entrypoint for t in rows]
 
 
-# req: user_guide/orchestration/runners/build-image-task, designs/orchestration/build-task-injection
+# req: image, build, task, prebuilt
 async def test_prebuilt_job_injects_no_build_task(orch_ctx_no_ch):
     source = ImagePrebuilt(image_tag="python:3.12")
     job = await create_container_job(
@@ -218,7 +218,7 @@ async def test_container_job_snapshots_resources(orch_ctx_no_ch):
     assert job.resources == {"limits": {"cpu": "1"}}
 
 
-# req: user_guide/orchestration/runners/build-image-task, designs/orchestration/build-task-injection
+# req: image, build, task, any mode
 async def test_build_job_injects_build_task_without_registry(orch_ctx_no_ch, monkeypatch):
     """Submission never reads the build env: the build task is in the graph
     either way and the worker picks registry vs local when it runs."""
