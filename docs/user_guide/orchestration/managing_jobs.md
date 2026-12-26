@@ -5,7 +5,6 @@ Managing Jobs
 
 ## Inspect jobs
 
-<!-- req: inspect-jobs -->
 === "Python"
 
     ```python
@@ -33,6 +32,13 @@ Managing Jobs
     curl http://127.0.0.1:5255/api/v0/jobs/<id>/stats
     curl "http://127.0.0.1:5255/api/v0/tasks?job=<ref>&name=%25load%25"
     ```
+
+- `job get` finds a job by its id. <!-- req: job, inspect, get -->
+- The job list is filtered by status or by a name pattern, where `%` stands for any text. <!-- req: job, inspect, list, filter: the job list can be filtered by status or by a name pattern -->
+- `limit` and `offset` page through the list. <!-- req: job, inspect, list, pages -->
+- `job stats` counts the tasks of a job by status. <!-- req: job, inspect, stats -->
+- The task list is filtered by job, status or name pattern. <!-- req: job, inspect, tasks, filter -->
+- `task list` prints the tasks of a job. <!-- req: job, inspect, tasks, cli -->
 
 ## Cancel a job
 

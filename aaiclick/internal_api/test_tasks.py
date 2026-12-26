@@ -69,7 +69,7 @@ async def test_list_tasks_newest_first(orch_ctx):
     assert page.total == 2
 
 
-# req: user_guide/orchestration/managing_jobs/inspect-jobs
+# req: job, inspect, tasks, filter
 @pytest.mark.parametrize(
     "filter_kwargs",
     [
