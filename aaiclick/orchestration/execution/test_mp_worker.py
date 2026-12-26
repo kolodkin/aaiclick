@@ -17,7 +17,7 @@ from .mp_worker import mp_worker_main_loop
 pytestmark = pytest.mark.usefixtures("fast_poll")
 
 
-# req: designs/orchestration/worker-main-loop
+# req: worker, execution, child process
 async def test_mp_worker_executes_task(orch_ctx_no_ch):
     """Test that mp worker executes a task in a child process."""
     job = await create_job(

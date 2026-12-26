@@ -493,7 +493,7 @@ def test_user_invite_parser():
     assert parser.parse_args(["user", "invite", "bob"]).role == "viewer"
 
 
-# req: user_guide/deployment/worker-commands
+# req: worker, execution, start, bad runner
 async def test_execution_worker_start_rejects_bad_runner(monkeypatch, capsys):
     monkeypatch.setenv("AAICLICK_RUNNER", "podman")
     with pytest.raises(SystemExit):
@@ -501,7 +501,7 @@ async def test_execution_worker_start_rejects_bad_runner(monkeypatch, capsys):
     assert "AAICLICK_RUNNER" in capsys.readouterr().err
 
 
-# req: user_guide/deployment/worker-commands
+# req: worker, background, start, any runner
 async def test_background_start_does_not_validate_worker_runner(monkeypatch, capsys):
     """The background worker never dispatches tasks, so AAICLICK_RUNNER is not its concern."""
     monkeypatch.setenv("AAICLICK_RUNNER", "podman")

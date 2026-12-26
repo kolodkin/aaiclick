@@ -247,7 +247,7 @@ async def _get_run_epoch(engine, task_id):
         return result.scalar_one()
 
 
-# req: designs/orchestration/worker-liveness
+# req: worker, execution, claim, late write
 @pytest.mark.parametrize(
     "max_retries, expected_status",
     [
@@ -273,7 +273,8 @@ async def test_failure_cleanup_bumps_run_epoch(bg_db, max_retries, expected_stat
     assert await _get_run_epoch(bg_db, 100) == 1
 
 
-# req: designs/orchestration/worker-liveness, designs/orchestration/background-passes
+# req: worker, execution, claim, dead worker
+# req: worker, background, dead worker
 async def test_dead_worker_sweep_leaves_its_running_task(bg_db):
     """Worker and task lifetimes are independent: a swept worker is STOPPED,
     but its task keeps running until its own claim expires."""

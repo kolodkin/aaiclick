@@ -123,9 +123,8 @@ aaiclick's own framework logs always go to the console.
 
 ## Worker logs
 
-<!-- req: worker-logs -->
 Every long-running command (`local start`, `execution-worker start`,
-`background start`) writes timestamped `INFO` lines to stderr. The execution
+`background start`) writes timestamped `INFO` lines to stderr. <!-- req: worker, execution, log lines: a worker writes timestamped lines about its tasks to stderr --> The execution
 worker logs `executing task` before each task and `completed task` (or the
 failure state) after it, so a slow task shows up as a gap between its two
 lines. Local mode also logs `chdb session ready in Ns` when the embedded

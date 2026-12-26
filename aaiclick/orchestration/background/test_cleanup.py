@@ -124,7 +124,7 @@ async def test_clean_task_run_then_cleanup_drops_table(bg_db):
     assert "t_orphan" not in remaining, "Orphaned table was not cleaned up"
 
 
-# req: user_guide/lineage/dropped-tables, designs/orchestration/background-passes
+# req: user_guide/lineage/dropped-tables
 # req: object, cleanup, mode, full
 # req: job, preservation, full
 async def test_cleanup_full_mode_skips_drop(bg_db):
@@ -143,9 +143,9 @@ async def test_cleanup_full_mode_skips_drop(bg_db):
     mock_ch().command.assert_not_called()
 
 
-# req: designs/orchestration/background-passes
 # req: object, cleanup, mode, none
 # req: job, preservation, none
+# req: worker, background, tables
 async def test_cleanup_none_mode_drops(bg_db):
     """Tables belonging to a NONE-mode job are dropped as normal."""
     await insert_job(bg_db, 888, preservation_mode="NONE")
@@ -296,8 +296,9 @@ async def _log_job_ids(ch: ChClient, table: str) -> set[int]:
     return {row[0] for row in result.result_rows}
 
 
-# req: user_guide/lineage/operation-log, architecture/data_model/internal-databases, designs/orchestration/background-passes
+# req: user_guide/lineage/operation-log, architecture/data_model/internal-databases
 # req: task, logs, retention
+# req: worker, background, expired job
 async def test_delete_job_data_purges_ch_log_tables(orch_ctx, bg_db):
     """``_delete_job_data`` synchronously deletes the job's operation_log and task_logs rows, and no other job's."""
     job_id, other_job_id = 556, 557
@@ -346,7 +347,7 @@ async def test_delete_job_data_keeps_job_when_log_purge_fails(orch_ctx, bg_db):
         assert (await session.execute(text(f"SELECT id FROM jobs WHERE id = {job_id}"))).scalar_one() == job_id
 
 
-# req: designs/orchestration/failing-pass-isolated
+# req: worker, background, failing pass
 async def test_failing_pass_does_not_stop_the_others(bg_db, monkeypatch):
     """One pass raising (e.g. a DB restart) is logged; the passes after it still run."""
     worker = make_worker()

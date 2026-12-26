@@ -98,14 +98,16 @@ After the cache check, a `build` preflights the builder (`docker buildx inspect 
 
 **Implementation**: `aaiclick/orchestration/execution/execution_worker.py`
 
-<!-- req: worker-main-loop -->
-Polls for tasks, executes, updates status. Handles registration, heartbeats (30s), graceful shutdown and per-task lifecycle creation.
+Polls for tasks, executes, updates status.
 
-<!-- req: stop-between-iterations -->
+- A worker registers itself with its host and process id. <!-- req: worker, execution, register -->
+- It sends a heartbeat every 30 s, also while a task runs. <!-- req: worker, execution, heartbeat: a worker sends heartbeats while a task runs -->
+- A multi-process worker runs each task in a child process. <!-- req: worker, execution, child process -->
+
 `local_runtime` stops its worker with a `stop` event (also set by SIGTERM and a
 STOPPING heartbeat), not a cancel: the loop ends between iterations, so a claim
-in progress and its task finish first. Only a worker still busy after
-`STOP_GRACE_S` (5 s) is cancelled. Why: a cancel inside a SQLite call makes
+in progress and its task finish first. <!-- req: worker, execution, stop, claim finishes: a local worker that stops finishes the task it has just taken --> Only a worker still busy after
+`STOP_GRACE_S` (5 s) is cancelled. <!-- req: worker, execution, stop, still busy: a server that shuts down never leaves its worker running --> Why: a cancel inside a SQLite call makes
 SQLAlchemy discard the connection unclosed, and its later garbage collection
 raises aiosqlite's `ResourceWarning` wherever the process happens to be.
 
@@ -113,19 +115,23 @@ raises aiosqlite's `ResourceWarning` wherever the process happens to be.
 
 Constants live in `models.py`.
 
-<!-- req: worker-liveness -->
 1. **`WORKER_TIMEOUT` is 10 minutes** — long enough that a live worker is never swept. Trade-off: a dead worker's tasks wait that long before takeover.
-2. **Worker self-stop.** A worker stops itself when a heartbeat reports it STOPPED (the conditional update matched no row) or its last successful heartbeat is older than `SELF_STOP_AFTER` (80% of `WORKER_TIMEOUT`). It aborts its running task without reporting it, exits, and rejoins only as a new `execution_workers` row. Since `SELF_STOP_AFTER < WORKER_TIMEOUT`, a worker cut off from the DB has stopped by the time it is swept.
-3. **Heartbeat never revives a STOPPED worker** — it updates only where `status != STOPPED`. This depends on rule 2, or a revived worker keeps running unseen.
-4. **Worker lifetime and task lifetime are independent.** Ownership lives on the task (`tasks.execution_worker_id` + `tasks.claim_expires_at`), never on worker status. Sweeping a worker STOPPED leaves its tasks alone; a task is reclaimed to `PENDING_FAILURE_CLEANUP` only when its own claim expires. Each heartbeat renews the running task's claim; a refused renewal means the run was aborted, and the cancellation watcher terminates it. A task can outlive its worker (retried elsewhere); a worker outlives many tasks.
-5. **Double processing cannot be fully avoided.** Tasks must be idempotent. Reclaiming an expired claim bumps `run_epoch`, so the lost owner's late status writes are rejected; a side effect that cannot be repeated safely (payments, emails) must carry the epoch itself and reject an old one.
+2. **Worker self-stop.** A worker stops itself when a heartbeat reports it STOPPED (the conditional update matched no row) or its last successful heartbeat is older than `SELF_STOP_AFTER` (80% of `WORKER_TIMEOUT`). <!-- req: worker, execution, self stop: a worker that was marked stopped, or cannot send heartbeats, stops itself --> It aborts its running task without reporting it, exits, <!-- req: worker, execution, self stop, no report: a worker that stops itself ends its task without reporting a result --> and rejoins only as a new `execution_workers` row. Since `SELF_STOP_AFTER < WORKER_TIMEOUT`, a worker cut off from the DB has stopped by the time it is swept.
+3. **Heartbeat never revives a STOPPED worker** — it updates only where `status != STOPPED`. <!-- req: worker, execution, heartbeat, stopped worker: a heartbeat does not bring a stopped worker back --> This depends on rule 2, or a revived worker keeps running unseen.
+4. **Worker lifetime and task lifetime are independent.** Ownership lives on the task (`tasks.execution_worker_id` + `tasks.claim_expires_at`), never on worker status. Sweeping a worker STOPPED leaves its tasks alone; <!-- req: worker, execution, claim, dead worker: a task of a dead worker runs on until its own claim expires --> a task is reclaimed to `PENDING_FAILURE_CLEANUP` only when its own claim expires. Each heartbeat renews the running task's claim; <!-- req: worker, execution, claim, renewed: a claim is renewed while its worker owns the task, and refused after a clear --> a refused renewal means the run was aborted, and the cancellation watcher terminates it. A task can outlive its worker (retried elsewhere); a worker outlives many tasks.
+5. **Double processing cannot be fully avoided.** Tasks must be idempotent. Reclaiming an expired claim bumps `run_epoch`, so the lost owner's late status writes are rejected; <!-- req: worker, execution, claim, late write: a task that was taken back gets a new attempt number, so its old worker can no longer write --> a side effect that cannot be repeated safely (payments, emails) must carry the epoch itself and reject an old one.
 
 ## Task Claiming
 
 **Implementation**: `aaiclick/orchestration/execution/claiming.py`
 
-<!-- req: task-claiming -->
-Atomically claims the oldest pending task whose dependencies are all satisfied, moving its job PENDING→RUNNING on first claim (per-backend strategy: [Deployment Modes](../architecture/topology.md#deployment-modes)).
+How a worker picks its next task (per-backend strategy: [Deployment Modes](../architecture/topology.md#deployment-modes)):
+
+- The oldest job comes first. <!-- req: worker, execution, pick, oldest job -->
+- A task is picked only when all tasks and groups before it have completed. <!-- req: worker, execution, pick, dependencies -->
+- The first pick sets the job to RUNNING. <!-- req: worker, execution, pick, job running -->
+- Two workers never get the same task. <!-- req: worker, execution, pick, one worker -->
+- A cancel that comes between the look and the pick wins. <!-- req: worker, execution, pick, cancelled -->
 
 # Cache Directories
 
@@ -352,21 +358,18 @@ Uses `task_id` as the `context_id` of context_refs. Pin fans out to consumers on
 
 **Implementation**: `aaiclick/orchestration/background/background_worker.py`
 
-<!-- req: background-passes -->
 Runs these passes every `poll_interval` (default 10s), in order:
 
-1. **Failure / cancelled cleanup** — drops refs of failed and cancelled runs and settles them. Failure runs first: its fail-fast sweep cancels group siblings, which the cancelled pass then settles in the same cycle.
-2. **Table cleanup** — DROPs tables with no pin_refs and no run_refs, skipping jobs with `"FULL"` preservation.
-3. **Expired jobs** — deletes all data of jobs past `AAICLICK_JOB_TTL_DAYS` (CH tables, oplog, `task_logs`, SQL metadata), plus orphans: tables registered without a job (`job_id IS NULL`) older than the same TTL.
-4. **Liveness** — expired heartbeats → workers STOPPED (cutoff `WORKER_TIMEOUT`); expired claims → tasks PENDING_FAILURE_CLEANUP.
+1. **Failure / cancelled cleanup** — drops refs of failed and cancelled runs and settles them. Failure runs first: its fail-fast sweep cancels group siblings, which the cancelled pass then settles in the same cycle. <!-- req: worker, background, failed job: a job fails once its cancelled sibling tasks are settled -->
+2. **Table cleanup** — DROPs tables with no pin_refs and no run_refs, <!-- req: worker, background, tables: a table that nothing uses is dropped --> skipping jobs with `"FULL"` preservation.
+3. **Expired jobs** — deletes all data of jobs past `AAICLICK_JOB_TTL_DAYS` (CH tables, oplog, `task_logs`, SQL metadata), <!-- req: worker, background, expired job: deleting a job deletes its logs and operation log, and those of no other job --> plus orphans: tables registered without a job (`job_id IS NULL`) older than the same TTL.
+4. **Liveness** — expired heartbeats → workers STOPPED (cutoff `WORKER_TIMEOUT`); <!-- req: worker, background, dead worker: a worker without heartbeats is marked stopped --> expired claims → tasks PENDING_FAILURE_CLEANUP.
 5. **Job scheduling** — creates runs for registered jobs whose `next_run_at` is due.
-6. **Sandbox files** — submits every `@job` of a pending sandbox file once.
+6. **Sandbox files** — submits every `@job` of a pending sandbox file once. <!-- req: worker, background, sandbox: every job of a sandbox file is started once -->
 
-<!-- req: failing-pass-isolated -->
-One failing pass (e.g. a DB restart) is logged and does not stop the loop or the other passes.
+One failing pass (e.g. a DB restart) is logged and does not stop the loop or the other passes. <!-- req: worker, background, failing pass: a failing pass does not stop the others -->
 
-<!-- req: background-shares-engine -->
-Uses the caller's `orch_context` engine and CH client and owns neither: `local_runtime`
+Uses the caller's `orch_context` engine and CH client and owns neither: <!-- req: worker, background, shared engine: the background worker uses the server's database connection pool --> `local_runtime`
 starts it in the server's context, `background start` in its own. The scheduled-run and
 sandbox-run passes nest an `orch_context` only for a fresh task registry.
 

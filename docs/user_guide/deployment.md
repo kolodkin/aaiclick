@@ -332,7 +332,6 @@ With a cache volume set, the worker refuses to start, naming the variable, when:
 
 # Workers
 
-<!-- req: worker-commands -->
 In distributed mode (ClickHouse + PostgreSQL) workers are independent
 processes; tasks run in child processes for isolation:
 
@@ -342,6 +341,10 @@ python -m aaiclick execution-worker stop <execution_worker_id>
 python -m aaiclick execution-worker list
 python -m aaiclick background start
 ```
+
+- An execution worker with an unknown `AAICLICK_RUNNER` does not start. <!-- req: worker, execution, start, bad runner -->
+- The background worker runs no tasks and ignores `AAICLICK_RUNNER`. <!-- req: worker, background, start, any runner -->
+- `execution-worker stop` lets the worker end by itself, without taking new tasks. <!-- req: worker, execution, stop -->
 
 !!! warning "`execution-worker start` / `background start` require distributed backends"
     In local mode, `local start` runs both workers inside the server — see

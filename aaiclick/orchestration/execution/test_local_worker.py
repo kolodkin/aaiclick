@@ -82,7 +82,7 @@ async def test_local_worker_dispatch_exception_fails_task(orch_ctx):
     assert task.error == "RuntimeError: no image tag"
 
 
-# req: designs/orchestration/worker-main-loop
+# req: worker, execution, heartbeat
 async def test_local_worker_heartbeats_during_task(orch_ctx, monkeypatch):
     """The in-process runner heartbeats while a task runs, not only between
     claims — otherwise any task longer than the dead-worker timeout is
@@ -98,7 +98,7 @@ async def test_local_worker_heartbeats_during_task(orch_ctx, monkeypatch):
     assert (task.status, task.error) == (TASK_COMPLETED, None)
 
 
-# req: user_guide/environment/task-timeout
+# req: worker, execution, task timeout
 async def test_local_worker_fails_a_task_over_the_timeout(orch_ctx, monkeypatch):
     """Local mode applies ``AAICLICK_TASK_TIMEOUT`` like the distributed runners."""
     monkeypatch.setenv("AAICLICK_TASK_TIMEOUT", "0.1")
@@ -136,7 +136,7 @@ async def test_local_worker_cancel_propagates_to_loop(orch_ctx):
     assert stopped.status == EXECUTION_WORKER_STOPPED
 
 
-# req: designs/orchestration/worker-liveness
+# req: worker, execution, self stop, no report
 async def test_local_worker_self_stops_when_marked_stopped(orch_ctx, monkeypatch):
     """A worker whose heartbeat finds it STOPPED aborts its run without
     reporting it and exits the loop; the task keeps its claim and epoch for
