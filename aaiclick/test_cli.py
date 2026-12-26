@@ -571,6 +571,7 @@ async def test_user_admin_verbs_show_secrets_once(orch_ctx, capsys):
 
 
 # req: viewer, export, target
+# req: viewer, export, target, failed
 async def test_data_export_writes_stdout_or_a_file(orch_ctx, capsysbinary, tmp_path):
     page = '<p>"q", naïve</p>\n'
     await create_object_from_value({"html": [page]}, name="cli_page", scope="global")
