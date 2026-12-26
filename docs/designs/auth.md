@@ -109,24 +109,20 @@ What a user does with tokens, and the rules they follow:
 [Access — API tokens](../user_guide/access.md#api-tokens). The scope ladder:
 [Security — Roles](../architecture/security.md#roles).
 
-<!-- req: token-format -->
-- **Storage**: only `sha256(secret)` is stored. The `aaic_` prefix (then 43
+- **Storage**: only `sha256(secret)` is stored. <!-- req: auth, token, stored hash: only the hash of a token is stored --> The `aaic_` prefix (then 43
   URL-safe random characters) lets the resolver route the credential without a
   JWT parse attempt, and lets secret scanners recognise it.
-<!-- req: token-expiry -->
-- **Expiry**: an aware `expires_at` is normalized to naive UTC; `None` never expires.
+- **Expiry**: an aware `expires_at` is normalized to naive UTC; <!-- req: auth, token, expiry, time zone: an expiry time may have any time zone --> `None` never expires.
 - **MFA**: not applied to tokens — that is the point of them. Minting one
   requires a session, which MFA already protected.
 
-<!-- req: mint-ceiling -->
 A mint above `ROLE_SCOPES[caller's role]` answers `422` naming the caller's own level.
 
-<!-- req: token-routes -->
 | Route                      | Guard   | Purpose                                                                  |
 |----------------------------|---------|--------------------------------------------------------------------------|
 | `GET /auth/tokens`         | session | The caller's tokens (`ApiTokenView`, no secret)                          |
 | `POST /auth/tokens`        | session | `{name, scope, expires_at}` → `ApiTokenCreated` (includes `token`, once) |
-| `DELETE /auth/tokens/{id}` | session | Revoke (`204`; another user's token is `404`)                            |
+| `DELETE /auth/tokens/{id}` | session | Revoke (`204`; another user's token is `404`) <!-- req: auth, token, others: you cannot revoke a token of another user --> |
 
 # MCP Surface
 

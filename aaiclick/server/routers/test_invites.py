@@ -31,7 +31,8 @@ async def test_viewer_is_forbidden(orch_ctx, app_client, enabled):
     assert res.status_code == 403 and res.json()["code"] == "forbidden"
 
 
-# req: user_guide/access/api-tokens, designs/auth/invite-admin-session
+# req: designs/auth/invite-admin-session
+# req: auth, token, no accounts
 async def test_an_api_token_cannot_invite(orch_ctx, app_client, enabled):
     """An invite creates an account — the permanent foothold a leaked token
     must not be able to mint for itself."""

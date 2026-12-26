@@ -65,7 +65,7 @@ async def test_admin_sets_a_role(orch_ctx, app_client, enabled):
     assert bad.status_code == 422
 
 
-# req: user_guide/access/api-tokens
+# req: auth, token, no accounts
 async def test_an_admin_api_token_cannot_create_users(orch_ctx, app_client, enabled):
     """A leaked token must not mint an account that outlives its revocation."""
     res = await app_client.post(

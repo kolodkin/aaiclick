@@ -43,9 +43,8 @@ A user created without a role is a `viewer`. <!-- req: auth, role, default: a us
 
 # API tokens
 
-<!-- req: api-tokens -->
 API tokens are for unattended clients (CI, SDK scripts, [MCP](mcp.md) agents). Create,
-list and revoke your own from `@tokens`, or with the CLI:
+list and revoke your own from `@tokens`, or with the CLI: <!-- req: auth, token, lifecycle: a token you create works until you revoke it -->
 
 ```bash
 python -m aaiclick token create <username> --name ci [--scope read|write|admin] [--expires-days N]
@@ -53,17 +52,17 @@ python -m aaiclick token list <username>
 python -m aaiclick token revoke <id>
 ```
 
-- A token looks like `aaic_…` and is shown **once**, when created.
-- It expires when you choose (the UI defaults to 90 days) or never.
+- A token looks like `aaic_…` <!-- req: auth, token, look: an API token starts with aaic --> and is shown **once**, when created. <!-- req: auth, token, shown once: a token is shown only when it is created -->
+- It expires when you choose (the UI defaults to 90 days) or never. <!-- req: auth, token, expiry -->
 - Its scope is `read` (default), `write` or `admin`; each admits the ones
-  below it. You can mint up to your own role's level.
+  below it. <!-- req: auth, token, scope: a token does only what its scope allows -->
+- You can mint up to your own role's level. <!-- req: auth, token, scope, limit: you cannot create a token with more rights than your role has -->
 - A token cannot create tokens, invite users or manage users: those need a
-  signed-in session.
+  signed-in session. <!-- req: auth, token, no accounts -->
 
-<!-- req: token-never-outranks-owner -->
 !!! important "A token never outranks its owner"
     A token holds the lower of its own scope and its owner's current role.
-    Demote the owner and an `admin` token drops at once; disable the owner and
+    Demote the owner and an `admin` token drops at once; <!-- req: auth, token, owner: a token never has more rights than its owner has now --> disable the owner and
     every token stops working.
 
 # Multi-factor auth

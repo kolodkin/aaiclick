@@ -93,7 +93,7 @@ async def test_revoked_user_keeps_their_access_token_until_it_expires(orch_ctx, 
     assert refreshed.status_code == 401
 
 
-# req: user_guide/access/api-tokens, designs/auth/token-routes
+# req: auth, token, lifecycle
 async def test_api_token_lifecycle(orch_ctx, app_client, enabled):
     """Session mints a token → the token authenticates → revoke → 401."""
     await users.create_user(CreateUserRequest(username="alice", password="pw", role="admin"))
@@ -120,8 +120,9 @@ async def test_api_token_lifecycle(orch_ctx, app_client, enabled):
     assert (await app_client.get(f"{API_PREFIX}/auth/me", headers=token_header)).status_code == 401
 
 
-# req: user_guide/access/api-tokens
 # req: auth, config, forbidden
+# req: auth, token, scope
+# req: auth, token, no accounts
 async def test_read_token_cannot_write_or_manage_tokens(orch_ctx, app_client, enabled):
     await users.create_user(CreateUserRequest(username="alice", password="pw", role="admin"))
     session = await login(app_client, "alice")
@@ -178,7 +179,7 @@ async def test_password_reset_routes(orch_ctx, enabled, anon_client, app_client)
     assert again.status_code == 401
 
 
-# req: user_guide/access/api-tokens
+# req: auth, token, scope
 async def test_write_token_cannot_reach_an_admin_route(orch_ctx, app_client, enabled):
     """The ladder, not the HTTP verb, is what separates write from admin."""
     user = await users.create_user(CreateUserRequest(username="w", password="pw", role="admin"))
