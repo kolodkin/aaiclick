@@ -37,7 +37,8 @@ async def test_local_mode_returns_synthetic_admin(monkeypatch):
     assert principal.role == "admin" and principal.kind == "none"
 
 
-# req: user_guide/dns_rebinding/host-guard, user_guide/dns_rebinding/allowed-hosts
+# req: auth, host guard, refused
+# req: auth, host guard, allowed
 @pytest.mark.parametrize(
     "host, status",
     [
