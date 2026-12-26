@@ -34,19 +34,17 @@ The image is a **task** property: nullable `tasks.image_source` JSON (`build` or
 | `build`    | git repo → `aaiclick-job:<sha>` image built from `git clone` + `docker buildx build` on buildkitd | build task in the graph |
 | `prebuilt` | `image="python:3.12"` run verbatim, no build stage                                                | never                   |
 
-<!-- req: selecting-image-source -->
 **Selecting a source.** The user names the source and nothing else: `image=` (`run-job --image`, or `register-job --image` as default) for prebuilt; `build=True` (`--build`) for a git build, modified by `git_remote` / `git_sha` / `git_branch` / `dockerfile`. Each modifier falls through to the registration's default, then the remote's branch head (the working tree only when the remote is unknown too). Defaults resolve **at submission**, so `image_source` always names a concrete commit. `image` and the build fields are **mutually exclusive** (`runner_config.py`, `docker_config.py`). First match wins:
 
-1. run `image` → `prebuilt`
-2. run `build` or any build modifier → `build`
-3. registration `image` → `prebuilt`
-4. registration `build` → `build`
-5. otherwise → `NULL`, a host subprocess
+1. run `image` → `prebuilt` <!-- req: image, source, order, run image: the image of a run beats a registered build -->
+2. run `build` or any build modifier → `build` <!-- req: image, source, order, run build: a build asked for by the run beats a registered image -->
+3. registration `image` → `prebuilt` <!-- req: image, source, order, registered image: a run without a source uses the registered image -->
+4. registration `build` → `build` <!-- req: image, source, order, registered build: a run without a source uses the registered build -->
+5. otherwise → `NULL`, a host subprocess <!-- req: image, source, order, none: with no source anywhere the task runs without an image -->
 
 A run cannot turn a containerized registration back into a subprocess.
 
-<!-- req: child-image-inheritance -->
-**Children.** `run_job` stamps the resolved source onto the **entry task**; dynamic children inherit the committing task's image unless they declare their own (`create_task(image=... / git_*=...)`). `jvm` tasks must declare their own (`docs/designs/java-sdk.md`). A shell/jvm parent's children may declare a build only from the parent's own `git_remote` (trusted, any scheme) or a prefix in the worker's `AAICLICK_CHILD_BUILD_REMOTES` (`https://` or `git@host:` only): the worker clones with its own git credentials, so the container must not name an arbitrary repo.
+**Children.** `run_job` stamps the resolved source onto the **entry task**; dynamic children inherit the committing task's image unless they declare their own (`create_task(image=... / git_*=...)`). `jvm` tasks must declare their own (`docs/designs/java-sdk.md`), <!-- req: image, source, child, inherited, by type: a jvm child does not inherit its parent's image, and no child inherits a jvm image --> and no child inherits a jvm image. A shell/jvm parent's children may declare a build only from the parent's own `git_remote` (trusted, any scheme) or a prefix in the worker's `AAICLICK_CHILD_BUILD_REMOTES` (`https://` or `git@host:` only): the worker clones with its own git credentials, so the container must not name an arbitrary repo.
 
 <!-- req: build-task-injection -->
 **Build tasks.** Commit points inject one **ordinary build task** per distinct image identity (`sha256(git_remote, git_sha, dockerfile)`), host-pinned (`image_source=NULL`) and wired `build >> dependent` for every task on that image — the scheduler's dependency filter already guarantees no task is claimed before its image exists. Submission reads no build env; the **worker** running the build task picks the mode from two mutually exclusive variables:

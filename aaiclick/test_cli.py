@@ -91,7 +91,7 @@ async def test_run_job_persists_shell_flags(orch_ctx):
     assert task.command_env == {"K": "v"}
 
 
-# req: user_guide/orchestration/runners/image-source
+# req: image, source, one kind
 async def test_run_job_rejects_image_with_build(orch_ctx, capsys):
     """``--image`` and ``--build`` reach ``run_job`` together: the CLI reports
     the refusal and exits 1 instead of a traceback."""

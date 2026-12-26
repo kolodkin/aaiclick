@@ -35,27 +35,24 @@ subprocess even inside a docker/kubernetes job:
 | `build`    | Your git repo, built into an image at a specific SHA | by a `build-image` task in the job graph |
 | `prebuilt` | `image="python:3.12"` run verbatim                   | never                                    |
 
-<!-- req: image-source -->
-Pass `image=` (`run_job` / `run-job --image`, or `register-job --image` for a
-default) to select a prebuilt image — mutually exclusive with the git build
-fields (`git_remote` / `git_sha` / `git_branch` / `dockerfile`). `run_job`
-stamps the resolved image on the job's entry task; dynamic child tasks inherit
-their parent's image unless they declare their own
-(`create_task(image=...)` or `create_task(git_remote=..., git_sha=...)`). A
-shell or jvm task may only return children built from its own repo or a
-prefix in the worker's `AAICLICK_CHILD_BUILD_REMOTES`.
+- Pass `image=` (`run_job` / `run-job --image`, or `register-job --image` for a default) to select a prebuilt image. <!-- req: image, source, prebuilt: image= selects a prebuilt image -->
+- `image` and the git build fields (`build` / `git_remote` / `git_sha` / `git_branch` / `dockerfile`) cannot be used together. <!-- req: image, source, one kind: an image and git build options together are refused -->
+- `run_job` puts the resolved image on the job's entry task. <!-- req: image, source, entry task -->
+- Dynamic child tasks inherit their parent's image unless they declare their own. <!-- req: image, source, child, inherited -->
+- A task declares its own with `create_task(image=...)` or `create_task(git_remote=..., git_sha=...)`. <!-- req: image, source, child, own: create_task takes an image or git build options -->
+- A shell or jvm task may only return children built from its own repo or a prefix in the worker's `AAICLICK_CHILD_BUILD_REMOTES`. <!-- req: image, source, child, allowed repos: a shell or jvm task may only return children built from its own repo or an allowed prefix -->
 
-<!-- req: build-flag-defaults -->
 | Flag           | Default                          | Auto-sets |
 |----------------|----------------------------------|-----------|
 | `--image`      | none                             | —         |
 | `--build`      | off                              | —         |
-| `--git-remote` | registered, else local `origin`  | `--build` |
-| `--git-sha`    | remote branch head               | `--build` |
-| `--git-branch` | remote default branch            | `--build` |
+| `--git-remote` | registered, else local `origin`  | `--build` <!-- req: image, source, defaults, remote: without --git-remote the registered remote is used, else the local origin --> |
+| `--git-sha`    | remote branch head               | `--build` <!-- req: image, source, defaults, commit: without --git-sha the head of the remote branch is built --> |
+| `--git-branch` | remote default branch            | `--build` <!-- req: image, source, defaults, branch: without --git-branch the remote's default branch is built --> |
 
 Defaults resolve at submission, so the stored task always names a concrete
-commit. The working tree is read only when no remote is given or registered.
+commit. <!-- req: image, source, defaults, at submission: the stored task names a concrete commit --> Any `--git-*` option turns the build on. <!-- req: image, source, defaults, build on -->
+The working tree is read only when no remote is given or registered. <!-- req: image, source, defaults, working tree -->
 A task with an image fails, naming `AAICLICK_RUNNER`, where no container
 runner is set: a worker without `AAICLICK_RUNNER`, local mode, or `job_test`.
 

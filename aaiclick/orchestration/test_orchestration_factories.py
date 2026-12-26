@@ -154,13 +154,14 @@ def test_create_task_jvm_rejects_callable():
         create_task(lambda: None, entry_type="jvm")
 
 
-# req: user_guide/orchestration/runners/image-source
+# req: image, source, prebuilt
+# req: image, source, child, own
 def test_create_task_image_kwarg_sets_prebuilt_source():
     t = create_task("m.f", image="ghcr.io/x/y:1")
     assert t.image_source == {"type": "prebuilt", "image_tag": "ghcr.io/x/y:1"}
 
 
-# req: user_guide/orchestration/runners/image-source
+# req: image, source, child, own
 def test_create_task_git_kwargs_set_build_source():
     t = create_task("m.f", git_remote="https://example.com/r.git", git_sha="a" * 40, dockerfile="Dockerfile.gpu")
     assert t.image_source is not None
@@ -228,7 +229,7 @@ async def test_build_job_injects_build_task_without_registry(orch_ctx_no_ch, mon
     assert sorted(await _task_entrypoints(job.id)) == sorted([IMAGE_BUILD_ENTRYPOINT, "mod.fn"])
 
 
-# req: user_guide/orchestration/runners/image-source, designs/orchestration/child-image-inheritance
+# req: image, source, entry task
 async def test_create_container_job_stamps_entry_and_injects_build_task(orch_ctx_no_ch, monkeypatch):
     monkeypatch.setenv("AAICLICK_REGISTRY", "registry.example:5000")
     source = ImageBuild(git_remote="https://example.com/r.git", git_sha="c" * 40)

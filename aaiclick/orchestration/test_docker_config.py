@@ -67,7 +67,16 @@ def test_get_build_mode_rejects_ambiguous_env(monkeypatch, registry, local_build
         get_build_mode()
 
 
-# req: user_guide/orchestration/runners/build-flag-defaults, designs/orchestration/selecting-image-source
+# req: image, source, order, run image
+# req: image, source, order, run build
+# req: image, source, order, registered image
+# req: image, source, order, registered build
+# req: image, source, order, none
+# req: image, source, defaults, remote
+# req: image, source, defaults, commit
+# req: image, source, defaults, branch
+# req: image, source, defaults, at submission
+# req: image, source, defaults, build on
 @pytest.mark.parametrize(
     "registered, kwargs, expected",
     [
@@ -141,7 +150,7 @@ async def test_resolve_image_source(monkeypatch, registered, kwargs, expected):
     assert await resolve_image_source(registered, **kwargs) == expected
 
 
-# req: user_guide/orchestration/runners/build-flag-defaults, designs/orchestration/selecting-image-source
+# req: image, source, defaults, working tree
 async def test_resolve_image_source_known_remote_never_reads_working_tree(monkeypatch):
     """A sandbox URL names a repo the submitter's cwd need not contain: the
     scheduler or an API server has no working tree at all."""
@@ -180,13 +189,14 @@ def remote_repo(tmp_path):
     return str(repo), main_sha, feature_sha
 
 
-# req: user_guide/orchestration/runners/build-flag-defaults, designs/orchestration/private-repo-split
+# req: designs/orchestration/private-repo-split
+# req: image, source, defaults, branch
 async def test_resolve_remote_head_default_branch(remote_repo):
     url, main_sha, _ = remote_repo
     assert await resolve_remote_head(url, None) == RemoteHead(sha=main_sha, branch="main")
 
 
-# req: user_guide/orchestration/runners/build-flag-defaults, designs/orchestration/private-repo-split
+# req: designs/orchestration/private-repo-split
 async def test_resolve_remote_head_named_branch(remote_repo):
     url, _, feature_sha = remote_repo
     assert await resolve_remote_head(url, "feature") == RemoteHead(sha=feature_sha, branch="feature")
@@ -267,7 +277,7 @@ def test_get_buildkit_addr(monkeypatch):
         get_buildkit_addr()
 
 
-# req: user_guide/orchestration/runners/image-source, designs/orchestration/child-image-inheritance
+# req: image, source, child, allowed repos
 def test_check_child_build_remote_trusts_parent_repo_any_scheme(monkeypatch):
     """The parent's own repo came from a trusted submitter, so its scheme is not
     second-guessed — only listed prefixes are held to https/git@."""

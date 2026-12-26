@@ -32,7 +32,7 @@ def test_prebuilt_requires_nonempty_image_tag():
         ImagePrebuilt(image_tag="")
 
 
-# req: designs/orchestration/selecting-image-source
+# req: image, source, one kind
 @pytest.mark.parametrize(
     "build, fields",
     [

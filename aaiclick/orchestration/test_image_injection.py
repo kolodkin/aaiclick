@@ -20,7 +20,7 @@ PREBUILT = dump_image_source(ImagePrebuilt(image_tag="ghcr.io/example/pipeline:1
 OBJECT_REF = {"_aaiclick_type": "object", "table": "t_1"}
 
 
-# req: user_guide/orchestration/runners/image-source, designs/orchestration/child-image-inheritance
+# req: image, source, child, inherited
 def test_stamp_inherited_image_fills_only_undeclared():
     declared = create_task("m.f1")
     declared.image_source = BUILD_B
@@ -30,8 +30,8 @@ def test_stamp_inherited_image_fills_only_undeclared():
     assert inherited.image_source == BUILD_A
 
 
-# req: designs/orchestration/child-image-inheritance
 # req: task, java, image required, not inherited
+# req: image, source, child, inherited, by type
 @pytest.mark.parametrize(
     "parent_entry_type, child, inherits",
     [
@@ -168,6 +168,7 @@ async def test_commit_tasks_reuses_existing_build_task_in_job(orch_ctx_no_ch, mo
 
 
 # req: designs/orchestration/build-task-injection
+# req: image, source, child, inherited
 async def test_commit_tasks_stamps_and_injects_for_docker_job(orch_ctx_no_ch, monkeypatch):
     """commit_tasks on a docker job: undeclared tasks inherit the committing
     task's image, and a build task + edges appear in the same commit."""

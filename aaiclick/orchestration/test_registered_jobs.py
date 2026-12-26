@@ -368,13 +368,13 @@ async def test_run_job_jvm_requires_image_source(orch_ctx):
         await run_job("jvm_job", "com.example.Pipeline", entry_type="jvm")
 
 
-# req: user_guide/orchestration/runners/image-source, designs/orchestration/selecting-image-source
+# req: image, source, one kind
 async def test_run_job_image_and_git_mutually_exclusive():
     with pytest.raises(ValueError, match="mutually exclusive"):
         await run_job("j", "m.f", image="python:3.12", git_sha="a" * 40)
 
 
-# req: user_guide/orchestration/runners/image-source, designs/orchestration/selecting-image-source
+# req: image, source, one kind
 async def test_run_job_image_and_build_mutually_exclusive():
     with pytest.raises(ValueError, match="mutually exclusive"):
         await run_job("j", "m.f", image="python:3.12", build=True)

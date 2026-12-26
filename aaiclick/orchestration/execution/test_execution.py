@@ -979,8 +979,8 @@ async def test_finish_shell_result_rejects_module_child(orch_ctx, child):
 _PARENT_REMOTE = "https://git/parent.git"
 
 
-# req: designs/orchestration/child-image-inheritance
 # req: task, interface, spawn, build source
+# req: image, source, child, allowed repos
 @pytest.mark.parametrize(
     "remote, allow, ok",
     [
