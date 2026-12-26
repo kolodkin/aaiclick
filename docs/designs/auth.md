@@ -249,25 +249,22 @@ The in-process `user invite` CLI is admin-equivalent and caps against nothing. <
 
 **Implementation**: `aaiclick/audit/`
 
-<!-- req: audit-scope -->
 Who called what, when — one row per HTTP request under `/api/v0/` or `/mcp`,
 written by an ASGI middleware after the response is produced. `/health`, docs
-and static assets are never logged.
+and static assets are never logged. <!-- req: auth, audit, paths: only API and MCP requests are recorded -->
 
-<!-- req: audit-filter-before-sql -->
 The path filter runs *before* the middleware opens the request's SQL context,
 which also excludes the SSE stream (`GET /api/v0/events`,
 `docs/designs/frontend.md`): a row written when a client disconnects would say
 nothing, and wrapping the stream would pin one SQL engine open for the life of
 every open browser tab.
 
-<!-- req: audit-row -->
 | Column        | Type                        | Notes                                                                               |
 |---------------|-----------------------------|-------------------------------------------------------------------------------------|
 | `id`          | `BigInteger` PK (snowflake) |                                                                                     |
 | `at`          | `datetime`                  | Request start                                                                       |
 | `user_id`     | `BigInteger \| None`        | `None` for anonymous / local-mode calls                                             |
-| `username`    | `String \| None`            | Denormalised so rows outlive user deletion; the attempted username on `/auth/login` |
+| `username`    | `String \| None`            | Denormalised so rows outlive user deletion; the attempted username on `/auth/login` <!-- req: auth, audit, who: each record names the user, also for a failed sign-in --> |
 | `auth_kind`   | `String`                    | `AuthKind` literal: `none` / `session` / `token`                                    |
 | `method`      | `String`                    |                                                                                     |
 | `path`        | `String`                    |                                                                                     |
@@ -276,17 +273,15 @@ every open browser tab.
 | `duration_ms` | `Integer`                   |                                                                                     |
 | `client_ip`   | `String \| None`            |                                                                                     |
 
-<!-- req: audit-policy -->
 `AAICLICK_AUDIT_LOG` selects the policy: `writes` (default) records every
 non-safe method plus every `/mcp` tool call; `all` also records reads (the SPA
-polls every 2 s, so expect volume); `off` disables the middleware. Insert
-failures are logged and never fail the request.
+polls every 2 s, so expect volume); `off` disables the middleware. <!-- req: auth, audit, policy: AAICLICK_AUDIT_LOG decides whether changes, everything or nothing is recorded -->
+Insert failures are logged and never fail the request. <!-- req: auth, audit, insert fails: a request succeeds also when its audit record cannot be written -->
 
-<!-- req: audit-attribution -->
 The principal comes from `request.state` (set by `require_principal` and the
 `/mcp` mount middleware); the login route stamps the attempted username so
-failed logins are attributable. `GET /audit` (admin) pages the table
-newest-first with `user_id`, `path` prefix, `method` and `since` filters;
+failed logins are attributable. `GET /audit` (admin) <!-- req: auth, audit, admin only: only an admin can read the audit log --> pages the table
+newest-first with `user_id`, `path` prefix, `method` and `since` filters; <!-- req: auth, audit, list: the audit log is listed newest first, with filters -->
 `aaiclick audit list` and the SPA's `@audit` mirror it.
 
 # Migration
