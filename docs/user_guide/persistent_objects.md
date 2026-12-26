@@ -9,17 +9,17 @@ see [Query an object](dashboards.md#query-an-object).
 
 # Names
 
-<!-- req: object-name-rule -->
 A persistent name is letters, digits and `_`, not starting with a digit, at
-most 128 characters. Any other name raises `ValueError` when the Object is
-created.
+most 128 characters. <!-- req: object, persistent, name, valid: a name of letters, digits and _, up to 128 characters, is accepted --> Any other name raises `ValueError` when the Object is
+created. <!-- req: object, persistent, name, invalid: any other name raises ValueError -->
 
 # Reopen
 
-<!-- req: open-object -->
-`open_object(name, scope=...)` returns the Object with its schema loaded.
-`scope` is `"job"` (default: the active job's object) or `"global"`. A name
-that does not exist raises `RuntimeError`.
+`open_object(name, scope=...)` returns the Object with its schema loaded:
+
+- `scope="global"` opens a global Object. <!-- req: object, persistent, open, global -->
+- `scope="job"`, the default, opens the active job's Object. <!-- req: object, persistent, open, job -->
+- A name that does not exist raises `RuntimeError`. <!-- req: object, persistent, open, missing -->
 
 ```python
 from aaiclick import create_object_from_value, open_object
@@ -32,10 +32,13 @@ catalog = await open_object("catalog", scope="global")
 
 # List, inspect and delete
 
-<!-- req: manage-objects -->
-Global objects are listed with their row count, size and creation time; `get`
-adds the schema. Pass a job (id, or name for its latest run) to see that job's
-objects instead.
+- The list returns the global objects. <!-- req: object, persistent, list -->
+- Each has its row count and size. <!-- req: object, persistent, list, size -->
+- Each has its creation time. <!-- req: object, persistent, list, created -->
+- A prefix narrows the list by name. <!-- req: object, persistent, list, prefix -->
+- A job (id, or name for its latest run) lists that job's objects instead. <!-- req: object, persistent, list, job -->
+- `get` returns one object with its schema. <!-- req: object, persistent, get -->
+- `delete` drops the table and removes the object from the list. <!-- req: object, persistent, delete -->
 
 === "Python"
 
@@ -72,6 +75,5 @@ The [MCP server](mcp.md#tools) exposes the same operations. Delete and purge
 remove global objects and need the admin role in distributed mode.
 
 !!! warning "Delete and purge cannot be undone"
-    <!-- req: purge-needs-time-filter -->
     The table is dropped at once. Purge refuses to run without `after` or
-    `before`, so it never drops everything by accident.
+    `before`, so it never drops everything by accident. <!-- req: object, persistent, purge, needs time: purge without after or before is refused -->
