@@ -70,7 +70,6 @@ def no_hold_plain_data():
     return _parent_then_consume(parent_with_plain_data())
 
 
-# req: designs/orchestration/expander-hold
 # req: task, define, children, list
 # req: task, define, children, with data
 # req: task, define, children, data task

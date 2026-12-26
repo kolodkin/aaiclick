@@ -1119,7 +1119,7 @@ async def _is_ready(task_id: int) -> bool:
         return row.first() is not None
 
 
-# req: designs/orchestration/expander-hold
+# req: task, parallel, hold, late member
 async def test_hold_covers_members_added_to_a_successor_group_later(orch_ctx):
     """parent >> G with G empty at registration: a member added afterwards still waits for the data task."""
     job = await create_job("hold_late_member", "mod.func")

@@ -115,7 +115,7 @@ def unimportable_callable_pipeline(kind: str, call: str):
     return [data, CALLS[call](UNIMPORTABLE[kind], data)]
 
 
-# req: user_guide/orchestration/parallel_operators/module-level-callbacks
+# req: task, parallel, callable, rejected
 @pytest.mark.parametrize("kind", list(UNIMPORTABLE))
 @pytest.mark.parametrize(
     "call, arg",
@@ -138,12 +138,13 @@ def callable_kwarg_pipeline(fn):
     return call_fn(fn=fn)
 
 
-# req: user_guide/orchestration/parallel_operators/module-level-callbacks
+# req: task, parallel, callable, rejected
 async def test_unimportable_callable_job_kwarg_raises_on_submit(orch_ctx):
     with pytest.raises(TypeError, match="Argument 'fn' got .* a module-level function is required"):
         await callable_kwarg_pipeline(fn=lambda row: row)
 
 
+# req: task, parallel, callable, module level
 async def test_module_level_function_job_kwarg_runs(orch_ctx):
     j = await ajob_test(callable_kwarg_pipeline, fn=identity)
     assert j.status == JOB_COMPLETED, f"Job failed: {j.error}"

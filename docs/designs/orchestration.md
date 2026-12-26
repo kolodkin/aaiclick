@@ -250,7 +250,6 @@ Worker and server commands are user-facing: [Deployment — Workers](../user_gui
 
 **Implementation**: `aaiclick/orchestration/operators.py`
 
-<!-- req: operator-tasks -->
 `map()` and `reduce()` return an **expander** task that fans out at runtime; the names below are the tasks it adds to the job graph.
 
 | Task                                                | Role                                                                                          |
@@ -263,8 +262,7 @@ Worker and server commands are user-facing: [Deployment — Workers](../user_gui
 
 ## reduce()
 
-<!-- req: reduce-layers -->
-The callback contract is in [Parallel Operators](../user_guide/orchestration/parallel_operators.md). All layer Objects and tasks are created at once; each layer depends on the previous.
+The callback contract is in [Parallel Operators](../user_guide/orchestration/parallel_operators.md). All layer Objects and tasks are created at once; each layer depends on the previous. <!-- req: task, parallel, reduce, layers: reduce() creates one layer of tasks after another until a single row remains -->
 
 ```
 Layer 0  input=N      tasks=⌈N/P⌉   → layer_0_obj
@@ -272,16 +270,13 @@ Layer 1  input=⌈N/P⌉  tasks=⌈.../P⌉ → layer_1_obj
 …continues until 1 row remains
 ```
 
-<!-- req: reduce-empty-raises -->
-Empty input raises `TypeError("reduce() of empty sequence with no initial value")`.
+Empty input raises `TypeError("reduce() of empty sequence with no initial value")`. <!-- req: task, parallel, reduce, empty: reduce() of an empty Object fails with a TypeError -->
 
-<!-- req: expander-hold -->
-Consumers of the expander wait for every layer: the expander's data is the `_finalize` task after the last layer, and registering returned tasks copies every edge leaving the expander (or its group) onto `_finalize` (`execution/runner.py`). A group consumer stays a group edge, so members it gains later are held too. The same hold applies to any `task_result` whose data is one of its returned tasks.
+Consumers of the expander wait for every layer: the expander's data is the `_finalize` task after the last layer, and registering returned tasks copies every edge leaving the expander (or its group) onto `_finalize` (`execution/runner.py`). A group consumer stays a group edge, so members it gains later are held too. <!-- req: task, parallel, hold, late member: a task added later to a consumer group also waits for the last layer --> The same hold applies to any `task_result` whose data is one of its returned tasks.
 
 ## Graph Frame
 
-<!-- req: graph-frame -->
-Each call draws as one frame in the job graph:
+Each call draws as one frame in the job graph: <!-- req: task, parallel, frame: a map, foreach or reduce call is one group in the job graph, with its parts nested in it -->
 
 - `map()` / `foreach()` / `reduce()` put the expander in a `map` / `foreach` / `reduce` group at definition time.
 - At runtime the expander nests its parts group(s) (`parts`, or `layer_N`) under its own group and adds `_finalize` to it.
