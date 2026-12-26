@@ -11,7 +11,7 @@ from aaiclick.server.app import API_PREFIX
 from ..conftest import login
 
 
-# req: user_guide/access/sign-in, designs/auth/login-token-pair, designs/auth/logout-and-me
+# req: auth, session, sign in
 async def test_login_then_access_protected(orch_ctx, app_client, enabled):
     await users.create_user(CreateUserRequest(username="alice", password="pw", role="admin"))
 
@@ -25,7 +25,7 @@ async def test_login_then_access_protected(orch_ctx, app_client, enabled):
     assert body["role"] == "admin" and body["username"] == "alice"
 
 
-# req: designs/auth/login-rejections
+# req: auth, session, sign in, refused
 async def test_login_bad_password_401(orch_ctx, app_client, enabled):
     await users.create_user(CreateUserRequest(username="alice", password="pw"))
     res = await app_client.post(f"{API_PREFIX}/auth/login", json={"username": "alice", "password": "x"})
@@ -33,7 +33,7 @@ async def test_login_bad_password_401(orch_ctx, app_client, enabled):
     assert res.json()["code"] == "unauthorized"
 
 
-# req: user_guide/access/sign-in, designs/auth/refresh-rotation
+# req: auth, session, renew
 async def test_refresh_flow(orch_ctx, app_client, enabled):
     await users.create_user(CreateUserRequest(username="alice", password="pw"))
     login = (await app_client.post(f"{API_PREFIX}/auth/login", json={"username": "alice", "password": "pw"})).json()
@@ -41,7 +41,7 @@ async def test_refresh_flow(orch_ctx, app_client, enabled):
     assert res.status_code == 200 and res.json()["refresh_token"] != login["refresh_token"]
 
 
-# req: user_guide/access/sign-in, designs/auth/change-own-password
+# req: auth, session, own password
 async def test_change_own_password_as_viewer(orch_ctx, app_client, enabled):
     """A viewer can reach ``/auth/me/password`` — ``/users`` is admin-only, so
     this is their only route to a password change."""
@@ -57,7 +57,7 @@ async def test_change_own_password_as_viewer(orch_ctx, app_client, enabled):
     assert res.status_code == 204
 
 
-# req: user_guide/access/sign-in, designs/auth/change-own-password
+# req: auth, session, own password, current
 async def test_change_own_password_wrong_current_401(orch_ctx, app_client, enabled):
     await users.create_user(CreateUserRequest(username="vw2", password="pw"))
     login = (await app_client.post(f"{API_PREFIX}/auth/login", json={"username": "vw2", "password": "pw"})).json()
@@ -80,7 +80,7 @@ async def test_protected_route_requires_token_when_enabled(orch_ctx, anon_client
     assert res.headers["www-authenticate"] == "Bearer"
 
 
-# req: designs/auth/revocation-at-refresh-boundary
+# req: auth, session, ended, access token
 async def test_revoked_user_keeps_their_access_token_until_it_expires(orch_ctx, enabled, anon_client):
     """An access JWT is checked by signature alone; revocation closes only the refresh chain."""
     view = await users.create_user(CreateUserRequest(username="leaver", password="pw"))
@@ -145,7 +145,7 @@ async def test_token_routes_422_in_local_mode(orch_ctx, app_client, monkeypatch)
     assert res.status_code == 422 and res.json()["code"] == "invalid"
 
 
-# req: user_guide/access/sign-in, designs/auth/mfa-login
+# req: designs/auth/mfa-login
 async def test_login_mfa_required_problem_code(orch_ctx, app_client, enabled):
     view = await users.create_user(CreateUserRequest(username="mfa", password="pw"))
     setup = await auth_api.mfa_setup(view.id)

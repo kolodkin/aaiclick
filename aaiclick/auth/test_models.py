@@ -41,7 +41,6 @@ async def test_user_role_defaults_to_viewer(orch_ctx):
         assert row.role == ROLE_VIEWER
 
 
-# req: designs/auth/token-claims
 async def test_refresh_token_round_trips(orch_ctx):
     uid = get_snowflake_id()
     async with get_sql_session() as session:

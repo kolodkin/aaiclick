@@ -117,7 +117,7 @@ async def test_admin_reset_clears_mfa(orch_ctx):
     assert await auth.login(LoginRequest(username="lost", password="pw"), secret=SECRET)
 
 
-# req: designs/auth/login-lockout
+# req: auth, session, lock
 async def test_repeated_bad_codes_lock_login(orch_ctx):
     """Three codes are live at once; without a limit a leaked password plus guessing finds one."""
     _, secret = await _enrolled()

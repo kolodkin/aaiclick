@@ -40,7 +40,6 @@ Passwords are hashed with `bcrypt`; access JWTs are signed HS256 with
 
 ## Login → token pair
 
-<!-- req: login-token-pair -->
 `POST /api/v0/auth/login` `{username, password}` → `200 TokenPair`:
 
 ```json
@@ -48,44 +47,38 @@ Passwords are hashed with `bcrypt`; access JWTs are signed HS256 with
   "expires_in": 1800 }
 ```
 
-<!-- req: login-rejections -->
 - The user must exist, be enabled, have a password, and the password must
-  match. Otherwise `401` (`code="unauthorized"`) — no user-enumeration
+  match. Otherwise `401` (`code="unauthorized"`) <!-- req: auth, session, sign in, refused: a sign-in needs an existing, enabled user and the right password --> — no user-enumeration
   distinction in body or timing: every rejection runs bcrypt, against a dummy
-  hash when there is no real one.
+  hash when there is no real one. <!-- req: auth, session, sign in, refused, same time: a refused sign-in takes as long for an unknown user as for a wrong password -->
 - With MFA enabled, the request must also carry a valid `totp_code`; a correct
   password without one answers `401` `code="mfa_required"` so the client can
   prompt and retry — see [Multi-Factor Auth](#multi-factor-auth).
-<!-- req: login-lockout -->
 - Five failed passwords or codes in a row — at login, password change or MFA
-  changes — lock the account for 15 minutes, so neither can be brute-forced. A
+  changes — lock the account for 15 minutes, so neither can be brute-forced. <!-- req: auth, session, lock: five wrong passwords or codes in a row lock the account --> A
   locked login gets the same `401` "invalid username or password" as a wrong
-  one, so a lock does not confirm the account exists. Success resets the count.
-<!-- req: token-claims -->
-- Access JWT claims: `sub=<user_id>`, `role`, `exp`, `type="access"`.
+  one, so a lock does not confirm the account exists. Success resets the count. <!-- req: auth, session, lock, count reset: a successful sign-in resets the count of wrong ones -->
+- Access JWT claims: `sub=<user_id>`, `role`, `exp`, `type="access"`. <!-- req: auth, session, sign in, role: an access token carries the role of its user -->
 - Refresh token: a random opaque secret; only its `sha256` is stored.
 
 ## Refresh (rotation)
 
-<!-- req: refresh-rotation -->
 `POST /api/v0/auth/refresh` `{refresh_token}` → new `TokenPair`. The row is
 looked up by hash and rejected if missing / expired / rotated / revoked. On
 success the old row is stamped `rotated_at` and a fresh token is issued,
 re-reading the owner's current `role` and `disabled`. Reusing a rotated token is
 `401`. The stamp is a conditional `UPDATE` (`rotated_at IS NULL AND revoked_at
 IS NULL`), so two refreshes racing on one token mint one pair; the loser gets
-`401`.
+`401`. <!-- req: auth, session, renew, once: a refresh token works once, also when two requests use it at the same time -->
 
 ## Logout
 
-<!-- req: logout-and-me -->
-`POST /api/v0/auth/logout` `{refresh_token}` revokes that refresh row. Access
+`POST /api/v0/auth/logout` `{refresh_token}` revokes that refresh row. <!-- req: auth, session, sign out: signing out ends the session --> Access
 JWTs are stateless and expire on their own (≤ 30 min). `GET /api/v0/auth/me`
 returns `MeView {id, username, role, mfa_enabled}` for the current principal.
 
 ## Change own password
 
-<!-- req: change-own-password -->
 `PUT /api/v0/auth/me/password` `{current_password, new_password}` → `204`. Open
 to **any** role — `/users` is admin-only, so otherwise a viewer could never
 rotate their own credential. `current_password` is required so a stolen access
@@ -94,18 +87,16 @@ real user (see [Roles](../architecture/security.md#roles)), so the route answers
 
 ## Session revocation
 
-<!-- req: session-revocation -->
 Every still-active refresh row of a user is stamped `revoked_at` on role change,
-disable, admin password reset and self-service password change — a demotion
+disable, admin password reset and self-service password change <!-- req: auth, session, ended: a new role, a new password or disabling a user ends all their sessions --> — a demotion
 must not be outlived by a refresh token still minting the old claims, and
 someone changing their password after a suspected leak needs the other party's
 token dead.
 
 !!! note "Revocation binds at the refresh boundary, not instantly"
-    <!-- req: revocation-at-refresh-boundary -->
     Access JWTs are verified by signature alone — no DB read — so a revoked
     user keeps their existing access token until it expires (≤ 30 min by
-    default). Revocation closes the renewal chain; it does not claw back the
+    default). <!-- req: auth, session, ended, access token: an access token of an ended session works until it expires --> Revocation closes the renewal chain; it does not claw back the
     token in flight. Immediate cutoff would mean a per-request DB lookup or a
     denylist, trading away that statelessness on every read. Tighten
     `AAICLICK_JWT_ACCESS_TTL` if the window matters more than refresh chatter.

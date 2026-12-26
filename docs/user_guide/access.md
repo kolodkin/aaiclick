@@ -24,11 +24,11 @@ everything but sign-in itself.
 
 # Signing in
 
-<!-- req: sign-in -->
-Sign in with username and password; a session renews itself until the
-refresh lifetime runs out or the user signs out. With multi-factor auth on,
-sign-in asks for the 6-digit code from an authenticator app. Anyone may change
-their own password from `@account`; doing so needs the current one.
+- You sign in with username and password. <!-- req: auth, session, sign in -->
+- A session renews itself until the refresh lifetime runs out or the user signs out. <!-- req: auth, session, renew: a session renews itself -->
+- With multi-factor auth on, sign-in asks for the 6-digit code from an authenticator app.
+- Anyone may change their own password from `@account`. <!-- req: auth, session, own password: anyone may change their own password -->
+- Changing it needs the current one. <!-- req: auth, session, own password, current: changing your password needs the current one -->
 
 # Roles
 
