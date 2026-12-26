@@ -6,10 +6,9 @@ CLI
 
 # Commands
 
-<!-- req: commands -->
 | Command                          | Does                                                   | Described in                                                             |
 |----------------------------------|--------------------------------------------------------|--------------------------------------------------------------------------|
-| `setup`                          | Create the local databases                             | [Getting Started](../getting_started.md#installation)                    |
+| `setup`                          | Create the local databases                             | [Getting Started](../getting_started.md#installation) <!-- req: cli, output, commands: the command reference page lists every command --> |
 | `migrate`                        | Apply schema migrations on distributed backends        | [Deployment](deployment.md#deployment-modes)                             |
 | `local start`                    | Run the server and both workers in one process         | [Local mode](deployment.md#local-mode)                                   |
 | `execution-worker`, `background` | Start, list and stop distributed workers               | [Workers](deployment.md#workers)                                         |
@@ -63,7 +62,6 @@ compressed, so the name would be wrong. Rows come in no fixed order without
 
 # Errors
 
-<!-- req: cli-error-line -->
-The CLI turns an unexpected exception into one `error: <Type>: <message>` line
-on stderr and exit code 1. Set `AAICLICK_DEBUG=1` to get the full traceback
-instead — include it in bug reports.
+- The CLI turns an unexpected exception into one `error: <Type>: <message>` line
+  on stderr and exit code 1. <!-- req: cli, output, error: an unexpected error is one line on stderr and exit code 1 -->
+- Set `AAICLICK_DEBUG=1` to get the full traceback instead — include it in bug reports. <!-- req: cli, output, error, debug: with AAICLICK_DEBUG=1 the full traceback is shown -->

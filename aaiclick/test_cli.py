@@ -115,14 +115,14 @@ def test_runner_flag_is_gone(command):
         build_parser().parse_args([command, "m.f", "--runner", "docker"])
 
 
-# req: user_guide/cli/commands
+# req: cli, output, commands
 def test_cli_reference_lists_every_command():
     page = (Path(__file__).resolve().parents[1] / "docs/user_guide/cli.md").read_text()
     commands = re.findall(r"\{([a-z,-]+)\}", build_parser().format_usage())[0].split(",")
     assert {c for c in commands if f"`{c}" not in page} == set()
 
 
-# req: user_guide/cli/cli-error-line
+# req: cli, output, error
 async def test_cli_reports_an_unexpected_error_without_a_traceback(capsys):
     with pytest.raises(SystemExit) as exc_info:
         await run_cli("run-job", "j", "--command-env", "bad")
@@ -132,7 +132,7 @@ async def test_cli_reports_an_unexpected_error_without_a_traceback(capsys):
     assert err == "error: ValueError: --command-env expects KEY=VALUE, got 'bad'\n"
 
 
-# req: user_guide/cli/cli-error-line
+# req: cli, output, error, debug
 async def test_cli_debug_env_reraises_for_the_traceback(monkeypatch):
     monkeypatch.setenv("AAICLICK_DEBUG", "1")
 
@@ -297,7 +297,6 @@ async def _seed_job(job_status: JobStatus | None, entrypoint: str, *, task_error
     return job.id
 
 
-# req: designs/api_server/cli-rendering-contract
 # req: job, wait, failed
 async def test_job_wait_exits_nonzero_and_reports_the_failed_task(orch_ctx, capsys):
     """CI and ``set -e`` scripts key off the exit code; the operator keys off
@@ -358,8 +357,8 @@ async def test_run_job_progress_waits_for_the_job(orch_ctx, capsys):
     assert "did not reach a terminal" in capsys.readouterr().err
 
 
-# req: designs/api_server/cli-rendering-contract
 # req: job, wait, json
+# req: cli, output, json
 async def test_job_wait_json_output_stays_parseable_on_failure(orch_ctx, capsys):
     """``--json`` must emit exactly one JSON document — a trailing human-readable
     failure block would break ``jq`` consumers."""
@@ -512,8 +511,8 @@ async def test_background_start_does_not_validate_worker_runner(monkeypatch, cap
     assert "distributed backends" in err
 
 
-# req: designs/api_server/cli-rendering-contract
 # req: job, inspect, tasks, cli
+# req: cli, output, tables
 async def test_task_list_prints_the_jobs_task(orch_ctx, capsys):
     job = await run_job("cli_task_list", _VALID_ENTRYPOINT)
 
@@ -524,7 +523,7 @@ async def test_task_list_prints_the_jobs_task(orch_ctx, capsys):
     assert "Showing 1-1 of 1" in out
 
 
-# req: designs/api_server/cli-rendering-contract
+# req: cli, output, one line
 async def test_job_lifecycle_verbs_confirm_in_one_line(orch_ctx, capsys):
     reg = await register_job(name="cli_life", entrypoint=_VALID_ENTRYPOINT)
     job = await run_job("cli_life", _VALID_ENTRYPOINT)
@@ -539,7 +538,7 @@ async def test_job_lifecycle_verbs_confirm_in_one_line(orch_ctx, capsys):
         assert capsys.readouterr().out.strip() == want
 
 
-# req: designs/api_server/cli-rendering-contract
+# req: cli, output, one line
 async def test_data_delete_and_purge_name_what_went(orch_ctx, capsys):
     for name in ("cli_gone", "cli_purged"):
         await create_object_from_value([1], name=name, scope="global")
@@ -554,7 +553,7 @@ async def test_data_delete_and_purge_name_what_went(orch_ctx, capsys):
     assert capsys.readouterr().out.strip() == "No persistent objects matched the filter"
 
 
-# req: designs/api_server/cli-rendering-contract
+# req: cli, output, one line
 async def test_user_admin_verbs_show_secrets_once(orch_ctx, capsys):
     await run_cli("user", "invite", "cli_bob", "--json")
     user_id = json.loads(capsys.readouterr().out)["user"]["id"]

@@ -39,9 +39,8 @@ async def cmd_job_list(args):
         _render_jobs_table(page.items)
 ```
 
-<!-- req: cli-rendering-contract -->
-- **Default output**: human tables and one-line summaries, read off the view model — never DB rows — so table columns and JSON fields cannot drift.
-- **`--json`**: `print(model.model_dump_json())`, on every command group for symmetry with REST.
+- **Default output**: human tables <!-- req: cli, output, tables: a list or detail command prints a table of its items --> and one-line summaries, <!-- req: cli, output, one line: a command that changes something says in one line what it did --> read off the view model — never DB rows — so table columns and JSON fields cannot drift.
+- **`--json`**: `print(model.model_dump_json())`, on every command group for symmetry with REST. <!-- req: cli, output, json: --json prints one JSON document -->
 - **Exit codes** are owned by `__main__.py`; `internal_api` signals outcomes through return values and exceptions.
 
 # Running the server
