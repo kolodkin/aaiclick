@@ -3,13 +3,13 @@ aaiclick Orchestration Backend Specification
 
 Topology, deployment modes, execution layers and DB models: `docs/architecture/topology.md`, `docs/architecture/data_model.md`.
 
-Internal design reference, not published on the docs site. User guide: [docs/user_guide/orchestration/](../user_guide/orchestration/index.md).
+Internal design reference, not published on the docs site. User guide: [docs/user_guide/orchestration/](../../user_guide/orchestration/index.md).
 
 # Decorators
 
 **Implementation**: `aaiclick/orchestration/decorators.py`
 
-`@task`, `@job` and `job_test` / `ajob_test` are user API: [Tasks and Jobs](../user_guide/orchestration/tasks_and_jobs.md). A failure with retries left resets the task to `PENDING` with `attempt` incremented. <!-- req: task, define, retries, pending: a failure with retries left sets the task back to PENDING with the next attempt number -->
+`@task`, `@job` and `job_test` / `ajob_test` are user API: [Tasks and Jobs](../../user_guide/orchestration/tasks_and_jobs.md). A failure with retries left resets the task to `PENDING` with `attempt` incremented. <!-- req: task, define, retries, pending: a failure with retries left sets the task back to PENDING with the next attempt number -->
 
 # Runners & Entry Types
 
@@ -18,8 +18,8 @@ Internal design reference, not published on the docs site. User guide: [docs/use
 Three orthogonal dials:
 
 - **image source** (per *task*, chosen by the user) — `NULL` (host subprocess), `prebuilt` (a named image) or `build` (built from the repo).
-- **runner** (per *worker*, chosen by the deployment) — `docker` or `kubernetes`: container or Pod. See [Worker runner](topology.md#worker-runner).
-- **entry type** (per *task*) — `module` (import and run a Python entrypoint, default), `shell` (a literal argv) or `jvm` (a Java class name resolved by the `aaiclick-task-api` shim inside the image — `docs/architecture/task_interface.md`).
+- **runner** (per *worker*, chosen by the deployment) — `docker` or `kubernetes`: container or Pod. See [Worker runner](../topology.md#worker-runner).
+- **entry type** (per *task*) — `module` (import and run a Python entrypoint, default), `shell` (a literal argv) or `jvm` (a Java class name resolved by the `aaiclick-task-api` shim inside the image — `docs/architecture/orchestration/task_interface.md`).
 
 They compose freely: a `shell` task means "run this argv, success = exit 0" on a host subprocess, container or Pod alike. A task without an image runs on the host, whatever runner the worker has. <!-- req: task, shell, place, no image --> `jvm` tasks are container-only. <!-- req: task, java, container only: a jvm task without a container runner fails -->
 
@@ -27,7 +27,7 @@ They compose freely: a `shell` task means "run this argv, success = exit 0" on a
 
 **Implementation**: `aaiclick/orchestration/image_injection.py`
 
-The image is a **task** property: nullable `tasks.image_source` JSON (`build` or `prebuilt`); **`NULL` runs a host subprocess** on any worker. The job row carries no runner state, only the optional `resources` snapshot (`docs/architecture/kubernetes_runner.md` "Configuration").
+The image is a **task** property: nullable `tasks.image_source` JSON (`build` or `prebuilt`); **`NULL` runs a host subprocess** on any worker. The job row carries no runner state, only the optional `resources` snapshot (`docs/architecture/orchestration/kubernetes_runner.md` "Configuration").
 
 | Source     | How                                                                                               | When built              |
 |------------|---------------------------------------------------------------------------------------------------|-------------------------|
@@ -44,7 +44,7 @@ The image is a **task** property: nullable `tasks.image_source` JSON (`build` or
 
 A run cannot turn a containerized registration back into a subprocess.
 
-**Children.** `run_job` stamps the resolved source onto the **entry task**; dynamic children inherit the committing task's image unless they declare their own (`create_task(image=... / git_*=...)`). `jvm` tasks must declare their own (`docs/architecture/task_interface.md`), <!-- req: image, source, child, inherited, by type: a jvm child does not inherit its parent's image, and no child inherits a jvm image --> and no child inherits a jvm image. A shell/jvm parent's children may declare a build only from the parent's own `git_remote` (trusted, any scheme) or a prefix in the worker's `AAICLICK_CHILD_BUILD_REMOTES` (`https://` or `git@host:` only): the worker clones with its own git credentials, so the container must not name an arbitrary repo.
+**Children.** `run_job` stamps the resolved source onto the **entry task**; dynamic children inherit the committing task's image unless they declare their own (`create_task(image=... / git_*=...)`). `jvm` tasks must declare their own (`docs/architecture/orchestration/task_interface.md`), <!-- req: image, source, child, inherited, by type: a jvm child does not inherit its parent's image, and no child inherits a jvm image --> and no child inherits a jvm image. A shell/jvm parent's children may declare a build only from the parent's own `git_remote` (trusted, any scheme) or a prefix in the worker's `AAICLICK_CHILD_BUILD_REMOTES` (`https://` or `git@host:` only): the worker clones with its own git credentials, so the container must not name an arbitrary repo.
 
 **Build tasks.** Commit points inject one **ordinary build task** per distinct image identity (`sha256(git_remote, git_sha, dockerfile)`), host-pinned (`image_source=NULL`) <!-- req: image, build, task, one per image: tasks share a build task when repo, commit and Dockerfile are the same --> and wired `build >> dependent` for every task on that image — the scheduler's dependency filter already guarantees no task is claimed before its image exists. Submission reads no build env; <!-- req: image, build, task, any mode: the build task is created whatever the submitter's build settings --> the **worker** running the build task picks the mode from two mutually exclusive variables:
 
@@ -73,7 +73,7 @@ A run cannot turn a containerized registration back into a subprocess.
 - The App key lives on the worker alone. Giving it to the API server too would put a key that can read every installed repo on the most exposed process, to save typing `--git-sha`.
 - Consequence: the API server and scheduler cannot resolve a private branch; they need an explicit `git_sha`. The upgrade path, if that ever matters, is a git credential helper command wired into the images, which covers every git call.
 
-**Worker prerequisites** beyond the [Worker runner](topology.md#worker-runner) table (every `build` also needs `AAICLICK_BUILDKIT_ADDR`):
+**Worker prerequisites** beyond the [Worker runner](../topology.md#worker-runner) table (every `build` also needs `AAICLICK_BUILDKIT_ADDR`):
 
 - **`docker`** — Docker daemon + CLI (`AAICLICK_DOCKER_BIN`, default `docker`) on every worker that may run the job, to `docker run` tasks and `--load` local builds.
 - **`kubernetes` + `build`** — **requires `AAICLICK_REGISTRY`** (startup rejects `AAICLICK_LOCAL_BUILD`; a missing registry fails the build task). The build task needs the docker CLI with buildx but no daemon; the Pod pulls from the registry.
@@ -125,7 +125,7 @@ Constants live in `models.py`.
 
 **Implementation**: `aaiclick/orchestration/execution/claiming.py`
 
-How a worker picks its next task (per-backend strategy: [Deployment Modes](topology.md#deployment-modes)):
+How a worker picks its next task (per-backend strategy: [Deployment Modes](../topology.md#deployment-modes)):
 
 - The oldest job comes first. <!-- req: worker, execution, pick, oldest job -->
 - A task is picked only when all tasks and groups before it have completed. <!-- req: worker, execution, pick, dependencies -->
@@ -138,7 +138,7 @@ How a worker picks its next task (per-backend strategy: [Deployment Modes](topol
 **Implementation**: `aaiclick/orchestration/cache.py`
 
 What a task sees:
-[Cache directories](../user_guide/orchestration/runners.md#cache-directories).
+[Cache directories](../../user_guide/orchestration/runners.md#cache-directories).
 
 One root per deployment, `AAICLICK_CACHE_DIR` on the worker, holding
 `global/` and `jobs/<job_id>/`. A task reaches its two folders per runner:
@@ -171,7 +171,7 @@ and outside `AAICLICK_IO_DIR`, which docker copies back whole.
 docker allowlist; a job choosing its mounts would own the worker host.
 
 Startup checks:
-[Cache volume](../user_guide/deployment.md#cache-volume). The host path goes
+[Cache volume](../../user_guide/deployment.md#cache-volume). The host path goes
 into a `-v` flag verbatim, hence no `:` or `,`.
 
 ## Job cache sweep
@@ -200,7 +200,7 @@ create the scope folders.
 
 Queries live in `jobs/`; cancel and clear in `execution/claiming.py`.
 
-What cancel and clear do: [Managing Jobs](../user_guide/orchestration/managing_jobs.md).
+What cancel and clear do: [Managing Jobs](../../user_guide/orchestration/managing_jobs.md).
 Cancel updates the job and every non-terminal task in one transaction; clear
 bumps each reset task's `run_epoch`, so an in-flight worker's late writes are
 rejected. <!-- req: task, clear, late writes: after a clear, the old run can no longer write the task's status -->
@@ -216,14 +216,14 @@ Catalog of known jobs, separate from runs. Each entry stores entrypoint, optiona
 ## Preservation Config Precedence
 
 `factories.py` resolves `preservation_mode` through the chain in
-[Running Jobs — Preservation modes](../user_guide/orchestration/running_jobs.md#preservation-modes);
+[Running Jobs — Preservation modes](../../user_guide/orchestration/running_jobs.md#preservation-modes);
 `create_job()` follows it like `run_job()`. <!-- req: job, preservation, order, environment, create job: create_job takes the mode from the environment too --> `None` at a level falls through to
 the next. Scheduled runs take the registration's default; manual runs can
 override it.
 
 ## run_job
 
-Links to the `RegisteredJob` matching `name` if one exists (merging `kwargs` over its `default_kwargs`); otherwise runs standalone with `registered_job_id=None`. Creates a `MANUAL` Job plus its entry Task. <!-- req: job, run, entry task: a run creates a MANUAL job with one entry task --> Mode semantics: [ObjectContext — Preservation Modes](../user_guide/object_context.md#preservation-modes).
+Links to the `RegisteredJob` matching `name` if one exists (merging `kwargs` over its `default_kwargs`); otherwise runs standalone with `registered_job_id=None`. Creates a `MANUAL` Job plus its entry Task. <!-- req: job, run, entry task: a run creates a MANUAL job with one entry task --> Mode semantics: [ObjectContext — Preservation Modes](../../user_guide/object_context.md#preservation-modes).
 
 ## Cron Scheduling
 
@@ -233,7 +233,7 @@ Links to the `RegisteredJob` matching `name` if one exists (merging `kwargs` ove
 
 **Implementation**: `aaiclick/orchestration/cli.py`
 
-Worker and server commands are user-facing: [Deployment — Workers](../user_guide/deployment.md#workers) and [Deployment — Local mode](../user_guide/deployment.md#local-mode).
+Worker and server commands are user-facing: [Deployment — Workers](../../user_guide/deployment.md#workers) and [Deployment — Local mode](../../user_guide/deployment.md#local-mode).
 
 # Orchestration Operators
 
@@ -251,7 +251,7 @@ Worker and server commands are user-facing: [Deployment — Workers](../user_gui
 
 ## reduce()
 
-The callback contract is in [Parallel Operators](../user_guide/orchestration/parallel_operators.md). All layer Objects and tasks are created at once; each layer depends on the previous. <!-- req: task, parallel, reduce, layers: reduce() creates one layer of tasks after another until a single row remains -->
+The callback contract is in [Parallel Operators](../../user_guide/orchestration/parallel_operators.md). All layer Objects and tasks are created at once; each layer depends on the previous. <!-- req: task, parallel, reduce, layers: reduce() creates one layer of tasks after another until a single row remains -->
 
 ```
 Layer 0  input=N      tasks=⌈N/P⌉   → layer_0_obj
@@ -313,7 +313,7 @@ ExecutionWorker Process (spawns child per task)
 ```
 
 - **Write-ahead incref**: `create_object()` increfs before `CREATE TABLE`, so a crash between the two is harmless (`DROP TABLE IF EXISTS`).
-- **Local mode**: `LocalLifecycleHandler` wraps an asyncio table worker — immediate DROP on refcount 0, no PostgreSQL. See [ObjectContext](../user_guide/object_context.md).
+- **Local mode**: `LocalLifecycleHandler` wraps an asyncio table worker — immediate DROP on refcount 0, no PostgreSQL. See [ObjectContext](../../user_guide/object_context.md).
 
 ## Pin Lifecycle
 
@@ -422,7 +422,7 @@ Every entry type writes through one sink, so log reads hit one host-independent 
 
 Host-side following is the default for every container entry type except `module`, so a new language SDK needs no logging code. A `module` container that exits without registering a run (bootstrap failed before `execute_task`: bad DB URL, broken image) has its output copied in by the host. <!-- req: task, logs, source, bootstrap failure: the output of a module container that died before the task ran is copied in by the host -->
 
-`AAICLICK_TASK_LOGS` (where output goes) is in the [user guide](../user_guide/orchestration/managing_jobs.md#task-logs).
+`AAICLICK_TASK_LOGS` (where output goes) is in the [user guide](../../user_guide/orchestration/managing_jobs.md#task-logs).
 
 ## Run registration
 

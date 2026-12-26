@@ -1,6 +1,6 @@
 """Image-source resolution and docker build helpers.
 
-See docs/architecture/orchestration.md — "Runners & Entry Types", "Image source".
+See docs/architecture/orchestration/orchestration.md — "Runners & Entry Types", "Image source".
 
 Resolves a run's image source (run kwarg → RegisteredJob default → git
 auto-detect) for stamping onto the entry task, and houses small primitives

@@ -78,14 +78,14 @@ comments, unbalanced parentheses, statement separators, DDL/DML keywords and
 against the object's own table (catching `x IN other_table` and table
 functions) and runs with `readonly=2`. Columns come from the object's
 registered schema, so there is no `DESCRIBE` step. Free-form SQL across
-objects: `future.md`.
+objects: [future plans](../future.md).
 
 ## Task Values
 
 **Implementation**: `aaiclick/internal_api/task_values.py`
 
 A job's Python inputs and results are JSON in `tasks.kwargs` /
-`tasks.result` (`task_interface.md`), never tables. A job listing with
+`tasks.result` ([Task Interface](orchestration/task_interface.md)), never tables. A job listing with
 `kind="all"` adds one row per top-level kwarg and per non-null result of
 every task; nothing is stored for it. <!-- req: viewer, query, task values: a job listing can show the inputs and results of its tasks --> The default `kind="object"` is the
 plain object listing; `"value"` / `"ref"` list only those task rows.
@@ -173,7 +173,7 @@ literal (backslashes escaped, as ClickHouse reads them), or a backtick-quoted
 identifier for `kind: identifier`. The SPA substitutes, then sends the panels
 to `run_queries`, so the result passes the same `where` guard as any query; a
 panel whose selector is unchosen is held back. `save_dashboard` rejects
-`options_sql` (`future.md`).
+`options_sql` ([future plans](../future.md)).
 
 ## Storage
 

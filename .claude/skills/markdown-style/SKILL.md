@@ -20,7 +20,7 @@ Replaces the first bullet of shortify step 4; the rest of that step applies. Lin
 ```python
 """Decorators for defining tasks and jobs.
 
-See docs/architecture/orchestration.md — "Decorators".
+See docs/architecture/orchestration/orchestration.md — "Decorators".
 
 Longer description...
 """

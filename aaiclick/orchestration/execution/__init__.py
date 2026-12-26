@@ -1,4 +1,4 @@
-"""See docs/architecture/orchestration.md — "Task Execution"."""
+"""See docs/architecture/orchestration/orchestration.md — "Task Execution"."""
 
 from .claiming import cancel_job, check_run_aborted, claim_next_task, update_job_status, update_task_status
 from .db_handler import DbHandler, _db_handler_var, create_db_handler, get_db_handler

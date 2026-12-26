@@ -81,14 +81,14 @@ Until then, a private GitHub repo builds with a GitHub App key on the worker
 ## Objects in Non-Python Tasks
 
 Unsupported. Shell and jvm tasks speak the Task Interface's file data plane
-(`task_interface.md`: plain values and resolved upstream refs); `object` /
+([Task Interface](architecture/orchestration/task_interface.md): plain values and resolved upstream refs); `object` /
 `view` refs are rejected at commit. An Object needs a per-language task
 runner that owns the ClickHouse dependency and the lifecycle (refcounts,
 pins, ephemeral-table ownership, oplog).
 
 ## Cache Eviction and Locks
 
-[Cache directories](architecture/orchestration.md#cache-directories) have no size limit, no
+[Cache directories](architecture/orchestration/orchestration.md#cache-directories) have no size limit, no
 eviction and no lock. Candidates: a size cap with least-recently-used eviction per named folder,
 and a `cache.lock()` helper for tools that write in place.
 

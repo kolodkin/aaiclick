@@ -168,7 +168,7 @@ def create_task(
     unused (``entrypoint`` is stored as an empty string). For
     ``entry_type="jvm"``, ``callback`` is a Java class name resolved by the
     ``aaiclick-task-api`` shim inside the task's container image (spec:
-    docs/architecture/task_interface.md).
+    docs/architecture/orchestration/task_interface.md).
 
     The parameters mirror the Task Interface's ``task`` fields
     (docs/user_guide/task_interface.md, "Task fields").
@@ -319,7 +319,7 @@ async def create_container_job(
     """Create a container Job. The job row carries only the ``resources``
     snapshot; ``image_source`` is stamped onto the entry task, and for a build
     source a build task is injected with a ``build >> entry`` edge (spec:
-    docs/architecture/orchestration.md "Image source")."""
+    docs/architecture/orchestration/orchestration.md "Image source")."""
     job = new_job_row(
         name,
         run_type=run_type,

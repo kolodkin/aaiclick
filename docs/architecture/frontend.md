@@ -336,4 +336,4 @@ with `false` rather than `undefined`, which would inherit the stream's 2 s
 fallback. Retiring the poll for a pushed per-line envelope would need a change
 source `/events` does not have, and only pays off once a running task's log
 volume makes the 2 s fetch expensive. Earlier attempts of a retried task are
-kept in ClickHouse but not yet reachable from the UI — see `future.md`.
+kept in ClickHouse but not yet reachable from the UI — see [future plans](../future.md).

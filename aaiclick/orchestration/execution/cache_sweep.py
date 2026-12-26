@@ -1,6 +1,6 @@
 """Worker-side removal of finished jobs' cache folders.
 
-See docs/architecture/orchestration.md — "Job cache sweep".
+See docs/architecture/orchestration/orchestration.md — "Job cache sweep".
 """
 
 from __future__ import annotations

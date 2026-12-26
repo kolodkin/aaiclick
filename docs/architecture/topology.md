@@ -48,7 +48,7 @@ socket mounted, the helm chart the `aaiclick-kubectl` worker with a
 ServiceAccount, and a claimed task runs on whatever its worker has.
 
 - Tasks without an image (`tasks.image_source IS NULL`) run as a host subprocess on every worker.
-- A `kubernetes` worker runs the concurrent reconciler of `kubernetes_runner.md` instead of the serial loop.
+- A `kubernetes` worker runs the concurrent reconciler of [Kubernetes Runner](orchestration/kubernetes_runner.md) instead of the serial loop.
 - No auto-detection: `aaiclick-kubectl` inherits the docker CLI, so an installed binary says nothing.
 - `execution-worker start` validates the value and rejects `kubernetes` with `AAICLICK_LOCAL_BUILD` (the cluster cannot pull from the worker's daemon).
 
@@ -91,7 +91,7 @@ A runner's *invocation* sits at a different layer than the task it runs; the `mo
 | `shell`    | the user's argv directly, with `in.json` / `out.json` under `AAICLICK_IO_DIR` | none — the argv *is* the execution                                         |
 | `jvm`      | the image's own `ENTRYPOINT` (the `aaiclick-task-api` shim) + the class name  | the shim reads `in.json`, invokes the `@AaiTask` method, writes `out.json` |
 
-A `module` entrypoint runs *inside* the shim; a `shell` argv *replaces* it, bypassing bootstrap and `execute_task`. A `jvm` task is a shell task whose argv is a class name: the shim is the SDK jar embedded in the user's image (`docs/architecture/task_interface.md`) and speaks the shell file data plane.
+A `module` entrypoint runs *inside* the shim; a `shell` argv *replaces* it, bypassing bootstrap and `execute_task`. A `jvm` task is a shell task whose argv is a class name: the shim is the SDK jar embedded in the user's image (`docs/architecture/orchestration/task_interface.md`) and speaks the shell file data plane.
 
 # Architecture
 

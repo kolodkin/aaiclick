@@ -5,7 +5,7 @@ The Kubernetes runner executes each task in a fresh Pod built from the user's
 repo at a specific git SHA — the [Docker runner](orchestration.md) model with
 `docker run` swapped for a Pod. Both hand results back through the shared
 `remote_task_results` transport. Image builds and task logs are
-the Docker runner's too: `orchestration.md` — "Image source", "Task Logs".
+the Docker runner's too: [Image source](orchestration.md#image-source), [Task Logs](orchestration.md#task-logs).
 
 Unlike the other runners, one kubernetes worker drives **many Pods at once**: a
 reconciler over the namespace's task Pods, bounded by what the cluster can
@@ -225,14 +225,14 @@ and resumes the log follower with `--since-time` set to the last stored line
 at-least-once), <!-- req: runner, kubernetes, resume, logs: the log of an adopted shell Pod goes on from the last stored line --> or reads `out.json` if it is already done. <!-- req: runner, kubernetes, resume, output: the result of an adopted shell Pod that is done is read --> Deadlines are
 unchanged by adoption. <!-- req: runner, kubernetes, resume, deadlines: a takeover does not extend a deadline --> An outage longer than `WORKER_TIMEOUT` (10 min) still
 falls back to claim expiry and a retry; Pod-side claim renewal is in
-`future.md`.
+[future plans](../../future.md).
 
 # Configuration
 
 **Implementation**: `aaiclick/orchestration/kubernetes_config.py`
 
 The runner itself is the worker's: `AAICLICK_RUNNER=kubernetes` on the worker
-Deployment ([Worker runner](topology.md#worker-runner)). Cluster settings follow it —
+Deployment ([Worker runner](../topology.md#worker-runner)). Cluster settings follow it —
 they describe the cluster the worker is in, are the same for every job, and are
 bound by the worker's RBAC (the helm Role is namespaced), so they live only in
 the worker's environment, mirroring `AAICLICK_REGISTRY` and matching Argo's
@@ -257,7 +257,7 @@ registration default → `None`), exposed on the Python API, `RegisterJobRequest
 and `RunJobRequest`, and checked to be a mapping at submission. It rides on the
 job's dispatch record, not the Pod config, and is runner-shaped: the Pod
 container `resources` here, `docker run` flags on docker <!-- req: runner, resources, passed on: the job's resources reach the container -->
-([Resources](../user_guide/orchestration/runners.md#resources)). The column
+([Resources](../../user_guide/orchestration/runners.md#resources)). The column
 keeps only what the job set; the default is merged when the Pod manifest or
 `docker run` argv is built, so a new default reaches registered jobs.
 

@@ -202,7 +202,7 @@ Use the `generate-migration` skill. Never hand-write migration files.
 
 `docs/future.md` is the single source of truth for unimplemented features. Move planned work there instead of marking it `⚠️ NOT YET IMPLEMENTED` inline. Spec docs may briefly reference it. Remove items when implemented.
 
-`docs/architecture/` describes shipped code only: architecture and design together, one page per topic. A full design for an unbuilt feature lives in `docs/drafts/`, linked from its `future.md` entry; move it into its topic's page in `docs/architecture/` when it lands.
+`docs/architecture/` describes shipped code only: architecture and design together, one page per topic, or a folder when a topic outgrows its page (`orchestration/orchestration.md`). A full design for an unbuilt feature lives in `docs/drafts/`, linked from its `future.md` entry; move it into its topic's page in `docs/architecture/` when it lands.
 
 # Specification-Driven Development
 

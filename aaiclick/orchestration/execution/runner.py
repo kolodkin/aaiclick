@@ -1,6 +1,6 @@
 """Task execution utilities for orchestration backend.
 
-See docs/architecture/task_interface.md — "Vocabulary", "Returned tasks and handles"; docs/architecture/task_interface.md — "Where it runs".
+See docs/architecture/orchestration/task_interface.md — "Vocabulary", "Returned tasks and handles"; docs/architecture/orchestration/task_interface.md — "Where it runs".
 """
 
 from __future__ import annotations

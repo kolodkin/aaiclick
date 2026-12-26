@@ -26,7 +26,7 @@ Three `TaskStatus` values are set by the background sweep, not the worker:
 
 ## Entities
 
-- **RegisteredJob** — job catalog entry (unique `name`, cron `schedule`, defaults, `next_run_at`); see [Registered Jobs](orchestration.md#registered-jobs).
+- **RegisteredJob** — job catalog entry (unique `name`, cron `schedule`, defaults, `next_run_at`); see [Registered Jobs](orchestration/orchestration.md#registered-jobs).
 - **Job** — one workflow run, optionally linked to its `RegisteredJob`.
 - **Task** — single executable unit. `run_epoch` is a fencing token bumped on every reset or reclaim.
 - **Group** — logical task grouping, nestable via `parent_group_id`.

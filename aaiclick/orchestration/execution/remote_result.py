@@ -1,6 +1,6 @@
 """Cross-boundary task-result transport for container runners.
 
-See docs/architecture/kubernetes_runner.md.
+See docs/architecture/orchestration/kubernetes_runner.md.
 
 Both container runners (docker / kubernetes) run their module tasks in a
 remote process that cannot hand a Python object back to the host worker.

@@ -1,6 +1,6 @@
 """Image-build task body.
 
-See docs/architecture/orchestration.md — "Image source".
+See docs/architecture/orchestration/orchestration.md — "Image source".
 
 An ordinary module task injected at commit points (see
 ``orchestration.image_injection``) for every distinct build-source image in a

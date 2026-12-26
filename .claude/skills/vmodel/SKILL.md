@@ -35,7 +35,9 @@ TypeScript), one statement a line, directly above the test function.
 
 - `docs/user_guide/` stays its own folder at any size: it is published, so
   architecture never joins a guide page.
-- `docs/architecture/` holds architecture and design, one page per topic.
+- `docs/architecture/` holds architecture and design, one page per topic. A
+  topic that outgrows its page gets a folder, its main page named after it:
+  `docs/architecture/orchestration/orchestration.md`.
 - The first tag names a feature (`object`, `task`, `job`, `image`, `auth`,
   `ui`, …) and the second its part. Reuse a pair that exists before adding one:
   `grep -rhoE 'req: [a-z0-9 -]+, [a-z0-9 -]+' docs | sort | uniq -c`.

@@ -1,6 +1,6 @@
 """ExecutionWorker management for orchestration backend.
 
-See docs/architecture/orchestration.md — "ExecutionWorker Main Loop".
+See docs/architecture/orchestration/orchestration.md — "ExecutionWorker Main Loop".
 """
 
 from __future__ import annotations

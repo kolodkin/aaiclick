@@ -6,7 +6,7 @@ file, writes its result to another, and can spawn more tasks by describing
 them as JSON. No aaiclick library, no database access. The typed
 [Task API](task_api.md) packages for Python and Java write these files for you.
 
-Design: [task_interface.md](https://github.com/kolodkin/aaiclick/blob/main/docs/architecture/task_interface.md).
+Design: [task_interface.md](https://github.com/kolodkin/aaiclick/blob/main/docs/architecture/orchestration/task_interface.md).
 
 # The contract
 

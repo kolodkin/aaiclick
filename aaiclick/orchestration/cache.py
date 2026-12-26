@@ -1,6 +1,6 @@
 """Task cache directories: a global and a per-job folder that outlive a task.
 
-See docs/architecture/orchestration.md — "Cache Directories".
+See docs/architecture/orchestration/orchestration.md — "Cache Directories".
 
 Pure path and environment logic, no database access: the types a task
 declares, where each scope lives on the worker and inside a container, and

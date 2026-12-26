@@ -1,4 +1,4 @@
-"""See docs/architecture/orchestration.md — "Job Management"."""
+"""See docs/architecture/orchestration/orchestration.md — "Job Management"."""
 
 from .queries import (
     count_jobs,

@@ -320,7 +320,7 @@ async def resolve_launch_image(image_source: ImageSourceT | None, *, task_id: in
     ``aaiclick-job:<sha>[-<dockerfile>]`` for a build). Never builds: the ``build >> task``
     dependency edge guarantees the build task has already pushed the tag
     (registry mode) or left it in this host's daemon (local mode), so the
-    launch path pulls or runs directly (spec: docs/architecture/orchestration.md
+    launch path pulls or runs directly (spec: docs/architecture/orchestration/orchestration.md
     "Image source").
 
     A ``None`` source cannot occur through dispatch (``_resolve_dispatch``

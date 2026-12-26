@@ -1,6 +1,6 @@
 """PostgreSQL-specific SQL operations: writable CTEs, FOR UPDATE SKIP LOCKED.
 
-See docs/architecture/orchestration.md — "Task Claiming".
+See docs/architecture/orchestration/orchestration.md — "Task Claiming".
 """
 
 from __future__ import annotations

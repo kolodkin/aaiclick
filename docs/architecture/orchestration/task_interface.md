@@ -4,16 +4,16 @@ Task Interface — The JSON Contract Between a Task and the Orchestrator
 The JSON-only contract that lets a process in any language take part in a
 job: a **vocabulary** of tagged dicts and a **file data plane** for inputs
 and results. Python and Java are bindings of it
-([Python](../user_guide/task_api_python.md), [Java](../user_guide/task_api_java.md)).
+([Python](../../user_guide/task_api_python.md), [Java](../../user_guide/task_api_java.md)).
 The user-facing contract — files, vocabulary, spawn example, `task` fields,
-limits — is in the [user guide](../user_guide/task_interface.md); this doc
+limits — is in the [user guide](../../user_guide/task_interface.md); this doc
 covers mechanics and decisions.
 
 # Vocabulary
 
 **Implementation**: `aaiclick/data/object/refs.py`
 
-Shapes and fields: [user guide, Vocabulary](../user_guide/task_interface.md#vocabulary).
+Shapes and fields: [user guide, Vocabulary](../../user_guide/task_interface.md#vocabulary).
 
 - `job_id` on an `object` ref pins the table: the background worker skips it
   until the job completes. Its schema is read back from the table registry.
@@ -53,7 +53,7 @@ Host side of the `in.json` / `out.json` exchange under `AAICLICK_IO_DIR`:
   the producer's stored value and unwraps `native`. A ref to another job's task is an error. <!-- req: task, interface, input, resolved, same job: a ref reads only results of the task's own job --> Any other ref is rejected
   at commit; a producer that stored an
   Object fails the consumer at launch, the first point it is knowable.
-  Objects in non-Python tasks: `future.md`.
+  Objects in non-Python tasks: [future plans](../../future.md).
 - **After exit 0**: the host reads `out.json` — a top-level
   `native` unwraps, a returned DAG registers under the task's info (children
   inherit its image), data is serialized like a Python return. Any other exit
@@ -92,7 +92,7 @@ Host side of the `in.json` / `out.json` exchange under `AAICLICK_IO_DIR`:
 | Container runners (docker, kubernetes) | host-side on a `ShellVehicle` (multi-step launch) <!-- req: task, shell, place, container: a container shell task is driven from the worker, not from a task child --> |
 
 What each runner launches for `module` / `shell` / `jvm`:
-[orchestration.md, Execution layers](topology.md#execution-layers).
+[Execution layers](../topology.md#execution-layers).
 
 # Java SDK
 
@@ -195,7 +195,7 @@ public class Pipeline {
 }
 ```
 
-Image contract, submission and the `-parameters` requirement: [Task API: Java](../user_guide/task_api_java.md#packaging-and-submission).
+Image contract, submission and the `-parameters` requirement: [Task API: Java](../../user_guide/task_api_java.md#packaging-and-submission).
 
 # Why
 
