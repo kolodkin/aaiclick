@@ -189,7 +189,7 @@ def test_node_kinds_persistent_target_is_a_target():
     assert graph.node_kinds() == {"p_raw": "input", "p_total": "target"}
 
 
-# req: designs/nearest/self-search-row-identity
+# req: object, nearest, self search, row number
 async def test_nearest_self_search_records_sql_over_live_source(derived):
     """Self search numbers rows by value, so the recorded SQL reads the live source on both sides."""
     async with lineage_context():

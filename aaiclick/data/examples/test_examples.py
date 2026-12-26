@@ -188,7 +188,8 @@ async def test_basic_join_example(ctx):
     assert await check_example(basic_join) == []
 
 
-# req: user_guide/object/nearest/nearest-result, user_guide/object/nearest/nearest-self-search
+# req: object, nearest, result
+# req: object, nearest, self search, own row
 async def test_nearest_example(ctx):
     assert await check_example(nearest) == []
 

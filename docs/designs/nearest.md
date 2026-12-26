@@ -27,11 +27,10 @@ FROM (
   [tie rule](../user_guide/object/nearest.md#result).
 - Result columns and collisions come from `build_join_schema` with `how="cross"`.
 
-<!-- req: self-search-row-identity -->
 Self search (`other=None`) reads `self` on both sides and drops pairs with equal `__aai_row`. Read
 order differs between two reads, so both sides number rows by value —
 `row_number() OVER (ORDER BY <every column>)` — which depends only on the data. Identical rows
-get interchangeable numbers. The statement that runs is the one the oplog records.
+get interchangeable numbers. <!-- req: object, nearest, self search, row number: a self search numbers rows by value on both sides, so two reads agree --> The statement that runs is the one the oplog records.
 
 # Why
 

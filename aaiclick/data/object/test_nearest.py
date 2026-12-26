@@ -13,7 +13,7 @@ async def _records(obj, order_by: str) -> list[dict]:
     return [{k: round(v, 4) if isinstance(v, float) else v for k, v in row.items()} for row in rows]
 
 
-# req: user_guide/object/nearest/nearest-result
+# req: object, nearest, result
 async def test_nearest_result(ctx):
     questions = await create_object_from_value({**QUESTIONS, "lang": ["en", "de"]})
     docs = await create_object_from_value(DOCS)
@@ -27,7 +27,7 @@ async def test_nearest_result(ctx):
     ]
 
 
-# req: user_guide/object/nearest/nearest-result
+# req: object, nearest, reserved names
 async def test_nearest_rank_column_collision_raises(ctx):
     questions = await create_object_from_value({**QUESTIONS, "rank": [1, 2]})
     with pytest.raises(ValueError, match="'rank' collides"):
@@ -38,7 +38,8 @@ async def test_nearest_rank_column_collision_raises(ctx):
         await ran.nearest(on="vec", suffixes=("k", "_r"))
 
 
-# req: user_guide/object/nearest/nearest-metrics
+# req: object, nearest, metric, cosine
+# req: object, nearest, metric, l2
 @pytest.mark.parametrize(
     "metric, expected",
     [
@@ -54,7 +55,7 @@ async def test_nearest_metrics(ctx, metric, expected):
     assert (await _records(nn, "rank"))[0]["distance"] == expected
 
 
-# req: user_guide/object/nearest/nearest-ties
+# req: object, nearest, ties
 async def test_nearest_ties_keep_smallest_other_values(ctx):
     query = await create_object_from_value({"q": ["q"], "vec": [[1.0, 0.0]]})
     other = await create_object_from_value({"doc": ["z", "b", "y", "a"], "vec": [[1.0, 0.0]] * 4})
@@ -62,7 +63,7 @@ async def test_nearest_ties_keep_smallest_other_values(ctx):
     assert [r["doc"] for r in await _records(nn, "rank")] == ["a", "b"]
 
 
-# req: user_guide/object/nearest/nearest-skipped-vectors
+# req: object, nearest, skipped
 async def test_nearest_skips_empty_and_zero_vectors(ctx):
     query = await create_object_from_value({"q": ["q1", "empty"], "vec": [[1.0, 0.0], []]})
     other = await create_object_from_value({"doc": ["a", "zero", "none"], "vec": [[1.0, 1.0], [0.0, 0.0], []]})
@@ -70,7 +71,7 @@ async def test_nearest_skips_empty_and_zero_vectors(ctx):
     assert [(r["q"], r["doc"]) for r in await _records(nn, "q, rank")] == [("q1", "a")]
 
 
-# req: user_guide/object/nearest/nearest-fewer-than-k
+# req: object, nearest, fewer
 async def test_nearest_k_larger_than_other(ctx):
     questions = await create_object_from_value(QUESTIONS)
     docs = await create_object_from_value(DOCS)
@@ -78,7 +79,7 @@ async def test_nearest_k_larger_than_other(ctx):
     assert [r["rank"] for r in await _records(nn, "q, rank")] == [1, 2, 3, 1, 2, 3]
 
 
-# req: user_guide/object/nearest/nearest-self-search
+# req: object, nearest, self search, own row
 async def test_nearest_self_search_skips_own_row(ctx):
     movies = await create_object_from_value(
         {"title": ["A", "A2", "B", "C"], "vec": [[1.0, 0.0], [1.0, 0.0], [0.9, 0.1], [0.0, 1.0]]}
@@ -93,21 +94,21 @@ async def test_nearest_self_search_skips_own_row(ctx):
     ]
 
 
-# req: user_guide/object/nearest/nearest-self-search
+# req: object, nearest, self search, limited view
 async def test_nearest_self_search_on_limited_view(ctx):
     movies = await create_object_from_value({"title": ["A", "B", "C"], "vec": [[1.0, 0.0], [0.9, 0.1], [0.0, 1.0]]})
     nn = await movies.view(order_by="title", limit=2).nearest(on="vec", k=5)
     assert [(r["title_l"], r["title_r"]) for r in await _records(nn, "title_l")] == [("A", "B"), ("B", "A")]
 
 
-# req: user_guide/object/nearest/nearest-self-search
+# req: object, nearest, self search, explicit
 async def test_nearest_explicit_same_object_finds_itself(ctx):
     movies = await create_object_from_value({"title": ["A", "B"], "vec": [[1.0, 0.0], [0.0, 1.0]]})
     nn = await movies.nearest(movies, on="vec", k=1, suffixes=True)
     assert [(r["title_l"], r["title_r"]) for r in await _records(nn, "title_l")] == [("A", "A"), ("B", "B")]
 
 
-# req: user_guide/object/nearest/nearest-arguments
+# req: object, nearest, arguments, columns
 @pytest.mark.parametrize(
     "query, match",
     [
@@ -121,6 +122,7 @@ async def test_nearest_query_column_errors(ctx, query, match):
         await (await create_object_from_value(query)).nearest(docs, on="vec")
 
 
+# req: object, nearest, view
 async def test_nearest_view_narrows_candidates(ctx):
     """A View's where on ``other`` restricts the candidates."""
     questions = await create_object_from_value(QUESTIONS)
@@ -129,7 +131,9 @@ async def test_nearest_view_narrows_candidates(ctx):
     assert [(r["q"], r["doc"]) for r in await _records(nn, "q")] == [("q1", "b"), ("q2", "b")]
 
 
-# req: user_guide/object/nearest/nearest-arguments
+# req: object, nearest, arguments, on
+# req: object, nearest, arguments, k
+# req: object, nearest, arguments, metric
 @pytest.mark.parametrize(
     "kwargs, match",
     [

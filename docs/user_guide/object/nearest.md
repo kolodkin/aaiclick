@@ -4,7 +4,7 @@ Nearest Neighbours
 # nearest()
 
 `self.nearest(other, on="vec", k=5, metric="cosine")` finds, for each row of `self`, the `k` rows of
-`other` whose vector column is closest — exact k-nearest-neighbour search. Runnable script:
+`other` whose vector column is closest — exact k-nearest-neighbour search. <!-- req: object, nearest: nearest() finds the k closest rows of another Object for each row --> Runnable script:
 [Examples: Nearest Neighbours](../../examples/nearest.md).
 
 | Use case               | `self`           | `other`           | Then                              |
@@ -15,45 +15,44 @@ Nearest Neighbours
 | Classification by vote | unlabelled items | labelled examples | `group_by` the item and label     |
 | Similar items          | items            | omitted           | see [Self search](#self-search)   |
 
-Either side may be a View: its `where` / `limit` pick the query rows or the candidates. `suffixes`,
+Either side may be a View: its `where` / `limit` pick the query rows or the candidates. <!-- req: object, nearest, view: a View narrows the candidates --> `suffixes`,
 `name` and `scope` work as in [`join()`](join.md).
 
-<!-- req: nearest-arguments -->
-`ValueError`, before any SQL runs, when `on` is missing or not `Array(Float32)` / `Array(Float64)`
-on either side, `k` is outside 1 to 16,777,215, `metric` is not `"cosine"` or `"l2"`, the query
-side has no column besides the vector, or a carried column starts with `__`.
+`ValueError` is raised before any SQL runs when:
+
+- `on` is missing or not `Array(Float32)` / `Array(Float64)` on either side <!-- req: object, nearest, arguments, on: a missing or non-vector on column raises ValueError -->
+- `k` is outside 1 to 16,777,215 <!-- req: object, nearest, arguments, k: a k outside 1 to 16,777,215 raises ValueError -->
+- `metric` is not `"cosine"` or `"l2"` <!-- req: object, nearest, arguments, metric: an unknown metric raises ValueError -->
+- the query side has no column besides the vector, or a carried column starts with `__` <!-- req: object, nearest, arguments, columns: a query side with only the vector, or a column starting with __, raises ValueError -->
 
 # Result
 
-<!-- req: nearest-result -->
 A dict Object, one row per (query row, neighbour): the non-vector columns of `self`, then those of
-`other`, then `rank` (`UInt32`, 1 = closest) and `distance` (`Float64`). Vector columns and
-`aai_id` are dropped. A source column named `rank` or `distance` raises `ValueError`. Rows have no
-intrinsic order.
+`other`, then `rank` (`UInt32`, 1 = closest) and `distance` (`Float64`). <!-- req: object, nearest, result: the result holds the other columns of both sides, a rank and a distance -->
+Vector columns and `aai_id` are dropped. Rows have no intrinsic order.
 
-<!-- req: nearest-metrics -->
-`"cosine"` is ClickHouse `cosineDistance` (`1 - cos θ`), `"l2"` is `L2Distance`.
+A source column named `rank` or `distance` raises `ValueError`. <!-- req: object, nearest, reserved names -->
 
-<!-- req: nearest-ties -->
+- `"cosine"` is ClickHouse `cosineDistance` (`1 - cos θ`). <!-- req: object, nearest, metric, cosine -->
+- `"l2"` is `L2Distance`. <!-- req: object, nearest, metric, l2 -->
+
 Ties at the `k`-th place keep the `other` rows with the smallest column values, in column order
-(`NULL` first), so repeated runs return the same rows.
+(`NULL` first), so repeated runs return the same rows. <!-- req: object, nearest, ties: ties at the k-th place keep the rows with the smallest column values -->
 
-<!-- req: nearest-skipped-vectors -->
 Pairs with no distance are skipped: an empty vector on either side, or a zero vector under
-`"cosine"`. A query row with no candidates produces no rows.
+`"cosine"`. A query row with no candidates produces no rows. <!-- req: object, nearest, skipped: a pair with an empty vector, or a zero vector under cosine, is skipped -->
 
-<!-- req: nearest-fewer-than-k -->
-When `other` has fewer than `k` usable rows, all of them are returned. Vectors of different lengths
+When `other` has fewer than `k` usable rows, all of them are returned. <!-- req: object, nearest, fewer --> Vectors of different lengths
 fail with ClickHouse's `SIZES_OF_ARRAYS_DONT_MATCH`.
 
 # Self search
 
-<!-- req: nearest-self-search -->
-With `other` omitted, `self` is searched and each row's match with itself is skipped; an identical
-duplicate row is still a neighbour at distance 0. `suffixes` defaults to `True` (`title_l`,
-`title_r`). A View with `limit` / `offset` is copied first, and every column must be sortable (no
-`Map`). Passing the Object explicitly, `movies.nearest(movies, …)`, is a plain search: each row
-finds itself at rank 1.
+With `other` omitted, `self` is searched. `suffixes` defaults to `True` (`title_l`, `title_r`), and
+every column must be sortable (no `Map`).
+
+- Each row's match with itself is skipped; an identical duplicate row is still a neighbour at distance 0. <!-- req: object, nearest, self search, own row -->
+- A View with `limit` / `offset` is copied first, so only its rows are searched. <!-- req: object, nearest, self search, limited view -->
+- Passing the Object explicitly, `movies.nearest(movies, …)`, is a plain search: each row finds itself at rank 1. <!-- req: object, nearest, self search, explicit -->
 
 # Limits
 
