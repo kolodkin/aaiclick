@@ -53,9 +53,9 @@ Host side of the `in.json` / `out.json` exchange under `AAICLICK_IO_DIR`:
 
 | Worker                                 | Runs the command                                               |
 |----------------------------------------|----------------------------------------------------------------|
-| In-process (local mode, `job_test`)    | in the worker's event loop                                     |
-| mp worker                              | in the spawned task child, which owns timeout and cancellation |
-| Container runners (docker, kubernetes) | host-side on a `ShellVehicle` (multi-step launch)              |
+| In-process (local mode, `job_test`)    | in the worker's event loop <!-- req: task, shell, place, in process: a local worker runs a shell command in its own process --> |
+| mp worker                              | in the spawned task child, which owns timeout and cancellation <!-- req: task, shell, place, child: a multi-process worker runs a shell command in the task child --> |
+| Container runners (docker, kubernetes) | host-side on a `ShellVehicle` (multi-step launch) <!-- req: task, shell, place, container: a container shell task is driven from the worker, not from a task child --> |
 
 What each runner launches for `module` / `shell` / `jvm`:
 [orchestration.md, Execution layers](../architecture/topology.md#execution-layers).

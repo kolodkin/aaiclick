@@ -748,8 +748,8 @@ async def test_run_job_tasks_import_error_reaches_task_logs(orch_ctx):
     )
 
 
-# req: user_guide/orchestration/runners/shell-tasks
 # req: task, interface, logs
+# req: task, shell, command
 async def test_run_job_tasks_shell_task(orch_ctx):
     """A shell entry task runs in-process and flushes its output inline to CH."""
     entry = create_task(None, entry_type="shell", command=["sh", "-c", "echo shell line"])
@@ -764,8 +764,8 @@ async def test_run_job_tasks_shell_task(orch_ctx):
     assert [line.text for line in logs.lines] == ["shell line"]
 
 
-# req: user_guide/orchestration/runners/shell-tasks
 # req: task, interface, exit code
+# req: task, shell, exit code
 async def test_run_job_tasks_failing_shell_task(orch_ctx):
     """A shell task's nonzero exit fails the job; output is still flushed."""
     entry = create_task(None, entry_type="shell", command=["sh", "-c", "echo boom; exit 3"])

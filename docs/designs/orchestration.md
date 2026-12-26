@@ -21,8 +21,7 @@ Three orthogonal dials:
 - **runner** (per *worker*, chosen by the deployment) — `docker` or `kubernetes`: container or Pod. See [Worker runner](../architecture/topology.md#worker-runner).
 - **entry type** (per *task*) — `module` (import and run a Python entrypoint, default), `shell` (a literal argv) or `jvm` (a Java class name resolved by the `aaiclick-task-api` shim inside the image — `docs/designs/java-sdk.md`).
 
-<!-- req: entry-types-compose -->
-They compose freely: a `shell` task means "run this argv, success = exit 0" on a host subprocess, container or Pod alike. `jvm` tasks are container-only.
+They compose freely: a `shell` task means "run this argv, success = exit 0" on a host subprocess, container or Pod alike. A task without an image runs on the host, whatever runner the worker has. <!-- req: task, shell, place, no image --> `jvm` tasks are container-only. <!-- req: task, java, container only: a jvm task without a container runner fails -->
 
 ## Image source
 
@@ -451,10 +450,9 @@ reads (latest `task_runs` row by default) work for them unchanged.
 
 ## Flushing from the worker parent
 
-<!-- req: shell-in-task-child -->
 The worker parent runs `orch_context()` but never queries ClickHouse, so it
 never opens the chdb session its children need. Shell tasks therefore run
-inside the same spawned task child module tasks use, which opens its own
+inside the same spawned task child module tasks use, <!-- req: task, shell, place, child, logs: a shell task in a task child streams its output to task_logs --> which opens its own
 `orch_context` and streams inline — one code path for local (chdb) and
 distributed (remote CH). A run killed mid-flight keeps everything flushed up
 to the last 2 s tick.

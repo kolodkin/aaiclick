@@ -352,7 +352,7 @@ async def test_run_job_override_beats_registered_default(orch_ctx, monkeypatch):
 # shell tasks and prebuilt images via the submission API
 
 
-# req: user_guide/orchestration/runners/shell-tasks
+# req: task, shell, command required
 async def test_run_job_shell_requires_command():
     # validate_task_entry runs before any DB access, so no fixture needed
     with pytest.raises(ValueError, match="shell.*command"):
@@ -435,7 +435,7 @@ async def test_run_job_local_mode_check_precedes_git_autodetect(orch_ctx, monkey
         await run_job("local_build", "myapp.local", build=True)
 
 
-# req: user_guide/orchestration/runners/shell-tasks
+# req: task, shell, submit
 async def test_run_job_shell_creates_shell_task(orch_ctx):
     job = await run_job(
         "shell_task",

@@ -72,7 +72,7 @@ def test_parse_command_env_rejects_missing_equals():
         _parse_command_env(["bad"])
 
 
-# req: user_guide/orchestration/runners/shell-tasks
+# req: task, shell, submit
 async def test_run_job_persists_shell_flags(orch_ctx):
     await run_cli(
         "run-job",

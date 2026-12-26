@@ -228,9 +228,10 @@ gets **1 CPU and 1 GiB** unless its `resources` set them.
 
 ## Shell tasks
 
-<!-- req: shell-tasks -->
 A `shell` task runs a literal argv (`command`, a list) instead of importing a
-Python entrypoint. Success is **exit code 0**; stdout/stderr land in the normal
+Python entrypoint. <!-- req: task, shell, command: a shell task runs the given argv -->
+Success is **exit code 0**. <!-- req: task, shell, exit code: any other exit code fails the task and the job --> A shell task without a `command` is refused. <!-- req: task, shell, command required -->
+Python and the CLI both submit one. <!-- req: task, shell, submit: run_job and run-job store the command and its env --> stdout/stderr land in the normal
 per-task log. The command reads its kwargs
 from `$AAICLICK_IO_DIR/in.json` and may write a result — or child tasks — to
 `out.json`: see [Task Interface](../task_interface.md).
