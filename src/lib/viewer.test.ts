@@ -30,7 +30,7 @@ describe("scope keys", () => {
 });
 
 describe("order by adapters", () => {
-  // req: designs/viewer/kernel-contract
+  // req: viewer, dashboard, order and fields
   test("cols to wire pairs", () => {
     const cols = [
       { name: "a", dir: "ASC" as const },
@@ -44,7 +44,7 @@ describe("order by adapters", () => {
 });
 
 describe("fields", () => {
-  // req: designs/viewer/kernel-contract
+  // req: viewer, dashboard, order and fields
   test("fieldsFromSchema drops aai_id and keeps order", () => {
     const fields = fieldsFromSchema({
       aai_id: { type: "UInt64" },

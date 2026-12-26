@@ -37,7 +37,6 @@ async def _seed_orders():
     )
 
 
-# req: designs/viewer/kernel-contract
 # req: viewer, query, json
 async def test_query_object_returns_json_compact_meta_and_data():
     await _seed_orders()
@@ -65,7 +64,6 @@ async def test_query_object_fields_where_order_limit_offset():
     assert res.data == [["b"]]
 
 
-# req: designs/viewer/internal-api-verbs
 # req: viewer, query, csv
 async def test_query_object_csv():
     await _seed_orders()
@@ -127,7 +125,8 @@ async def test_query_object_unknown_object_and_job():
         await viewer.query_object(ObjectQueryRequest(scope="job:no_such", object="x"))
 
 
-# req: designs/viewer/kernel-contract, designs/viewer/internal-api-verbs, designs/viewer/dashboard-params, user_guide/dashboards/dashboard-file
+# req: viewer, dashboard, saved
+# req: viewer, dashboard, results
 async def test_dashboard_round_trip_and_run():
     await _seed_orders()
     dash = await viewer.save_dashboard(
@@ -160,7 +159,7 @@ async def test_dashboard_round_trip_and_run():
         await viewer.get_dashboard("sales")
 
 
-# req: designs/viewer/dashboard-params, designs/viewer/dashboard-storage
+# req: viewer, dashboard, checked
 async def test_save_dashboard_validates_panels():
     with pytest.raises(errors.Invalid):
         await viewer.save_dashboard(DashboardIn(name="bad", html="<p/>", queries={}))

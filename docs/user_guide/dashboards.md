@@ -52,9 +52,8 @@ To write every row to a file or stdout, use
 
 # Dashboards
 
-<!-- req: dashboard-file -->
 A dashboard is a name, an HTML page, and named panel queries in the shape
-above. Save it from a JSON file:
+above. <!-- req: viewer, dashboard, saved: a dashboard can be saved, listed, run and deleted --> Save it from a JSON file:
 
 ```json
 {
@@ -74,21 +73,19 @@ Saving an existing name replaces it. A dashboard holds at most 50 panels, and
 `scope` applies to all of them. Open it in the UI with `@dashboard sales`.
 Agents use the `save_dashboard` and `run_dashboard` tools.
 
-<!-- req: members-save -->
-In distributed mode every role reads and runs dashboards; saving and deleting
-need the `member` role or higher — see [Access](access.md#roles).
+In distributed mode every role reads and runs dashboards; <!-- req: viewer, dashboard, run: every role can read and run dashboards --> saving and deleting
+need the `member` role or higher <!-- req: viewer, dashboard, members save: saving and deleting a dashboard needs the member role --> — see [Access](access.md#roles).
 
 ## The HTML page
 
-<!-- req: dashboard-html -->
 The page runs in a sandboxed frame and receives the results; it never sends
-SQL.
+SQL. <!-- req: viewer, dashboard, page: the dashboard page runs in a closed frame and shows the results it is given -->
 
 | In the page                                      | What it is                                                          |
 |--------------------------------------------------|---------------------------------------------------------------------|
 | `window.queries`                                 | `{panel: {column: [values…]}}`, one array per column                |
 | `window.params`                                  | The selectors with their current values                             |
-| `window.setParams({name: value})`                | Ask for a re-run with new selector values; the page is not reloaded |
+| `window.setParams({name: value})`                | Ask for a re-run with new selector values; the page is not reloaded <!-- req: viewer, dashboard, selectors, change: a new selector value runs the panels again without a page reload --> |
 | `window.onQueryResults = (queries, params, err)` | Called after each re-run; `err` is the message when it failed       |
 
 The page draws its own tables, charts and selector controls. QueryView's
@@ -96,10 +93,9 @@ The page draws its own tables, charts and selector controls. QueryView's
 
 ## Selectors
 
-<!-- req: dashboard-params -->
 Each entry of `params` is a selector. A `{name}` placeholder in a panel's
 `where` takes the chosen value as a quoted literal, or as a quoted column name
-with `"kind": "identifier"`. A selector opens on its first option; with
+with `"kind": "identifier"`. A selector opens on its first option; <!-- req: viewer, dashboard, selectors: a selector opens on its first option and filters the panels --> with
 `"default": "none"` it opens unchosen and its panels wait for a choice.
 `view dashboards run` and the `run_dashboard` tool run the panels as stored,
 without substituting selectors.

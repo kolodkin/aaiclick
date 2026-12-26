@@ -27,12 +27,11 @@ copy is refreshed and `npm run check` / `npm test` re-run.
 
 ## The contract the kernel expects
 
-<!-- req: kernel-contract -->
 | Input             | Shape                                                                                                                                    | aaiclick source                                           |
 |-------------------|------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------|
 | result rows       | `{meta: [{name, type}], data: [[…]]}` — ClickHouse `JSONCompact`, 64-bit integers / decimals / denormals quoted, named tuples as objects | `POST /viewer/query` returns ClickHouse's output verbatim |
 | column types      | `meta[].type`, ClickHouse type strings                                                                                                   | same response                                             |
-| presentation      | `order_by: [{name, dir}]`, `fields: [col]`                                                                                               | the object view's pickers; `order_by` goes to the server  |
+| presentation      | `order_by: [{name, dir}]`, `fields: [col]`                                                                                               | the object view's pickers; `order_by` goes to the server <!-- req: viewer, dashboard, order and fields: the object view sends its chosen order and shows the columns of the object --> |
 | dashboard results | `{query: {column: values}}` for `window.queries`                                                                                         | `run_queries`                                             |
 | dashboard params  | `[{name, kind, options, default}]`; `{name}` placeholders substitute into a string per panel                                             | `viewer_dashboards.params`, each panel's `where`          |
 
@@ -151,7 +150,6 @@ The viewer builds on three additions to `aaiclick/data` and
 Every function runs under `orch_context()`. Models:
 `aaiclick/viewer/view_models.py`.
 
-<!-- req: internal-api-verbs -->
 | Function                                    | Returns                                | Notes                                                                                                                 |
 |---------------------------------------------|----------------------------------------|-----------------------------------------------------------------------------------------------------------------------|
 | `query_object(ObjectQueryRequest)`          | `ObjectQueryResult`                    | `limit ≤ 1000`, `max_execution_time` 30 s; `fmt="json"` fills `meta` + `data`, `"csv"` fills `text` (MCP, CLI)        |
@@ -160,7 +158,7 @@ Every function runs under `orch_context()`. Models:
 | `list_dashboards()` / `get_dashboard(name)` | `Page[DashboardSummary]` / `Dashboard` |                                                                                                                       |
 | `save_dashboard(DashboardIn)`               | `Dashboard`                            | upsert on `name`; `queries` is `dict[panel, ObjectQuery]`, `params` the selector specs                                |
 | `delete_dashboard(name)`                    | `Deleted`                              |                                                                                                                       |
-| `run_queries(RunQueriesRequest)`            | `DashboardResults`                     | runs the panels concurrently under one scope; column-oriented, the `window.queries` contract                          |
+| `run_queries(RunQueriesRequest)`            | `DashboardResults`                     | runs the panels concurrently under one scope; column-oriented, the `window.queries` contract <!-- req: viewer, dashboard, results: the page gets each panel's result by column --> |
 | `run_dashboard(name)`                       | `DashboardResults`                     | `run_queries` over the dashboard's panels as stored — no param substitution                                           |
 
 `ObjectQuery` (object, fields, where, order_by) is a dashboard panel; a
@@ -168,7 +166,6 @@ request adds `scope`, paging and `fmt`.
 
 ## Dashboard params
 
-<!-- req: dashboard-params -->
 A dashboard's `params` are QueryView's selector specs (`name`, `kind`,
 `options`, `default: none`), interpreted by the kernel in the browser. A
 `{name}` placeholder in a panel's `where` takes the chosen value: a quoted
@@ -182,20 +179,18 @@ panel whose selector is unchosen is held back. `save_dashboard` rejects
 
 **Implementation**: `aaiclick/viewer/models.py`
 
-<!-- req: dashboard-storage -->
 `viewer_dashboards`, unique on `name`, migrated through the Alembic chain.
 `queries` and `params` are JSON text; the server validates each panel's
-`where` with the rules above.
+`where` with the rules above. <!-- req: viewer, dashboard, checked: a dashboard without panels, or with a wrong one, is not saved -->
 
 ## Surfaces
 
-<!-- req: surfaces -->
 - **REST** (`/viewer` prefix, the objects router's dependencies):
   `POST /query` (raw ClickHouse text, no parse / re-serialise on the server),
   `GET|PUT|DELETE /dashboards[/{name}]`, `POST /dashboards/{name}:run`,
-  `POST /runqueries`. Any user may read and run; members and
+  `POST /runqueries`. <!-- req: viewer, dashboard, rest: objects can be queried and dashboards saved and run over REST --> Any user may read and run; members and
   admins save; nothing here drops data.
-- **MCP**: one tool per verb, each opening `orch_context()`. The
+- **MCP**: one tool per verb, each opening `orch_context()`. <!-- req: viewer, dashboard, mcp: an agent can query an object with a tool --> The
   lineage-scoped `lineage_query` stays as is.
 - **CLI**: `data query <object> [--scope job:<ref>] [--where EXPR] [--fields
   a,b] [--order-by col:desc]`, `data export <object> [--format F] [-o PATH]`

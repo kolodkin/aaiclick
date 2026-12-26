@@ -49,7 +49,10 @@ test("object view orders and pages", async ({ page, shot }) => {
   await expect(first).toContainText("20");
 });
 
-// req: user_guide/ui/dashboard, user_guide/dashboards/dashboard-html, user_guide/dashboards/dashboard-params
+// req: user_guide/ui/dashboard
+// req: viewer, dashboard, page
+// req: viewer, dashboard, selectors
+// req: viewer, dashboard, selectors, change
 test("dashboard renders saved dashboard", async ({ page, shot }) => {
   await openPage(page, "/?p=@dashboard sales");
   // The frame is sandboxed without allow-same-origin, so its document is not
