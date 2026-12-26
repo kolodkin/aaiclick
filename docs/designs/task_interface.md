@@ -13,11 +13,10 @@ covers mechanics and decisions.
 
 # File data plane
 
-<!-- req: file-data-plane -->
 Host side of the `in.json` / `out.json` exchange under `AAICLICK_IO_DIR`:
 
 - **Before launch**: the host replaces each `upstream` ref with
-  the producer's stored value and unwraps `native`. Any other ref is rejected
+  the producer's stored value and unwraps `native`. A ref to another job's task is an error. <!-- req: task, interface, input, resolved, same job: a ref reads only results of the task's own job --> Any other ref is rejected
   at commit; a producer that stored an
   Object fails the consumer at launch, the first point it is knowable.
   Objects in non-Python tasks: `future.md`.
@@ -28,24 +27,23 @@ Host side of the `in.json` / `out.json` exchange under `AAICLICK_IO_DIR`:
 
 ## Transport per runner
 
-<!-- req: transport-per-runner -->
 | Runner          | `in.json` in                                                                           | `out.json` out                                                 |
 |-----------------|----------------------------------------------------------------------------------------|----------------------------------------------------------------|
-| host subprocess | per-attempt temp dir, `AAICLICK_IO_DIR` in the child's env                             | read from the temp dir, removed after                          |
-| docker          | `docker create` → `docker cp` → `docker start`                                         | `docker cp` of the IO dir back, then `docker rm`               |
-| kubernetes      | `kubectl cp` into an `emptyDir`; init container `io-in` waits for an `in.ready` marker | `kubectl exec -c io -- cat` via a `sleep` sidecar, then delete |
+| host subprocess | per-attempt temp dir, `AAICLICK_IO_DIR` in the child's env                             | read from the temp dir, removed after <!-- req: task, interface, runner, host: a host shell task gets its files in a temp folder --> |
+| docker          | `docker create` → `docker cp` → `docker start`                                         | `docker cp` of the IO dir back, then `docker rm` <!-- req: task, interface, runner, docker: a docker shell task gets its files by docker cp, and nothing is left behind --> |
+| kubernetes      | `kubectl cp` into an `emptyDir`; init container `io-in` waits for an `in.ready` marker | `kubectl exec -c io -- cat` via a `sleep` sidecar, then delete <!-- req: task, interface, runner, kubernetes: a Pod waits for in.json, and out.json is read before the Pod is deleted --> |
 
-<!-- req: transport-details -->
 - **Containers**: `AAICLICK_IO_DIR` is `/aaiclick`; the argv follows the
   image's `ENTRYPOINT`, which is how the jvm shim gets its class name.
 - **Docker**: the host IO dir is world-writable (non-root images can write
-  `out.json`); copying the whole dir back makes a missing `out.json` plain.
+  `out.json`). Copying the whole dir back tells a missing `out.json` (no result)
+  from a failed copy (the task fails). <!-- req: task, interface, runner, docker, copy back: a missing out.json is no result, a failed copy fails the task -->
 - **Kubernetes**: helpers use `busybox:1.36` (`AAICLICK_K8S_IO_IMAGE`).
   `io-in` waits for the `in.ready` marker, proving `in.json` is whole; `io`
   keeps the Pod alive to read `out.json`. The host watches the `task`
   container; `activeDeadlineSeconds` bounds orphaned Pods. Needs `pods/exec`.
 - **Env**: `command_env` never goes on an argv (docker `--env-file`,
-  kubernetes per-attempt Secret). Containers get no aaiclick env beyond the
+  kubernetes per-attempt Secret). <!-- req: task, interface, environment, container, not on argv: command_env goes by env file or by a Secret the Pod owns --> Containers get no aaiclick env beyond the
   two [cache variables](orchestration.md#cache-directories); the subprocess
   runner inherits the worker's.
 
@@ -53,7 +51,6 @@ Host side of the `in.json` / `out.json` exchange under `AAICLICK_IO_DIR`:
 
 **Implementation**: `aaiclick/orchestration/execution/io_plane.py`
 
-<!-- req: where-it-runs -->
 | Worker                                 | Runs the command                                               |
 |----------------------------------------|----------------------------------------------------------------|
 | In-process (local mode, `job_test`)    | in the worker's event loop                                     |

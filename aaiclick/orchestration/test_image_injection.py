@@ -75,7 +75,9 @@ def test_validate_plain_data_plane_accepts(kwargs):
     validate_plain_data_plane_tasks([_jvm_task(kwargs)])
 
 
-# req: user_guide/task_interface/plain-kwargs-only, user_guide/task_interface/reserved-type-key, designs/task_interface/file-data-plane, designs/java-sdk/jvm-validation
+# req: designs/java-sdk/jvm-validation
+# req: task, interface, input, plain only
+# req: task, interface, vocabulary, reserved
 @pytest.mark.parametrize(
     "kwargs, image_source, match",
     [
@@ -97,7 +99,7 @@ def test_validate_plain_data_plane_rejects(kwargs, image_source, match):
         validate_plain_data_plane_tasks([_jvm_task(kwargs, image_source)])
 
 
-# req: user_guide/task_interface/plain-kwargs-only
+# req: task, interface, input, plain only
 def test_validate_plain_data_plane_rejects_shell_object_ref():
     """Shell tasks share the jvm data plane: no Object refs, no image needed."""
     t = create_task(None, {"data": OBJECT_REF}, entry_type="shell", command=["true"])

@@ -459,7 +459,8 @@ async def _completed_task(result: dict | None, group: Group | None = None) -> Ta
     return src
 
 
-# req: user_guide/task_interface/in-json-plain, user_guide/task_interface/vocabulary, architecture/contracts/task-vocabulary, designs/task_interface/file-data-plane
+# req: task, interface, input, resolved
+# req: task, interface, vocabulary, native
 async def test_resolve_plain_kwargs_unwraps_upstream_and_native(orch_ctx):
     src = await _completed_task(native_ref({"a": 1}))
     resolved = await resolve_plain_kwargs(
@@ -468,7 +469,7 @@ async def test_resolve_plain_kwargs_unwraps_upstream_and_native(orch_ctx):
     assert resolved == {"x": {"a": 1}, "y": 2, "z": [3, {"w": 4}]}
 
 
-# req: user_guide/task_interface/plain-kwargs-only, designs/task_interface/file-data-plane
+# req: task, interface, input, plain only, upstream
 async def test_resolve_plain_kwargs_rejects_object_result(orch_ctx):
     """A producer that stored an Object cannot feed a shell task; this is only
     knowable at launch, after the producer ran."""
@@ -477,7 +478,7 @@ async def test_resolve_plain_kwargs_rejects_object_result(orch_ctx):
         await resolve_plain_kwargs({"d": upstream_ref(src.id)}, src.job_id)
 
 
-# req: designs/task_interface/file-data-plane
+# req: task, interface, input, resolved, same job
 async def test_resolve_plain_kwargs_rejects_other_jobs_task(orch_ctx):
     """A ref resolves only inside the consumer's job, so it cannot read another job's result."""
     src = await _completed_task(native_ref(1))
@@ -485,7 +486,6 @@ async def test_resolve_plain_kwargs_rejects_other_jobs_task(orch_ctx):
         await resolve_plain_kwargs({"x": upstream_ref(src.id)}, src.job_id + 1)
 
 
-# req: user_guide/task_interface/vocabulary, architecture/contracts/task-vocabulary
 # req: task, define, group, results
 async def test_group_results_resolve_only_within_job(orch_ctx):
     group = Group(id=get_snowflake_id(), name="g")
@@ -509,7 +509,7 @@ async def test_group_results_come_in_task_order(orch_ctx):
     assert await deserialize_task_params({"x": group_results_ref(group.id)}, job.id) == {"x": [0, 1, 2]}
 
 
-# req: user_guide/task_interface/reserved-type-key
+# req: task, interface, vocabulary, reserved
 async def test_deserialize_task_params_rejects_unknown_type(orch_ctx):
     """``_aaiclick_type`` is reserved: an unknown value is an error, not plain data."""
     kwargs = {"x": {"_aaiclick_type": "banana", "value": 5}}
@@ -748,7 +748,8 @@ async def test_run_job_tasks_import_error_reaches_task_logs(orch_ctx):
     )
 
 
-# req: user_guide/task_interface/io-contract, user_guide/orchestration/runners/shell-tasks
+# req: user_guide/orchestration/runners/shell-tasks
+# req: task, interface, logs
 async def test_run_job_tasks_shell_task(orch_ctx):
     """A shell entry task runs in-process and flushes its output inline to CH."""
     entry = create_task(None, entry_type="shell", command=["sh", "-c", "echo shell line"])
@@ -763,7 +764,8 @@ async def test_run_job_tasks_shell_task(orch_ctx):
     assert [line.text for line in logs.lines] == ["shell line"]
 
 
-# req: user_guide/task_interface/io-contract, user_guide/orchestration/runners/shell-tasks
+# req: user_guide/orchestration/runners/shell-tasks
+# req: task, interface, exit code
 async def test_run_job_tasks_failing_shell_task(orch_ctx):
     """A shell task's nonzero exit fails the job; output is still flushed."""
     entry = create_task(None, entry_type="shell", command=["sh", "-c", "echo boom; exit 3"])
@@ -779,7 +781,7 @@ async def test_run_job_tasks_failing_shell_task(orch_ctx):
     assert [(line.stream, line.text) for line in logs.lines] == [("stdout", "boom"), ("stderr", "error: exit 3")]
 
 
-# req: designs/task_interface/transport-details
+# req: task, interface, environment, host
 async def test_run_job_tasks_shell_command_env(orch_ctx):
     """command_env is overlaid onto the shell task's environment."""
     cmd = ["python", "-c", "import os,sys; sys.exit(0 if os.environ.get('K')=='v' else 3)"]
@@ -806,7 +808,10 @@ def _shell_job_coro(name: str, command: list[str], kwargs: dict | None = None):
     return create_job(name, create_task(None, kwargs, name=name, entry_type="shell", command=command))
 
 
-# req: user_guide/task_interface/io-contract, user_guide/task_interface/same-files-every-runner, architecture/topology/execution-layers, designs/task_interface/file-data-plane, designs/task_interface/transport-per-runner
+# req: architecture/topology/execution-layers
+# req: task, interface, input
+# req: task, interface, result, stored
+# req: task, interface, runner, host
 async def test_shell_task_reads_in_json_and_writes_out_json(orch_ctx):
     job = await _shell_job_coro("shell_io", WRITE_DOUBLE, {"n": 21})
     await run_job_tasks(job)
@@ -815,7 +820,7 @@ async def test_shell_task_reads_in_json_and_writes_out_json(orch_ctx):
         assert await get_job_result(job) == 42
 
 
-# req: user_guide/task_interface/in-json-plain
+# req: task, interface, result, none
 async def test_shell_task_without_out_json_has_no_result(orch_ctx):
     job = await _shell_job_coro("shell_no_out", ["true"])
     await run_job_tasks(job)
@@ -823,7 +828,7 @@ async def test_shell_task_without_out_json_has_no_result(orch_ctx):
     assert (await get_tasks_for_job(job.id))[0].result is None
 
 
-# req: user_guide/task_interface/spawn-task-result, designs/task_interface/file-data-plane
+# req: task, interface, spawn, children
 async def test_shell_task_out_json_spawns_children(orch_ctx):
     """A shell entry task returns a task_result dict: two shell workers and a
     finalize summing them; the entry's result is the finalize's (2 + 4 = 6)."""
@@ -860,7 +865,7 @@ async def test_shell_task_out_json_spawns_children(orch_ctx):
         assert await get_job_result(job) == 6
 
 
-# req: user_guide/task_interface/downstream-plain-value, designs/task_interface/file-data-plane
+# req: task, interface, result, downstream
 async def test_shell_result_reaches_python_task_as_plain_value(orch_ctx):
     job = await shell_to_python_job()
     await ajob_test(job)
@@ -869,7 +874,7 @@ async def test_shell_result_reaches_python_task_as_plain_value(orch_ctx):
         assert await get_job_result(job) == 42
 
 
-# req: user_guide/task_interface/io-contract, designs/task_interface/file-data-plane
+# req: task, interface, exit code
 async def test_shell_task_nonzero_exit_ignores_out_json(orch_ctx):
     spawn = {"_aaiclick_type": "task", "entry_type": "shell", "command": ["true"]}
     cmd = [
@@ -894,8 +899,8 @@ async def test_shell_task_invalid_out_json_fails_task(orch_ctx):
 # Dict-returned DAGs (the JSON form of task_result / task / group)
 
 
-# req: user_guide/task_interface/spawn-group
 # req: task, define, group, results
+# req: task, interface, spawn, group
 async def test_run_job_tasks_dict_return_group_results(orch_ctx):
     job = await create_job("dict_return_group", create_task(spawn_group, {"n": 1}, name="dict_return_group"))
     await run_job_tasks(job)
@@ -934,7 +939,7 @@ async def test_finish_shell_result_restores_task_context(orch_ctx):
         get_current_task_info()
 
 
-# req: user_guide/task_interface/spawn-group
+# req: task, interface, spawn, no data
 async def test_finish_shell_result_children_of_claimed_task(orch_ctx):
     """The container worker builds the claimed task with ``Task(**row)``, which
     puts it in the loop's task registry; committing its returned children must
@@ -948,7 +953,7 @@ async def test_finish_shell_result_children_of_claimed_task(orch_ctx):
 _MODULE_CHILD = {"_aaiclick_type": "task", "entry_type": "module", "entrypoint": "os.getcwd"}
 
 
-# req: user_guide/task_interface/task-fields
+# req: task, interface, spawn, entry type
 @pytest.mark.parametrize(
     "child",
     [
@@ -968,7 +973,8 @@ async def test_finish_shell_result_rejects_module_child(orch_ctx, child):
 _PARENT_REMOTE = "https://git/parent.git"
 
 
-# req: user_guide/task_interface/task-fields, designs/orchestration/child-image-inheritance
+# req: designs/orchestration/child-image-inheritance
+# req: task, interface, spawn, build source
 @pytest.mark.parametrize(
     "remote, allow, ok",
     [
@@ -1015,7 +1021,7 @@ async def test_finish_shell_result_child_build_allowlist(orch_ctx, monkeypatch, 
     assert any(t.is_image_build for t in tasks)
 
 
-# req: user_guide/task_interface/vocabulary, architecture/contracts/task-vocabulary
+# req: task, interface, vocabulary, native
 async def test_returned_native_kwarg_stays_literal(orch_ctx):
     """A ``native`` value is never interpreted, so an upstream-shaped dict inside it is plain data."""
     job = await _shell_job_coro("shell_native_literal", ["true"])
@@ -1040,7 +1046,7 @@ async def test_run_job_tasks_dict_return_native_data(orch_ctx):
         assert await get_job_result(job) == 5
 
 
-# req: user_guide/task_interface/returned-refs-sibling-id, architecture/contracts/task-vocabulary
+# req: task, interface, spawn, sibling
 @pytest.mark.parametrize(
     "entry, match",
     [

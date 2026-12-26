@@ -201,7 +201,6 @@ async with Client(mcp) as client:
 
 **Implementation**: `aaiclick/data/object/refs.py`
 
-<!-- req: task-vocabulary -->
 Shapes and fields: [user guide, Vocabulary](../user_guide/task_interface.md#vocabulary).
 
 - `job_id` on an `object` ref pins the table: the background worker skips it

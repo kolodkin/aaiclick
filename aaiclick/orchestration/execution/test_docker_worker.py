@@ -33,7 +33,7 @@ def _cmdtask(**kw):
     )
 
 
-# req: user_guide/task_interface/container-env-isolation, designs/task_interface/transport-details
+# req: task, interface, environment, container, not on argv
 def test_build_docker_create_cmd_sets_io_dir_and_env_file():
     cmd = build_docker_create_cmd(
         "aaiclick-task-7-2", "img:tag", ["echo", "hi"], {"cpus": "0.5", "memory": "256m"}, "/tmp/x.env", 3
@@ -283,7 +283,8 @@ esac
 """
 
 
-# req: user_guide/task_interface/same-files-every-runner, architecture/topology/execution-layers, designs/task_interface/transport-per-runner
+# req: architecture/topology/execution-layers
+# req: task, interface, runner, docker
 async def test_shell_container_round_trips_in_and_out_json(orch_ctx, monkeypatch, tmp_path):
     """The host writes the resolved kwargs into the container, reads back what
     the command wrote to ``out.json`` and stores it as the task result; the
@@ -311,7 +312,7 @@ async def test_shell_container_round_trips_in_and_out_json(orch_ctx, monkeypatch
     assert not list(tmp_path.glob("aaiclick-io-*")) and not list(tmp_path.glob("aaiclick-task-*.env"))
 
 
-# req: designs/task_interface/transport-details
+# req: task, interface, runner, docker, copy back
 @pytest.mark.parametrize(
     "mode, status, error",
     [

@@ -132,7 +132,7 @@ def test_file_in_place_of_a_cache_folder_is_refused(cache_root, monkeypatch):
         bind_caches(probe.func, 7)
 
 
-# req: user_guide/task_interface/cache-env
+# req: task, interface, cache
 async def test_shell_task_sees_the_folders_python_tasks_get(orch_ctx, cache_root):
     command = (
         'printf \'{"global": "%s", "job": "%s"}\' "$AAICLICK_CACHE_GLOBAL_DIR" "$AAICLICK_CACHE_JOB_DIR"'

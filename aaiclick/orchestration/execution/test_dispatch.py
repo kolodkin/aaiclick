@@ -88,7 +88,7 @@ async def testresolve_dispatch_uses_worker_runner_and_job_resources(monkeypatch,
     assert resolved.pod_config == pod_config
 
 
-# req: designs/orchestration/entry-types-compose, designs/task_interface/where-it-runs
+# req: designs/orchestration/entry-types-compose
 async def test_dispatch_shell_on_docker_uses_the_shell_vehicle(monkeypatch):
     """Container shell tasks run host-side (the file plane is multi-step), under
     a host-registered log run; only the subprocess runner uses the mp child."""
