@@ -29,7 +29,8 @@ OTHER_SECRET = "a-different-secret-also-32-plus-bytes-long"
 # --- resolve_principal ---------------------------------------------------
 
 
-# req: user_guide/deployment/deployment-modes, architecture/topology/deployment-modes, architecture/security/auth-scope, designs/auth/mode-derived-gating
+# req: architecture/security/auth-scope, designs/auth/mode-derived-gating
+# req: deploy, modes, login
 async def test_local_mode_returns_synthetic_admin(monkeypatch):
     monkeypatch.setattr("aaiclick.auth.config.is_local", lambda: True)
     principal = await auth.resolve_principal(authorization=None)

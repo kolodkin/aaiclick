@@ -149,7 +149,7 @@ async def no_leftover_work():
         pass
 
 
-# req: user_guide/deployment/local-start, architecture/topology/process-topology, designs/api_server/local-lifespan-workers
+# req: deploy, modes, local
 async def test_lifespan_starts_worker_in_local_mode(no_leftover_work):
     """In local mode, the lifespan registers an execution ExecutionWorker row.
 
@@ -163,7 +163,8 @@ async def test_lifespan_starts_worker_in_local_mode(no_leftover_work):
         await until(lambda: list_execution_workers(status=EXECUTION_WORKER_ACTIVE), what="ACTIVE worker")
 
 
-# req: architecture/topology/server-layers, designs/api_server/local-lifespan-workers
+# req: architecture/topology/server-layers
+# req: deploy, modes, local, one pool
 async def test_local_requests_reuse_the_lifespan_sql_engine(no_leftover_work, monkeypatch):
     """A request nests into the lifespan's ``orch_context`` instead of opening
     its own engine on local.db, whose fresh connections raced the shared pool."""
@@ -189,7 +190,7 @@ async def test_local_requests_reuse_the_lifespan_sql_engine(no_leftover_work, mo
     assert spy.call_count == 1
 
 
-# req: architecture/topology/process-topology, designs/api_server/local-lifespan-workers
+# req: deploy, modes, distributed, no workers
 async def test_lifespan_distributed_mode_is_a_no_op(no_leftover_work):
     """In distributed mode, the lifespan must enter and exit cleanly without
     starting workers — workers run as separate processes there.

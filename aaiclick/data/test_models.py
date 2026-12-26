@@ -47,8 +47,8 @@ def test_column_info_with_fieldtype_returns_copy():
     assert info.fieldtype == FIELDTYPE_SCALAR  # frozen — original untouched
 
 
-# req: architecture/backends/backend-capabilities
 # req: object, read, stats fields, http
+# req: deploy, modes, query stats
 def test_query_stats_from_http_summary():
     """Pure function: the clickhouse-connect summary mapping is the HTTP column of the field table."""
     summary = {

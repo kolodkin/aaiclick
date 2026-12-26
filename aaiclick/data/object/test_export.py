@@ -229,8 +229,8 @@ async def test_export_ch_settings_cannot_stop_replacing(ctx, tmp_path):
     assert Path(path).read_text().split() == ["7"]
 
 
-# req: architecture/backends/backend-capabilities
 # req: object, export, compression, bz2
+# req: deploy, modes, bz2
 async def test_export_bz2_is_rejected_on_chdb(ctx, tmp_path):
     obj = await create_object_from_value([1])
     with pytest.raises(ValueError, match="bz2"):

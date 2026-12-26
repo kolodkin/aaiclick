@@ -7,7 +7,6 @@ Process roles, deployment modes and where task code runs.
 
 **Implementation**: `aaiclick/orchestration/local_runtime.py`
 
-<!-- req: process-topology -->
 | Component         | Count | Role                                                                 |
 |-------------------|-------|----------------------------------------------------------------------|
 | PostgreSQL        | 1     | Orchestration + user state: jobs, tasks, workers, auth, table refs   |
@@ -22,7 +21,6 @@ Processes never talk to each other: claiming, heartbeats and cancellation pollin
 
 **Implementation**: `aaiclick/backend.py`
 
-<!-- req: deployment-modes -->
 The two modes and their URLs are in [Deployment](../user_guide/deployment.md#deployment-modes).
 What changes inside the system between them:
 

@@ -314,10 +314,10 @@ async def sample_url(ctx, store) -> str:
     return await obj.export(store.url("open/sample.parquet"), overwrite=True, connection=store.connection)
 
 
-# req: architecture/backends/backend-capabilities
 # req: object, blob, open, round trip
 # req: object, blob, s3 connection
 # req: object, blob, azure, read write
+# req: deploy, modes, cloud round trip
 @pytest.mark.parametrize("extension", [".parquet", ".arrow", ".json", ".jsonl", ".orc", ".avro"])
 async def test_export_open_round_trip(ctx, store, extension):
     obj = await create_object_from_value(SAMPLE_TABLE)

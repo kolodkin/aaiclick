@@ -40,7 +40,7 @@ def test_redact_url(url, expected):
     assert redact_url(url) == expected
 
 
-# req: user_guide/deployment/local-config
+# req: deploy, modes, local, files
 def test_local_urls_derive_from_local_root(monkeypatch, tmp_path):
     monkeypatch.setenv("AAICLICK_LOCAL_ROOT", str(tmp_path))
     monkeypatch.delenv("AAICLICK_SQL_URL", raising=False)
@@ -49,7 +49,7 @@ def test_local_urls_derive_from_local_root(monkeypatch, tmp_path):
     assert get_ch_url() == f"chdb://{tmp_path}/chdb_data"
 
 
-# req: user_guide/deployment/internal-database, architecture/topology/deployment-modes
+# req: deploy, modes, internal database
 @pytest.mark.parametrize(
     ("url", "expected"),
     [
@@ -69,6 +69,7 @@ def test_internal_table_escapes_backticks(monkeypatch):
     assert internal_table("task_logs") == "`we``ird_internal`.`task_logs`"
 
 
+# req: deploy, modes, internal database, name
 def test_internal_db_rejects_internal_suffix(monkeypatch):
     """A data database named ``X_internal`` would be deployment ``X``'s internal one."""
     monkeypatch.setenv("AAICLICK_CH_URL", "clickhouse://h:8123/warehouse_internal")

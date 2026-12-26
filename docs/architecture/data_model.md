@@ -7,8 +7,7 @@ The shared SQL and ClickHouse data model, table naming and row order.
 
 **Implementation**: `aaiclick/orchestration/models.py`
 
-<!-- req: db-models -->
-All entities use **Snowflake IDs** from ClickHouse [`generateSnowflakeID()`](https://clickhouse.com/docs/sql-reference/functions/uuid-functions#generateSnowflakeID) — distributed, time-ordered, no DB round-trip — stored as `BIGINT`.
+All entities use **Snowflake IDs** from ClickHouse [`generateSnowflakeID()`](https://clickhouse.com/docs/sql-reference/functions/uuid-functions#generateSnowflakeID) — distributed, time-ordered, no DB round-trip — stored as `BIGINT`. <!-- req: deploy, modes, record ids: every job and task gets its own number, made without asking the database -->
 
 ## Status Enums
 
@@ -38,12 +37,11 @@ Three `TaskStatus` values are set by the background sweep, not the worker:
 
 ## Databases
 
-<!-- req: internal-databases -->
 The `AAICLICK_CH_URL` database holds only user objects. The internal tables
 (`operation_log`, `task_logs`, `schema_migrations`) live beside it in
-`<data_db>_internal` (`default_internal` under chdb), so grants, retention
+`<data_db>_internal` (`default_internal` under chdb), <!-- req: deploy, modes, internal database, tables: the operation log and task logs are written to the internal database --> so grants, retention
 and backups can treat them apart. A data database ending in `_internal` is
-refused, so two deployments sharing a server can't collide. Every internal query names it through
+refused, so two deployments sharing a server can't collide. <!-- req: deploy, modes, internal database, name: a data database whose name ends in _internal is refused --> Every internal query names it through
 `internal_table()` in `aaiclick/backend.py`; migration scripts write
 `{internal_db}`, which the runner substitutes.
 

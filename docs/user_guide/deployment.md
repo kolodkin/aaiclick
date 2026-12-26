@@ -8,23 +8,21 @@ other two start the full stack — ClickHouse, PostgreSQL,
 the API server, an execution worker, the background worker and a `buildkitd`
 for `--build` jobs — from the published images:
 
-<!-- req: deployment-modes -->
 | Aspect             | Local (default)                 | Docker Compose                                    | Kubernetes                                         |
 |--------------------|---------------------------------|---------------------------------------------------|----------------------------------------------------|
 | **Data backend**   | chdb (embedded ClickHouse)      | ClickHouse container                              | ClickHouse (in-chart dev instance or managed)      |
 | **SQL backend**    | SQLite                          | PostgreSQL container                              | PostgreSQL (in-chart dev instance or managed)      |
 | **Tasks run as**   | in the server process           | containers on the host's Docker daemon            | Pods — one worker drives many at once              |
 | **Start**          | `python -m aaiclick local start`| `sh env.init.sh` + `docker compose up`            | `helm install oci://…/aaiclick`                    |
-| **Auth**           | off — anyone on the port is admin | enforced, seeded `admin` login                    | enforced, seeded `admin` login                     |
+| **Auth**           | off — anyone on the port is admin | enforced, seeded `admin` login                    | enforced, seeded `admin` login <!-- req: deploy, modes, login: local mode has no login, and every distributed mode has one --> |
 
 Compose and Kubernetes are the distributed modes:
 
 - Every component reads `AAICLICK_CH_URL` and `AAICLICK_SQL_URL` for shared
   servers; the worker's `AAICLICK_RUNNER` (`docker` or `kubernetes`) decides
   where a task runs — see [Orchestration — Runner modes](orchestration/runners.md#runner-modes).
-<!-- req: internal-database -->
 - Internal tables (task logs, oplog, migrations) live in `<db>_internal`
-  beside the `AAICLICK_CH_URL` database. The user running
+  beside the `AAICLICK_CH_URL` database. <!-- req: deploy, modes, internal database: internal tables are kept in a second database named after the first --> The user running
   `aaiclick migrate upgrade` needs `CREATE DATABASE`; every component's user
   needs read/write on `<db>_internal.*`.
 - For private buckets, give the ClickHouse server its S3 identity and a
@@ -45,9 +43,8 @@ Compose and Kubernetes are the distributed modes:
 
 ## Local mode
 
-<!-- req: local-start -->
 Single process, no infrastructure. `local start` runs the REST + MCP server
-with the background and execution workers built in, running setup if needed:
+with the background and execution workers built in, <!-- req: deploy, modes, local: the local server runs the workers too --> running setup if needed:
 
 ```bash
 python -m aaiclick local start [--host HOST] [--port PORT] [--reload]
@@ -64,10 +61,9 @@ python -m aaiclick local start [--host HOST] [--port PORT] [--reload]
 
 **Configure** (environment of the one process):
 
-<!-- req: local-config -->
 | Variable                 | Default                               | Description                                                                |
 |--------------------------|---------------------------------------|----------------------------------------------------------------------------|
-| `AAICLICK_LOCAL_ROOT`    | `~/.aaiclick`                         | Base directory for all local-mode state                                    |
+| `AAICLICK_LOCAL_ROOT`    | `~/.aaiclick`                         | Base directory for all local-mode state <!-- req: deploy, modes, local, files: both local databases are kept under AAICLICK_LOCAL_ROOT --> |
 | `AAICLICK_CH_URL`        | `chdb://{root}/chdb_data`             | Embedded ClickHouse data directory                                         |
 | `AAICLICK_SQL_URL`       | `sqlite+aiosqlite:///{root}/local.db` | Orchestration database file                                                |
 | `AAICLICK_ALLOWED_HOSTS` | loopback names                        | Extra `Host` values the server answers — [DNS Rebinding](dns_rebinding.md) |

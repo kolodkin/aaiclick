@@ -61,7 +61,8 @@ def test_a_tool_needs_its_highest_tag(enabled):
         authorize_tool(_principal(role="viewer", scope="read"), {TAG_READ, TAG_ADMIN})
 
 
-# req: user_guide/mcp/local-mode-no-credential, architecture/security/auth-scope, architecture/backends/backend-capabilities, designs/auth/mcp-local-open
+# req: user_guide/mcp/local-mode-no-credential, architecture/security/auth-scope, designs/auth/mcp-local-open
+# req: deploy, modes, login, admin
 def test_authorize_tool_local_mode_is_admin():
     """Local mode's synthetic principal (kind "none") acts as admin."""
     synthetic = Principal(user_id=None, role=ROLE_ADMIN, kind="none")
@@ -128,7 +129,8 @@ async def test_read_token_cannot_run_job(orch_ctx, enabled):
     assert "'admin' scope required" in result["content"][0]["text"]
 
 
-# req: user_guide/mcp/local-mode-no-credential, architecture/security/auth-scope, architecture/backends/backend-capabilities, designs/auth/mcp-local-open
+# req: user_guide/mcp/local-mode-no-credential, architecture/security/auth-scope, designs/auth/mcp-local-open
+# req: deploy, modes, login, admin
 async def test_local_mode_needs_no_credential(orch_ctx, monkeypatch):
     monkeypatch.setattr("aaiclick.auth.config.is_local", lambda: True)
     async with mcp_http() as client:

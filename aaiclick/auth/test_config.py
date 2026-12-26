@@ -3,7 +3,8 @@ import pytest
 from aaiclick.auth import config
 
 
-# req: user_guide/deployment/deployment-modes, architecture/topology/deployment-modes, architecture/security/auth-scope
+# req: architecture/security/auth-scope
+# req: deploy, modes, login
 @pytest.mark.parametrize(
     "is_local, expected",
     [
