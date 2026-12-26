@@ -23,7 +23,6 @@ def run_init(stack: Path, cwd: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["sh", str(stack / "env.init.sh")], cwd=cwd, capture_output=True, text=True)
 
 
-# req: user_guide/deployment/generated-credentials
 # req: deploy, compose, env file
 def test_env_init_fills_every_token(stack, tmp_path):
     result = run_init(stack, cwd=tmp_path)

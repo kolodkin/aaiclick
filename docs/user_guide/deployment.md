@@ -27,10 +27,9 @@ Compose and Kubernetes are the distributed modes:
   needs read/write on `<db>_internal.*`.
 - For private buckets, give the ClickHouse server its S3 identity and a
   `users.xml` profile line — see [Object — Blob Storage](object/blob_storage.md#credentials).
-<!-- req: generated-credentials -->
 - Credentials are random unless you set them: compose's `env.init.sh` fills
   `.env`, and the chart generates a Secret. `.env.template` spells them
-  `change-me-...`, and the server refuses to start while any is still one.
+  `change-me-...`, and the server refuses to start while any is still one. <!-- req: deploy, credentials, template: the server refuses to start with a credential from the template -->
 - Each secret is set in one place — compose's `.env`, the chart's Secret —
   and the connection URLs are built from it.
 - The seed admin login: [Access — Admin bootstrap](access.md#admin-bootstrap).
