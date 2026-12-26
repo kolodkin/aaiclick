@@ -103,30 +103,28 @@ async def lineage_query(sql: str, target_table: str, row_limit: int = 100, ...) 
 
 ```
 
-<!-- req: parse-tree-scoping -->
 ClickHouse parses `lineage_query`'s SQL (`EXPLAIN AST`) and the check reads
-table position off the parse tree, so scoping is positive: anything in
-table position that is not a graph table is rejected. Safety rails:
+table position off the parse tree, <!-- req: lineage, query, not run: a query is checked without running any part of it --> so scoping is positive: anything in
+table position that is not a graph table is rejected. <!-- req: lineage, query, scope, by position: text that only looks like a table name or a keyword does not make a valid query fail --> Safety rails:
 
-<!-- req: safety-rails -->
-- **Read-only** — anything but `SELECT` is rejected
+- **Read-only** — anything but `SELECT` is rejected <!-- req: lineage, query, read only: only a SELECT is accepted -->
 - **Scoped** — every table position must name a graph table. Table
   functions (`merge`, `remote`, `url`, `file`, `cluster`) are rejected
-  because they name their targets in string literals. A CTE name is not in
+  because they name their targets in string literals. <!-- req: lineage, query, scope, table function: a table function such as url or file is refused --> A CTE name is not in
   the graph; write it as a subquery in `FROM`
 - **Scoped through `IN`** — a bare identifier on the right of any IN-family
   function (`IN`, `GLOBAL NOT IN`, `nullIn`, …) reads a table, so it must be
-  a graph table. The parse tree cannot tell it from an array column; use
+  a graph table. <!-- req: lineage, query, scope, in: a table after IN must be in the graph too --> The parse tree cannot tell it from an array column; use
   `has(column, value)` for arrays
 - **Read-only in the engine** — `readonly=2` / `allow_ddl=0` on the query,
-  so the keyword regex is a first line, not the only one. `readonly=2`
+  so the keyword regex is a first line, not the only one. <!-- req: lineage, query, read only, engine: ClickHouse itself refuses a write --> `readonly=2`
   still permits settings changes, and a `SETTINGS` clause in the text
-  outranks the caps sent beside the query, so one at any depth is rejected
+  outranks the caps sent beside the query, so one at any depth is rejected <!-- req: lineage, query, settings: a SETTINGS clause is refused -->
 - **Bounded** — `row_limit` defaults low; ClickHouse `max_result_rows`
   enforces the ceiling, with `result_overflow_mode='break'` truncating a
-  larger result instead of failing it
+  larger result instead of failing it <!-- req: lineage, query, row limit: a result with too many rows is cut off, not refused -->
 - **Cheap** — `max_execution_time` keeps accidental scans from tying up the
-  cluster
+  cluster <!-- req: lineage, query, time limit: a query may run only for a limited time -->
 
 ## Tool Result Types
 

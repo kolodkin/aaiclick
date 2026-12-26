@@ -28,10 +28,9 @@ All four take `direction` (`"backward"` default, or `"forward"`) and
 tables, `lineage_schema` before any query, `lineage_query` rows as evidence. <!-- req: lineage, tools, skill: the server gives the agent a skill that explains the order of the tools -->
 
 !!! warning "`lineage_query` reaches only the target's lineage"
-    <!-- req: lineage-query-scope -->
     The scope is resolved server-side from `target_table`; a SQL string
     naming any other table, a table function, or a `SETTINGS` clause is
-    rejected. Write a CTE as a subquery in `FROM`, and use
+    rejected. <!-- req: lineage, query, scope: a query may read only the tables in the lineage of its target --> Write a CTE as a subquery in `FROM`, and use
     `has(column, value)` rather than `IN` for an array column.
 
 A table that `lineage_nodes` reports as `live: false` was cleaned up

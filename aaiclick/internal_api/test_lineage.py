@@ -57,6 +57,8 @@ async def test_query_table_runs_validated_select(revenue_table):
     assert result.truncated is False
 
 
+# req: lineage, query, scope
+# req: lineage, query, read only
 @pytest.mark.parametrize(
     "sql",
     [

@@ -301,7 +301,7 @@ async def test_lineage_query_returns_query_result(orch_ctx, mcp_client, revenue_
     assert parsed.rows == [[1, 10.0], [2, 20.0]]
 
 
-# req: user_guide/lineage/lineage-query-scope
+# req: lineage, query, scope
 async def test_lineage_query_rejects_out_of_scope(orch_ctx, mcp_client, revenue_lineage):
     """Invalid from internal_api surfaces as an MCP ToolError.
 
