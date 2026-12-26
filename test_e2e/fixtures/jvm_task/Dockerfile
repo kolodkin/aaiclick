@@ -4,7 +4,7 @@
 #   sdk/  the checkout's java/ tree — aaiclick-task-api at the commit under test
 #   app/  this directory — the user's @AaiTask project
 #
-# The runtime stage is the shape docs/designs/java-sdk.md prescribes for a
+# The runtime stage is the shape docs/architecture/task_interface.md prescribes for a
 # user image: the shim as ENTRYPOINT, so the runner's class-name argument
 # reaches it.
 

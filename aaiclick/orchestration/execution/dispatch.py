@@ -30,7 +30,7 @@ ExecuteResult = tuple[bool, dict | None, str | None]
 
 def _launch_command(task: Task) -> list[str] | None:
     """A jvm task's argv is its class name: the image's ENTRYPOINT is the
-    aaiclick-task-api shim (spec: docs/designs/java-sdk.md)."""
+    aaiclick-task-api shim (spec: docs/architecture/task_interface.md)."""
     return [task.entrypoint] if task.entry_type == ENTRY_JVM else task.command
 
 
@@ -42,7 +42,7 @@ async def resolve_dispatch(task: Task) -> JobDispatch:
     """Pick the runner for a task from its own ``image_source`` and the worker.
 
     NULL ``image_source`` ⇒ host subprocess on any worker — the rule that
-    host-pins injected build tasks (spec: docs/designs/orchestration.md "Image
+    host-pins injected build tasks (spec: docs/architecture/orchestration.md "Image
     source"). A container task runs on the worker's ``AAICLICK_RUNNER`` with
     the job's ``resources`` snapshot."""
     if task.image_source is None:

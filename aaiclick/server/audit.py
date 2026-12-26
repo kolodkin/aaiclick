@@ -4,7 +4,7 @@ Outermost on the app, so it sees the final status from ``http.response.start``
 and, after the response is done, reads what the request left on its
 ``RequestAudit`` carrier (``request_state.py``). Insert failures are logged,
 never raised: auditing must not turn a served request into an error.
-See ``docs/designs/auth.md`` — Audit Log.
+See ``docs/architecture/auth.md`` — Audit Log.
 
 The audit insert opens its own short ``orch_context``; the middleware does not
 wrap the downstream app in one (that leaked a ``ChClient`` into the ``/mcp``

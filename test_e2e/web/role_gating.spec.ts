@@ -3,7 +3,7 @@
  *
  * Viewers get the controls disabled with an explanatory tooltip rather than
  * hidden — see `src/components/AdminButton.tsx` and the role matrix in
- * `docs/designs/auth.md`.
+ * `docs/architecture/auth.md`.
  *
  * The role probe (`/auth/me`) and the list call are stubbed, and every other
  * API call is aborted, so the assertions are about the SPA's gating alone and

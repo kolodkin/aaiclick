@@ -1,4 +1,4 @@
-// Pure layout for the Timings and Duration tabs. See docs/designs/ui.md — "Job Detail".
+// Pure layout for the Timings and Duration tabs. See docs/architecture/ui.md — "Job Detail (`@job <id>`)".
 import type { TaskStatus, TaskTimingView } from "../api/types";
 import { durationMs, parseUtc } from "./format";
 

@@ -6,7 +6,7 @@ UI Specification
 Single-screen, prompt-driven dashboard for aaiclick operators, served by the
 FastAPI backend. Every view refreshes when an SSE `changed` signal invalidates
 the query cache, falling back to 2 s polling only while that stream is down.
-Tech stack, build, and the live-update chain: `docs/designs/frontend.md`.
+Tech stack, build, and the live-update chain: `docs/architecture/frontend.md`.
 
 # Navigation
 
@@ -133,7 +133,7 @@ Authoring stays with agents and the CLI (`view dashboards save`).
 ## Account & Administration
 
 Prompt-driven like the rest of the UI; flows and the role matrix are in
-`docs/designs/auth.md` — SPA.
+`docs/architecture/auth.md` — SPA.
 
 | Prompt          | View                                             | Implementation                |
 |-----------------|--------------------------------------------------|-------------------------------|

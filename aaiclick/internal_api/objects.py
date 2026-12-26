@@ -1,6 +1,6 @@
 """Internal API for persistent data-object commands.
 
-See docs/designs/viewer.md — "Scope Model".
+See docs/architecture/viewer.md — "Scope Model".
 
 Each function runs inside an active ``orch_context()`` and reads
 the ClickHouse client via the contextvar getter. Registry-backed paths

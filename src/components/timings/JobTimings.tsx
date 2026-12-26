@@ -1,4 +1,4 @@
-// See docs/designs/ui.md — "Job Detail (`@job <id>`)", Timings tab.
+// See docs/architecture/ui.md — "Job Detail (`@job <id>`)", Timings tab.
 import { useJobTimings } from "../../api/hooks";
 import type { JobStatus } from "../../api/types";
 import { statusClass } from "../../lib/status";

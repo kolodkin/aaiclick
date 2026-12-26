@@ -59,7 +59,7 @@ every column must be sortable (no `Map`).
 The convenient default for moderate sizes, not a vector database:
 
 - **Brute force**: every query row meets every `other` row — about 100× slower than an in-RAM
-  NumPy matrix product ([measurements](../../designs/nearest.md#why)).
+  NumPy matrix product ([measurements](https://github.com/kolodkin/aaiclick/blob/main/docs/architecture/object.md#why)).
 - **Memory**: `other` stays in RAM, plus `k` neighbours per query row until the statement ends.
 - **One server**: workers split tasks, not statements.
 - **No approximate search**: ClickHouse's vector index serves one constant query vector, not a

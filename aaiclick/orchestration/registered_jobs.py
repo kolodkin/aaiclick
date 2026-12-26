@@ -1,6 +1,6 @@
 """CRUD operations for registered jobs.
 
-See docs/designs/orchestration.md — "Registered Jobs".
+See docs/architecture/orchestration.md — "Registered Jobs".
 """
 
 from __future__ import annotations
@@ -429,7 +429,7 @@ async def run_job(
         if entry_type == ENTRY_JVM:
             raise ValueError(
                 "jvm entry_type requires an image source (build or image) — the shim jar "
-                "runs only inside the task's container image (spec: docs/designs/java-sdk.md)"
+                "runs only inside the task's container image (spec: docs/architecture/task_interface.md)"
             )
         task = create_task(
             entrypoint or None,

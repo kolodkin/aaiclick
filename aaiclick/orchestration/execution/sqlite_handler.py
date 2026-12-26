@@ -1,6 +1,6 @@
 """SQLite-specific SQL operations: no row locking; the claim is one UPDATE ... RETURNING.
 
-See docs/designs/orchestration.md — "Task Claiming".
+See docs/architecture/orchestration.md — "Task Claiming".
 """
 
 from __future__ import annotations

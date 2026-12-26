@@ -1,4 +1,4 @@
-// See docs/designs/ui.md — "Job Detail (`@job <id>`)".
+// See docs/architecture/ui.md — "Job Detail (`@job <id>`)".
 import { useJob } from "../api/hooks";
 import { Chips } from "../components/Chips";
 import { TaskDetail } from "./TaskDetail";

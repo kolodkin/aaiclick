@@ -1,4 +1,4 @@
-// See docs/designs/ui.md — "Data (`@data [<object>]`)".
+// See docs/architecture/ui.md — "Data (`@data [<object>]`)".
 import { useObjects } from "../api/hooks";
 import { Chips } from "../components/Chips";
 import { LiveStatus } from "../components/LiveStatus";

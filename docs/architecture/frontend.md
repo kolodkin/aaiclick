@@ -2,7 +2,7 @@ Frontend Architecture
 ---
 
 Technical spec for the aaiclick web UI: framework, build, data layer and
-real-time updates. UX (layout, modes, wireframes) lives in `docs/designs/ui.md`.
+real-time updates. UX (layout, modes, wireframes) lives in `docs/architecture/ui.md`.
 
 # Tech stack
 
@@ -47,7 +47,7 @@ src/
   views/                  ← one file per UI mode
   components/             ← StatusBadge, ProgressBar, LogViewer, …
   lib/                    ← viewer adapters, graph layout, formatting
-  queryview-core/         ← verbatim QueryView kernel, imported as @qv/core (docs/designs/viewer.md)
+  queryview-core/         ← verbatim QueryView kernel, imported as @qv/core (docs/architecture/viewer.md)
   styles/                 ← Tailwind import + mockup theme; the kernel's glass-* classes
 aaiclick/server/static/   ← Vite build output (gitignored)
 ```
@@ -109,7 +109,7 @@ Two files, made two different ways:
   pipes the server's schema (`python -m aaiclick.server.dump_openapi`, which
   prints `app.openapi()`) through `openapi-typescript`. It mirrors the *entire*
   API; treat it like a lockfile. Defaulted fields are required in responses and
-  optional in requests — see `docs/designs/api_server.md` — "Required fields on
+  optional in requests — see `docs/architecture/api.md` — "Required fields on
   the wire".
 - **`src/api/types.ts`** — hand-written, ~30 lines, no field definitions: it
   re-exports the models the SPA uses under ergonomic names, borrowing their

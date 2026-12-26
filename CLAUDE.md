@@ -16,7 +16,7 @@ If any workflows fail, analyze the error logs and fix issues automatically.
 
 # Testing
 
-Use the `vmodel` skill before a change that alters behavior: it pairs each test with the doc statement it proves, by layer (`docs/user_guide/`, `docs/architecture/`, `docs/designs/`, module docstring); `aaiclick/test_vmodel.py` checks the links.
+Use the `vmodel` skill before a change that alters behavior: it pairs each test with the doc statement it proves, by layer (`docs/user_guide/`, `docs/architecture/`, module docstring); `aaiclick/test_vmodel.py` checks the links.
 
 Use the `python-testing-style` skill for test layout, async test rules, Object API alignment, what NOT to test, when to parametrize input/expected clusters, and when a redundant test is safe to delete.
 
@@ -200,9 +200,9 @@ Use the `generate-migration` skill. Never hand-write migration files.
 
 # Future Plans
 
-`docs/designs/future.md` is the single source of truth for unimplemented features. Move planned work there instead of marking it `⚠️ NOT YET IMPLEMENTED` inline. Spec docs may briefly reference it. Remove items when implemented.
+`docs/future.md` is the single source of truth for unimplemented features. Move planned work there instead of marking it `⚠️ NOT YET IMPLEMENTED` inline. Spec docs may briefly reference it. Remove items when implemented.
 
-`docs/designs/` describes shipped code only. A full design for an unbuilt feature lives in `docs/drafts/`, linked from its `future.md` entry; move it to `docs/designs/` when it lands.
+`docs/architecture/` describes shipped code only: architecture and design together, one page per topic. A full design for an unbuilt feature lives in `docs/drafts/`, linked from its `future.md` entry; move it into its topic's page in `docs/architecture/` when it lands.
 
 # Specification-Driven Development
 
@@ -211,8 +211,8 @@ Use the `generate-migration` skill. Never hand-write migration files.
 ## Workflow
 
 1. **Create Specification Document** (`docs/superpowers/specs/YYYY-MM-DD-<feature>-design.md`):
-   - Superpowers design specs stay in `docs/superpowers/specs/` (the `superpowers:brainstorming` default) — do NOT move or write them to `docs/designs/`
-   - `docs/designs/` holds long-lived architecture docs for built subsystems, not in-flight specs
+   - Superpowers design specs stay in `docs/superpowers/specs/` (the `superpowers:brainstorming` default) — do NOT move or write them to `docs/architecture/`
+   - `docs/architecture/` holds long-lived docs for built subsystems, not in-flight specs
    - Describe architecture, data models, and APIs
    - Include code examples showing intended usage
    - Document design decisions and trade-offs

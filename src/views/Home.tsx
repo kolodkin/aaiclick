@@ -1,4 +1,4 @@
-// See docs/designs/ui.md — "Home (empty prompt)".
+// See docs/architecture/ui.md — "Home (empty prompt)".
 import { type Cmd, useCommandGroups } from "../components/commands";
 
 function CmdList({

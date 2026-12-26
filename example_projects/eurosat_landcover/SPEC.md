@@ -79,4 +79,4 @@ fine-tuned network; this one fits a table.
 
 PNG bytes stay in ClickHouse until `embed_part` reads them as `base64Encode(image.bytes)`: `.data()`
 returns `String` columns as text, so raw bytes would not decode. See "Binary-Safe Object Data" in
-`docs/designs/future.md`.
+`docs/future.md`.

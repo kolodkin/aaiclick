@@ -1,6 +1,6 @@
 """Background worker for cleanup and job scheduling.
 
-See docs/designs/orchestration.md — "BackgroundWorker", "Cron Scheduling".
+See docs/architecture/orchestration.md — "BackgroundWorker", "Cron Scheduling".
 
 BackgroundWorker polls the database for:
 1. Failed and cancelled tasks awaiting cleanup — drops their refs, settles them

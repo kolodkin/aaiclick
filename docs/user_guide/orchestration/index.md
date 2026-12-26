@@ -35,5 +35,5 @@ guided walk-through: [tutorial chapter](../../tutorial/orchestration.md).
 # Internal Design
 
 Scheduler, task claiming, table lifecycle, and runner plumbing are covered in
-the [orchestration design reference](https://github.com/kolodkin/aaiclick/blob/main/docs/designs/orchestration.md)
+the [orchestration design reference](https://github.com/kolodkin/aaiclick/blob/main/docs/architecture/orchestration.md)
 (not part of this site).

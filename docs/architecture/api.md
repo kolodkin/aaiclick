@@ -1,7 +1,27 @@
-Contracts
+API and Server
 ---
 
-Wire contracts between the CLI, internal API, REST, MCP and task processes.
+One set of **input/output schemas** and one **internal API** power three surfaces: the **CLI** (`python -m aaiclick ...`), the **REST API** (FastAPI, backs the UI) and **MCP** (FastMCP, the AI agent tool surface). Which process runs what: [Topology](topology.md).
+
+# Motivation
+
+Each surface is a thin renderer over one internal API typed with pydantic view models, so:
+
+- Each command is written **once**, in `aaiclick/internal_api/`, returning a typed view model.
+- It renders as CLI text, CLI `--json`, HTTP JSON or an MCP tool result without duplicated logic; the CLI gets `--json` for free.
+- The OpenAPI spec, docs and client SDKs come straight from the pydantic models, so REST and MCP schemas cannot drift from the CLI.
+- Database models (`SQLModel`) and wire models (`pydantic`) stay independent, so DB schema changes don't ripple into REST clients.
+
+# Package Layout
+
+| Path                                    | Holds                                                                          |
+|-----------------------------------------|--------------------------------------------------------------------------------|
+| `aaiclick/view_models.py`               | Cross-domain wire models: `Page[T]`, `Problem`, `RefId`, `*Request`, `*Filter` |
+| `aaiclick/orchestration/view_models.py` | Orchestration views + `to_view()` adapters (SQLModel → View)                   |
+| `aaiclick/data/view_models.py`          | Data (Object) views + adapters                                                 |
+| `aaiclick/internal_api/`                | Business logic, one module per resource; `errors.py` holds the error types     |
+| `aaiclick/__main__.py`                  | argparse + text/JSON renderers only, zero business logic                       |
+| `aaiclick/server/`                      | FastAPI app, `routers/`, `mcp.py`, error mapper (optional `server` extra)      |
 
 # View Model Catalogue
 
@@ -16,7 +36,7 @@ Wire contracts between the CLI, internal API, REST, MCP and task processes.
 | `PageLimit`, `PageOffset` | Bounds on every `*Filter`: `1 ≤ limit ≤ MAX_PAGE_LIMIT` (1000), `offset ≥ 0`; out of range is `422` <!-- req: api, rest, page, bounds: a list limit must be 1 to 1000 and an offset not negative --> |
 | `UtcDateTime`             | Request datetimes (`since`, `expires_at`, …) normalized to naive UTC                                |
 
-Inputs are `*Request` models (`RunJobRequest`, `RegisterJobRequest`, …) and one `*Filter` per list endpoint. Viewer models (`ObjectQueryRequest`, `DashboardIn`, `RunQueriesRequest` and their results) live in `aaiclick/viewer/view_models.py`; see `docs/designs/viewer.md`.
+Inputs are `*Request` models (`RunJobRequest`, `RegisterJobRequest`, …) and one `*Filter` per list endpoint. Viewer models (`ObjectQueryRequest`, `DashboardIn`, `RunQueriesRequest` and their results) live in `aaiclick/viewer/view_models.py`; see `docs/architecture/viewer.md`.
 
 **Snowflake ids on the wire**: every 64-bit id field (`id`, `job_id`, `execution_worker_id`, …) is a `SnowflakeId`, serialized as a JSON *string* so JavaScript keeps it exact instead of rounding past `Number.MAX_SAFE_INTEGER` (2^53-1). It is serialization-only: the Python attribute and `model_dump()` stay `int`, and request paths/bodies accept the numeric string and coerce it back. The generated SPA types (`src/api/schema.ts`) declare these fields `string`.
 
@@ -105,6 +125,24 @@ async def list_jobs(filter: JobListFilter = JobListFilter()) -> Page[JobView]: .
 - `job wait <ref>` and `run-job --progress` have no row: they are CLI-only compositions over `job_stats`. Blocking a request for up to 600s is not a valid server shape, so REST clients poll `GET /jobs/{ref}/stats`.
 - The lineage primitives (`internal_api.lineage`) have no CLI verb: MCP exposes them and the calling agent composes them — see `docs/user_guide/lineage.md`.
 
+# CLI Rendering Contract
+
+`aaiclick/__main__.py` holds argparse wiring and two renderers, nothing else:
+
+```python
+async def cmd_job_list(args):
+    async with orch_context():
+        page = await internal_api.list_jobs(_filter_from_args(args))
+    if args.json:
+        print(page.model_dump_json())
+    else:
+        _render_jobs_table(page.items)
+```
+
+- **Default output**: human tables <!-- req: cli, output, tables: a list or detail command prints a table of its items --> and one-line summaries, <!-- req: cli, output, one line: a command that changes something says in one line what it did --> read off the view model — never DB rows — so table columns and JSON fields cannot drift.
+- **`--json`**: `print(model.model_dump_json())`, on every command group for symmetry with REST. <!-- req: cli, output, json: --json prints one JSON document -->
+- **Exit codes** are owned by `__main__.py`; `internal_api` signals outcomes through return values and exceptions.
+
 # REST Surface
 
 **Implementation**: `aaiclick/server/app.py`
@@ -166,7 +204,7 @@ REST and MCP only list workers. Start and stop stay on the CLI and the deploymen
 
 **Implementation**: `aaiclick/server/events.py`
 
-A `text/event-stream` of payload-free `changed` events, fed by Postgres `LISTEN`/`NOTIFY` in distributed mode and an in-process bus in local mode. It requires a principal like every resource route, though the signal carries nothing per-user. Design and client behaviour: `docs/designs/frontend.md` — Live updates.
+A `text/event-stream` of payload-free `changed` events, fed by Postgres `LISTEN`/`NOTIFY` in distributed mode and an in-process bus in local mode. It requires a principal like every resource route, though the signal carries nothing per-user. Design and client behaviour: `docs/architecture/frontend.md` — Live updates.
 
 # MCP Surface
 
@@ -195,38 +233,32 @@ async with Client(mcp) as client:
     page = Page[JobView].model_validate(result.structured_content)
 ```
 
-# Vocabulary
+# Running the server
 
-**Implementation**: `aaiclick/data/object/refs.py`
+`aaiclick/server/app.py` exposes a module-level `app` — no factory, no wrapper — run directly by uvicorn:
 
-Shapes and fields: [user guide, Vocabulary](../user_guide/task_interface.md#vocabulary).
+```bash
+pip install aaiclick
+uvicorn aaiclick.server.app:app
+```
 
-- `job_id` on an `object` ref pins the table: the background worker skips it
-  until the job completes. Its schema is read back from the table registry.
-- Python return values: `None` → `null`; Object/View → ref + `job_id`;
-  `BaseModel` → `pydantic`; anything else → `native`.
+In **local mode** (chdb + SQLite) the lifespan starts the `BackgroundWorker` and the execution worker, so a job submitted over REST or MCP runs in the same process; there is no worker process to launch. Both workers and every request share the lifespan's `orch_context` (see `aaiclick/server/deps.py`), so a request nests into it instead of opening its own engine on `local.db`. <!-- req: deploy, modes, local, one pool: requests and workers of a local server share one database connection pool --> In **distributed mode** (PostgreSQL + ClickHouse) the lifespan starts no workers; they run as separate processes. <!-- req: deploy, modes, distributed, no workers: a distributed server starts no workers --> The commands for both modes are in the user guide: [Deployment](../user_guide/deployment.md).
 
-## Returned tasks and handles
+Host, port, workers, reload, TLS etc. are uvicorn's own flags and env vars (`UVICORN_HOST`, `UVICORN_PORT`, …); aaiclick adds no parallel `AAICLICK_SERVER_*` namespace.
 
-A `task` dict is built through `create_task()`, so it gets Python's entry
-validation. Rules enforced at registration:
+# Configuration
 
-- A string `task_id` / `group_id` is a handle naming a sibling in the same
-  return value; an int names a committed task. Handles become minted ids, and
-  each consumed handle becomes a dependency edge, alongside `depends_on`.
-- An unknown, duplicate or wrong-kind handle (a task where a group is
-  expected) fails the parent.
-- `data` is a plain value (`native` unwraps) or a task handle — the parent's
-  consumers then wait for that task, like `task_result(data=child)`. Any
-  other handle in `data` is an error.
+The server reads the CLI's env vars ([Deployment](../user_guide/deployment.md)) plus the auth knobs in [Auth — Configuration](auth.md#configuration). Host, port and TLS are uvicorn's own.
 
-Lifecycle of the user guide's fan-out (`w1`, `w2` → `fin`; ids illustrative):
+# Authentication
 
-| Step                        | `fin`'s `values` kwarg                                         |
-|-----------------------------|----------------------------------------------------------------|
-| Parent writes `out.json`    | `[{"_aaiclick_type": "upstream", "task_id": "w1"}, …"w2"]`     |
-| Host mints ids after exit 0 | `w1` → 7301, `w2` → 7302, `fin` → 7303                         |
-| Host swaps handles, commits | `[{…, "task_id": 7301}, {…, "task_id": 7302}]` + edges to 7303 |
-| `fin` launches              | `in.json`: `{"values": [2, 4]}`                                |
+Login, tokens, scopes and the audit log: [Auth and Security](auth.md).
 
-Handles live only in that `out.json`; the parent's result points at 7303.
+Open paths (never 401): `GET /health`, `/api/v0/openapi.json`, `/api/v0/docs`, `/api/v0/redoc`, `/api/v0/auth/login|refresh` and `/api/v0/auth/password-reset*`. <!-- req: auth, config, open paths: health, the API docs and the sign-in routes need no credential -->
+
+Errors use the standard `Problem`: `code="unauthorized"` or `"mfa_required"` → 401 with `WWW-Authenticate: Bearer`; <!-- req: auth, config, unauthorized: a request without a valid credential gets 401 --> `code="forbidden"` → 403. <!-- req: auth, config, forbidden: a caller with too little rights gets 403 -->
+
+# Non-Goals
+
+- **Streaming log envelopes** — `GET /tasks/{id}/logs` returns the captured lines in one `TaskLogsView`; the UI polls it while a task runs. No live per-line push — `docs/architecture/frontend.md` (Task logs) says why.
+- **WebSockets** — the UI's live channel is server-sent events (see [Live updates](#live-updates-get-apiv0events)).

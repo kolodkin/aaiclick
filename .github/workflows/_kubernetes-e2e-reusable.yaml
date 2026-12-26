@@ -5,7 +5,7 @@ name: Kubernetes Runner E2E (reusable)
 # pypiserver, registry) as pods, deployed by the committed Helm chart in
 # test_e2e/kubernetes/chart. There are no GitHub Actions service containers.
 #
-# Networking (see docs/designs/kubernetes_runner.md):
+# Networking (see docs/architecture/kubernetes_runner.md):
 #   - k3s runs on the runner itself, so each NodePort Service is reachable on
 #     localhost. The NodePort range is widened so every nodePort equals the
 #     service's standard port (5432, 8123, 8080, 5000).

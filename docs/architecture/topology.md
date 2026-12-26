@@ -52,6 +52,27 @@ ServiceAccount, and a claimed task runs on whatever its worker has.
 - No auto-detection: `aaiclick-kubectl` inherits the docker CLI, so an installed binary says nothing.
 - `execution-worker start` validates the value and rejects `kubernetes` with `AAICLICK_LOCAL_BUILD` (the cluster cannot pull from the worker's daemon).
 
+# Backend differences
+
+aaiclick runs on two backend pairs. The Object and task APIs are the same on
+both; these are the differences.
+
+| Concern                         | Local: chdb + SQLite                            | Distributed: ClickHouse + PostgreSQL         |
+|---------------------------------|-------------------------------------------------|----------------------------------------------|
+| Processes                       | one: `local start` runs server and both workers | server, execution workers, background worker |
+| Auth                            | off: a synthetic admin, bound to `127.0.0.1`    | required: session or API token <!-- req: deploy, modes, login, admin: in local mode every caller is an admin, over REST and over MCP --> |
+| Container runners               | none: tasks run in a child process              | `AAICLICK_RUNNER=docker` or `kubernetes`     |
+| Local file paths                | read and export                                 | raise: a server would use its own disk <!-- req: deploy, modes, local files: local file paths can be read and written with chdb, and are refused with a server --> |
+| `.bz2` export                   | raises `ValueError`                             | supported <!-- req: deploy, modes, bz2: export to .bz2 is refused with chdb --> |
+| S3 `connection=` named sessions | ignored                                         | used <!-- req: deploy, modes, cloud round trip: a file exported to the cloud can be opened again on both backends --> |
+| `QueryStats`                    | `read_rows`, `read_bytes`, `elapsed_s` only     | also result and written counts <!-- req: deploy, modes, query stats: chdb reports what a query read, and a server also what it wrote and returned --> |
+| Change signal for live views    | in-process bus                                  | PostgreSQL `LISTEN` / `NOTIFY`               |
+
+chdb holds one embedded engine per process. A nested context reuses the
+outer client rather than opening a second session, <!-- req: object, context, one session: a nested orchestration context reuses the outer ClickHouse client --> and a session cannot be
+reopened in the same process after cleanup — see
+`docs/contributor/testing.md` — "chdb Session Constraint".
+
 # Execution layers
 
 **Implementation**: `aaiclick/orchestration/execution/dispatch.py`
@@ -70,7 +91,7 @@ A runner's *invocation* sits at a different layer than the task it runs; the `mo
 | `shell`    | the user's argv directly, with `in.json` / `out.json` under `AAICLICK_IO_DIR` | none — the argv *is* the execution                                         |
 | `jvm`      | the image's own `ENTRYPOINT` (the `aaiclick-task-api` shim) + the class name  | the shim reads `in.json`, invokes the `@AaiTask` method, writes `out.json` |
 
-A `module` entrypoint runs *inside* the shim; a `shell` argv *replaces* it, bypassing bootstrap and `execute_task`. A `jvm` task is a shell task whose argv is a class name: the shim is the SDK jar embedded in the user's image (`docs/designs/java-sdk.md`) and speaks the shell file data plane.
+A `module` entrypoint runs *inside* the shim; a `shell` argv *replaces* it, bypassing bootstrap and `execute_task`. A `jvm` task is a shell task whose argv is a class name: the shim is the SDK jar embedded in the user's image (`docs/architecture/task_interface.md`) and speaks the shell file data plane.
 
 # Architecture
 

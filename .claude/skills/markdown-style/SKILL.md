@@ -13,14 +13,14 @@ Project-specific rules on top of the `shortify` skill. Run `shortify` for the ge
 
 Replaces the first bullet of shortify step 4; the rest of that step applies. Links name modules or packages, never functions, classes or line numbers, and only where a module is the clear home of a section.
 
-- **Code** (default direction): the module docstring names its home section, in a block right after the summary line. One doc per module, two at most. Thin wrappers (HTTP routers, tests, small helpers) get none. Target a design doc; use a user guide only when no design doc covers the module.
-- **Design docs** (`docs/designs/`): optionally one `**Implementation**: \`path\`` line right under a heading, naming one module or package. Skip it when the section's prose already names the path.
+- **Code** (default direction): the module docstring names its home section, in a block right after the summary line. One doc per module, two at most. Thin wrappers (HTTP routers, tests, small helpers) get none. Target an architecture page; use a user guide only when no architecture page covers the module.
+- **Architecture pages** (`docs/architecture/`): optionally one `**Implementation**: \`path\`` line right under a heading, naming one module or package. Skip it when the section's prose already names the path.
 - **User guides** (`docs/user_guide/`): no `**Implementation**:` lines. Code paths appear only inside prose that needs them: an example file to open, a migration to read.
 
 ```python
 """Decorators for defining tasks and jobs.
 
-See docs/designs/orchestration.md — "Decorators".
+See docs/architecture/orchestration.md — "Decorators".
 
 Longer description...
 """
@@ -34,7 +34,7 @@ Longer description...
 **Implementation**: `aaiclick/internal_api/api_tokens.py`
 ```
 
-Section names are quoted verbatim, so grep `docs/<file>.md — "Old Heading"` when renaming a heading. Doc → doc pointers (`**Design**: docs/designs/auth.md`) are fine. No ✅ / ⚠️ status markers.
+Section names are quoted verbatim, so grep `docs/<file>.md — "Old Heading"` when renaming a heading. Doc → doc pointers (`**Design**: docs/architecture/auth.md`) are fine. No ✅ / ⚠️ status markers.
 
 ## Heading style — setext title, ATX sections
 

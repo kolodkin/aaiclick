@@ -1,6 +1,6 @@
 """The concurrent kubernetes worker: a reconciler over the namespace's Pods.
 
-See docs/designs/kubernetes_runner.md.
+See docs/architecture/kubernetes_runner.md.
 
 One ``PodWatch`` keeps a Pod-state map current; a dispatcher claims against the
 capacity gate computed from that map and starts one coroutine per task;

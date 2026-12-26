@@ -1,6 +1,6 @@
 """Refuse to start while a credential is still a public template value.
 
-See docs/designs/deployment.md — "Startup guard".
+See docs/architecture/deployment.md — "Startup guard".
 
 The compose ``.env.template`` spells every credential as a ``change-me-...``
 token; ``env.init.sh`` replaces each with a random value. A value still

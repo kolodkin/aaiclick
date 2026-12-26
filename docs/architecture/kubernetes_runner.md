@@ -232,7 +232,7 @@ falls back to claim expiry and a retry; Pod-side claim renewal is in
 **Implementation**: `aaiclick/orchestration/kubernetes_config.py`
 
 The runner itself is the worker's: `AAICLICK_RUNNER=kubernetes` on the worker
-Deployment (`orchestration.md` "Worker runner"). Cluster settings follow it —
+Deployment ([Worker runner](topology.md#worker-runner)). Cluster settings follow it —
 they describe the cluster the worker is in, are the same for every job, and are
 bound by the worker's RBAC (the helm Role is namespaced), so they live only in
 the worker's environment, mirroring `AAICLICK_REGISTRY` and matching Argo's

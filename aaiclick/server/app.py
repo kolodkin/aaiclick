@@ -71,7 +71,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[dict[str, OrchResources] | No
 
 app = FastAPI(
     title="aaiclick",
-    description="REST surface over aaiclick's internal_api. JWT auth + RBAC in distributed mode (see docs/designs/auth.md); open in local mode.",
+    description="REST surface over aaiclick's internal_api. JWT auth + RBAC in distributed mode (see docs/architecture/auth.md); open in local mode.",
     version=API_VERSION,
     docs_url=f"{API_PREFIX}/docs",
     redoc_url=f"{API_PREFIX}/redoc",

@@ -5,7 +5,7 @@ Called from every commit point (``orch_context.commit_tasks`` and
 final by the time its row lands — dispatch never resolves inheritance. It
 injects one ordinary build task per distinct build image and wires
 ``build >> dependent`` edges; the scheduler's existing dependency filter is
-the whole coordination story (spec: docs/designs/orchestration.md "Image source").
+the whole coordination story (spec: docs/architecture/orchestration.md "Image source").
 Whether the build pushes to a registry or stays host-local is the worker's
 decision (``docker_config.get_build_mode``), so submission needs no build env.
 
@@ -79,7 +79,7 @@ def validate_plain_data_plane_tasks(tasks: list[Task]) -> None:
     """Enforce the shell/jvm commit-point rules; raises ``ValueError``.
 
     Both entry types read their kwargs from ``in.json`` (spec:
-    docs/designs/task_interface.md "File data plane"), which carries plain
+    docs/architecture/task_interface.md "File data plane"), which carries plain
     values and resolved upstream refs only, so any other ref fails here, not
     at launch. A jvm task additionally needs a class name and its own image:
     there is no host-subprocess JVM contract."""

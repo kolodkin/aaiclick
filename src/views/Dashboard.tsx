@@ -1,4 +1,4 @@
-// See docs/designs/ui.md — "Dashboard (`@dashboard [name]`)".
+// See docs/architecture/ui.md — "Dashboard (`@dashboard [name]`)".
 import { useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {

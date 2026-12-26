@@ -1,7 +1,7 @@
 """Typed, discriminated configs for a task's image source and entry, plus
 the job's ``resources`` shape check.
 
-See docs/designs/orchestration.md — "Runners & Entry Types".
+See docs/architecture/orchestration.md — "Runners & Entry Types".
 
 A task's ``image_source`` JSON is one of ``ImageBuild`` / ``ImagePrebuilt``;
 the ``entry_type`` discriminator selects how the container is invoked. Pure

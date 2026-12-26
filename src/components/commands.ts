@@ -1,4 +1,4 @@
-// See docs/designs/ui.md — "Home (empty prompt)".
+// See docs/architecture/ui.md — "Home (empty prompt)".
 // Single command registry for Home, prompt autocomplete and unknown-command chips.
 import { useMemo } from "react";
 import { useSandboxConfig } from "../api/hooks";

@@ -1,14 +1,14 @@
 Blob Storage
 ---
 
-Credentials (secrets never in SQL): `docs/architecture/security.md`.
+Credentials (secrets never in SQL): `docs/architecture/auth.md`.
 
 An `Object` can point at a file in S3-compatible object storage, Azure Blob
 Storage or on the web instead of owning a ClickHouse table, and any Object or View can be exported to a bucket.
 Files are the contract: a job exports its result, the URL travels to the next
 job as a plain string, and that job opens it read-only on any cluster. User
 guide: `docs/user_guide/object/blob_storage.md` — "Blob Storage". Deferred pieces:
-`docs/designs/future.md` — "Blob Storage Support".
+`docs/future.md` — "Blob Storage Support".
 
 # Located Objects
 
@@ -99,7 +99,7 @@ another task. <!-- req: object, blob, across tasks: a located Object passed to a
 - **Export**: `overwrite` maps to `azure_truncate_on_insert`; it and
   `azure_create_new_file_on_insert` are reserved, as for S3.
 - **Not supported**: the server's own managed / workload identity —
-  `docs/designs/future.md` — "Blob Storage Support".
+  `docs/future.md` — "Blob Storage Support".
 
 # Why
 

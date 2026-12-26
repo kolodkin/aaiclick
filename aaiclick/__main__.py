@@ -1,6 +1,6 @@
 """CLI entry point for aaiclick package.
 
-See docs/designs/orchestration.md — "CLI".
+See docs/architecture/orchestration.md — "CLI".
 
 Usage:
     python -m aaiclick setup                    # Initialize local dev environment

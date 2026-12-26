@@ -1,6 +1,6 @@
 """GitHub App credentials for the build task's clone.
 
-See docs/designs/orchestration.md — "Image source".
+See docs/architecture/orchestration.md — "Image source".
 
 With ``AAICLICK_GITHUB_APP_ID`` and ``AAICLICK_GITHUB_APP_PEM_FILE`` set, a
 build of a ``github.com`` repo mints an installation token limited to that

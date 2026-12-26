@@ -1,4 +1,4 @@
-"""``audit_log`` — one row per audited HTTP request. See docs/designs/auth.md — Audit Log."""
+"""``audit_log`` — one row per audited HTTP request. See docs/architecture/auth.md — Audit Log."""
 
 from __future__ import annotations
 

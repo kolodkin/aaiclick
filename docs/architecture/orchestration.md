@@ -18,8 +18,8 @@ Internal design reference, not published on the docs site. User guide: [docs/use
 Three orthogonal dials:
 
 - **image source** (per *task*, chosen by the user) — `NULL` (host subprocess), `prebuilt` (a named image) or `build` (built from the repo).
-- **runner** (per *worker*, chosen by the deployment) — `docker` or `kubernetes`: container or Pod. See [Worker runner](../architecture/topology.md#worker-runner).
-- **entry type** (per *task*) — `module` (import and run a Python entrypoint, default), `shell` (a literal argv) or `jvm` (a Java class name resolved by the `aaiclick-task-api` shim inside the image — `docs/designs/java-sdk.md`).
+- **runner** (per *worker*, chosen by the deployment) — `docker` or `kubernetes`: container or Pod. See [Worker runner](topology.md#worker-runner).
+- **entry type** (per *task*) — `module` (import and run a Python entrypoint, default), `shell` (a literal argv) or `jvm` (a Java class name resolved by the `aaiclick-task-api` shim inside the image — `docs/architecture/task_interface.md`).
 
 They compose freely: a `shell` task means "run this argv, success = exit 0" on a host subprocess, container or Pod alike. A task without an image runs on the host, whatever runner the worker has. <!-- req: task, shell, place, no image --> `jvm` tasks are container-only. <!-- req: task, java, container only: a jvm task without a container runner fails -->
 
@@ -27,7 +27,7 @@ They compose freely: a `shell` task means "run this argv, success = exit 0" on a
 
 **Implementation**: `aaiclick/orchestration/image_injection.py`
 
-The image is a **task** property: nullable `tasks.image_source` JSON (`build` or `prebuilt`); **`NULL` runs a host subprocess** on any worker. The job row carries no runner state, only the optional `resources` snapshot (`docs/designs/kubernetes_runner.md` "Configuration").
+The image is a **task** property: nullable `tasks.image_source` JSON (`build` or `prebuilt`); **`NULL` runs a host subprocess** on any worker. The job row carries no runner state, only the optional `resources` snapshot (`docs/architecture/kubernetes_runner.md` "Configuration").
 
 | Source     | How                                                                                               | When built              |
 |------------|---------------------------------------------------------------------------------------------------|-------------------------|
@@ -44,7 +44,7 @@ The image is a **task** property: nullable `tasks.image_source` JSON (`build` or
 
 A run cannot turn a containerized registration back into a subprocess.
 
-**Children.** `run_job` stamps the resolved source onto the **entry task**; dynamic children inherit the committing task's image unless they declare their own (`create_task(image=... / git_*=...)`). `jvm` tasks must declare their own (`docs/designs/java-sdk.md`), <!-- req: image, source, child, inherited, by type: a jvm child does not inherit its parent's image, and no child inherits a jvm image --> and no child inherits a jvm image. A shell/jvm parent's children may declare a build only from the parent's own `git_remote` (trusted, any scheme) or a prefix in the worker's `AAICLICK_CHILD_BUILD_REMOTES` (`https://` or `git@host:` only): the worker clones with its own git credentials, so the container must not name an arbitrary repo.
+**Children.** `run_job` stamps the resolved source onto the **entry task**; dynamic children inherit the committing task's image unless they declare their own (`create_task(image=... / git_*=...)`). `jvm` tasks must declare their own (`docs/architecture/task_interface.md`), <!-- req: image, source, child, inherited, by type: a jvm child does not inherit its parent's image, and no child inherits a jvm image --> and no child inherits a jvm image. A shell/jvm parent's children may declare a build only from the parent's own `git_remote` (trusted, any scheme) or a prefix in the worker's `AAICLICK_CHILD_BUILD_REMOTES` (`https://` or `git@host:` only): the worker clones with its own git credentials, so the container must not name an arbitrary repo.
 
 **Build tasks.** Commit points inject one **ordinary build task** per distinct image identity (`sha256(git_remote, git_sha, dockerfile)`), host-pinned (`image_source=NULL`) <!-- req: image, build, task, one per image: tasks share a build task when repo, commit and Dockerfile are the same --> and wired `build >> dependent` for every task on that image — the scheduler's dependency filter already guarantees no task is claimed before its image exists. Submission reads no build env; <!-- req: image, build, task, any mode: the build task is created whatever the submitter's build settings --> the **worker** running the build task picks the mode from two mutually exclusive variables:
 
@@ -73,7 +73,7 @@ A run cannot turn a containerized registration back into a subprocess.
 - The App key lives on the worker alone. Giving it to the API server too would put a key that can read every installed repo on the most exposed process, to save typing `--git-sha`.
 - Consequence: the API server and scheduler cannot resolve a private branch; they need an explicit `git_sha`. The upgrade path, if that ever matters, is a git credential helper command wired into the images, which covers every git call.
 
-**Worker prerequisites** beyond the [Worker runner](../architecture/topology.md#worker-runner) table (every `build` also needs `AAICLICK_BUILDKIT_ADDR`):
+**Worker prerequisites** beyond the [Worker runner](topology.md#worker-runner) table (every `build` also needs `AAICLICK_BUILDKIT_ADDR`):
 
 - **`docker`** — Docker daemon + CLI (`AAICLICK_DOCKER_BIN`, default `docker`) on every worker that may run the job, to `docker run` tasks and `--load` local builds.
 - **`kubernetes` + `build`** — **requires `AAICLICK_REGISTRY`** (startup rejects `AAICLICK_LOCAL_BUILD`; a missing registry fails the build task). The build task needs the docker CLI with buildx but no daemon; the Pod pulls from the registry.
@@ -125,7 +125,7 @@ Constants live in `models.py`.
 
 **Implementation**: `aaiclick/orchestration/execution/claiming.py`
 
-How a worker picks its next task (per-backend strategy: [Deployment Modes](../architecture/topology.md#deployment-modes)):
+How a worker picks its next task (per-backend strategy: [Deployment Modes](topology.md#deployment-modes)):
 
 - The oldest job comes first. <!-- req: worker, execution, pick, oldest job -->
 - A task is picked only when all tasks and groups before it have completed. <!-- req: worker, execution, pick, dependencies -->
@@ -400,7 +400,7 @@ The deserialized source owns its ref and issues a normal `decref` at `task_scope
 
 # Operation Provenance (Oplog)
 
-With `object_context(oplog=...)` active, every Object operation in a task is logged. Spec: `docs/designs/oplog.md`.
+With `object_context(oplog=...)` active, every Object operation in a task is logged. Spec: `docs/architecture/lineage.md`.
 
 # Task Logs
 
