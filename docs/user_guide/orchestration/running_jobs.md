@@ -191,11 +191,12 @@ clears the schedule, and `enabled` resets to true. <!-- req: job, register, repl
 
 ## Cron scheduling
 
-<!-- req: cron-scheduling -->
 The background worker launches a registered job with a `schedule` (standard
-cron expression) and `enabled=True` when its next run is due, using the
-registration's `default_kwargs` and defaults; manual `run_job()` calls can
-override them per run.
+cron expression) when its next run is due. <!-- req: job, schedule, due: a job whose next run is due is started by the background worker -->
+
+- The run uses the registration's `default_kwargs` and defaults; manual `run_job()` calls can override them per run. <!-- req: job, schedule, defaults: a scheduled run uses the defaults of its registration -->
+- A disabled job, or one without a schedule, is not started. <!-- req: job, schedule, skipped -->
+- Schedules also run in local mode. <!-- req: job, schedule, due, local -->
 
 ## Preservation modes
 

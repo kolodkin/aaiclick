@@ -231,8 +231,7 @@ Links to the `RegisteredJob` matching `name` if one exists (merging `kwargs` ove
 
 ## Cron Scheduling
 
-<!-- req: cron-scheduling -->
-`BackgroundWorker` polls enabled jobs with `next_run_at <= NOW()` (~10s). Optimistic locking on `next_run_at` prevents duplicates; once the lock commits, each run goes through `run_job(run_type="SCHEDULED")`, so registration config (preservation mode, runner, image source) applies as for a manual run. Cron is parsed by `croniter`; `next_run_at` is recomputed on registration, enable, and after each run.
+`BackgroundWorker` polls enabled jobs with `next_run_at <= NOW()` (~10s). Optimistic locking on `next_run_at` prevents duplicates; <!-- req: job, schedule, due, once: one due time gives one run, even when the check runs twice --> once the lock commits, each run goes through `run_job(run_type="SCHEDULED")`, so registration config (preservation mode, runner, image source) applies as for a manual run. Cron is parsed by `croniter`; `next_run_at` is recomputed on registration, enable, and after each run. <!-- req: job, schedule, next run: the next run is the first cron time after now -->
 
 # CLI
 

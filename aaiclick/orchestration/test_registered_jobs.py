@@ -24,7 +24,7 @@ from .registered_jobs import (
 )
 
 
-# req: designs/orchestration/cron-scheduling
+# req: job, schedule, next run
 @pytest.mark.parametrize(
     "schedule, after, expected",
     [
