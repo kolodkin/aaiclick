@@ -14,7 +14,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 LAYER_TEST_ROOTS: dict[str, tuple[str, ...]] = {
     "user_guide": ("aaiclick/", "test_e2e/"),
-    "architecture": ("aaiclick/", "test_e2e/"),
+    "architecture": ("aaiclick/", "src/"),
     "designs": ("aaiclick/", "src/"),
 }
 TEST_GLOBS = (
@@ -25,13 +25,16 @@ TEST_GLOBS = (
     "src/**/*.test.tsx",
 )
 MARKER_RE = re.compile(r"^\s*<!--\s*req:\s*(.+?)\s*-->\s*$")
+TAG = r"[a-z0-9]+(?:[ -][a-z0-9]+)*"
+TAGS_RE = re.compile(rf"{TAG}(?:, {TAG})+")
+STATEMENT_RE = re.compile(rf"<!-- req: ({TAGS_RE.pattern})(?:: [^>]+?)? -->")
 LOOSE_MARKER_RE = re.compile(r"<!--\s*req\b", re.IGNORECASE)
 TAG_RE = re.compile(r"^\s*(?:#|//)\s*req:\s*(.+)$")
 SLUG_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 
 
 class Ref(NamedTuple):
-    """A marker on a layer page, or a tag in a test file."""
+    """A marker on a layer page, or a ``req:`` line in a test file. A new-form id is its tags, ``a, b``."""
 
     id: str
     path: Path
@@ -44,7 +47,19 @@ def find_markers(docs_root: Path) -> tuple[list[Ref], list[str]]:
     for layer in LAYER_TEST_ROOTS:
         for page in sorted((docs_root / layer).rglob("*.md")):
             prefix = page.relative_to(docs_root).with_suffix("").as_posix()
+            fenced = False
             for n, text in enumerate(page.read_text().splitlines(), 1):
+                fence = text.lstrip().startswith("```")
+                fenced ^= fence
+                if fenced or fence:
+                    continue
+                if stated := STATEMENT_RE.findall(text):
+                    markers.extend(Ref(tags, page, n) for tags in stated)
+                    if len(stated) != len(LOOSE_MARKER_RE.findall(text)):
+                        problems.append(f"malformed marker at {page}:{n}")
+                    if re.match(r"\s*<!--.*-->\s*\S", text):
+                        problems.append(f"marker starts the line at {page}:{n}")
+                    continue
                 match = MARKER_RE.match(text)
                 if not match:
                     if LOOSE_MARKER_RE.search(text):
@@ -66,9 +81,15 @@ def find_tags(repo_root: Path) -> list[Ref]:
             continue
         for n, text in enumerate(path.read_text().splitlines(), 1):
             match = TAG_RE.match(text)
-            if match:
+            if match and TAGS_RE.fullmatch(match.group(1)):
+                tags.append(Ref(match.group(1), path, n))
+            elif match:
                 tags.extend(Ref(i.strip(), path, n) for i in match.group(1).split(",") if i.strip())
     return tags
+
+
+def layer_of(marker: Ref, docs_root: Path) -> str:
+    return marker.path.relative_to(docs_root).parts[0]
 
 
 def check(repo_root: Path) -> list[str]:
@@ -77,12 +98,14 @@ def check(repo_root: Path) -> list[str]:
     defined = Counter(m.id for m in markers)
     tagged = {t.id for t in tags}
     problems += [f"duplicate {i}" for i, count in defined.items() if count > 1]
-    problems += [f"untagged {m.id} at {m.path}:{m.line}" for m in markers if m.id not in tagged]
+    parents = {m.id for m in markers if any(i.startswith(f"{m.id}, ") for i in defined)}
+    problems += [f"untagged {m.id} at {m.path}:{m.line}" for m in markers if m.id not in tagged | parents]
+    layers = {m.id: layer_of(m, repo_root / "docs") for m in markers}
     for tag in tags:
         where = f"{tag.path}:{tag.line}"
         if tag.id not in defined:
             problems.append(f"unknown id {tag.id} at {where}")
-        elif not tag.path.relative_to(repo_root).as_posix().startswith(LAYER_TEST_ROOTS[tag.id.split("/")[0]]):
+        elif not tag.path.relative_to(repo_root).as_posix().startswith(LAYER_TEST_ROOTS[layers[tag.id]]):
             problems.append(f"wrong layer {tag.id} at {where}")
     return problems
 
@@ -106,6 +129,44 @@ CASES = {
         ["wrong layer user_guide/p/a"],
     ),
     "bad-slug": ({"docs/user_guide/p.md": "<!-- req: Bad_Slug -->\n"}, ["bad slug"]),
+    "statement": (
+        {"docs/user_guide/p.md": "- It runs. <!-- req: a, b c -->\n", "aaiclick/test_x.py": "# req: a, b c\n"},
+        [],
+    ),
+    "statement-parent-needs-no-test": (
+        {
+            "docs/user_guide/p.md": "It runs. <!-- req: a, b -->\n",
+            "docs/architecture/p.md": "| x | y <!-- req: a, b, c: a row --> |\n",
+            "src/x.test.ts": "// req: a, b, c\n",
+        },
+        [],
+    ),
+    "statement-untagged": (
+        {
+            "docs/user_guide/p.md": "One. <!-- req: a, b -->\nTwo. <!-- req: a, bc -->\n",
+            "aaiclick/test_x.py": "# req: a, bc\n",
+        },
+        ["untagged a, b at"],
+    ),
+    "statement-unknown": ({"aaiclick/test_x.py": "# req: a, b\n"}, ["unknown id a, b"]),
+    "statement-duplicate": (
+        {
+            "docs/user_guide/p.md": "One. <!-- req: a, b -->\n",
+            "docs/architecture/p.md": "Two. <!-- req: a, b -->\n",
+            "aaiclick/test_x.py": "# req: a, b\n",
+        },
+        ["duplicate a, b"],
+    ),
+    "statement-wrong-layer": (
+        {"docs/architecture/p.md": "One. <!-- req: a, b -->\n", "test_e2e/web/x.spec.ts": "// req: a, b\n"},
+        ["wrong layer a, b"],
+    ),
+    "statement-starts-line": (
+        {"docs/user_guide/p.md": "<!-- req: a, b --> **One.**\n", "aaiclick/test_x.py": "# req: a, b\n"},
+        ["marker starts the line"],
+    ),
+    "statement-uppercase-tag": ({"docs/user_guide/p.md": "One. <!-- req: a, B -->\n"}, ["malformed marker"]),
+    "statement-in-code-block": ({"docs/user_guide/p.md": "```md\nOne. <!-- req: a, b -->\n```\n"}, []),
     "messy-tag-list": (
         {
             "docs/designs/d.md": "<!-- req: a -->\n<!-- req: b -->\n",
