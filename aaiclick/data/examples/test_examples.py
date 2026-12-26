@@ -162,8 +162,9 @@ async def test_dict_selectors_example(ctx):
     assert await check_example(dict_selectors) == []
 
 
-# req: user_guide/ingest/concat-sources, user_guide/ingest/insert-sources
+# req: user_guide/ingest/insert-sources
 # req: object, copy, array
+# req: object, concat, source, object
 async def test_data_manipulation_example(ctx):
     assert await check_example(data_manipulation) == []
 
@@ -178,7 +179,7 @@ async def test_nested_arrays_example(ctx):
     assert await check_example(nested_arrays) == []
 
 
-# req: user_guide/ingest/concat-nullable-promotion
+# req: object, concat, nullable
 async def test_nullable_example(ctx):
     assert await check_example(nullable) == []
 

@@ -6,15 +6,21 @@ aggregations are in [Object API](object/index.md).
 
 # concat()
 
-<!-- req: concat-sources -->
-Unions any number of sources (`obj.concat(a, b, c)`, or standalone `concat(a, b, ...)`) into a new Object with one `UNION ALL` INSERT. Self must be array; args can be Objects, scalars, or lists.
+Unions any number of sources (`obj.concat(a, b, c)`, or standalone `concat(a, b, ...)`) into a new Object with one `UNION ALL` INSERT. <!-- req: object, concat: concat() joins the rows of any number of sources into a new Object -->
 
-<!-- req: concat-union -->
-- **Union**: row order is undefined (see [Row Order](object/operators.md#row-order)); source `aai_id` values are copied, so reads of an `aai_id` result follow creation order, not argument order, and `concat(obj, obj)` duplicates ids
-<!-- req: concat-nullable-promotion -->
-- **Nullable promotion**: if any source has nullable columns, the result column is promoted to `Nullable`
-<!-- req: concat-compatible-types -->
-- **Compatible types**: all sources must have matching column names and compatible ClickHouse types
+- A source can be an Object. <!-- req: object, concat, source, object -->
+- A source can be a scalar. <!-- req: object, concat, source, scalar -->
+- A source can be a list. <!-- req: object, concat, source, list -->
+- A source can be a View; only the rows it shows are added. <!-- req: object, concat, source, view -->
+- One call takes several sources, of mixed kinds. <!-- req: object, concat, source, many -->
+- A scalar `self` raises `ValueError`. <!-- req: object, concat, scalar self -->
+
+- **Union**: every row is kept, in no promised order (see [Row Order](object/operators.md#row-order)). <!-- req: object, concat, all rows: concat() keeps every row, in no promised order -->
+- `concat(obj, obj)` keeps both copies of each row, and duplicates ids. <!-- req: object, concat, same source -->
+- Source `aai_id` values are copied, so reads of an `aai_id` result follow creation order, not argument order. <!-- req: object, concat, aai id -->
+- **Nullable promotion**: if any source has nullable columns, the result column is promoted to `Nullable` <!-- req: object, concat, nullable: a nullable source column makes the result column nullable -->
+- **Matching columns**: sources with different column names raise `ValueError`. <!-- req: object, concat, columns: sources with different column names raise ValueError -->
+- **Compatible types**: sources with incompatible ClickHouse types raise `ValueError`, integers and floats included. <!-- req: object, concat, types: sources with incompatible types raise ValueError -->
 
 # insert()
 

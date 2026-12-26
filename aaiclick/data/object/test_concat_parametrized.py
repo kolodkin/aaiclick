@@ -17,7 +17,8 @@ THRESHOLD = 1e-5
 # =============================================================================
 
 
-# req: user_guide/ingest/concat-sources
+# req: object, concat, source, object
+# req: object, concat, all rows
 @pytest.mark.parametrize(
     "array_a,array_b,expected_result",
     [
@@ -42,7 +43,7 @@ async def test_array_concat(ctx, array_a, array_b, expected_result):
 # =============================================================================
 
 
-# req: user_guide/ingest/concat-sources
+# req: object, concat, source, scalar
 @pytest.mark.parametrize(
     "array,scalar_value,expected_result",
     [
@@ -66,7 +67,7 @@ async def test_array_concat_with_scalar_value(ctx, array, scalar_value, expected
 # =============================================================================
 
 
-# req: user_guide/ingest/concat-sources
+# req: object, concat, source, list
 @pytest.mark.parametrize(
     "array,list_value,expected_result",
     [
@@ -92,7 +93,7 @@ async def test_array_concat_with_list_value(ctx, array, list_value, expected_res
 # =============================================================================
 
 
-# req: user_guide/ingest/concat-sources
+# req: object, concat, scalar self
 @pytest.mark.parametrize(
     "scalar_value,array_value",
     [
@@ -116,7 +117,7 @@ async def test_scalar_concat_fails(ctx, scalar_value, array_value):
 # =============================================================================
 
 
-# req: user_guide/ingest/concat-sources
+# req: object, concat, source, many
 async def test_array_concat_mixed_types(ctx):
     """Test concatenating with mixed argument types (objects, scalars, lists)."""
     obj = await create_object_from_value([1, 2])
@@ -127,7 +128,7 @@ async def test_array_concat_mixed_types(ctx):
     assert sorted(data) == [1, 2, 3, 4, 5, 6]
 
 
-# req: user_guide/ingest/concat-sources
+# req: object, concat, source, many
 async def test_array_concat_many_arguments(ctx):
     """Test concatenating many objects (4+) to verify variadic support."""
     obj_a = await create_object_from_value([1, 2])
@@ -144,6 +145,7 @@ async def test_array_concat_many_arguments(ctx):
 # =============================================================================
 
 
+# req: object, concat, source, view
 async def test_concat_view_with_where(ctx):
     """Concat a WHERE-filtered view."""
     obj_a = await create_object_from_value([1, 2, 3])
@@ -155,6 +157,7 @@ async def test_concat_view_with_where(ctx):
     assert sorted(data) == [1, 2, 3, 30, 40]
 
 
+# req: object, concat, source, view
 async def test_concat_view_with_limit(ctx):
     """Concat a LIMIT-constrained view."""
     obj_a = await create_object_from_value([1, 2])
@@ -167,6 +170,7 @@ async def test_concat_view_with_limit(ctx):
     assert 1 in data and 2 in data
 
 
+# req: object, concat, source, view
 async def test_concat_view_field_selection(ctx):
     """Concat a single-field view from a dict Object."""
     obj_a = await create_object_from_value([1, 2])
@@ -183,6 +187,7 @@ async def test_concat_view_field_selection(ctx):
     assert sorted(data) == [1, 2, 10, 20]
 
 
+# req: object, concat, source, view
 async def test_concat_view_with_computed_columns(ctx):
     """Concat a view with computed columns."""
     obj_a = await create_object_from_value(
@@ -210,6 +215,7 @@ async def test_concat_view_with_computed_columns(ctx):
     assert data["active"] == [1, 1, 1]
 
 
+# req: object, concat, source, view
 async def test_concat_view_with_offset(ctx):
     """Concat a view with OFFSET."""
     obj_a = await create_object_from_value([1, 2])
@@ -221,6 +227,7 @@ async def test_concat_view_with_offset(ctx):
     assert sorted(data) == [1, 2, 20, 30]
 
 
+# req: object, concat, source, view
 async def test_concat_view_with_order_by(ctx):
     """Concat a view with ORDER BY + LIMIT picks specific rows."""
     obj_a = await create_object_from_value([100])
@@ -232,6 +239,7 @@ async def test_concat_view_with_order_by(ctx):
     assert sorted(data) == [10, 20, 100]
 
 
+# req: object, concat, source, view
 async def test_concat_view_chained_where(ctx):
     """Concat a view with chained WHERE conditions."""
     obj_a = await create_object_from_value([1])
@@ -309,7 +317,7 @@ async def test_concat_nested_dot_column(ctx):
 # =============================================================================
 
 
-# req: user_guide/ingest/concat-compatible-types
+# req: object, concat, types
 @pytest.mark.parametrize(
     "arr_a,arr_b",
     [
@@ -324,6 +332,15 @@ async def test_mixed_type_concat_fails(ctx, arr_a, arr_b):
     b = await create_object_from_value(arr_b, aai_id=True)
 
     with pytest.raises(ValueError, match="incompatible type"):
+        await a.concat(b)
+
+
+# req: object, concat, columns
+async def test_concat_different_column_names_fails(ctx):
+    a = await create_object_from_value({"x": [1], "y": [2]})
+    b = await create_object_from_value({"x": [3], "z": [4]})
+
+    with pytest.raises(ValueError, match=r"has columns \['x', 'z'\], expected \['x', 'y'\]"):
         await a.concat(b)
 
 
@@ -344,7 +361,7 @@ async def test_multiple_concat_keeps_all_rows(ctx):
     assert sorted(data) == [1, 2, 3, 4, 5, 6]
 
 
-# req: user_guide/ingest/concat-union
+# req: object, concat, all rows
 async def test_concat_multi_arg_row_set(ctx):
     """Multi-arg concat keeps every row; order is undefined (concat is a union)."""
     obj1 = await create_object_from_value([1, 2])
@@ -356,7 +373,7 @@ async def test_concat_multi_arg_row_set(ctx):
     assert sorted(data) == [1, 2, 3, 4, 5, 6]
 
 
-# req: user_guide/ingest/concat-union
+# req: object, concat, same source
 async def test_concat_same_source_twice_preserves_all_rows(ctx):
     """Concatenating the same source twice produces the full row set."""
     obj = await create_object_from_value([1, 2])
@@ -366,7 +383,7 @@ async def test_concat_same_source_twice_preserves_all_rows(ctx):
     assert sorted(data) == [1, 1, 2, 2]
 
 
-# req: user_guide/ingest/concat-union
+# req: object, concat, aai id
 async def test_concat_copies_aai_id_reads_in_creation_order(ctx):
     """concat copies source aai_id values, so reads follow id (creation) order,
     not argument order — concat is a union, not an orderer."""
