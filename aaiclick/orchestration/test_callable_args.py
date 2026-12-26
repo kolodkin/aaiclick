@@ -150,7 +150,8 @@ async def test_module_level_function_job_kwarg_runs(orch_ctx):
     assert j.status == JOB_COMPLETED, f"Job failed: {j.error}"
 
 
-# req: user_guide/task_api_python/model-arguments, user_guide/task_api_python/model-fields
+# req: task, values, model class, rejected
+# req: task, values, model, not restorable
 @pytest.mark.parametrize(
     "model, error",
     [
@@ -195,7 +196,7 @@ print(use(config=Config()).kwargs["config"]["type"])
 """
 
 
-# req: user_guide/task_api_python/model-arguments
+# req: task, values, model class, script
 def test_model_defined_in_the_submitting_script_is_stored_by_module(tmp_path):
     """Needs a real ``__main__``: the stored path is what a worker process imports."""
     script = tmp_path / "submit_script.py"

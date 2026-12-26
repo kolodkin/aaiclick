@@ -518,7 +518,7 @@ async def test_deserialize_task_params_rejects_unknown_type(orch_ctx):
         await deserialize_task_params(kwargs, job_id=0)
 
 
-# req: user_guide/task_api_python/inputs-and-results
+# req: task, values, object
 async def test_deserialize_task_params_object(orch_ctx):
     """Test deserializing an Object parameter."""
     await seed_registry_row("t123")
@@ -530,7 +530,7 @@ async def test_deserialize_task_params_object(orch_ctx):
     assert result["data"].table == "t123"
 
 
-# req: user_guide/task_api_python/inputs-and-results
+# req: task, values, view
 async def test_deserialize_task_params_view(orch_ctx):
     """Test deserializing a View parameter with constraints."""
     await seed_registry_row("t456")
@@ -554,14 +554,14 @@ async def test_deserialize_task_params_view(orch_ctx):
     assert result["data"].order_by == "value ASC"
 
 
-# req: user_guide/task_api_python/inputs-and-results
+# req: task, values, none
 async def test_serialize_task_result_none(orch_ctx):
     """Test serializing None result."""
     assert serialize_task_result(None, job_id=2) is None
 
 
-# req: user_guide/task_api_python/inputs-and-results
 # req: task, define, returns, object
+# req: task, values, object
 async def test_task_object_result_round_trips(orch_ctx):
     """An Object returned by a task is stored as a reference and read back as data."""
     job = await object_result_job()
@@ -573,9 +573,9 @@ async def test_task_object_result_round_trips(orch_ctx):
         assert await result.data() == [10, 20, 30]
 
 
-# req: user_guide/task_api_python/inputs-and-results
 # req: object, view, lifecycle, across tasks
 # req: task, define, returns, object
+# req: task, values, view
 @pytest.mark.parametrize(
     "modifier, expected",
     [
@@ -621,8 +621,10 @@ async def test_task_lazy_result_is_materialized(orch_ctx, pipeline):
         assert await result.data() == [11, 22, 33]
 
 
-# req: user_guide/task_api_python/inputs-and-results, user_guide/task_api_python/model-fields, user_guide/task_api_python/model-arguments
 # req: task, define, returns, value
+# req: task, values, native
+# req: task, values, model, fields
+# req: task, values, model class, generic subclass
 @pytest.mark.parametrize(
     "value",
     [
@@ -643,7 +645,8 @@ async def test_task_value_round_trips(orch_ctx, value):
         assert await get_job_result(job) == value
 
 
-# req: user_guide/task_api_python/inputs-and-results, user_guide/task_api_python/model-fields
+# req: task, values, model
+# req: task, values, model, fields
 async def test_task_pydantic_result_passes_between_tasks(orch_ctx):
     """A pydantic model result reaches a downstream task and the job result as the model."""
     job = await pydantic_handoff_job()
@@ -654,7 +657,7 @@ async def test_task_pydantic_result_passes_between_tasks(orch_ctx):
         assert await get_job_result(job) == SAMPLE_MODEL.model_copy(update={"count": 8})
 
 
-# req: user_guide/task_api_python/model-fields
+# req: task, values, model, fields
 async def test_model_with_incomparable_fields_passes_between_tasks(orch_ctx):
     job = await measurements_job()
     await ajob_test(job)
@@ -664,7 +667,7 @@ async def test_model_with_incomparable_fields_passes_between_tasks(orch_ctx):
         assert await get_job_result(job) == ["nan", 1, [1, 2], 0]
 
 
-# req: user_guide/task_api_python/model-fields
+# req: task, values, model, not restorable, no children
 async def test_returning_an_unstorable_model_commits_no_child_task(orch_ctx):
     job = await secret_with_child_job()
     await ajob_test(job)
@@ -1177,7 +1180,9 @@ async def test_register_returned_tasks_pins_child_input_tables(orch_ctx):
         assert {tuple(r) for r in rows} == {("t_source", child.id), ("t_view", child.id)}
 
 
-# req: user_guide/task_api_python/types
+# req: task, values, argument, task
+# req: task, values, argument, group
+# req: task, values, argument, callable
 def test_task_call_serializes_kwargs_to_vocabulary(orch_ctx):
     """A Task, a Group and a @task function passed as kwargs become upstream, group_results and callable refs."""
     src = echo(value=1)
@@ -1193,7 +1198,7 @@ def test_task_call_serializes_kwargs_to_vocabulary(orch_ctx):
     }
 
 
-# req: user_guide/task_api_python/types
+# req: task, values, result, tasks
 async def test_register_returned_tasks_task_result_with_data(orch_ctx):
     """TaskResult with data and tasks registers tasks and returns data."""
     job = await create_job("reg_data_test", "mod.func")
