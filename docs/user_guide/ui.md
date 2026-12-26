@@ -64,40 +64,39 @@ marked "(Distributed mode only)". <!-- req: ui, prompt, home, local mode: the ac
 
 ## Jobs and registered jobs
 
-<!-- req: jobs-list -->
 `@jobs` lists jobs newest first: name, status, progress (`completed / total`
-tasks), created and duration. Status badges, shared by jobs and tasks:
+tasks), created and duration. <!-- req: ui, jobs, list: the prompt @jobs opens the list of jobs --> Status badges, shared by jobs and tasks:
 `PENDING` gray, `RUNNING` blue, `COMPLETED` green, `FAILED` red, `CANCELLED`
 yellow.
 
-<!-- req: registered-actions -->
-`@registered` lists registered jobs. `run <name>` runs one (add `?` to edit
-its params first) and opens the new job, `register` opens the registration
-form, and `enable`, `disable` and `unregister` ask for confirmation, then return
-to the list. `cancel <id>` asks too, then returns to the job. Past runs survive
-`unregister`.
+`@registered` lists registered jobs:
+
+- `register` opens the registration form. <!-- req: ui, jobs, register: the register form adds a registered job -->
+- `run <name>` asks, runs the job and opens it. <!-- req: ui, jobs, run -->
+- `run <name> ?` lets you edit the params first. <!-- req: ui, jobs, run, params -->
+- `enable` and `disable` ask for confirmation, then return to the list. <!-- req: ui, jobs, enable: enable and disable ask first, then return to the list -->
+- `unregister` asks too; past runs survive it. <!-- req: ui, jobs, unregister: unregistering a job keeps its past runs -->
+- `cancel <id>` asks too, then returns to the job. <!-- req: ui, jobs, cancel: cancel asks first, then returns to the job -->
 
 ## Job detail
 
-<!-- req: job-detail -->
 `@job <id>` shows the job header (name, status, times, error) and its tasks:
 name, status, entrypoint, attempt (`attempt / max_retries`), started and
 duration. A Table / Graph / Timings / Duration / Data toggle switches the
-body; the prompt carries the mode (`@job <id> graph`, `timings`, `duration`,
+body; <!-- req: ui, jobs, detail: a job page switches between its table, graph and other tabs --> the prompt carries the mode (`@job <id> graph`, `timings`, `duration`,
 `data`).
 
-<!-- req: job-graph -->
-- **Graph**: one node per task, coloured by status, one edge per dependency.
-  A group is drawn as a container around its members, its status rolled up
-  from them; a `Group` dependency is a single edge into the container.
-  Image-build dependencies show as badges on the task; a toggle reveals their
-  edges. Clicking a task opens it; clicking a group does nothing.
+- **Graph**: one node per task, coloured by status, one edge per dependency. <!-- req: ui, jobs, graph: the graph has one node per task and one edge per dependency -->
+    - A task's colour shows its status. <!-- req: ui, jobs, graph, colour -->
+    - A group is drawn as a container around its members, <!-- req: ui, jobs, graph, group: a group is a frame around its tasks --> its status rolled up from them. <!-- req: ui, jobs, graph, group, status: the status of a group comes from its tasks -->
+    - A `Group` dependency is a single edge into the container. <!-- req: ui, jobs, graph, group, edge: a dependency on a group is one edge -->
+    - Image-build dependencies show as badges on the task; a toggle reveals their edges. <!-- req: ui, jobs, graph, build: image-build dependencies are badges, and a switch shows their edges -->
+    - Clicking a task opens it; clicking a group does nothing. <!-- req: ui, jobs, graph, click: clicking a task opens it, and clicking a group does nothing -->
 
-<!-- req: job-timings -->
 - **Timings**: a Gantt chart, one row per task in start order and one bar
-  per attempt. Grey dots mark time blocked on upstream tasks, yellow hatching
+  per attempt. <!-- req: ui, jobs, timings: the timings tab has one row per task and one bar per attempt --> Grey dots mark time blocked on upstream tasks, yellow hatching
   time queued with no free worker. **Duration** ranks every attempt by run
-  time, longest first. Both tick every second while the job runs.
+  time, longest first. <!-- req: ui, jobs, duration: the duration tab lists the longest attempt first --> Both tick every second while the job runs.
 
 - **Data**: the job's task inputs, results and objects (see [Data](#data)).
 

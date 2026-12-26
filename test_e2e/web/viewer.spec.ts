@@ -142,7 +142,7 @@ test("task data tab without values", async ({ page }) => {
   await expect(page.getByText("No inputs or result")).toBeVisible();
 });
 
-// req: user_guide/ui/job-detail
+// req: ui, jobs, detail
 test("wide job table and graph", async ({ page, shot }) => {
   await openPage(page, `/?p=@job ${WIDE_JOB}`);
   await page.getByText("part_000", { exact: true }).waitFor({ timeout: 15_000 });

@@ -21,7 +21,7 @@ test("home loads", async ({ page, shot }) => {
   await shot("home");
 });
 
-// req: user_guide/ui/jobs-list
+// req: ui, jobs, list
 test("jobs view loads", async ({ page, shot }) => {
   await openPage(page, "/?p=@jobs");
   // The prompt input is populated with the value from the URL.

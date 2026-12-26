@@ -66,31 +66,28 @@ Columns and badges: [UI — Jobs and registered jobs](../user_guide/ui.md#jobs-a
 
 What the header, tasks table and tabs show: [UI — Job detail](../user_guide/ui.md#job-detail). The prompt carries the tab (`@job <id> graph`, …), so a view is a URL.
 
-<!-- req: graph-layout-edges -->
 **Graph**: one edge per dependency, so a `Group` dependency is a single edge
 on the group's container — every member waits, as the scheduler enforces.
 dagre cannot anchor an edge on a container, so the response's `layout_edges`
 carry each group edge expanded onto its direct members, for positioning
-only. Node colour follows task status; image-build tasks and
+only. <!-- req: ui, jobs, graph, group, layout: a group edge is drawn once but places every member of the group --> Node colour follows task status; image-build tasks and
 their edges are styled distinctly.
 
-<!-- req: graph-groups -->
 Groups render as nested containers around their members: `"group"` nodes with
 a status rolled up server-side from every task beneath them (activity outranks
 outcome) and timing spanning the earliest member start
-to the latest finish. Empty groups are omitted. Containers are dagre clusters
+to the latest finish. <!-- req: ui, jobs, graph, group, rollup: the server sends each group with the status and time span of all tasks below it --> Empty groups are omitted. <!-- req: ui, jobs, graph, group, empty: a group without tasks is not shown --> Containers are dagre clusters
 drawn as React Flow subflows; clicking one does nothing, since only tasks have
 a detail view.
 
-<!-- req: timings-spans -->
 **Timings** (`src/components/timings/`) is a Gantt view from
 `GET /jobs/{ref}/timings`: one row per task in start order, one bar per
-attempt (`task_runs`), earlier attempts faded. Before the first bar, grey dots
+attempt (`task_runs`), earlier attempts faded. <!-- req: ui, jobs, timings, order: rows are in start order, and tasks that never ran come last --> Before the first bar, grey dots
 mark time **blocked** on upstream tasks and yellow hatching time **queued**
-with no free worker; hatching also marks the wait between attempts. A task's
+with no free worker; hatching also marks the wait between attempts. <!-- req: ui, jobs, timings, waits: the chart shows time blocked, time queued and the wait between attempts --> A task's
 `ready_at` — the latest upstream `completed_at`, groups expanded to direct
-members as the scheduler does — is computed on read. A strip under the rows
-counts attempts running at once; Total runs from `ready_at` to the last
+members as the scheduler does — is computed on read. <!-- req: ui, jobs, timings, ready: a task is ready when the last task or group before it ended --> A strip under the rows
+counts attempts running at once; <!-- req: ui, jobs, timings, parallel: a strip counts the attempts that ran at the same time --> Total runs from `ready_at` to the last
 attempt's end.
 
 **Duration** reads the same endpoint and ranks every attempt by run time,
