@@ -146,10 +146,9 @@ with `user_id=None`. That is why account routes needing a real user row answer
 
 # Credentials
 
-<!-- req: secrets-never-in-sql -->
 aaiclick never handles object-store secrets: no SQL it renders carries them
 (a URL with userinfo or query parameters is rejected), so the operation log
-and ClickHouse's query log stay clean. ClickHouse uses
+and the table registry hold no storage key. <!-- req: object, blob, secrets: the operation log and the table registry never hold a storage key --> ClickHouse uses
 its own identity — `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` in its
 process environment, or an IAM role.
 

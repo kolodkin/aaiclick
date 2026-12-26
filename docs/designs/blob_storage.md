@@ -14,7 +14,6 @@ guide: `docs/user_guide/object/blob_storage.md` — "Blob Storage". Deferred pie
 
 **Implementation**: `aaiclick/data/object/url.py`
 
-<!-- req: located-object-pointer -->
 A *located* Object's table is a pointer over the file. `Schema` carries
 `location` and `format`; operators, views, joins and aggregations run SQL
 against the table name as for any Object, and computed results land in temp
@@ -27,16 +26,15 @@ tables. `Schema.storage` (user guide: "Public URLs") picks the pointer:
 | `"URL"`          | View over `url()`, [Public URLs](#public-urls) |
 | `"FILE"`         | `ENGINE = File(format, path)`                  |
 
-<!-- req: located-object-rules -->
 - **Schema**: `DESCRIBE` of the matching table function; the pointer keeps
   the file's column names, so the Object is dict-shaped unless the only
   column is `value`. With `columns=` the open ends with a one-row read, so a
   format that cannot be narrowed fails there and not on the first query.
 - **Format**: the extension's mapped format, else `auto` so ClickHouse
   detects it. A `format=` name is only checked to be a bare identifier —
-  it is inlined into SQL — and ClickHouse rejects one it cannot read.
+  it is inlined into SQL — <!-- req: object, blob, format, name: a format name that is not a bare identifier is rejected --> and ClickHouse rejects one it cannot read. <!-- req: object, blob, format, unknown: ClickHouse rejects a format name it does not know -->
 - **Read-only**: `insert` and `insert_from_url` raise on `Schema.location`.
-- **Temp only**: a `t_` pointer dropped at context exit; `name` raises. The
+- **Temp only**: a `t_` pointer dropped at context exit; `name` raises. <!-- req: object, blob, temporary, no name: a located Object cannot be named --> The
   bucket is never touched.
 - **No `aai_id`** and no guaranteed row order.
 - **Local files (chdb only)**: a path instead of a URL makes the pointer
@@ -46,14 +44,13 @@ tables. `Schema.storage` (user guide: "Public URLs") picks the pointer:
 
 ## Public URLs
 
-<!-- req: public-url-pointer -->
 `resolve_storage` in `aaiclick/data/url_utils.py` applies the user guide's
 storage table and `Schema.storage` records the result; `create_object` fills
-a schema that names none. An
+a schema that names none. <!-- req: object, blob, storage, create object: create_object() infers the storage of a located schema that names none --> An
 `http(s)://` location read as `"AZURE"` is stored as `az://container/path`
 (`azure_location`), so every Azure pointer renders one way. A
 `"URL"` pointer is a view that declares the file's structure and carries
-`Schema.ch_settings`:
+`Schema.ch_settings`, also across a task boundary: <!-- req: object, blob, public url, settings, across tasks: a public URL Object passed to another task keeps its columns and settings -->
 
 ```sql
 CREATE VIEW t_123 AS
@@ -79,22 +76,21 @@ headerless `CSV`), or from `format=`, which takes any output format.
 
 # Azure
 
-<!-- req: azure-rendering -->
 `az://container/path` renders as `azureBlobStorage(<collection>, container =
 '...', blob_path = '...', format = '...')` for open, the pointer engine and
 export. The endpoint and key live in a ClickHouse named collection, so no
 secret reaches aaiclick's SQL, the operation log or `schema_doc`;
-`Schema.connection` stores only the name.
+`Schema.connection` stores only the name, which is enough to reopen the file in
+another task. <!-- req: object, blob, across tasks: a located Object passed to another task keeps its connection and stays read-only -->
 
-<!-- req: azure-collection-per-backend -->
 | Backend           | Collection                                                                       |
 |-------------------|----------------------------------------------------------------------------------|
 | ClickHouse server | Operator-defined in `config.d`; `connection=` required; needs `NAMED COLLECTION` |
 | chdb              | Defined from `AZURE_STORAGE_CONNECTION_STRING` once per client and key, any name |
 
-<!-- req: azure-collection-handling -->
 - **chdb**: `CREATE ... IF NOT EXISTS` then `ALTER ... SET`, so a collection
-  persisted by an earlier session follows the current env. These two
+  persisted by an earlier session follows the current env. They run once per client and key,
+  not per call. <!-- req: object, blob, azure, chdb, once: chdb defines the Azure collection once per client and key --> These two
   statements alone carry the key and are never oplog-recorded, but chdb saves
   the collection, key included, as plain text under its data directory.
 - **Collection contract**: endpoint and credentials only. aaiclick always adds

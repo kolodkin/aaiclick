@@ -90,7 +90,7 @@ def web() -> Iterator[str]:
         server.server_close()
 
 
-# req: user_guide/object/blob_storage/open-public-url
+# req: object, blob, public url, in place
 async def test_public_url_is_queried_in_place(ctx, web):
     opened = await open_object_from_url(f"{web}/sample.parquet")
     assert await (await opened.count()).data() == _NUM_ROWS
@@ -99,17 +99,20 @@ async def test_public_url_is_queried_in_place(ctx, web):
     assert sorted(grouped["name"]) == ["item_1", "item_2", "item_3", "item_4"]
 
 
+# req: object, blob, schema, columns
 async def test_public_url_selected_columns(ctx, web):
     opened = await open_object_from_url(f"{web}/sample.parquet", columns=["id", "price"])
     assert await opened.view(limit=2).data() == {"id": [1, 2], "price": [1.5, 3.0]}
 
 
+# req: object, blob, format, detected
 async def test_public_url_without_extension(ctx, web):
     """No extension: ClickHouse detects the format from the content."""
     opened = await open_object_from_url(f"{web}/sample")
     assert await (await opened.count()).data() == _NUM_ROWS
 
 
+# req: object, blob, schema, column types
 async def test_public_url_column_types_skip_inference(ctx, web):
     """With ``column_types`` the open sends the server nothing: no DESCRIBE."""
     before = _WebHandler.requests
@@ -125,7 +128,8 @@ async def test_public_url_inference_reads_the_file(ctx, web):
     assert _WebHandler.requests > before
 
 
-# req: designs/blob_storage/located-object-rules
+# req: object, blob, csv, headerless
+# req: object, blob, csv, headerless, columns
 async def test_columns_a_positional_format_cannot_narrow_fail_at_open(ctx, web):
     """A headerless CSV is read by position, so a narrower column list cannot
     be read; the open says so instead of the first query."""
@@ -145,7 +149,7 @@ async def test_public_url_column_name_with_quote(ctx, web):
     assert await opened.data() == {"it's": [1], "c`\\b": [2]}
 
 
-# req: user_guide/object/blob_storage/open-public-url-redirects
+# req: object, blob, public url, settings
 async def test_public_url_follows_redirect_with_ch_settings(ctx, web):
     opened = await open_object_from_url(f"{web}/redirect.parquet", ch_settings=_REDIRECTS)
     assert await (await opened.count()).data() == _NUM_ROWS
@@ -153,18 +157,20 @@ async def test_public_url_follows_redirect_with_ch_settings(ctx, web):
     assert await (await opened["id"].sum()).data() == _ID_SUM
 
 
+# req: object, blob, public url, redirect
 async def test_public_url_redirect_without_setting_raises(ctx, web):
     with pytest.raises(Exception, match="[Rr]edirect"):
         await open_object_from_url(f"{web}/redirect.parquet")
 
 
-# req: designs/blob_storage/located-object-rules
+# req: object, blob, read only, insert
 async def test_public_url_object_is_read_only(ctx, web):
     opened = await open_object_from_url(f"{web}/sample.parquet")
     with pytest.raises(ValueError, match="read-only"):
         await opened.insert({"id": [1], "price": [1.0], "name": ["x"]})
 
 
+# req: object, blob, temporary
 async def test_public_url_pointer_dropped_at_context_exit(web):
     async with object_context():
         opened = await open_object_from_url(f"{web}/sample.parquet")
@@ -174,7 +180,7 @@ async def test_public_url_pointer_dropped_at_context_exit(web):
         assert await get_ch_client().command(f"EXISTS TABLE {table}") == 0
 
 
-# req: designs/blob_storage/public-url-pointer
+# req: object, blob, public url, settings, across tasks
 async def test_public_url_survives_a_task_boundary(ctx, web):
     opened = await open_object_from_url(f"{web}/redirect.parquet", columns=["id"], ch_settings=_REDIRECTS)
     params = await deserialize_task_params({"data": opened._serialize_ref()}, job_id=0)
@@ -185,7 +191,9 @@ async def test_public_url_survives_a_task_boundary(ctx, web):
         await rehydrated.insert({"id": [1]})
 
 
-# req: user_guide/object/blob_storage/open-url-storage
+# req: object, blob, public url, connection
+# req: object, blob, storage, misfit
+# req: object, blob, public url, settings, s3
 @pytest.mark.parametrize(
     "url, kwargs, match",
     [
