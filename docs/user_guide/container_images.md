@@ -17,8 +17,7 @@ Running a dispatching worker: [Deployment — Workers](deployment.md#workers).
 
 # API server
 
-<!-- req: api-server-image -->
-The base image serves the SPA + REST API by default:
+The base image serves the SPA + REST API by default: <!-- req: image, release, server: the released base image runs the API server and answers /health -->
 
 ```bash
 docker run -p 5255:5255 ghcr.io/kolodkin/aaiclick:vX.Y.Z

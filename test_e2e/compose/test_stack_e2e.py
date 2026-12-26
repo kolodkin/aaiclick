@@ -47,7 +47,8 @@ def _job_by_name(compose_dir: Path, name: str) -> dict | None:
     return matches[0] if matches else None
 
 
-# req: user_guide/deployment/compose-stack, user_guide/container_images/api-server-image
+# req: user_guide/deployment/compose-stack
+# req: image, release, server
 def test_server_healthy(server_url):
     # stdlib on purpose: the CI venv installs only the test+distributed
     # extras, which do not ship an HTTP client library.
