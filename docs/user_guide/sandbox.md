@@ -33,8 +33,7 @@ Without it the sandbox is off and a submission is refused. <!-- req: sandbox, su
   [Runners](orchestration/runners.md#image-source-docker-kubernetes). Execution workers must be able to
   clone the remote.
 
-<!-- req: sandbox-command -->
-The `@sandbox` command appears on the home page once enabled.
+The `@sandbox` command appears on the home page once enabled. <!-- req: sandbox, file, page: the @sandbox command is on the home page only when the sandbox is enabled -->
 
 # Writing a file
 
@@ -52,13 +51,12 @@ def hello_job():
     return hello()
 ```
 
-<!-- req: writing-a-file -->
-- Every top-level `@job` function runs once, with no arguments; a file
-  without one is rejected. A job returns a task, a flat list or tuple of
+- Every top-level `@job` function runs once, with no arguments; <!-- req: sandbox, file, jobs: every top-level job function of the file is found --> a file
+  without one is rejected. <!-- req: sandbox, file, rejected: a file with a syntax error, without a job or with a bad name is rejected --> A job returns a task, a flat list or tuple of
   tasks, or a `TaskResult` when it also carries data.
 - Tasks may declare their own `image=` / `git_*` via `create_task`; the job
   itself is always built from the sandbox repo.
-- The server parses the file and never imports it.
+- The server parses the file and never imports it. <!-- req: sandbox, file, never run: the server does not run the file -->
 
 # What happens
 

@@ -83,7 +83,7 @@ async def test_viewer_can_submit_and_row_is_pending(app_client, viewer_headers, 
     assert detail["source"] == SOURCE
 
 
-# req: user_guide/sandbox/writing-a-file
+# req: sandbox, file, rejected
 @pytest.mark.parametrize(
     "payload, detail",
     [

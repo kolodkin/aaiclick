@@ -7,7 +7,7 @@
 import { waitForSandboxSettled } from "./api";
 import { expect, openPage, test, uniq } from "./fixtures";
 
-// req: user_guide/sandbox/sandbox-command
+// req: sandbox, file, page
 test("sandbox command hidden when disabled", async ({ page }) => {
   await page.route("**/api/v0/sandbox/config", (route) => route.fulfill({ json: { enabled: false, remote: null } }));
   await openPage(page, "/");
@@ -15,7 +15,7 @@ test("sandbox command hidden when disabled", async ({ page }) => {
   await expect(page.locator(".cmd code", { hasText: "@sandbox" })).toHaveCount(0);
 });
 
-// req: user_guide/sandbox/sandbox-command
+// req: sandbox, file, page
 test("sandbox command shown when enabled", async ({ page }) => {
   await openPage(page, "/");
   await page.locator(".cmd code", { hasText: "@sandbox" }).waitFor();
