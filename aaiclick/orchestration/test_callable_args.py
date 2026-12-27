@@ -11,6 +11,7 @@ from typing import Any, Generic, TypeVar
 import pytest
 from pydantic import BaseModel, SecretStr
 
+import aaiclick
 from aaiclick.data.object_context import create_object_from_value
 from aaiclick.orchestration.decorators import job, task
 from aaiclick.orchestration.execution.debug import ajob_test
@@ -205,6 +206,7 @@ def test_model_defined_in_the_submitting_script_is_stored_by_module(tmp_path):
         [sys.executable, str(script)],
         capture_output=True,
         text=True,
-        env={**os.environ, "PYTHONPATH": os.getcwd()},
+        # Not the cwd: a cwd above tmp_path would also name the script as a dotted package path.
+        env={**os.environ, "PYTHONPATH": os.path.dirname(os.path.dirname(aaiclick.__file__))},
     )
     assert done.stdout.strip() == "submit_script.Config", done.stderr
