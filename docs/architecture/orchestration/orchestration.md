@@ -426,7 +426,7 @@ Host-side following is the default for every container entry type except `module
 
 ## Run registration
 
-Each attempt is a `task_runs` row keyed by a snowflake `run_id`, <!-- req: task, logs, attempt: each attempt has its own run row and its own log --> opened by a
+Each attempt is a `task_runs` row keyed by its `run_id`, <!-- req: task, logs, attempt: each attempt has its own run row and its own log --> opened by a
 shared helper in `aaiclick/orchestration/execution/runner.py` that shell
 vehicles call at launch. Shell log rows carry a real `run_id`, so task-log
 reads (latest `task_runs` row by default) work for them unchanged.

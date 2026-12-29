@@ -53,8 +53,8 @@ Every Object belongs to one of four scopes, identified by the table-name prefix:
 
 With `name` and no `scope=`, the scope is `"temp_named"` everywhere: the table
 dies with the context, but `name` shows in `system.tables` for debugging. <!-- req: object, scope, default: an Object with a name and no scope is temp_named -->
-Two callers passing `name="staging"` get two distinct tables — the snowflake
-disambiguates. <!-- req: object, scope, same name: two temp_named Objects of one name get two tables -->
+Two callers passing `name="staging"` get two distinct tables: each name ends
+in its own number. <!-- req: object, scope, same name: two temp_named Objects of one name get two tables -->
 
 Persistent scopes (`"job"`, `"global"`) require an active `orch_context()`:
 orchestration owns their lifetime. Without one, creating the Object raises `RuntimeError`. <!-- req: object, scope, needs orchestration: a job or global Object outside orch_context() raises RuntimeError -->
@@ -73,7 +73,7 @@ async with task_scope(task_id=1, job_id=42, run_id=100):
     assert interim.scope == "temp_named"
 
     pinned = await create_object_from_value([1, 2, 3], name="stage1", scope="job")
-    assert pinned.table == "j_42_stage1"
+    assert pinned.table == "j_019b6a3e7c1f7abc8def000000000001_stage1"
 
     shared = await create_object_from_value(
         [9, 9, 9],

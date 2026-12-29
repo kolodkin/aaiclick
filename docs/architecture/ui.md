@@ -22,7 +22,7 @@ Behaviour: [UI — The prompt](../user_guide/ui.md#the-prompt).
   silently moves to a newer run. Table rows, tabs, chips, Cancel and the
   post-Run redirect therefore use ids, and a page reached by name switches to
   its id on the first click.
-- **Why names when typed**: nobody types a snowflake. A name is the short
+- **Why names when typed**: nobody types an id. A name is the short
   way to "what did the last run do".
 
 ## Prompt dropdown

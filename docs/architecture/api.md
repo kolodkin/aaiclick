@@ -31,14 +31,13 @@ Each surface is a thin renderer over one internal API typed with pydantic view m
 |---------------------------|-----------------------------------------------------------------------------------------------------|
 | `Page[T]`                 | Generic paged list: `items`, `total`, `next_cursor` <!-- req: api, rest, page: a list answers with one page of items and the total --> |
 | `Problem`                 | Error shape: `title`, `status`, `detail`, `code` <!-- req: api, rest, problem: the OpenAPI document names the error shape of each route --> |
-| `RefId`                   | `int \| str` — numeric id or human-readable name                                                    |
-| `SnowflakeId`             | `int` serialized as a JSON **string** (`when_used="json"`)                                          |
+| `RefId`                   | `UUID \| str` — id or human-readable name                                                           |
 | `PageLimit`, `PageOffset` | Bounds on every `*Filter`: `1 ≤ limit ≤ MAX_PAGE_LIMIT` (1000), `offset ≥ 0`; out of range is `422` <!-- req: api, rest, page, bounds: a list limit must be 1 to 1000 and an offset not negative --> |
 | `UtcDateTime`             | Request datetimes (`since`, `expires_at`, …) normalized to naive UTC                                |
 
 Inputs are `*Request` models (`RunJobRequest`, `RegisterJobRequest`, …) and one `*Filter` per list endpoint. Viewer models (`ObjectQueryRequest`, `DashboardIn`, `RunQueriesRequest` and their results) live in `aaiclick/viewer/view_models.py`; see `docs/architecture/viewer.md`.
 
-**Snowflake ids on the wire**: every 64-bit id field (`id`, `job_id`, `execution_worker_id`, …) is a `SnowflakeId`, serialized as a JSON *string* so JavaScript keeps it exact instead of rounding past `Number.MAX_SAFE_INTEGER` (2^53-1). It is serialization-only: the Python attribute and `model_dump()` stay `int`, and request paths/bodies accept the numeric string and coerce it back. The generated SPA types (`src/api/schema.ts`) declare these fields `string`.
+**Ids on the wire**: every id field (`id`, `job_id`, `execution_worker_id`, …) is a `UUID`, a JSON string in the canonical dashed form, in responses, request bodies and paths. The generated SPA types (`src/api/schema.ts`) declare these fields `string`.
 
 ## Domain views
 

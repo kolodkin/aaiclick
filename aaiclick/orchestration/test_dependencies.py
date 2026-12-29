@@ -19,7 +19,6 @@ from .models import DEPENDENCY_GROUP, DEPENDENCY_TASK, JOB_COMPLETED, Dependency
 from .orch_context import commit_tasks, get_sql_session
 
 Edge = tuple[UUID, str, UUID, str]
-Edge = tuple[int, str, int, str]
 
 
 @task
