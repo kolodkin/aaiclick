@@ -113,7 +113,7 @@ DEFAULT_STATES: dict[str, TaskState] = {
 }
 
 
-async def _build(job_name: str, states: Mapping[str, TaskState], job_status: JobStatus) -> int:
+async def _build(job_name: str, states: Mapping[str, TaskState], job_status: JobStatus) -> UUID:
     job = new_job_row(job_name, run_type=RUN_MANUAL)
     job.status, job.started_at = job_status, _BASE
     build_image = create_task(ENTRYPOINT, name="build_image")
@@ -191,7 +191,7 @@ async def seed_graph_job(
     job_name: str,
     states: Mapping[str, TaskState] | None = None,
     job_status: JobStatus = JOB_RUNNING,
-) -> int:
+) -> UUID:
     """Create the demo graph job and return its id.
 
     Args:
