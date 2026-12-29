@@ -310,7 +310,7 @@ class BackgroundHandler(ABC):
         )
 
     @staticmethod
-    async def clean_task_run(session: AsyncSession, run_id: str) -> None:
+    async def clean_task_run(session: AsyncSession, run_id: UUID) -> None:
         """Delete all table_run_refs rows for a given run_id (crash recovery)."""
         await session.execute(
             text("DELETE FROM table_run_refs WHERE run_id = :run_id"),

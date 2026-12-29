@@ -794,7 +794,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     execution_worker_stop_parser.add_argument(
         "execution_worker_id",
-        type=int,
+        type=UUID,
         help="Execution worker ID to stop",
     )
     _add_json_flag(execution_worker_stop_parser)

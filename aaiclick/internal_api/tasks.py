@@ -46,7 +46,7 @@ async def _require_visible_task(task_id: UUID) -> Task:
 async def list_tasks(filter: TaskListFilter | None = None) -> Page[TaskView]:
     """Return a page of tasks across all jobs, newest first.
 
-    Ordered by snowflake ``id`` (time-ordered, PK-indexed). ``filter.job``
+    Ordered by ``id`` (time-ordered, PK-indexed). ``filter.job``
     accepts an id or a name (latest run); raises ``NotFound`` if it matches
     no job.
     """

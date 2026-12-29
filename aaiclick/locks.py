@@ -8,7 +8,7 @@ each INSERT's rows from interleaving with another worker's. In local mode
 (chdb + SQLite) it is a no-op — chdb's single-process constraint already
 prevents the race.
 
-The ``advisory_id`` is the 64-bit Snowflake stored on
+The ``advisory_id`` is the random 63-bit number stored on
 ``table_context_refs.advisory_id`` and minted once per table_name by
 ``OrchLifecycleHandler``'s INCREF handler. ``load_advisory_id(table_name)``
 looks it up from SQL (cached per-process by table_name).
@@ -27,8 +27,7 @@ from .uuid7 import NIL_ID
 
 # Sentinel context_id for "lock-only" registrations of persistent tables
 # (p_*) that bypass the regular incref/decref lifecycle. Real context IDs
-# are positive Snowflake values; a negative value cannot be produced by
-# any legitimate code path. The background cleanup query already excludes
+# are minted UUIDv7 values, which the nil id never equals. The background cleanup query already excludes
 # p_* tables, so this row is inert.
 _LOCK_ONLY_CONTEXT_ID = NIL_ID
 

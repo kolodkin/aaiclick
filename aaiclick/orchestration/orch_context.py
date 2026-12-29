@@ -70,7 +70,7 @@ class OrchLifecycleHandler(LifecycleHandler):
     Args:
         task_id: Task ID used as context_id for grouping this handler's refs.
         job_id: Job ID used as context_id for pin operations.
-        run_id: Per-attempt snowflake ID for oplog isolation across retries.
+        run_id: Per-attempt id for oplog isolation across retries.
     """
 
     def __init__(
@@ -302,7 +302,7 @@ class OrchLifecycleHandler(LifecycleHandler):
                 logger.error("Lifecycle %s for %s failed; continuing", msg.op.name, msg.table_name, exc_info=True)
 
     async def _process_message(self, msg: DBLifecycleMessage) -> None:
-        run_id = str(self._run_id)
+        run_id = self._run_id
         # -- Table lifecycle (junction table, no inline drops) --
         if msg.op in (DBLifecycleOp.INCREF, DBLifecycleOp.DECREF, DBLifecycleOp.PIN, DBLifecycleOp.RELEASE_PINS):
             async with get_sql_session() as session:
@@ -477,7 +477,7 @@ async def task_scope(
     Args:
         task_id: ID of the current task (used as context_id for lifecycle refs and oplog).
         job_id: ID of the job (for pin/claim lifecycle ownership).
-        run_id: Per-attempt snowflake ID for oplog isolation across retries.
+        run_id: Per-attempt id for oplog isolation across retries.
     """
     # Before lifecycle.start(): a setup failure must not orphan its loop.
     await init_oplog_tables(get_ch_client())

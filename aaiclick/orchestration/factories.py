@@ -199,7 +199,7 @@ def create_task(
             defaults to ``"Dockerfile"`` at build time).
 
     Returns:
-        Task object with generated snowflake ID.
+        Task object with a generated id.
     """
     image_source: dict | None = None
     git_fields = (git_remote, git_sha, git_branch, dockerfile)

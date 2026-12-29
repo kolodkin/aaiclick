@@ -254,7 +254,7 @@ async def capture_task_output(task_id: UUID, job_id: UUID, run_id: UUID):
     Args:
         task_id: Task ID the captured rows are keyed by.
         job_id: Job ID recorded on each row.
-        run_id: Per-attempt snowflake ID — each retry keeps its own log stream.
+        run_id: Per-attempt id — each retry keeps its own log stream.
     """
     original_stdout = sys.stdout
     original_stderr = sys.stderr

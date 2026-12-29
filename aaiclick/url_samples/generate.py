@@ -7,7 +7,7 @@ Requires pyarrow: pip install pyarrow
 Usage:
     python -m aaiclick.url_samples.generate
 
-Produces 200 rows with columns (id: UUID, price: float, name: string) in
+Produces 200 rows with columns (id: int, price: float, name: string) in
 every format aaiclick supports as URL input. The bare-CSV/TSV variants
 (without column names) and the WithNamesAndTypes variants share the same
 data but differ in how the header is encoded.

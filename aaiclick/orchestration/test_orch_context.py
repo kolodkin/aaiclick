@@ -14,11 +14,12 @@ from unittest.mock import patch
 from uuid import UUID
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from aaiclick.data.object_context.ch_client import _ch_client_var, create_ch_client, get_ch_client
 from aaiclick.orchestration.execution.db_handler import _db_handler_var
+from aaiclick.orchestration.lifecycle.db_lifecycle import TableRunRef
 from aaiclick.orchestration.orch_context import OrchLifecycleHandler, orch_context, task_scope
 from aaiclick.orchestration.sql_context import _sql_engine_var, create_sql_engine, get_sql_session
 from aaiclick.testing import reset_test_state, tid
@@ -93,10 +94,11 @@ async def test_orch_context_unwinds_when_ch_client_creation_fails():
     assert dispose_spy.call_count == 1
 
 
-async def _run_refs(table_name: str) -> set[UUID]:
+async def _tables_of_run(run_id: UUID) -> set[str]:
+    """Tables the run holds, found the way cleanup finds them: by the id itself."""
     async with get_sql_session() as session:
-        rows = await session.execute(text("SELECT run_id FROM table_run_refs WHERE table_name = :t"), {"t": table_name})
-        return {UUID(str(row[0])) for row in rows}
+        rows = await session.execute(select(TableRunRef.table_name).where(TableRunRef.run_id == run_id))
+        return set(rows.scalars())
 
 
 async def test_lifecycle_loop_survives_a_failing_message():
@@ -111,7 +113,7 @@ async def test_lifecycle_loop_survives_a_failing_message():
                 await asyncio.wait_for(handler.flush(), timeout=5)
             handler.incref("t_second")
             await asyncio.wait_for(handler.flush(), timeout=5)
-            assert await _run_refs("t_second") == {tid(7)}
+            assert await _tables_of_run(tid(7)) == {"t_second"}
         finally:
             await handler.stop()
 

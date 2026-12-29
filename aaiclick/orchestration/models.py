@@ -4,7 +4,7 @@ aaiclick.orchestration.models - Data models for orchestration backend.
 See docs/architecture/data_model.md — "DB Models"; docs/architecture/orchestration/orchestration.md — "Registered Jobs".
 
 This module defines SQLModel models for jobs, tasks, execution workers, groups, and dependencies.
-All IDs are snowflake IDs (64-bit integers) generated using aaiclick.snowflake.
+Ids are UUIDv7 values minted by ``aaiclick.uuid7``.
 """
 
 from collections.abc import Sequence
@@ -215,7 +215,7 @@ class Job(SQLModel, table=True):
     """
     Job model - represents a workflow execution.
 
-    Each job has a unique snowflake ID and tracks overall workflow status.
+    Each job has a unique id and tracks overall workflow status.
     """
 
     __tablename__: ClassVar[str] = "jobs"
@@ -562,13 +562,13 @@ class TaskLog(SQLModel, table=True):
     """One captured output line of a task run. Rows carry no foreign keys: a
     log write is best-effort and must not fail on a row a concurrent cleanup
     removed. The database assigns ``id`` on insert, so it orders the lines of a
-    run across writers; a snowflake would need ClickHouse in distributed mode.
+    run across writers.
     """
 
     __tablename__: ClassVar[str] = "task_logs"
     __table_args__ = (Index("ix_task_logs_run_id_id", "run_id", "id"),)
 
-    id: UUID | None = Field(
+    id: int | None = Field(
         default=None,
         # SQLite autoincrements only an INTEGER primary key.
         sa_column=Column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True),

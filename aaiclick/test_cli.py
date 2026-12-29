@@ -450,6 +450,11 @@ def test_token_parser_flags():
     assert args.token_command == "revoke" and args.token_id == tid(42)
 
 
+def test_execution_worker_stop_takes_an_id():
+    args = build_parser().parse_args(["execution-worker", "stop", str(tid(7))])
+    assert args.execution_worker_id == tid(7)
+
+
 # req: auth, admin, cli
 def test_user_parser_new_commands():
     parser = build_parser()

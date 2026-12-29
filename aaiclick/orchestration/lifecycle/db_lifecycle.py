@@ -78,7 +78,7 @@ class TableContextRef(SQLModel, table=True):
     Composite PK (table_name, context_id) allows multiple contexts to
     register the same table independently.
 
-    advisory_id is a 64-bit Snowflake ID used as the pg_advisory_lock key
+    advisory_id is a random 63-bit number used as the pg_advisory_lock key
     that serializes concurrent inserts into the same shared CH table in
     distributed mode.  All rows sharing the same table_name MUST carry the
     same advisory_id; the invariant is enforced in OrchLifecycleHandler's

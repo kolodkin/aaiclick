@@ -334,7 +334,7 @@ async def resolve_plain_kwargs(kwargs: dict, job_id: UUID) -> dict:
 
 
 async def register_run(task_id: UUID) -> UUID:
-    """Mint a per-attempt snowflake run_id and open the attempt as a
+    """Mint a per-attempt run_id and open the attempt as a
     ``RUNNING`` ``task_runs`` row.
 
     Shared by ``execute_task`` (module tasks, in the task process) and the
@@ -356,7 +356,7 @@ async def execute_task(task: Task, shell_spec: ShellSpec | None = None) -> Any:
     """
     Execute a single task inside orch_context.
 
-    Registers a per-attempt run_id (snowflake) as a ``task_runs`` row; the
+    Registers a per-attempt run_id as a ``task_runs`` row; the
     attempt's output streams to ``task_logs`` under that run_id.
 
     Returns:

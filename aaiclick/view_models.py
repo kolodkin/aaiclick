@@ -7,7 +7,7 @@ Domain-specific view models live in ``aaiclick.orchestration.view_models`` and
 The view models never import SQLModel classes; adapters do. Enums from
 ``aaiclick.orchestration.models`` are reused so the CLI, REST, and MCP
 surfaces share one vocabulary. Primitives needed inside ``orchestration``
-itself (``UUID``, the log vocabulary) live in ``aaiclick.log_models``
+itself (the log vocabulary) live in ``aaiclick.log_models``
 and are re-exported here — orchestration imports the leaf module, never this
 one, so import order between the two packages doesn't matter.
 """

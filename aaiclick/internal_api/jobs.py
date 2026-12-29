@@ -68,7 +68,7 @@ async def _resolve_job(ref: RefId, session: AsyncSession | None = None) -> Job |
 
 
 async def resolve_job(ref: RefId, session: AsyncSession | None = None) -> Job:
-    """The job for ``ref``: a numeric id, or the most recent job with that name.
+    """The job for ``ref``: an id, or the most recent job with that name.
 
     Raises ``NotFound`` when no job matches.
     """
