@@ -37,7 +37,8 @@ def test_new_ids_are_unique_across_threads():
     "text, ok",
     [
         pytest.param("019b6a3e-7c1f-7abc-8def-000000000001", True, id="dashed"),
-        pytest.param("019b6a3e7c1f7abc8def000000000001", True, id="hex"),
+        pytest.param("019b6a3e7c1f7abc8def000000000001", False, id="hex-digest-is-a-name"),
+        pytest.param("019B6A3E-7C1F-7ABC-8DEF-000000000001", False, id="uppercase"),
         pytest.param("7301", False, id="digits"),
         pytest.param("nightly_load", False, id="name"),
         pytest.param("", False, id="empty"),

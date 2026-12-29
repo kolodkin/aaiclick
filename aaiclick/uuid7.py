@@ -10,6 +10,7 @@ process, so rows created in one loop keep their order when sorted by id.
 
 from __future__ import annotations
 
+import re
 import secrets
 import threading
 import time
@@ -19,6 +20,7 @@ NIL_ID = uuid.UUID(int=0)
 """Stands in for "no id yet" where a column is not nullable."""
 
 UUID_PATTERN = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+_UUID_RE = re.compile(UUID_PATTERN)
 """The canonical spelling, for regexes that embed an id."""
 
 _COUNTER_BITS = 12
@@ -55,10 +57,6 @@ def new_id() -> uuid.UUID:
 
 
 def parse_id(text: str) -> uuid.UUID | None:
-    """``text`` as an id, in the dashed or the 32-hex spelling; None for a name."""
-    if len(text) not in (32, 36):
-        return None
-    try:
-        return uuid.UUID(text)
-    except ValueError:
-        return None
+    """``text`` as an id when it is spelled the way ids are written, lowercase
+    with dashes; None for anything else, so a name that is a hex digest stays a name."""
+    return uuid.UUID(text) if _UUID_RE.fullmatch(text) else None
