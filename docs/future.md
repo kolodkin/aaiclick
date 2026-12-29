@@ -125,6 +125,8 @@ interface as an add-on. Task logs are already in SQL. Still open:
   error instead of starting chdb.
 - Startup, table cleanup and the oplog migration runner skip ClickHouse there.
 - `clickhouse-connect` moves from a hard dependency to an extra, as `chdb` is.
+- Workers refuse chdb with a container runner. A task that uses no Object
+  needs only SQL, so the refusal could narrow to tasks that touch one.
 
 ## Dedicated Internal ClickHouse Connection
 
