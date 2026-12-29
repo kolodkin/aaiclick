@@ -119,7 +119,9 @@ without re-running its upstream, becomes a supported workflow.
 ## Orchestration Without ClickHouse
 
 Two layers: orchestration on SQL alone as the base, ClickHouse and the Object
-interface as an add-on. Task logs are already in SQL. Still open:
+interface as an add-on. Task logs are already in SQL, and ids are minted in
+Python (`aaiclick/uuid7.py`), so no row needs ClickHouse to get its id. Still
+open:
 
 - A "no ClickHouse" setting under which touching an Object raises a clear
   error instead of starting chdb.
