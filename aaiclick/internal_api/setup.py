@@ -168,6 +168,11 @@ def _drift(conn: Connection) -> LocalDbDrift:
     for table in sorted(set(reference) & set(actual)):
         want, got = reference[table], actual[table]
         mismatched.extend(f"{table}.{name}" for name in want.columns if name not in got.columns)
+        mismatched.extend(
+            f"{table}.{name} (type)"
+            for name, column in want.columns.items()
+            if name in got.columns and got.columns[name] != column
+        )
         mismatched.extend(f"{table}.{name} (index)" for name in want.indexes if name not in got.indexes)
         mismatched.extend(f"{table}.{name} (unique)" for name in want.unique if name not in got.unique)
         mismatched.extend(
@@ -197,7 +202,7 @@ def stale_local_db_reason(*, limit: int = 5) -> str | None:
             shown = ", ".join(mismatched[:limit])
             if len(mismatched) > limit:
                 shown += f" and {len(mismatched) - limit} more"
-            detail = f"is missing {len(mismatched)} item(s) added since: {shown}"
+            detail = f"differs from the current schema in {len(mismatched)} item(s): {shown}"
     if detail is None:
         return None
     return f"{_local_db_path()} was created by an older version of aaiclick: it {detail}. {_RECREATE_TAIL}"
