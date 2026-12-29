@@ -56,12 +56,12 @@ async def test_get_task_logs(orch_ctx, app_client):
     assert logs.available is False
 
 
-async def test_get_task_logs_reads_clickhouse_through_scope(orch_ctx, app_client):
-    """A task with captured logs returns them — exercising the CH-backed read
+async def test_get_task_logs_reads_through_scope(orch_ctx, app_client):
+    """A task with captured logs returns them — exercising the read
     path through the router's ``orch_scope`` dependency."""
-    job = await create_job("logs_ch_route", simple_task)
+    job = await create_job("logs_route", simple_task)
     task = (await get_tasks_for_job(job.id))[0]
-    await flush_task_logs(task.id, job.id, 123, [LogLine(stream=STDOUT_STREAM, text="hello from clickhouse")])
+    await flush_task_logs(task.id, job.id, 123, [LogLine(stream=STDOUT_STREAM, text="hello from the log")])
     await set_task_runs(task.id, [123])
 
     response = await app_client.get(f"{API_PREFIX}/tasks/{task.id}/logs")
@@ -69,7 +69,7 @@ async def test_get_task_logs_reads_clickhouse_through_scope(orch_ctx, app_client
     assert response.status_code == 200
     logs = TaskLogsView.model_validate(response.json())
     assert logs.available is True
-    assert [(line.stream, line.text) for line in logs.lines] == [(STDOUT_STREAM, "hello from clickhouse")]
+    assert [(line.stream, line.text) for line in logs.lines] == [(STDOUT_STREAM, "hello from the log")]
 
 
 async def test_get_task_logs_accepts_tail_param(orch_ctx, app_client):

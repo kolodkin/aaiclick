@@ -406,7 +406,7 @@ With `object_context(oplog=...)` active, every Object operation in a task is log
 
 **Implementation**: `aaiclick/orchestration/logging.py`
 
-Task stdout/stderr stream into the SQL `task_logs` table every `LOG_FLUSH_INTERVAL` (2 s) — long tasks are tailable live, and a killed run keeps everything flushed up to the last tick. Lines are ordered by a time-ordered row id, not a per-run counter, so a second follower of the same run appends after the lines already stored. <!-- req: task, logs, live, second follower: a worker that adopts a running Pod loses none of the lines stored before it -->
+Task stdout/stderr stream into the SQL `task_logs` table every `LOG_FLUSH_INTERVAL` (2 s) — long tasks are tailable live, and a killed run keeps everything flushed up to the last tick. Lines are ordered by a row id the database assigns on insert, not a per-run counter, so a second follower of the same run appends after the lines already stored. <!-- req: task, logs, live, second follower: a worker that adopts a running Pod loses none of the lines stored before it -->
 
 - Only stdout/stderr are captured; `logging` is left alone, so a record reaches the log only if its handler writes there. A failing task prints its traceback to stderr, even when its entrypoint cannot be imported. <!-- req: task, logs, captured, traceback: a task that cannot be imported still leaves its traceback in the log -->
 - Each row carries its `stream` (`stdout`/`stderr`, kept apart by separate pipes) <!-- req: task, logs, captured, stream: each log line keeps whether it came from stdout or stderr --> and a per-line `created_at` (emit time, not flush time); the UI colors lines by keyword (`src/lib/logTone.ts`).

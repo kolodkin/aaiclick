@@ -32,7 +32,7 @@ Three `TaskStatus` values are set by the background sweep, not the worker:
 - **Group** — logical task grouping, nestable via `parent_group_id`.
 - **Dependency** — composite PK `(previous_id, previous_type, next_id, next_type)`; each side is `'task'` or `'group'`, so all four combinations are supported.
 - **ExecutionWorker** — a worker process with heartbeat and task counters.
-- **TaskLog** — one captured output line of a task run, ordered by its Snowflake `id`; no foreign keys, so a best-effort write never fails on a row cleanup removed.
+- **TaskLog** — one captured output line of a task run, ordered by its auto-incrementing `id`, the one id here that is not a Snowflake, so a log write never needs ClickHouse; no foreign keys, so a best-effort write never fails on a row cleanup removed.
 
 # Storage
 

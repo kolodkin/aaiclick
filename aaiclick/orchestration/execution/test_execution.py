@@ -722,7 +722,7 @@ async def test_run_job_tasks_single_task(orch_ctx):
 
 
 # req: task, logs, captured
-async def test_run_job_tasks_streams_logs_to_clickhouse(orch_ctx):
+async def test_run_job_tasks_streams_logs_to_task_logs(orch_ctx):
     """Task stdout/stderr is readable cross-host via the task_logs table."""
     job = await create_job("test_job_ch_log", "aaiclick.orchestration.fixtures.sample_tasks.task_with_output")
 

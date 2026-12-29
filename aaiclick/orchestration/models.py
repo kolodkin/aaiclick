@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any, ClassVar, Literal, Union, cast
 
-from sqlalchemy import BigInteger, Boolean, ForeignKey, Index, String, Text, UniqueConstraint, func, update
+from sqlalchemy import BigInteger, Boolean, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped
 from sqlmodel import JSON, Column, Field, Relationship, SQLModel, col, select
@@ -549,13 +549,18 @@ class TaskRun(SQLModel, table=True):
 class TaskLog(SQLModel, table=True):
     """One captured output line of a task run. Rows carry no foreign keys: a
     log write is best-effort and must not fail on a row a concurrent cleanup
-    removed. ``id`` is a snowflake, so it orders the lines of a run.
+    removed. The database assigns ``id`` on insert, so it orders the lines of a
+    run across writers; a snowflake would need ClickHouse in distributed mode.
     """
 
     __tablename__: ClassVar[str] = "task_logs"
     __table_args__ = (Index("ix_task_logs_run_id_id", "run_id", "id"),)
 
-    id: int = Field(default_factory=get_snowflake_id, sa_column=Column(BigInteger, primary_key=True))
+    id: int | None = Field(
+        default=None,
+        # SQLite autoincrements only an INTEGER primary key.
+        sa_column=Column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True),
+    )
     run_id: int = Field(sa_column=Column(BigInteger, nullable=False))
     task_id: int = Field(sa_column=Column(BigInteger, nullable=False))
     job_id: int = Field(sa_column=Column(BigInteger, nullable=False, index=True))

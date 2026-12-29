@@ -96,8 +96,8 @@ export function useTask(id: string) {
   });
 }
 
-// Logs reach ClickHouse from the task process on its own flush cadence, not
-// through a SQL commit, so no /events signal marks a new line — a running task
+// Logs reach task_logs from the task process on its own flush cadence, in a
+// table the change hooks do not watch, so no /events signal marks a new line — a running task
 // keeps the 2 s poll, and the `changed` signal for the final status write
 // triggers the last refetch. `false`, not `undefined`: an unset
 // interval inherits the QueryClient default and would poll a finished task's

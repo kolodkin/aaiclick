@@ -21,6 +21,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Literal, cast, get_args
 
+from sqlalchemy import insert
 from sqlmodel import col, select
 
 from aaiclick.async_wait import wait_or_timeout
@@ -157,26 +158,28 @@ class _SinkWriter:
 async def flush_task_logs(task_id: int, job_id: int, run_id: int, lines: list[LogLine]) -> None:
     """Best-effort batch insert of captured log lines into ``task_logs``.
 
-    Rows take a snowflake id in list order, so a later flush of the same run,
-    from this follower or another, sorts after the lines already stored. A
-    failed write must not fail the task, so errors are logged and swallowed.
+    The database assigns row ids in insert order, so a later flush of the same
+    run, from this follower or another, sorts after the lines already stored.
+    NUL characters are dropped: PostgreSQL ``TEXT`` rejects them, which would
+    lose the whole batch. A failed write must not fail the task, so errors are
+    logged and swallowed.
     """
     if not lines:
         return
-    rows = [
-        TaskLog(
-            task_id=task_id,
-            job_id=job_id,
-            run_id=run_id,
-            stream=line.stream,
-            line=line.text,
-            created_at=line.created_at,
-        )
-        for line in lines
-    ]
     try:
+        rows = [
+            {
+                "task_id": task_id,
+                "job_id": job_id,
+                "run_id": run_id,
+                "stream": line.stream,
+                "line": line.text.replace("\x00", ""),
+                "created_at": line.created_at,
+            }
+            for line in lines
+        ]
         async with get_sql_session() as session:
-            session.add_all(rows)
+            await session.execute(insert(TaskLog), rows)
             await session.commit()
     except Exception:
         logger.error("Failed to write task_logs for task %s run %s", task_id, run_id, exc_info=True)

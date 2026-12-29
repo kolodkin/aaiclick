@@ -119,8 +119,7 @@ without re-running its upstream, becomes a supported workflow.
 ## Orchestration Without ClickHouse
 
 Two layers: orchestration on SQL alone as the base, ClickHouse and the Object
-interface as an add-on. Task logs move to SQL first
-(`docs/superpowers/specs/2026-12-29-task-logs-sql-design.md`). Still open:
+interface as an add-on. Task logs are already in SQL. Still open:
 
 - A "no ClickHouse" setting under which touching an Object raises a clear
   error instead of starting chdb.
