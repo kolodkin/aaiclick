@@ -69,7 +69,7 @@ from ..decorators import JobFactory, TaskFactory
 from ..dependency_graph import successor_edges
 from ..docker_config import check_child_build_remote
 from ..factories import create_task
-from ..logging import ChLogSink, capture_task_output, stream_to_task_logs
+from ..logging import LogSink, capture_task_output, stream_to_task_logs
 from ..models import (
     DEPENDENCY_TASK,
     JOB_COMPLETED,
@@ -447,7 +447,7 @@ class ShellSpec(NamedTuple):
     env: dict[str, str] | None
 
 
-async def _pump_stream(stream: asyncio.StreamReader, sink: ChLogSink, source: LogStream) -> None:
+async def _pump_stream(stream: asyncio.StreamReader, sink: LogSink, source: LogStream) -> None:
     """Feed one output pipe into the sink until EOF.
 
     Decodes incrementally so a multibyte character split across reads stays intact.

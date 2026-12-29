@@ -97,14 +97,14 @@ yields.
 
 # Task Logs
 
-Task output streams into the ClickHouse `task_logs` table, one
+Task output streams into the `task_logs` table of the SQL database, one
 place whichever host, container, or Pod ran the task.
 
 - A long task can be tailed live: its output is stored while it runs (flushed every ~2 s). <!-- req: task, logs, live -->
 - Task stdout and stderr are captured. <!-- req: task, logs, captured --> `logging` records appear only
   when their handler writes there (e.g. `logging.basicConfig()` inside the task).
 - Logs are deleted with the other data of the job. <!-- req: task, logs, retention -->
-- A task's log is read back from ClickHouse, for its latest attempt by default. <!-- req: task, logs, read, latest -->
+- A task's log is read back for its latest attempt by default. <!-- req: task, logs, read, latest -->
 - Fetch them via `GET /api/v0/tasks/<task_id>/logs?tail=100`; `tail` returns the last lines, in order. <!-- req: task, logs, read, tail: tail returns the last lines of a task's log, in order -->
 
 `AAICLICK_TASK_LOGS` picks where task output goes:

@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import sys
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import timedelta
 
 import pytest
 
 from aaiclick.log_models import STDERR_STREAM, STDOUT_STREAM, LogLine
+from aaiclick.orchestration import logging as orch_logging
 from aaiclick.orchestration.logging import (
-    ChLogSink,
+    LogSink,
     capture_task_output,
     flush_task_logs,
     last_task_log_time,
@@ -18,7 +21,7 @@ from aaiclick.testing import until
 
 # req: task, logs, captured, stream
 def test_sink_tags_lines_with_their_stream():
-    sink = ChLogSink()
+    sink = LogSink()
     sink.write(STDOUT_STREAM, "out line\n")
     sink.write(STDERR_STREAM, "err line\n")
     lines = sink.finalize()
@@ -29,14 +32,14 @@ def test_sink_tags_lines_with_their_stream():
 
 
 def test_sink_drain_returns_completed_lines_and_clears():
-    sink = ChLogSink()
+    sink = LogSink()
     sink.write(STDOUT_STREAM, "a\nb\n")
     assert [line.text for line in sink.drain()] == ["a", "b"]
     assert sink.drain() == []
 
 
 def test_sink_drain_holds_back_partial_line():
-    sink = ChLogSink()
+    sink = LogSink()
     sink.write(STDOUT_STREAM, "complete\npartial")
     assert [line.text for line in sink.drain()] == ["complete"]
     sink.write(STDOUT_STREAM, " tail\n")
@@ -44,13 +47,13 @@ def test_sink_drain_holds_back_partial_line():
 
 
 def test_sink_finalize_after_drain_flushes_partials():
-    sink = ChLogSink()
+    sink = LogSink()
     sink.write(STDOUT_STREAM, "done\nhalf")
     sink.drain()
     assert [line.text for line in sink.finalize()] == ["half"]
 
 
-# capture_task_output / read_task_logs round trips through ClickHouse
+# capture_task_output / read_task_logs round trips through the SQL database
 
 
 # req: task, logs, captured
@@ -63,8 +66,8 @@ def test_sink_finalize_after_drain_flushes_partials():
         pytest.param(lambda text: print(text, file=sys.stderr), STDERR_STREAM, id="stderr"),
     ],
 )
-async def test_capture_task_output_stream(orch_ctx, emit, stream):
-    """Text printed inside the capture scope lands in CH task_logs under its stream."""
+async def test_capture_task_output_stream(orch_ctx_no_ch, emit, stream):
+    """Text printed inside the capture scope lands in task_logs under its stream."""
     task_id, job_id, run_id = 12345, 99, 555
 
     async with capture_task_output(task_id, job_id, run_id):
@@ -75,7 +78,7 @@ async def test_capture_task_output_stream(orch_ctx, emit, stream):
 
 
 # req: task, logs, live
-async def test_capture_task_output_streams_mid_run(orch_ctx, monkeypatch):
+async def test_capture_task_output_streams_mid_run(orch_ctx_no_ch, monkeypatch):
     """Completed lines are readable from task_logs while the task body is still running."""
     monkeypatch.setattr("aaiclick.orchestration.logging.LOG_FLUSH_INTERVAL", 0.05)
     task_id, job_id, run_id = 71, 1, 9101
@@ -89,11 +92,11 @@ async def test_capture_task_output_streams_mid_run(orch_ctx, monkeypatch):
     assert final == ["early line", "late line"]
 
 
-async def test_last_task_log_time_is_newest_line(orch_ctx):
+async def test_last_task_log_time_is_newest_line(orch_ctx_no_ch):
     task_id, job_id, run_id = 777, 99, 556
     assert await last_task_log_time(task_id, run_id) is None
     await flush_task_logs(task_id, job_id, run_id, [LogLine(stream=STDOUT_STREAM, text="first")])
-    await flush_task_logs(task_id, job_id, run_id, [LogLine(stream=STDOUT_STREAM, text="second")], seq_offset=1)
+    await flush_task_logs(task_id, job_id, run_id, [LogLine(stream=STDOUT_STREAM, text="second")])
 
     newest = await last_task_log_time(task_id, run_id)
     assert newest is not None
@@ -101,3 +104,34 @@ async def test_last_task_log_time_is_newest_line(orch_ctx):
     lines = await read_task_logs(task_id, run_id)
     assert newest.utcoffset() == timedelta(0)
     assert newest.replace(tzinfo=None) == lines[-1].created_at >= lines[0].created_at
+
+
+# req: task, logs, live, second follower
+async def test_second_flush_of_a_run_appends(orch_ctx_no_ch):
+    task_id, job_id, run_id = 9101, 9102, 9103
+    await flush_task_logs(task_id, job_id, run_id, [LogLine(stream=STDOUT_STREAM, text="first")])
+    await flush_task_logs(task_id, job_id, run_id, [LogLine(stream=STDOUT_STREAM, text="second")])
+    assert [line.text for line in await read_task_logs(task_id, run_id)] == ["first", "second"]
+
+
+async def test_read_task_logs_returns_one_run_only(orch_ctx_no_ch):
+    await flush_task_logs(9201, 9202, 9203, [LogLine(stream=STDOUT_STREAM, text="run a")])
+    await flush_task_logs(9201, 9202, 9204, [LogLine(stream=STDERR_STREAM, text="run b")])
+    assert [line.text for line in await read_task_logs(9201, 9204)] == ["run b"]
+
+
+async def test_read_task_logs_tail_keeps_the_last_lines_in_order(orch_ctx_no_ch):
+    lines = [LogLine(stream=STDOUT_STREAM, text=text) for text in ("one", "two", "three")]
+    await flush_task_logs(9401, 9402, 9403, lines)
+    assert [line.text for line in await read_task_logs(9401, 9403, tail=2)] == ["two", "three"]
+
+
+@asynccontextmanager
+async def _raising_session() -> AsyncIterator[None]:
+    raise RuntimeError("database unreachable")
+    yield
+
+
+async def test_flush_task_logs_swallows_a_failed_write(orch_ctx_no_ch, monkeypatch):
+    monkeypatch.setattr(orch_logging, "get_sql_session", _raising_session)
+    await flush_task_logs(9301, 9302, 9303, [LogLine(stream=STDOUT_STREAM, text="lost")])

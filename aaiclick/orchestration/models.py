@@ -11,13 +11,14 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any, ClassVar, Literal, Union, cast
 
-from sqlalchemy import BigInteger, Boolean, ForeignKey, Index, String, UniqueConstraint, func, update
+from sqlalchemy import BigInteger, Boolean, ForeignKey, Index, String, Text, UniqueConstraint, func, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped
 from sqlmodel import JSON, Column, Field, Relationship, SQLModel, col, select
 
 from ..auth.models import User
 from ..datetime_utils import utc_field, utc_now
+from ..log_models import LogStream
 from ..snowflake import get_snowflake_id
 from .runner_config import ENTRY_MODULE, EntryType
 from .task_registry import register_task
@@ -531,7 +532,7 @@ class RemoteTaskResult(SQLModel, table=True):
 class TaskRun(SQLModel, table=True):
     """One attempt of a task. The in-flight attempt is the task's latest row
     while its status is ``RUNNING``; attempt N is the Nth row ordered by
-    ``run_id``. ClickHouse ``task_logs`` rows key on ``run_id``.
+    ``run_id``. ``task_logs`` rows key on ``run_id``.
     """
 
     __tablename__: ClassVar[str] = "task_runs"
@@ -543,6 +544,24 @@ class TaskRun(SQLModel, table=True):
     status: TaskStatus = Field(sa_column=Column(String, nullable=False))
     started_at: datetime = utc_field(default_factory=utc_now)
     completed_at: datetime | None = utc_field(default=None)
+
+
+class TaskLog(SQLModel, table=True):
+    """One captured output line of a task run. Rows carry no foreign keys: a
+    log write is best-effort and must not fail on a row a concurrent cleanup
+    removed. ``id`` is a snowflake, so it orders the lines of a run.
+    """
+
+    __tablename__: ClassVar[str] = "task_logs"
+    __table_args__ = (Index("ix_task_logs_run_id_id", "run_id", "id"),)
+
+    id: int = Field(default_factory=get_snowflake_id, sa_column=Column(BigInteger, primary_key=True))
+    run_id: int = Field(sa_column=Column(BigInteger, nullable=False))
+    task_id: int = Field(sa_column=Column(BigInteger, nullable=False))
+    job_id: int = Field(sa_column=Column(BigInteger, nullable=False, index=True))
+    stream: LogStream = Field(sa_column=Column(String, nullable=False))
+    line: str = Field(sa_column=Column(Text, nullable=False))
+    created_at: datetime = utc_field(default_factory=utc_now)
 
 
 async def end_run(session: AsyncSession, task_id: int, status: TaskStatus) -> None:
