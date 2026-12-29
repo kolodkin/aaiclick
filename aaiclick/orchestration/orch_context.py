@@ -239,9 +239,8 @@ class OrchLifecycleHandler(LifecycleHandler):
                         p.operation,
                         p.kwargs,
                         p.sql,
-                        p.task_id,
-                        p.job_id,
-                        p.run_id,
+                        # As text: the embedded client's Arrow path takes no UUID objects.
+                        *(None if i is None else str(i) for i in (p.task_id, p.job_id, p.run_id)),
                         now,
                     ]
                 ],
