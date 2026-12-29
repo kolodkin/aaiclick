@@ -41,7 +41,7 @@ def _pod(
 def test_parse_unscheduled_pod():
     unschedulable = [{"type": "PodScheduled", "status": "False", "reason": "Unschedulable", "message": "0/3 nodes"}]
     state = parse_pod(_pod(node=None, phase="Pending", task={}, conditions=unschedulable))
-    assert (state.task_id, state.job_id, state.run_epoch) == (7, 3, 2)
+    assert (state.task_id, state.job_id, state.run_epoch) == (tid(7), tid(3), 2)
     assert state.unscheduled and not state.running and not state.done
     assert "0/3 nodes" in state.not_started_reason()
 

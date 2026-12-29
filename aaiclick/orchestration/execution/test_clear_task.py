@@ -222,7 +222,9 @@ async def test_clear_drops_last_run_refs(orch_ctx):
     """A cleared run may be killed before it drops its run_refs; clear_task drops them."""
     job = await create_job("clear_run_refs", EP)
     t = _task(job.id, status=TASK_RUNNING)
-    await _insert(t, TableRunRef(table_name="t_old", run_id="111"), TableRunRef(table_name="t_live", run_id="222"))
+    await _insert(
+        t, TableRunRef(table_name="t_old", run_id=tid(111)), TableRunRef(table_name="t_live", run_id=tid(222))
+    )
     await set_task_runs(t.id, [tid(111), tid(222)])
 
     await clear_task(t.id)
@@ -249,7 +251,7 @@ async def test_clear_closes_running_run_as_cancelled(orch_ctx):
 
 async def test_clear_nonexistent_task_raises(orch_ctx):
     """Clearing a missing task raises TaskNotFound."""
-    with pytest.raises(TaskNotFound, match="999999999"):
+    with pytest.raises(TaskNotFound, match="not found"):
         await clear_task(tid(999999999))
 
 

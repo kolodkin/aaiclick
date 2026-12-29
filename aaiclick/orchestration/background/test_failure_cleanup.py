@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from unittest.mock import AsyncMock
+from uuid import UUID
 
 import pytest
 from sqlalchemy import text
@@ -291,7 +292,7 @@ async def test_dead_worker_sweep_leaves_its_running_task(bg_db):
         status = await session.execute(text("SELECT status FROM execution_workers WHERE id = :id"), {"id": WORKER_ID})
         assert status.scalar_one() == "STOPPED"
     status, _, _, _, owner, _ = await _get_task_status(bg_db, 100)
-    assert (status, owner) == ("RUNNING", WORKER_ID)
+    assert (status, UUID(str(owner))) == ("RUNNING", WORKER_ID)
 
 
 async def test_dead_worker_sweep_closes_run_once(bg_db):

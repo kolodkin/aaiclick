@@ -63,7 +63,7 @@ async def test_cleanup_skips_pinned_tables(bg_db):
 async def test_cleanup_skips_tables_with_active_runs(bg_db):
     """Tables with run refs in table_run_refs are NOT dropped."""
     await insert_context_ref(bg_db, "t_active", 100)
-    await insert_run_ref(bg_db, "t_active", "run_1")
+    await insert_run_ref(bg_db, "t_active", tid(1))
     await insert_context_ref(bg_db, "t_empty", 200)
 
     worker = make_worker()
@@ -77,35 +77,35 @@ async def test_cleanup_skips_tables_with_active_runs(bg_db):
 
 async def test_clean_task_run_removes_run_refs(bg_db):
     """clean_task_run deletes all table_run_refs rows for that run_id."""
-    await insert_run_ref(bg_db, "t1", "run_1")
-    await insert_run_ref(bg_db, "t1", "run_2")
-    await insert_run_ref(bg_db, "t2", "run_1")
-    await insert_run_ref(bg_db, "t3", "run_3")
+    await insert_run_ref(bg_db, "t1", tid(1))
+    await insert_run_ref(bg_db, "t1", tid(2))
+    await insert_run_ref(bg_db, "t2", tid(1))
+    await insert_run_ref(bg_db, "t3", tid(3))
 
     async with AsyncSession(bg_db) as session:
-        await BackgroundHandler.clean_task_run(session, "run_1")
+        await BackgroundHandler.clean_task_run(session, tid(1))
         await session.commit()
 
-    assert await get_run_refs(bg_db, "t1") == {"run_2"}
+    assert await get_run_refs(bg_db, "t1") == {tid(2)}
     assert await get_run_refs(bg_db, "t2") == set()
-    assert await get_run_refs(bg_db, "t3") == {"run_3"}
+    assert await get_run_refs(bg_db, "t3") == {tid(3)}
 
 
 async def test_clean_task_runs_batch_removes_multiple_run_ids(bg_db):
     """clean_task_runs batch-deletes table_run_refs rows for multiple run_ids."""
-    await insert_run_ref(bg_db, "t1", "run_1")
-    await insert_run_ref(bg_db, "t1", "run_2")
-    await insert_run_ref(bg_db, "t2", "run_2")
-    await insert_run_ref(bg_db, "t3", "run_3")
+    await insert_run_ref(bg_db, "t1", tid(1))
+    await insert_run_ref(bg_db, "t1", tid(2))
+    await insert_run_ref(bg_db, "t2", tid(2))
+    await insert_run_ref(bg_db, "t3", tid(3))
 
     handler = SqliteBackgroundHandler()
     async with AsyncSession(bg_db) as session:
-        await handler.clean_task_runs(session, ["run_1", "run_2"])
+        await handler.clean_task_runs(session, [tid(1), tid(2)])
         await session.commit()
 
     assert await get_run_refs(bg_db, "t1") == set()
     assert await get_run_refs(bg_db, "t2") == set()
-    assert await get_run_refs(bg_db, "t3") == {"run_3"}
+    assert await get_run_refs(bg_db, "t3") == {tid(3)}
 
 
 # req: object, cleanup, crashed run

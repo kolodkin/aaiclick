@@ -2,6 +2,7 @@
 
 import json
 from datetime import datetime, timedelta
+from uuid import UUID
 
 import pytest
 from sqlalchemy import text
@@ -55,7 +56,7 @@ async def test_check_schedules_creates_job(orch_ctx):
     job_id, name, run_type, registered_job_id, preservation_mode = jobs[0]
     assert name == "sched_test"
     assert run_type == "SCHEDULED"
-    assert registered_job_id == reg.id
+    assert UUID(str(registered_job_id)) == reg.id
     assert preservation_mode == PRESERVATION_FULL
 
     # Verify entry Task was created

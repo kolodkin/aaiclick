@@ -104,7 +104,7 @@ async def test_in_flight_status_flags_cancelled_and_cleared(orch_ctx):
         live.id: False,
         cancelled.id: True,
         cleared.id: True,
-        999_999: False,
+        tid(999_999): False,
     }
 
 

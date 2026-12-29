@@ -13,8 +13,8 @@ import pytest
 from aaiclick.data.models import ENGINE_MEMORY
 from aaiclick.data.object_context.object_context import _engine_var
 from aaiclick.orchestration.orch_context import orch_context, task_scope
-from aaiclick.snowflake import get_snowflake_id
 from aaiclick.testing import reset_test_state
+from aaiclick.uuid7 import new_id
 
 
 @pytest.fixture
@@ -33,7 +33,7 @@ async def ctx():
     never crosses test boundaries.
     """
     async with reset_test_state(orch_context()):
-        synthetic_id = get_snowflake_id()
+        synthetic_id = new_id()
         async with task_scope(task_id=synthetic_id, job_id=synthetic_id, run_id=synthetic_id):
             engine_token = _engine_var.set(ENGINE_MEMORY)
             try:

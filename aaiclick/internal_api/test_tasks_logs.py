@@ -114,7 +114,7 @@ async def test_logs_attempts_carry_times(orch_ctx):
 async def test_logs_unknown_attempt_raises(orch_ctx, run_ids, attempt):
     job = await create_job("logs_bad_attempt", simple_task)
     task = (await get_tasks_for_job(job.id))[0]
-    await set_task_runs(task.id, run_ids)
+    await set_task_runs(task.id, [tid(r) for r in run_ids])
 
     with pytest.raises(NotFound):
         await get_task_logs(task.id, attempt=attempt)

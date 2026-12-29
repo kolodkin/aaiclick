@@ -54,7 +54,7 @@ async def test_get_enable_and_email_routes(orch_ctx, app_client, enabled):
         f"{API_PREFIX}/users/{created.id}/email", json={"email": "c@example.com"}, headers=admin()
     )
     assert mail.status_code == 200 and mail.json()["email"] == "c@example.com"
-    assert (await app_client.get(f"{API_PREFIX}/users/0", headers=admin())).status_code == 404
+    assert (await app_client.get(f"{API_PREFIX}/users/{tid(0)}", headers=admin())).status_code == 404
 
 
 # req: auth, role, admin

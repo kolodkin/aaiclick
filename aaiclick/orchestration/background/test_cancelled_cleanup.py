@@ -14,7 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from aaiclick.orchestration.background.background_worker import BackgroundWorker
-from aaiclick.testing import as_id
+from aaiclick.testing import as_id, tid
 
 from .conftest import (
     WORKER_ID,
@@ -82,7 +82,7 @@ async def test_cancelled_cleanup_waits_for_owning_worker(bg_db):
 
     status, _, _, _, _, _ = await _get_task_status(bg_db, 100)
     assert status == "PENDING_CANCELLED_CLEANUP"
-    assert await get_run_refs(bg_db, "t_partial") == {"111"}
+    assert await get_run_refs(bg_db, "t_partial") == {tid(111)}
     assert await _get_pin_refs(bg_db, 100) == {"t_upstream"}
 
 

@@ -697,6 +697,8 @@ def tid(n: int) -> UUID:
     return UUID(int=(0x7 << 76) | (0b10 << 62) | n)
 
 
-def as_id(value: UUID | int | None) -> UUID | None:
-    """``value`` as an id: a small integer becomes ``tid(value)``. For raw-SQL test helpers."""
+def as_id(value: UUID | int | str | None) -> UUID | str | None:
+    """``value`` as an id: a small integer, or a string of digits, becomes ``tid(value)``. For raw-SQL test helpers."""
+    if isinstance(value, str) and value.isdigit():
+        return tid(int(value))
     return tid(value) if isinstance(value, int) else value

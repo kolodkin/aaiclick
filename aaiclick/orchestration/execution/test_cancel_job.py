@@ -149,7 +149,7 @@ async def test_cancel_already_cancelled_raises_already_terminal(orch_ctx):
 # req: job, cancel, unknown job
 async def test_cancel_nonexistent_job_raises_not_found(orch_ctx):
     """Test that cancelling a non-existent job raises JobNotFound."""
-    with pytest.raises(JobNotFound, match="999999999"):
+    with pytest.raises(JobNotFound, match="not found"):
         await cancel_job(tid(999999999))
 
 

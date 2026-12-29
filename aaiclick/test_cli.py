@@ -20,7 +20,7 @@ from aaiclick.data.object_context import create_object_from_value
 from aaiclick.orchestration.models import JOB_COMPLETED, JOB_FAILED, TASK_FAILED, Job, JobStatus, RegisteredJob, Task
 from aaiclick.orchestration.registered_jobs import register_job, run_job
 from aaiclick.orchestration.sql_context import get_sql_session
-from aaiclick.testing import run_cli
+from aaiclick.testing import run_cli, tid
 
 # A real importable callable, so ``register-job`` passes entrypoint validation.
 _VALID_ENTRYPOINT = "aaiclick.orchestration.fixtures.sample_tasks.simple_task"
@@ -199,10 +199,10 @@ def test_user_role_parsers():
     parser = build_parser()
     args = parser.parse_args(["user", "create", "u", "--role", "admin"])
     assert args.user_command == "create" and args.role == "admin"
-    args = parser.parse_args(["user", "set-role", "7", "member"])
-    assert args.user_command == "set-role" and args.user_id == 7 and args.role == "member"
+    args = parser.parse_args(["user", "set-role", str(tid(7)), "member"])
+    assert args.user_command == "set-role" and args.user_id == tid(7) and args.role == "member"
     with pytest.raises(SystemExit):
-        parser.parse_args(["user", "set-role", "7", "superadmin"])
+        parser.parse_args(["user", "set-role", str(tid(7)), "superadmin"])
 
 
 async def test_run_internal_api_provides_a_sql_session():
@@ -445,8 +445,8 @@ def test_token_parser_flags():
     assert args.username == "alice" and args.name == "ci" and args.scope == "write" and args.expires_days == 30
     args = parser.parse_args(["token", "create", "alice", "--name", "ro"])
     assert args.scope == "read" and args.expires_days is None
-    args = parser.parse_args(["token", "revoke", "alice", "42"])
-    assert args.token_command == "revoke" and args.token_id == 42
+    args = parser.parse_args(["token", "revoke", "alice", str(tid(42))])
+    assert args.token_command == "revoke" and args.token_id == tid(42)
 
 
 # req: auth, admin, cli
@@ -454,11 +454,11 @@ def test_user_parser_new_commands():
     parser = build_parser()
     args = parser.parse_args(["user", "create", "sso_only", "--email", "s@example.com"])
     assert args.password is None and args.email == "s@example.com"
-    assert parser.parse_args(["user", "enable", "7"]).user_command == "enable"
-    assert parser.parse_args(["user", "reset-mfa", "7"]).user_command == "reset-mfa"
-    args = parser.parse_args(["user", "set-email", "7"])
+    assert parser.parse_args(["user", "enable", str(tid(7))]).user_command == "enable"
+    assert parser.parse_args(["user", "reset-mfa", str(tid(7))]).user_command == "reset-mfa"
+    args = parser.parse_args(["user", "set-email", str(tid(7))])
     assert args.user_command == "set-email" and args.email is None
-    assert parser.parse_args(["user", "reset-link", "7"]).user_command == "reset-link"
+    assert parser.parse_args(["user", "reset-link", str(tid(7))]).user_command == "reset-link"
 
 
 def test_audit_parser_flags():

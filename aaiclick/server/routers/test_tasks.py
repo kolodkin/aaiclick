@@ -122,9 +122,9 @@ async def test_clear_task(orch_ctx, app_client):
 @pytest.mark.parametrize(
     "method, path",
     [
-        pytest.param("GET", "/tasks/999999999", id="get-task"),
-        pytest.param("GET", "/tasks/999999999/logs", id="get-task-logs"),
-        pytest.param("POST", "/tasks/999999999/clear", id="clear-task"),
+        pytest.param("GET", f"/tasks/{tid(999999999)}", id="get-task"),
+        pytest.param("GET", f"/tasks/{tid(999999999)}/logs", id="get-task-logs"),
+        pytest.param("POST", f"/tasks/{tid(999999999)}/clear", id="clear-task"),
     ],
 )
 async def test_unknown_task_returns_404(orch_ctx, app_client, method, path):

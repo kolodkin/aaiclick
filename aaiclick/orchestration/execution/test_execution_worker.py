@@ -609,7 +609,7 @@ async def test_renew_claim(orch_ctx):
 
     assert await renew_claim(task.id, execution_worker.id, task.run_epoch)
     assert await renew_claim(task.id, execution_worker.id, task.run_epoch + 1) is False
-    assert await renew_claim(task.id, execution_worker.id + 1, task.run_epoch) is False
+    assert await renew_claim(task.id, new_id(), task.run_epoch) is False
 
     renewed = await get_task(task.id)
     assert renewed is not None and renewed.claim_expires_at is not None and task.claim_expires_at is not None

@@ -32,7 +32,7 @@ async def test_oplog_writes_on_operation(orch_ctx):
             f"SELECT operation, task_id, job_id, run_id FROM {internal_table('operation_log')} WHERE result_table = '{table_name}' LIMIT 1"
         )
     ).result_rows
-    assert row and row[0] == ("create_from_value", 42, 99, 420)
+    assert row and row[0] == ("create_from_value", tid(42), tid(99), tid(420))
 
     async with get_sql_session() as session:
         result = await session.execute(

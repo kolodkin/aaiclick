@@ -2,6 +2,7 @@
 
 import importlib
 from contextlib import asynccontextmanager
+from uuid import UUID
 
 import pytest
 from sqlalchemy import text
@@ -51,9 +52,9 @@ async def test_load_advisory_id_mints_sentinel_row_when_missing(orch_ctx):
         )
         rows = result.fetchall()
 
-    # Sentinel is negative (out of band vs Snowflake IDs); its exact value is an implementation detail.
+    # The sentinel is the nil id, which no minted id equals.
     assert len(rows) == 1
-    assert rows[0][0] < 0
+    assert UUID(str(rows[0][0])).int == 0
     assert rows[0][1] == advisory_id
 
 

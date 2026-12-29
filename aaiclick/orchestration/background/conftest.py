@@ -13,6 +13,7 @@ import shutil
 import tempfile
 from datetime import timedelta
 from unittest.mock import AsyncMock
+from uuid import UUID
 
 import pytest
 from sqlalchemy import create_engine, text
@@ -213,4 +214,4 @@ async def get_run_refs(engine, table_name):
             text("SELECT run_id FROM table_run_refs WHERE table_name = :t"),
             {"t": table_name},
         )
-        return {row[0] for row in result.fetchall()}
+        return {UUID(str(row[0])) for row in result.fetchall()}
