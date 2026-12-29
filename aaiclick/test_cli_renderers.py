@@ -25,7 +25,7 @@ def test_render_job_failure_shows_full_error_not_the_table_truncation(capsys):
 
     assert long_error in out
     assert "mod.ok" not in out
-    assert "task get 7" in out
+    assert f"task get {tid(7)}" in out
 
 
 def test_render_job_failure_is_not_silent_on_a_cascade_only_failure(capsys):

@@ -12,7 +12,7 @@ from uuid import UUID
 import numpy as np
 import pytest
 from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, PlainValidator, SecretStr, computed_field
-from sqlalchemy import select, text
+from sqlalchemy import Uuid, select, text
 from sqlmodel import SQLModel, col
 
 from aaiclick import create_object_from_value
@@ -1192,7 +1192,7 @@ async def test_register_returned_tasks_pins_child_input_tables(orch_ctx):
     )
 
     async with get_sql_session() as session:
-        rows = await session.execute(text("SELECT table_name, task_id FROM table_pin_refs"))
+        rows = await session.execute(text("SELECT table_name, task_id FROM table_pin_refs").columns(task_id=Uuid))
         assert {tuple(r) for r in rows} == {("t_source", child.id), ("t_view", child.id)}
 
 

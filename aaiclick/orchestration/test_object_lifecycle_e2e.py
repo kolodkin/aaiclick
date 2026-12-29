@@ -9,6 +9,7 @@ audit trail matches expectations.
 
 import gc
 from typing import NamedTuple
+from uuid import UUID
 
 from sqlalchemy import event, text
 from sqlmodel import select
@@ -209,12 +210,12 @@ def _remove_hook(async_engine, listener):
 
 async def _get_pin_refs(session):
     result = await session.execute(text("SELECT table_name, task_id FROM table_pin_refs"))
-    return {(r[0], r[1]) for r in result.fetchall()}
+    return {(r[0], UUID(str(r[1]))) for r in result.fetchall()}
 
 
 async def _get_run_refs(session):
     result = await session.execute(text("SELECT table_name, run_id FROM table_run_refs"))
-    return {(r[0], r[1]) for r in result.fetchall()}
+    return {(r[0], UUID(str(r[1]))) for r in result.fetchall()}
 
 
 async def _get_context_tables(session):
@@ -381,6 +382,6 @@ async def test_run_ref_outlives_collected_object(orch_ctx):
         assert lifecycle is not None
         await lifecycle.flush()
         async with get_sql_session() as session:
-            assert (table, "7") in await _get_run_refs(session)
+            assert (table, tid(7)) in await _get_run_refs(session)
     async with get_sql_session() as session:
-        assert (table, "7") not in await _get_run_refs(session)
+        assert (table, tid(7)) not in await _get_run_refs(session)

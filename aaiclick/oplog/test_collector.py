@@ -4,6 +4,8 @@ Tests for oplog recording via the lifecycle handler queue.
 
 from __future__ import annotations
 
+from uuid import UUID
+
 import pytest
 from sqlalchemy import text
 
@@ -42,7 +44,7 @@ async def test_oplog_writes_on_operation(orch_ctx):
         reg = result.fetchone()
     assert reg is not None
     assert reg[0] == table_name
-    assert reg[1] == 99
+    assert UUID(str(reg[1])) == tid(99)
     assert reg[2] == 42
     assert reg[3] == 420
 

@@ -115,7 +115,7 @@ def test_task_to_view_omits_detail_fields():
     view = task_to_view(task)
     dumped = view.model_dump()
     assert dumped["id"] == tid(100)
-    assert dumped["job_id"] == 1
+    assert dumped["job_id"] == tid(1)
     assert dumped["status"] == TASK_COMPLETED
     assert "kwargs" not in dumped
     assert "execution_worker_id" not in dumped
@@ -220,7 +220,7 @@ def test_build_job_graph_view_draws_group_dependency_as_one_edge():
     view = build_job_graph_view(job, tasks, groups, dependencies)
 
     assert {n.id for n in view.nodes if n.kind == GRAPH_NODE_TASK} == {tid(101), tid(102), tid(103)}
-    assert {(e.source_id, e.target_id) for e in view.edges} == {(101, tid(102)), (200, tid(103))}
+    assert {(e.source_id, e.target_id) for e in view.edges} == {(tid(101), tid(102)), (tid(200), tid(103))}
     assert {(e.source_id, e.target_id) for e in view.layout_edges} == {
         (101, tid(102)),
         (101, tid(103)),
@@ -245,7 +245,7 @@ def test_build_job_graph_view_skips_edges_to_swept_tasks_and_missing_groups():
 
     # Group 300's row is gone, so it has no node to draw an edge from.
     assert view.edges == []
-    assert {(e.source_id, e.target_id) for e in view.layout_edges} == {(101, tid(102))}
+    assert {(e.source_id, e.target_id) for e in view.layout_edges} == {(tid(101), tid(102))}
 
 
 # req: ui, jobs, graph, group, rollup

@@ -91,7 +91,7 @@ def test_build_docker_run_cmd_shape():
     assert "-e AAICLICK_CACHE_JOB_DIR=/tmp/aaiclick-cache/job" in joined
     assert "-v" not in cmd
     assert joined.endswith(
-        "aaiclick-job:abc python -m aaiclick.orchestration.execution.remote_result --task-id 1 --run-epoch 0"
+        f"aaiclick-job:abc python -m aaiclick.orchestration.execution.remote_result --task-id {tid(1)} --run-epoch 0"
     )
 
 

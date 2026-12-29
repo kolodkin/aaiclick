@@ -231,7 +231,7 @@ async def test_clear_drops_last_run_refs(orch_ctx):
 
     async with get_sql_session() as session:
         rows = (await session.execute(select(TableRunRef.run_id))).scalars().all()
-    assert rows == ["111"]
+    assert rows == [tid(111)]
 
 
 async def test_clear_closes_running_run_as_cancelled(orch_ctx):

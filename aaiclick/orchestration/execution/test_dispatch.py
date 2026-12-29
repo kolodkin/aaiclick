@@ -107,7 +107,7 @@ async def test_dispatch_shell_on_docker_uses_the_shell_vehicle(monkeypatch):
 
     assert await dispatch.dispatch_execute(_task(), execution_worker_id=tid(1)) == (True, None, None)
 
-    vehicle.assert_awaited_once_with(ANY, 1, ANY, 99)
+    vehicle.assert_awaited_once_with(ANY, tid(1), ANY, tid(99))
     child.assert_not_awaited()
 
 
@@ -132,4 +132,4 @@ async def test_dispatch_jvm_uses_shell_vehicle(monkeypatch):
 
     assert await dispatch.dispatch_execute(_task(), execution_worker_id=tid(1)) == (True, None, None)
 
-    vehicle.assert_awaited_once_with(ANY, 1, resolved, 99)
+    vehicle.assert_awaited_once_with(ANY, tid(1), resolved, tid(99))

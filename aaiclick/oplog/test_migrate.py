@@ -229,7 +229,7 @@ async def test_get_column_types_reads_live_schema(orch_ctx):
     op_types = await get_column_types(ch, "operation_log")
 
     assert op_types["kwargs"] == "Map(String, String)"
-    assert op_types["task_id"] == "Nullable(UInt64)"
+    assert op_types["task_id"] == "Nullable(UUID)"
     assert op_types["created_at"] == "DateTime64(3, 'UTC')"
 
 

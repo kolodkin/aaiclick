@@ -209,7 +209,9 @@ async def test_delete_job_data_keeps_job_until_every_table_drops(bg_db):
 
     assert await _table_names(bg_db, "table_registry") == {"t_stuck"}
     async with AsyncSession(bg_db) as session:
-        assert (await session.execute(text("SELECT id FROM jobs WHERE id = 998"))).scalar_one() == 998
+        assert (
+            await session.execute(text("SELECT count(*) FROM jobs WHERE id = :id"), {"id": tid(998)})
+        ).scalar_one() == 1
 
 
 async def test_delete_job_removes_task_runs(bg_db):
@@ -230,15 +232,19 @@ async def test_delete_job_data_removes_remote_task_results(bg_db):
     await insert_task(bg_db, 100, 998, status="COMPLETED")
     async with AsyncSession(bg_db) as session:
         await session.execute(
-            text("INSERT INTO remote_task_results (task_id, run_epoch, success, created_at) VALUES (100, 0, 1, :now)"),
-            {"now": utc_now()},
+            text(
+                "INSERT INTO remote_task_results (task_id, run_epoch, success, created_at) VALUES (:task_id, 0, 1, :now)"
+            ),
+            {"now": utc_now(), "task_id": tid(100)},
         )
         await session.commit()
 
     await make_worker()._delete_job_data(tid(998))
 
     async with AsyncSession(bg_db) as session:
-        assert (await session.execute(text("SELECT count(*) FROM tasks WHERE job_id = 998"))).scalar_one() == 0
+        assert (
+            await session.execute(text("SELECT count(*) FROM tasks WHERE job_id = :id"), {"id": tid(998)})
+        ).scalar_one() == 0
         assert (await session.execute(text("SELECT count(*) FROM remote_task_results"))).scalar_one() == 0
 
 
@@ -307,7 +313,7 @@ async def test_delete_job_data_purges_log_tables(orch_ctx, bg_db):
     for jid in (job_id, other_job_id):
         await ch.command(
             f"INSERT INTO {internal_table('operation_log')} (result_table, operation, kwargs, job_id, created_at) "
-            f"VALUES ('t_{jid}', 'create', map(), {jid}, now64(3))"
+            f"VALUES ('t_{jid.hex}', 'create', map(), '{jid}', now64(3))"
         )
         await flush_task_logs(jid, jid, jid, [LogLine(stream=STDOUT_STREAM, text="hello")])
 
@@ -343,7 +349,9 @@ async def test_delete_job_data_keeps_job_when_log_purge_fails(orch_ctx, bg_db):
         await worker._delete_job_data(job_id)
 
     async with AsyncSession(bg_db) as session:
-        assert (await session.execute(text(f"SELECT id FROM jobs WHERE id = {job_id}"))).scalar_one() == job_id
+        assert (
+            await session.execute(text("SELECT count(*) FROM jobs WHERE id = :id"), {"id": job_id})
+        ).scalar_one() == 1
 
 
 # req: worker, background, failing pass

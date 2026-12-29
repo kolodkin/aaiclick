@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import importlib
 from unittest.mock import patch
+from uuid import UUID
 
 import pytest
 from sqlalchemy import text
@@ -92,10 +93,10 @@ async def test_orch_context_unwinds_when_ch_client_creation_fails():
     assert dispose_spy.call_count == 1
 
 
-async def _run_refs(table_name: str) -> set[str]:
+async def _run_refs(table_name: str) -> set[UUID]:
     async with get_sql_session() as session:
         rows = await session.execute(text("SELECT run_id FROM table_run_refs WHERE table_name = :t"), {"t": table_name})
-        return {row[0] for row in rows}
+        return {UUID(str(row[0])) for row in rows}
 
 
 async def test_lifecycle_loop_survives_a_failing_message():
@@ -110,7 +111,7 @@ async def test_lifecycle_loop_survives_a_failing_message():
                 await asyncio.wait_for(handler.flush(), timeout=5)
             handler.incref("t_second")
             await asyncio.wait_for(handler.flush(), timeout=5)
-            assert await _run_refs("t_second") == {"7"}
+            assert await _run_refs("t_second") == {tid(7)}
         finally:
             await handler.stop()
 

@@ -619,7 +619,7 @@ async def test_oplog_and_registry_carry_no_account_key(ctx, container):
 
     oplog = await get_ch_client().query(
         "SELECT count(), countIf(positionCaseInsensitive(toString(tuple(*)), 'AccountKey') > 0)"
-        f" FROM {internal_table('operation_log')} WHERE job_id = 70"
+        f" FROM {internal_table('operation_log')} WHERE job_id = '{tid(70)}'"
     )
     recorded, leaked = oplog.result_rows[0]
     assert recorded > 0

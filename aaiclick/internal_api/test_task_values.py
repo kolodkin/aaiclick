@@ -67,7 +67,7 @@ async def test_list_task_values_kinds_refs_and_targets():
         # an unknown _aaiclick_type lists under its raw type
         (f"{clean.id}.odd", "clean.odd", "ref", "in", "mystery", "mystery", None),
         # no member count when none is found: nested groups and handles are not resolved
-        (f"{clean.id}.parts", "clean.parts", "ref", "in", "group", "group 7 results", None),
+        (f"{clean.id}.parts", "clean.parts", "ref", "in", "group", f"group {tid(7)} results", None),
         # an upstream task with no result yet has nothing to open
         (f"{clean.id}.pending", "clean.pending", "ref", "in", "task", "idle.result", None),
         (f"{clean.id}.rules", "clean.rules", "value", "in", None, 'm.Rules {"dedupe": true}', None),
