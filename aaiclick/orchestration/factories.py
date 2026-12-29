@@ -3,8 +3,9 @@
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from uuid import UUID
 
-from aaiclick.snowflake import get_snowflake_id
+from aaiclick.uuid7 import new_id
 
 from ..datetime_utils import utc_now
 from .env import get_default_preservation_mode
@@ -54,7 +55,7 @@ def new_job_row(
     name: str,
     *,
     run_type: RunType,
-    registered_job_id: int | None = None,
+    registered_job_id: UUID | None = None,
     preservation_mode: PreservationMode | None = None,
     registered: RegisteredJob | None = None,
     resources: dict | None = None,
@@ -64,7 +65,7 @@ def new_job_row(
     if resources is None and registered is not None:
         resources = registered.resources
     return Job(
-        id=get_snowflake_id(),
+        id=new_id(),
         name=name,
         status=JOB_PENDING,
         run_type=run_type,
@@ -215,7 +216,7 @@ def create_task(
             ImageBuild(git_remote=git_remote, git_sha=git_sha, git_branch=git_branch, dockerfile=dockerfile)
         )
 
-    task_id = get_snowflake_id()
+    task_id = new_id()
 
     if entry_type == ENTRY_JVM and callable(callback):
         raise ValueError("jvm entry_type takes a Java class name string, not a callable")
@@ -251,7 +252,7 @@ async def create_job(
     entry: str | Callable | Task,
     *,
     run_type: RunType = RUN_MANUAL,
-    registered_job_id: int | None = None,
+    registered_job_id: UUID | None = None,
     preservation_mode: PreservationMode | None = None,
     registered: RegisteredJob | None = None,
 ) -> Job:
@@ -312,7 +313,7 @@ async def create_container_job(
     command_env: dict[str, str] | None = None,
     kwargs: dict | None = None,
     run_type: RunType = RUN_MANUAL,
-    registered_job_id: int | None = None,
+    registered_job_id: UUID | None = None,
     preservation_mode: PreservationMode | None = None,
     registered: RegisteredJob | None = None,
 ) -> Job:

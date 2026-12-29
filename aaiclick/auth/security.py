@@ -16,6 +16,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from typing import NamedTuple
 from urllib.parse import quote
+from uuid import UUID
 
 import bcrypt
 import jwt
@@ -44,7 +45,7 @@ class TokenError(Exception):
 
 
 class AccessClaims(NamedTuple):
-    user_id: int
+    user_id: UUID
     role: Role
     """The user's installation-wide role at mint time."""
 
@@ -84,7 +85,7 @@ def api_token_display_prefix(token: str) -> str:
     return token[:API_TOKEN_DISPLAY_CHARS]
 
 
-def encode_access_token(*, user_id: int, role: Role, secret: str, ttl: int) -> str:
+def encode_access_token(*, user_id: UUID, role: Role, secret: str, ttl: int) -> str:
     now = datetime.now(UTC)
     payload = {
         "sub": str(user_id),

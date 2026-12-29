@@ -8,6 +8,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from datetime import datetime
 from typing import NamedTuple, cast
+from uuid import UUID
 
 from sqlalchemy import select, text, update
 from sqlalchemy.engine import CursorResult
@@ -81,7 +82,7 @@ _CASCADE_UPSTREAM_FAILED_SQL = """
 """
 
 
-async def cascade_upstream_failed(session: AsyncSession, job_id: int) -> int:
+async def cascade_upstream_failed(session: AsyncSession, job_id: UUID) -> int:
     """Mark transitively-downstream PENDING tasks as UPSTREAM_FAILED.
 
     A ``PENDING_CANCELLED_CLEANUP`` upstream already counts as failed: it can
@@ -157,7 +158,7 @@ _CASCADE_ABORT_GROUP_SIBLINGS_SQL = """
 """
 
 
-async def cascade_abort_group_siblings(session: AsyncSession, job_id: int) -> int:
+async def cascade_abort_group_siblings(session: AsyncSession, job_id: UUID) -> int:
     """Cancel still-active siblings of any failed/cancelled group member (fail-fast).
 
     A group with a member in a non-success state (``FAILED``,
@@ -195,14 +196,14 @@ JOB_ROLLUP_SQL = load_sql("job_rollup.sql")
 COMPLETE_JOB_SQL = load_sql("complete_job.sql")
 
 
-async def _job_rollup(session: AsyncSession, job_id: int) -> tuple[int, int, int, int]:
+async def _job_rollup(session: AsyncSession, job_id: UUID) -> tuple[int, int, int, int]:
     """Aggregate a job's task statuses: (total, non_terminal, failed, cascade_trigger)."""
     result = await session.execute(text(JOB_ROLLUP_SQL), {"job_id": job_id})
     total, non_terminal, failed, cascade_trigger = result.one()
     return total, non_terminal or 0, failed or 0, cascade_trigger or 0
 
 
-async def _complete_job(session: AsyncSession, job_id: int, failed: int) -> None:
+async def _complete_job(session: AsyncSession, job_id: UUID, failed: int) -> None:
     """Terminal job update, run only after the rollup saw zero non-terminal tasks.
 
     The SQL skips an already-terminal job, so the rollup after the last
@@ -218,7 +219,7 @@ async def _complete_job(session: AsyncSession, job_id: int, failed: int) -> None
     )
 
 
-async def roll_up_job(session: AsyncSession, job_id: int) -> None:
+async def roll_up_job(session: AsyncSession, job_id: UUID) -> None:
     """The worker recipe: mark a job COMPLETED/FAILED once all tasks are terminal.
 
     This is the contract the execution worker follows on task success.
@@ -233,7 +234,7 @@ async def roll_up_job(session: AsyncSession, job_id: int) -> None:
     await _complete_job(session, job_id, failed)
 
 
-async def try_complete_job(session: AsyncSession, job_id: int) -> None:
+async def try_complete_job(session: AsyncSession, job_id: UUID) -> None:
     """Mark a job COMPLETED or FAILED if all its tasks are in terminal states.
 
     No-op while any task is still PENDING, RUNNING, or in a cleanup
@@ -267,9 +268,9 @@ async def try_complete_job(session: AsyncSession, job_id: int) -> None:
 class CleanupTask(NamedTuple):
     """Row returned by get_cleanup_tasks; ``run_id`` is the latest attempt, if any."""
 
-    task_id: int
-    job_id: int
-    run_id: int | None
+    task_id: UUID
+    job_id: UUID
+    run_id: UUID | None
     attempt: int
     max_retries: int
 
@@ -317,7 +318,7 @@ class BackgroundHandler(ABC):
         )
 
     @staticmethod
-    async def clean_task_pins(session: AsyncSession, task_id: int) -> None:
+    async def clean_task_pins(session: AsyncSession, task_id: UUID) -> None:
         """Delete all table_pin_refs rows for a given task_id.
 
         Cleans pin refs that upstream producers created for this task as
@@ -356,7 +357,7 @@ class BackgroundHandler(ABC):
     @staticmethod
     async def transition_failure_cleanup(
         session: AsyncSession,
-        task_id: int,
+        task_id: UUID,
         *,
         has_retries: bool,
         attempt: int,
@@ -406,7 +407,7 @@ class BackgroundHandler(ABC):
             )
 
     @staticmethod
-    async def transition_cancelled_cleanup(session: AsyncSession, task_id: int) -> None:
+    async def transition_cancelled_cleanup(session: AsyncSession, task_id: UUID) -> None:
         """Settle a PENDING_CANCELLED_CLEANUP task to CANCELLED.
 
         Status-guarded like ``transition_failure_cleanup`` so a ``clear_task``

@@ -6,7 +6,7 @@ import pytest
 from sqlmodel import select
 
 from ..data.object_context import object_context
-from ..snowflake import get_snowflake_id
+from ..uuid7 import new_id
 from . import get_job_result, task_result
 from .decorators import job, task
 from .execution.debug import ajob_test
@@ -42,7 +42,7 @@ def _new_task() -> Task:
 
 
 def _new_group() -> Group:
-    return Group(id=get_snowflake_id(), name="group")
+    return Group(id=new_id(), name="group")
 
 
 async def _persisted_edges() -> set[Edge]:
@@ -181,7 +181,7 @@ async def test_commit_tasks_persists_group_members(orch_ctx):
     the group id so the scheduler and pin fan-out see them.
     """
     job = await create_job("test_group_members_job", simple_task)
-    group = Group(id=get_snowflake_id(), name="producers")
+    group = Group(id=new_id(), name="producers")
     members = [_new_task() for _ in range(2)]
     for member in members:
         group.add_task(member)

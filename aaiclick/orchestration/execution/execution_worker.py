@@ -13,13 +13,14 @@ import socket
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from typing import Any, NamedTuple, Protocol, TypeVar, cast
+from uuid import UUID
 
 from sqlalchemy import update
 from sqlalchemy.engine import CursorResult
 from sqlmodel import col, select
 
 from aaiclick.async_wait import wait_or_timeout
-from aaiclick.snowflake import get_snowflake_id
+from aaiclick.uuid7 import new_id
 
 from ...datetime_utils import utc_now
 from ..kubernetes_config import KubernetesConfig
@@ -122,7 +123,7 @@ class TaskVehicle(Protocol[H, P]):
     to spawn an execution vehicle, wait for it, kill it, and read its
     result back."""
 
-    async def launch(self, task: Task, execution_worker_id: int) -> H:
+    async def launch(self, task: Task, execution_worker_id: UUID) -> H:
         """Start the vehicle; return an opaque handle the other ops use."""
         ...
 
@@ -175,7 +176,7 @@ class ShellVehicle(TaskVehicle[H, Any]):
 
 
 async def drive_shell_vehicle(
-    task: Task, execution_worker_id: int, vehicle: ShellVehicle[H], *, timeout: float | None, log_run_id: int | None
+    task: Task, execution_worker_id: UUID, vehicle: ShellVehicle[H], *, timeout: float | None, log_run_id: UUID | None
 ) -> tuple[bool, dict | None, str | None]:
     """ExecuteFn body shared by the container shell runners: drive the vehicle,
     then interpret ``out.json`` host-side (``finish_shell_result`` registers
@@ -212,7 +213,7 @@ class WorkerStopped(Exception):
 
 
 async def _heartbeat_while_waiting(
-    execution_worker_id: int,
+    execution_worker_id: UUID,
     task: Task,
     done: asyncio.Event,
     interval: float,
@@ -277,7 +278,7 @@ async def _watch_for_cancellation(
             return
 
 
-async def _follow_output(vehicle: TaskVehicle[H, P], task: Task, handle: H, run_id: int) -> None:
+async def _follow_output(vehicle: TaskVehicle[H, P], task: Task, handle: H, run_id: UUID) -> None:
     argv = await vehicle.output_argv(handle)
     if argv is not None:
         await follow_vehicle_output(argv, task.id, task.job_id, run_id)
@@ -313,14 +314,14 @@ async def _collect_unfollowed_output(
 
 async def drive_vehicle(
     task: Task,
-    execution_worker_id: int,
+    execution_worker_id: UUID,
     vehicle: TaskVehicle[H, P],
     *,
     timeout: float | None,
     poll_interval: float,
     heartbeat_fn: Callable[[int], Awaitable[Any]],
     heartbeat_interval: float = HEARTBEAT_INTERVAL,
-    log_run_id: int | None = None,
+    log_run_id: UUID | None = None,
 ) -> RunnerResult:
     """Run ``task`` on ``vehicle``, owning the generic lifecycle.
 
@@ -369,7 +370,7 @@ async def drive_vehicle(
         await vehicle.cleanup(handle)
 
 
-async def _set_pending_failure_cleanup(task_id: int, error: str, expected_epoch: int | None = None) -> bool:
+async def _set_pending_failure_cleanup(task_id: UUID, error: str, expected_epoch: int | None = None) -> bool:
     """Transition a failed task to PENDING_FAILURE_CLEANUP for background ref cleanup.
 
     Returns False without writing when the run no longer owns the task: it is
@@ -410,7 +411,7 @@ async def register_execution_worker(
     Returns:
         ExecutionWorker: Registered execution_worker with ID populated
     """
-    execution_worker_id = get_snowflake_id()
+    execution_worker_id = new_id()
     execution_worker = ExecutionWorker(
         id=execution_worker_id,
         hostname=hostname or socket.gethostname(),
@@ -428,7 +429,7 @@ async def register_execution_worker(
     return execution_worker
 
 
-async def execution_worker_heartbeat(execution_worker_id: int) -> ExecutionWorkerStatus:
+async def execution_worker_heartbeat(execution_worker_id: UUID) -> ExecutionWorkerStatus:
     """Update the worker's ``last_heartbeat`` unless it is STOPPED.
 
     A conditional update, so a worker the sweep (or an operator) stopped is
@@ -451,7 +452,7 @@ async def execution_worker_heartbeat(execution_worker_id: int) -> ExecutionWorke
     return cast(ExecutionWorkerStatus, status or EXECUTION_WORKER_STOPPED)
 
 
-async def request_execution_worker_stop(execution_worker_id: int) -> bool:
+async def request_execution_worker_stop(execution_worker_id: UUID) -> bool:
     """
     Request a execution_worker to stop gracefully.
 
@@ -482,7 +483,7 @@ async def request_execution_worker_stop(execution_worker_id: int) -> bool:
     return True
 
 
-async def deregister_execution_worker(execution_worker_id: int) -> bool:
+async def deregister_execution_worker(execution_worker_id: UUID) -> bool:
     """
     Mark a execution_worker as stopped.
 
@@ -531,7 +532,7 @@ async def list_execution_workers(status: ExecutionWorkerStatus | None = None) ->
     return list(execution_workers)
 
 
-async def get_execution_worker(execution_worker_id: int) -> ExecutionWorker | None:
+async def get_execution_worker(execution_worker_id: UUID) -> ExecutionWorker | None:
     """
     Get a execution_worker by ID.
 
@@ -546,7 +547,7 @@ async def get_execution_worker(execution_worker_id: int) -> ExecutionWorker | No
         return result.scalar_one_or_none()
 
 
-async def _increment_execution_worker_stat(execution_worker_id: int, field: str) -> None:
+async def _increment_execution_worker_stat(execution_worker_id: UUID, field: str) -> None:
     """Increment a execution_worker stat field (tasks_completed or tasks_failed)."""
     async with get_sql_session() as session:
         result = await session.execute(select(ExecutionWorker).where(ExecutionWorker.id == execution_worker_id))
@@ -557,7 +558,7 @@ async def _increment_execution_worker_stat(execution_worker_id: int, field: str)
             await session.commit()
 
 
-async def _cancellation_monitor(task_id: int, exec_task: asyncio.Task, expected_epoch: int) -> bool:
+async def _cancellation_monitor(task_id: UUID, exec_task: asyncio.Task, expected_epoch: int) -> bool:
     """Poll task state in DB and cancel the asyncio.Task if the run is aborted.
 
     Returns True when this monitor cancelled ``exec_task``, False when the
@@ -593,7 +594,7 @@ async def _cancellation_monitor(task_id: int, exec_task: asyncio.Task, expected_
     return False
 
 
-async def _discard_run(task: Task, execution_worker_id: int, outcome: str) -> None:
+async def _discard_run(task: Task, execution_worker_id: UUID, outcome: str) -> None:
     """A refused status write means the run no longer owns the task (cleared or
     cancelled); a cancelled task still needs its ownership released."""
     await release_cancelled_run(task.id, expected_epoch=task.run_epoch)
@@ -602,7 +603,7 @@ async def _discard_run(task: Task, execution_worker_id: int, outcome: str) -> No
 
 async def _handle_task_result(
     task: Task,
-    execution_worker_id: int,
+    execution_worker_id: UUID,
     success: bool,
     result_ref: dict | None,
     error: str | None,
@@ -628,7 +629,7 @@ async def _handle_task_result(
 
 async def _execution_worker_loop(
     execute_fn: ExecuteFn,
-    execution_worker_id: int | None = None,
+    execution_worker_id: UUID | None = None,
     max_tasks: int | None = None,
     install_signal_handlers: bool = True,
     max_empty_polls: int | None = None,
@@ -738,7 +739,7 @@ async def _execution_worker_loop(
     return tasks_executed
 
 
-async def _execute_in_process(task: Task, execution_worker_id: int) -> tuple[bool, dict | None, str | None]:
+async def _execute_in_process(task: Task, execution_worker_id: UUID) -> tuple[bool, dict | None, str | None]:
     """Execute a task in the current async process with cancellation monitoring.
 
     Heartbeats while the task runs; the loop only heartbeats between claims,
@@ -786,7 +787,7 @@ async def _execute_in_process(task: Task, execution_worker_id: int) -> tuple[boo
 
 
 async def execution_worker_main_loop(
-    execution_worker_id: int | None = None,
+    execution_worker_id: UUID | None = None,
     max_tasks: int | None = None,
     install_signal_handlers: bool = True,
     max_empty_polls: int | None = None,

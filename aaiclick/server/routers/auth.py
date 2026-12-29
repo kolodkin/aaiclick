@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, Request
 
 from aaiclick.auth import config
@@ -62,7 +64,7 @@ async def me(principal: Principal = Depends(require_principal)) -> MeView:
 
 
 @router.put("/me/password", status_code=204, responses=problem_responses(401, 403, 422))
-async def change_password(request: ChangePasswordRequest, user_id: int = Depends(require_user_id)) -> None:
+async def change_password(request: ChangePasswordRequest, user_id: UUID = Depends(require_user_id)) -> None:
     """Any role may change their own password — ``/users`` is admin-only."""
     await auth_api.change_password(user_id, request)
 
@@ -83,17 +85,17 @@ async def redeem_password_reset(request: PasswordResetRedeem) -> None:
 
 
 @router.post("/me/mfa/setup", response_model=MfaSetupView, responses=problem_responses(403, 409, 422))
-async def mfa_setup(user_id: int = Depends(require_user_id)) -> MfaSetupView:
+async def mfa_setup(user_id: UUID = Depends(require_user_id)) -> MfaSetupView:
     return await auth_api.mfa_setup(user_id)
 
 
 @router.post("/me/mfa/enable", status_code=204, responses=problem_responses(401, 403, 409, 422))
-async def mfa_enable(request: MfaEnableRequest, user_id: int = Depends(require_user_id)) -> None:
+async def mfa_enable(request: MfaEnableRequest, user_id: UUID = Depends(require_user_id)) -> None:
     await auth_api.mfa_enable(user_id, request)
 
 
 @router.post("/me/mfa/disable", status_code=204, responses=problem_responses(401, 403, 409, 422))
-async def mfa_disable(request: MfaDisableRequest, user_id: int = Depends(require_user_id)) -> None:
+async def mfa_disable(request: MfaDisableRequest, user_id: UUID = Depends(require_user_id)) -> None:
     await auth_api.mfa_disable(user_id, request)
 
 
@@ -103,16 +105,16 @@ async def mfa_disable(request: MfaDisableRequest, user_id: int = Depends(require
 
 
 @router.get("/tokens", response_model=Page[ApiTokenView], responses=problem_responses(403, 422))
-async def list_tokens(user_id: int = Depends(require_user_id)) -> Page[ApiTokenView]:
+async def list_tokens(user_id: UUID = Depends(require_user_id)) -> Page[ApiTokenView]:
     return await api_tokens_api.list_tokens(user_id)
 
 
 @router.post("/tokens", response_model=ApiTokenCreated, status_code=201, responses=problem_responses(403, 422))
-async def create_token(request: CreateApiTokenRequest, user_id: int = Depends(require_user_id)) -> ApiTokenCreated:
+async def create_token(request: CreateApiTokenRequest, user_id: UUID = Depends(require_user_id)) -> ApiTokenCreated:
     """The raw ``token`` appears in this response and nowhere else."""
     return await api_tokens_api.create_token(user_id, request)
 
 
 @router.delete("/tokens/{token_id}", status_code=204, responses=problem_responses(403, 404, 422))
-async def revoke_token(token_id: int, user_id: int = Depends(require_user_id)) -> None:
+async def revoke_token(token_id: UUID, user_id: UUID = Depends(require_user_id)) -> None:
     await api_tokens_api.revoke_token(user_id, token_id)

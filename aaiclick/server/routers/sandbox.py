@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from uuid import UUID
+
 from fastapi import APIRouter, Depends
 
 from aaiclick.auth import store
@@ -49,5 +51,5 @@ async def list_sandbox_files(filter: SandboxFileFilter = Depends()) -> Page[Sand
 
 
 @router.get("/{file_id}", response_model=SandboxFileDetailView, responses=problem_responses(404, 502))
-async def get_sandbox_file(file_id: int) -> SandboxFileDetailView:
+async def get_sandbox_file(file_id: UUID) -> SandboxFileDetailView:
     return await sandbox_api.get_sandbox_file(file_id)

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from uuid import UUID
+
 from sqlmodel import select
 
 from aaiclick.internal_api.jobs import list_jobs
@@ -10,7 +12,7 @@ from aaiclick.orchestration.models import TASK_COMPLETED, Task
 from aaiclick.orchestration.orch_context import get_sql_session
 
 
-async def _mark_completed(task_id: int) -> None:
+async def _mark_completed(task_id: UUID) -> None:
     async with get_sql_session() as s:
         task = (await s.execute(select(Task).where(Task.id == task_id))).scalar_one()
         task.status = TASK_COMPLETED

@@ -20,6 +20,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Literal, cast, get_args
+from uuid import UUID
 
 from sqlalchemy import insert
 from sqlmodel import col, select
@@ -114,7 +115,7 @@ class _SinkFlusher:
     monkeypatch it.
     """
 
-    def __init__(self, sink: LogSink, task_id: int, job_id: int, run_id: int) -> None:
+    def __init__(self, sink: LogSink, task_id: UUID, job_id: UUID, run_id: UUID) -> None:
         self._sink = sink
         self._task_id = task_id
         self._job_id = job_id
@@ -155,7 +156,7 @@ class _SinkWriter:
         pass
 
 
-async def flush_task_logs(task_id: int, job_id: int, run_id: int, lines: list[LogLine]) -> None:
+async def flush_task_logs(task_id: UUID, job_id: UUID, run_id: UUID, lines: list[LogLine]) -> None:
     """Best-effort batch insert of captured log lines into ``task_logs``.
 
     The database assigns row ids in insert order, so a later flush of the same
@@ -185,7 +186,7 @@ async def flush_task_logs(task_id: int, job_id: int, run_id: int, lines: list[Lo
         logger.error("Failed to write task_logs for task %s run %s", task_id, run_id, exc_info=True)
 
 
-async def read_task_logs(task_id: int, run_id: int, tail: int = MAX_TASK_LOG_LINES) -> list[LogLine]:
+async def read_task_logs(task_id: UUID, run_id: UUID, tail: int = MAX_TASK_LOG_LINES) -> list[LogLine]:
     """Return the last ``tail`` (at most ``MAX_TASK_LOG_LINES``) captured log lines
     of one task attempt from ``task_logs``.
 
@@ -203,7 +204,7 @@ async def read_task_logs(task_id: int, run_id: int, tail: int = MAX_TASK_LOG_LIN
     return [LogLine(stream=row.stream, text=row.line, created_at=row.created_at) for row in reversed(rows)]
 
 
-async def last_task_log_time(task_id: int, run_id: int) -> datetime | None:
+async def last_task_log_time(task_id: UUID, run_id: UUID) -> datetime | None:
     """Emit time of the newest stored line of one attempt, or None when it has
     none. A worker resuming a log follower after adopting a Pod starts from
     here."""
@@ -213,7 +214,7 @@ async def last_task_log_time(task_id: int, run_id: int) -> datetime | None:
 
 @asynccontextmanager
 async def stream_to_task_logs(
-    task_id: int, job_id: int, run_id: int | None, *, console_prefix: str = ""
+    task_id: UUID, job_id: UUID, run_id: UUID | None, *, console_prefix: str = ""
 ) -> AsyncIterator[LogSink]:
     """Yield the sink every capture path feeds, routed per
     :func:`task_logs_destination`. Lines bound for ``task_logs`` are flushed
@@ -241,7 +242,7 @@ async def stream_to_task_logs(
 
 
 @asynccontextmanager
-async def capture_task_output(task_id: int, job_id: int, run_id: int):
+async def capture_task_output(task_id: UUID, job_id: UUID, run_id: UUID):
     """
     Context manager to capture stdout and stderr for one task run.
 

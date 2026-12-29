@@ -8,6 +8,7 @@ import time
 from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
+from uuid import UUID
 
 import pytest
 from sqlalchemy import update
@@ -57,7 +58,7 @@ def outage(cluster, monkeypatch):
     monkeypatch.setattr(loop_mod, "DETACH_AFTER_INTERVALS", _DETACH_AFTER_INTERVALS)
 
 
-async def _task(task_id: int) -> Task:
+async def _task(task_id: UUID) -> Task:
     """``get_task`` for a task the test created: never None."""
     task = await get_task(task_id)
     assert task is not None
@@ -156,7 +157,7 @@ def cluster(monkeypatch):
     def pods() -> list[dict]:
         return [m for m in created if m["kind"] == "Pod"]
 
-    def start(worker_id: int | None = None, **kwargs) -> asyncio.Task:
+    def start(worker_id: UUID | None = None, **kwargs) -> asyncio.Task:
         kwargs.setdefault("install_signal_handlers", False)
         kwargs.setdefault("max_empty_polls", 4)
         return asyncio.create_task(k8s_worker_main_loop(worker_id, **kwargs))
@@ -184,7 +185,7 @@ async def _image_job(name: str, n: int = 1) -> list[Task]:
     return tasks
 
 
-async def _job_tasks(job_id: int) -> list[Task]:
+async def _job_tasks(job_id: UUID) -> list[Task]:
     async with get_sql_session() as session:
         return list((await session.execute(select(Task).where(col(Task.job_id) == job_id))).scalars().all())
 
@@ -321,7 +322,7 @@ async def test_cancel_pending_pod(orch_ctx, cluster):
     assert after.status == TASK_PENDING_CANCELLED_CLEANUP and after.execution_worker_id is None
 
 
-async def _age_claim(task_id: int, seconds: float) -> None:
+async def _age_claim(task_id: UUID, seconds: float) -> None:
     async with get_sql_session() as session:
         await session.execute(
             update(Task).where(col(Task.id) == task_id).values(started_at=utc_now() - timedelta(seconds=seconds))
@@ -441,7 +442,7 @@ async def test_shutdown_leaves_pods_running(orch_ctx, cluster):
 async def test_one_host_task_at_a_time(orch_ctx, cluster, monkeypatch):
     running = {"now": 0, "peak": 0}
 
-    async def fake_host(task: Task, execution_worker_id: int):
+    async def fake_host(task: Task, execution_worker_id: UUID):
         running["now"] += 1
         running["peak"] = max(running["peak"], running["now"])
         await asyncio.sleep(0.3)
@@ -734,7 +735,7 @@ async def test_heartbeat_outage_detaches_before_adopt_after(orch_ctx, outage, cl
     release = asyncio.Event()
     real = loop_mod.execution_worker_heartbeat
 
-    async def hanging_heartbeat(worker_id: int):
+    async def hanging_heartbeat(worker_id: UUID):
         await release.wait()
         return await real(worker_id)
 
@@ -789,7 +790,7 @@ async def test_slow_heartbeat_is_not_cancelled(orch_ctx, outage, cluster, monkey
     outcomes = {"finished": 0, "cancelled": 0}
     real = loop_mod.execution_worker_heartbeat
 
-    async def slow_heartbeat(worker_id: int):
+    async def slow_heartbeat(worker_id: UUID):
         try:
             await asyncio.sleep(ew.HEARTBEAT_INTERVAL / 2)  # > retry cadence, < detach threshold
         except asyncio.CancelledError:

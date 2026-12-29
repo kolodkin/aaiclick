@@ -7,6 +7,7 @@ import time
 from datetime import timedelta
 from typing import cast
 from unittest.mock import AsyncMock
+from uuid import UUID
 
 import pytest
 from sqlalchemy import text
@@ -16,7 +17,7 @@ from sqlmodel import select
 from aaiclick.backend import is_sqlite
 
 from ...datetime_utils import utc_now
-from ...snowflake import get_snowflake_id
+from ...uuid7 import new_id
 from ..factories import create_job, create_task
 from ..jobs.queries import get_job, get_task, get_tasks_for_job
 from ..logging import task_logs_destination
@@ -280,7 +281,7 @@ async def test_sqlite_claim_loses_to_a_cancel_between_select_and_update(orch_ctx
 class _CancelBeforeClaim:
     """A session that commits ``cancel_job`` just before the claim's UPDATE runs."""
 
-    def __init__(self, session, job_id: int):
+    def __init__(self, session, job_id: UUID):
         self._session = session
         self._job_id = job_id
 
@@ -495,7 +496,7 @@ async def test_claim_respects_group_dependency(orch_ctx):
         initial_task = result.scalar_one()
 
     # Create a group and add initial_task to it
-    group1 = Group(id=get_snowflake_id(), name="group1")
+    group1 = Group(id=new_id(), name="group1")
     await commit_tasks(group1, job_id=job.id)
 
     # Update initial_task to be in group1
@@ -555,7 +556,7 @@ class _StillRunningVehicle:
 async def test_drive_vehicle_does_not_drain_a_still_running_vehicle(orch_ctx):
     """Internal: timing. After a vehicle error the follower gets only a short
     grace, not the full drain timeout, before cleanup runs."""
-    task = Task(id=get_snowflake_id(), job_id=1, entrypoint="", name="t")
+    task = Task(id=new_id(), job_id=1, entrypoint="", name="t")
     start = time.monotonic()
     result = await drive_vehicle(
         task,
@@ -564,7 +565,7 @@ async def test_drive_vehicle_does_not_drain_a_still_running_vehicle(orch_ctx):
         timeout=None,
         poll_interval=60,
         heartbeat_fn=AsyncMock(),
-        log_run_id=get_snowflake_id(),
+        log_run_id=new_id(),
     )
     assert result.error == "Task timed out after 1s"
     assert time.monotonic() - start < OUTPUT_FOLLOWER_DRAIN_TIMEOUT / 2
@@ -588,7 +589,7 @@ async def test_drive_vehicle_survives_a_failing_output_collection(orch_ctx, monk
     while deciding what to do with a finished vehicle's output must not turn
     a successful run into a failed one."""
     monkeypatch.setattr(execution_worker, "get_run_count", AsyncMock(side_effect=RuntimeError("db down")))
-    task = Task(id=get_snowflake_id(), job_id=1, entrypoint="", name="t")
+    task = Task(id=new_id(), job_id=1, entrypoint="", name="t")
     result = await drive_vehicle(task, 1, _FinishedVehicle(), timeout=None, poll_interval=60, heartbeat_fn=AsyncMock())
     assert result.success
 
@@ -628,7 +629,7 @@ async def test_heartbeat_self_stop_aborts_the_run(orch_ctx, monkeypatch, heartbe
     """Internal: race window. The worker aborts its run and stops when a
     heartbeat finds it STOPPED or none has reached the DB for SELF_STOP_AFTER."""
     monkeypatch.setattr(execution_worker, "SELF_STOP_AFTER", self_stop_after)
-    task = Task(id=get_snowflake_id(), job_id=1, entrypoint="", name="t")
+    task = Task(id=new_id(), job_id=1, entrypoint="", name="t")
     aborted = asyncio.Event()
 
     async def abort():
@@ -658,7 +659,7 @@ class _HangingVehicle(_StillRunningVehicle):
 async def test_drive_vehicle_raises_when_worker_self_stops(orch_ctx):
     """A self-stopped worker's run is terminated and surfaces as WorkerStopped,
     never as a task result."""
-    task = Task(id=get_snowflake_id(), job_id=1, entrypoint="", name="t")
+    task = Task(id=new_id(), job_id=1, entrypoint="", name="t")
     with pytest.raises(WorkerStopped):
         await drive_vehicle(
             task,

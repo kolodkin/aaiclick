@@ -8,6 +8,8 @@ session via the contextvar getter. Returns pydantic view models.
 
 from __future__ import annotations
 
+from uuid import UUID
+
 from sqlmodel import col
 
 from aaiclick.orchestration.execution.execution_worker import (
@@ -47,7 +49,7 @@ async def list_execution_workers(filter: ExecutionWorkerFilter | None = None) ->
     return Page[ExecutionWorkerView](items=[execution_worker_to_view(w) for w in page.rows], total=page.total)
 
 
-async def stop_execution_worker(execution_worker_id: int) -> ExecutionWorkerView:
+async def stop_execution_worker(execution_worker_id: UUID) -> ExecutionWorkerView:
     """Request a execution_worker to stop gracefully after its current task.
 
     Raises ``NotFound`` if no execution_worker matches ``execution_worker_id``, or ``Conflict`` if

@@ -28,6 +28,7 @@ import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NamedTuple
+from uuid import UUID
 
 from ..cache import pod_cache, prepare_host_scope_dirs
 from ..kubernetes_config import KubernetesConfig
@@ -83,7 +84,7 @@ def _kubectl_bin() -> str:
     return os.environ.get("AAICLICK_KUBECTL_BIN", "kubectl")
 
 
-def _pod_name(task_id: int, run_epoch: int) -> str:
+def _pod_name(task_id: UUID, run_epoch: int) -> str:
     """DNS-safe Pod name unique per task attempt."""
     return f"aaiclick-task-{task_id}-{run_epoch}"
 
@@ -106,8 +107,8 @@ def _build_pod_manifest(
     name: str,
     namespace: str,
     image_tag: str,
-    task_id: int,
-    job_id: int,
+    task_id: UUID,
+    job_id: UUID,
     run_epoch: int,
     env_secret: str,
     service_account: str | None,
@@ -153,7 +154,7 @@ def _build_pod_manifest(
 
 class _PodSpec(NamedTuple):
     image_tag: str
-    job_id: int
+    job_id: UUID
     namespace: str
     service_account: str | None
     image_pull_secret: str | None
@@ -167,7 +168,7 @@ class _PodHandle:
     """Pod identity + a ``deleted`` latch so ``cleanup`` doesn't re-delete a
     Pod already removed."""
 
-    def __init__(self, name: str, namespace: str, task_id: int, job_id: int, run_epoch: int) -> None:
+    def __init__(self, name: str, namespace: str, task_id: UUID, job_id: UUID, run_epoch: int) -> None:
         self.name = name
         self.namespace = namespace
         self.task_id = task_id
@@ -265,8 +266,8 @@ def build_shell_pod_manifest(
     name: str,
     namespace: str,
     image_tag: str,
-    task_id: int,
-    job_id: int,
+    task_id: UUID,
+    job_id: UUID,
     run_epoch: int,
     command: list[str],
     service_account: str | None,
@@ -324,7 +325,7 @@ class _ShellPodHandle(_PodHandle):
     """A shell Pod's handle: the host-side IO dir and whether ``in.json`` has
     reached the Pod yet, plus the per-attempt Secret to delete with it."""
 
-    def __init__(self, name: str, namespace: str, task_id: int, job_id: int, run_epoch: int, io_dir: Path) -> None:
+    def __init__(self, name: str, namespace: str, task_id: UUID, job_id: UUID, run_epoch: int, io_dir: Path) -> None:
         super().__init__(name, namespace, task_id, job_id, run_epoch)
         self.io_dir = io_dir
         self.in_copied = False
@@ -369,7 +370,7 @@ class _KubernetesShellVehicle:
         self._spec = spec
         self._deadline = int(timeout + ORPHAN_POD_SLACK) if timeout is not None else ORPHAN_POD_DEADLINE
 
-    async def launch(self, task: Task, execution_worker_id: int) -> _ShellPodHandle:
+    async def launch(self, task: Task, execution_worker_id: UUID) -> _ShellPodHandle:
         name = _pod_name(task.id, task.run_epoch)
         prepare_host_scope_dirs(task.job_id)
         io_dir = await stage_in_json(task)
@@ -436,7 +437,7 @@ class _KubernetesVehicle:
     def __init__(self, spec: _PodSpec) -> None:
         self._spec = spec
 
-    async def launch(self, task: Task, execution_worker_id: int) -> _PodHandle:
+    async def launch(self, task: Task, execution_worker_id: UUID) -> _PodHandle:
         name = _pod_name(task.id, task.run_epoch)
         labels = pod_labels(task.id, task.job_id, task.run_epoch)
         prepare_host_scope_dirs(task.job_id)
@@ -485,7 +486,7 @@ def _cancel_reason(exc: asyncio.CancelledError) -> str:
 
 async def run_module_pod(
     task: Task,
-    execution_worker_id: int,
+    execution_worker_id: UUID,
     pod_config: KubernetesConfig,
     watch: PodWatch,
     *,
@@ -547,7 +548,7 @@ def _since_time(moment: datetime) -> str:
 
 async def run_shell_pod(
     task: Task,
-    execution_worker_id: int,
+    execution_worker_id: UUID,
     pod_config: KubernetesConfig,
     watch: PodWatch,
     *,
@@ -555,7 +556,7 @@ async def run_shell_pod(
     command: list[str] | None,
     command_env: dict[str, str] | None,
     resources: dict | None,
-    run_id: int | None,
+    run_id: UUID | None,
     detach: list[bool],
 ) -> RunnerResult:
     """Run a shell/jvm task as a Pod on the file data plane, driven by the

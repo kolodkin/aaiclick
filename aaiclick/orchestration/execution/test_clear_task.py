@@ -1,11 +1,13 @@
 """Tests for clear_task() — reset a task and its downstream to PENDING."""
 
+from uuid import UUID
+
 import pytest
 from sqlmodel import select
 
 from ...datetime_utils import utc_now
-from ...snowflake import get_snowflake_id
 from ...testing import get_task_runs, set_task_runs
+from ...uuid7 import new_id
 from ..factories import create_job, create_task
 from ..lifecycle.db_lifecycle import TableRunRef
 from ..models import (
@@ -37,7 +39,7 @@ from .execution_worker import _set_pending_failure_cleanup, register_execution_w
 EP = "aaiclick.orchestration.fixtures.sample_tasks.simple_task"
 
 
-def _task(job_id: int, *, status: TaskStatus = TASK_COMPLETED, group_id: int | None = None) -> Task:
+def _task(job_id: UUID, *, status: TaskStatus = TASK_COMPLETED, group_id: UUID | None = None) -> Task:
     """Build (uncommitted) a Task with a given status and optional group."""
     t = create_task(EP)
     t.job_id = job_id
@@ -52,17 +54,17 @@ async def _insert(*objs) -> None:
         await session.commit()
 
 
-async def _status(task_id: int) -> str:
+async def _status(task_id: UUID) -> str:
     async with get_sql_session() as session:
         return (await session.execute(select(Task.status).where(Task.id == task_id))).scalar_one()
 
 
-async def _get(task_id: int) -> Task:
+async def _get(task_id: UUID) -> Task:
     async with get_sql_session() as session:
         return (await session.execute(select(Task).where(Task.id == task_id))).scalar_one()
 
 
-def _dep(prev_id: int, prev_type: str, next_id: int, next_type: str) -> Dependency:
+def _dep(prev_id: UUID, prev_type: str, next_id: UUID, next_type: str) -> Dependency:
     return Dependency(previous_id=prev_id, previous_type=prev_type, next_id=next_id, next_type=next_type)
 
 
@@ -127,7 +129,7 @@ async def test_clear_leaves_upstream_untouched(orch_ctx):
 async def test_clear_grouped_task_resets_group_consumers(orch_ctx):
     """Clearing one task in a group resets the group's consumers, not siblings."""
     job = await create_job("clear_group_consumer", EP)
-    g_id = get_snowflake_id()
+    g_id = new_id()
     x = _task(job.id, status=TASK_COMPLETED, group_id=g_id)
     sibling = _task(job.id, status=TASK_COMPLETED, group_id=g_id)
     consumer = _task(job.id, status=TASK_COMPLETED)
@@ -150,7 +152,7 @@ async def test_clear_grouped_task_resets_group_consumers(orch_ctx):
 async def test_clear_task_to_group_resets_group_members(orch_ctx):
     """Clearing a task whose downstream is a group resets the group's members."""
     job = await create_job("clear_task_to_group", EP)
-    g_id = get_snowflake_id()
+    g_id = new_id()
     x = _task(job.id, status=TASK_COMPLETED)
     m1 = _task(job.id, status=TASK_COMPLETED, group_id=g_id)
     m2 = _task(job.id, status=TASK_COMPLETED, group_id=g_id)

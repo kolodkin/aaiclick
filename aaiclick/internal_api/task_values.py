@@ -16,6 +16,7 @@ import json
 import re
 from collections import Counter
 from typing import NamedTuple
+from uuid import UUID
 
 from pydantic import JsonValue
 from sqlmodel import col, select
@@ -192,7 +193,7 @@ async def list_task_values(job: Job) -> list[ObjectView]:
     return sorted(rows, key=section)
 
 
-async def read_task_value(job_id: int, address: str) -> JsonValue:
+async def read_task_value(job_id: UUID, address: str) -> JsonValue:
     """The value at ``address`` in job ``job_id`` as stored, ``native`` unwrapped.
 
     A value over ``MAX_VALUE_BYTES`` comes back as ``{"truncated": true,

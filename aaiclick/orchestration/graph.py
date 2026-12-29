@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from typing import NamedTuple
+from uuid import UUID
 
 from .models import (
     DEPENDENCY_GROUP,
@@ -37,21 +38,21 @@ _WHITE, _GREY, _BLACK = 0, 1, 2
 class DependencyRow(NamedTuple):
     """A ``Dependency`` row reduced to plain ids and kinds."""
 
-    previous_id: int
+    previous_id: UUID
     previous_type: DependencyType
-    next_id: int
+    next_id: UUID
     next_type: DependencyType
 
 
 class GraphEdge(NamedTuple):
     """A resolved task-to-task edge."""
 
-    source_id: int
-    target_id: int
+    source_id: UUID
+    target_id: UUID
 
 
 def group_member_tasks(
-    group_id: int,
+    group_id: UUID,
     group_members: Mapping[int, set[int]],
     group_children: Mapping[int, set[int]],
 ) -> set[int]:

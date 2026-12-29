@@ -4,6 +4,7 @@ tick for every in-flight run, fenced adoption, and claim release."""
 from __future__ import annotations
 
 from datetime import timedelta
+from uuid import UUID
 
 from sqlalchemy import update
 from sqlmodel import col, select
@@ -30,14 +31,14 @@ from .runner import register_run
 SIMPLE = "aaiclick.orchestration.fixtures.sample_tasks.simple_task"
 
 
-async def _task(task_id: int) -> Task:
+async def _task(task_id: UUID) -> Task:
     """``get_task`` for a task the test created: never None."""
     task = await get_task(task_id)
     assert task is not None
     return task
 
 
-async def _claimed(worker_id: int, name: str) -> Task:
+async def _claimed(worker_id: UUID, name: str) -> Task:
     await create_job(name, SIMPLE)
     task = await claim_next_task(worker_id)
     assert task is not None
@@ -48,7 +49,7 @@ def _key(task: Task) -> RunKey:
     return RunKey(task.id, task.run_epoch)
 
 
-async def _age_heartbeat(worker_id: int, seconds: float) -> None:
+async def _age_heartbeat(worker_id: UUID, seconds: float) -> None:
     async with get_sql_session() as session:
         await session.execute(
             update(ExecutionWorker)

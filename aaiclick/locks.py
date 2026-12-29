@@ -16,13 +16,13 @@ looks it up from SQL (cached per-process by table_name).
 
 from __future__ import annotations
 
+import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from sqlalchemy import text
 
 from .backend import is_distributed
-from .snowflake import get_snowflake_id
 
 # Sentinel context_id for "lock-only" registrations of persistent tables
 # (p_*) that bypass the regular incref/decref lifecycle. Real context IDs
@@ -90,7 +90,7 @@ async def load_advisory_id(table_name: str) -> int | None:
         if existing is not None:
             advisory_id = existing
         else:
-            advisory_id = get_snowflake_id()
+            advisory_id = secrets.randbits(63)
             await session.execute(
                 text(
                     "INSERT INTO table_context_refs "

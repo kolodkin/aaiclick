@@ -20,6 +20,7 @@ import logging
 import re
 from collections.abc import Awaitable, Callable
 from typing import Literal, NamedTuple
+from uuid import UUID
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -58,7 +59,7 @@ AuthKind = Literal["none", "session", "token"]
 
 
 class Principal(NamedTuple):
-    user_id: int | None
+    user_id: UUID | None
     role: Role
     """The user's installation-wide role — from the access JWT, or read live for an API token."""
     scope: ScopeLevel | None = None

@@ -10,7 +10,7 @@ from aaiclick.orchestration.factories import create_job, create_task
 from aaiclick.orchestration.models import Group
 from aaiclick.orchestration.orch_context import commit_tasks
 from aaiclick.orchestration.view_models import GRAPH_NODE_GROUP, GRAPH_NODE_TASK, JobGraphView
-from aaiclick.snowflake import get_snowflake_id
+from aaiclick.uuid7 import new_id
 
 from . import errors, jobs
 
@@ -42,7 +42,7 @@ async def test_get_job_graph_emits_group_containers(orch_ctx):
     """A committed group comes back as a container node listed before its
     members, which reference it by ``parent_group_id``."""
     job = await create_job("graph_grouped", _SAMPLE_TASK)
-    stage = Group(id=get_snowflake_id(), name="stage")
+    stage = Group(id=new_id(), name="stage")
     first = create_task(_SAMPLE_TASK)
     second = create_task(_SAMPLE_TASK)
     first.group_id = stage.id

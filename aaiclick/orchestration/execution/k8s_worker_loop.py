@@ -24,6 +24,7 @@ import time
 from contextlib import suppress
 from datetime import timedelta
 from typing import Literal, NamedTuple
+from uuid import UUID
 
 from sqlmodel import col, select
 
@@ -96,7 +97,7 @@ class InFlight(NamedTuple):
 class _Reconciler:
     def __init__(
         self,
-        execution_worker_id: int,
+        execution_worker_id: UUID,
         pod_config: KubernetesConfig,
         limits: K8sLimits,
         *,
@@ -493,7 +494,7 @@ class _Reconciler:
 
 
 async def k8s_worker_main_loop(
-    execution_worker_id: int | None = None,
+    execution_worker_id: UUID | None = None,
     *,
     install_signal_handlers: bool = True,
     max_tasks: int | None = None,
@@ -559,13 +560,13 @@ def _classify(state: PodState, task: Task | None) -> Verdict:
     return "delete"
 
 
-async def _load_tasks(task_ids: set[int]) -> dict[int, Task]:
+async def _load_tasks(task_ids: set[UUID]) -> dict[int, Task]:
     async with get_sql_session() as session:
         rows = (await session.execute(select(Task).where(col(Task.id).in_(list(task_ids))))).scalars().all()
     return {task.id: task for task in rows}
 
 
-async def _running_run_id(task_id: int) -> int | None:
+async def _running_run_id(task_id: UUID) -> int | None:
     """The attempt's open ``task_runs`` row, for an adopted shell Pod whose
     previous owner already registered the run."""
     async with get_sql_session() as session:

@@ -1,15 +1,16 @@
 from __future__ import annotations
 
 from datetime import datetime
+from uuid import UUID
 
 from ..api_model import ApiModel
-from ..log_models import PageLimit, PageOffset, SnowflakeId, UtcDateTime
+from ..log_models import PageLimit, PageOffset, UtcDateTime
 
 
 class AuditEntryView(ApiModel):
-    id: SnowflakeId
+    id: UUID
     at: datetime
-    user_id: SnowflakeId | None
+    user_id: UUID | None
     username: str | None
     auth_kind: str
     method: str
@@ -23,7 +24,7 @@ class AuditEntryView(ApiModel):
 class AuditListFilter(ApiModel):
     """Filters for ``internal_api.list_audit``; ``path`` is a prefix match."""
 
-    user_id: int | None = None
+    user_id: UUID | None = None
     username: str | None = None
     method: str | None = None
     path: str | None = None

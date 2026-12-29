@@ -17,6 +17,7 @@ from collections.abc import Callable
 from contextlib import suppress
 from pathlib import Path
 from typing import NamedTuple
+from uuid import UUID
 
 from aaiclick.backend import get_root
 
@@ -93,13 +94,13 @@ def cache_root() -> Path:
     return Path(os.environ.get(ENV_CACHE_DIR) or get_root() / "cache")
 
 
-def host_scope_dirs(job_id: int) -> ScopeDirs:
+def host_scope_dirs(job_id: UUID) -> ScopeDirs:
     """Scope roots under the worker's cache root."""
     root = cache_root()
     return ScopeDirs(root / "global", root / "jobs" / str(job_id))
 
 
-def task_scope_dirs(job_id: int) -> ScopeDirs:
+def task_scope_dirs(job_id: UUID) -> ScopeDirs:
     """Scope roots as the running task sees them: the paths its runner set
     in a container, the worker's own otherwise. Tasks of several jobs share
     one environment in a worker process, so the job root is computed there."""
@@ -161,7 +162,7 @@ def cache_params(func: Callable) -> dict[str, CacheDirectory]:
     return found
 
 
-def bind_caches(func: Callable, job_id: int) -> dict[str, CacheDirectory]:
+def bind_caches(func: Callable, job_id: UUID) -> dict[str, CacheDirectory]:
     """Kwargs for the cache parameters of ``func``, each bound to its
     directory, which is created here."""
     params = cache_params(func)
@@ -186,7 +187,7 @@ def bind_caches(func: Callable, job_id: int) -> dict[str, CacheDirectory]:
     return bound
 
 
-def subprocess_cache_env(job_id: int) -> dict[str, str]:
+def subprocess_cache_env(job_id: UUID) -> dict[str, str]:
     """The two task variables for a process the worker spawns on its own host."""
     dirs = host_scope_dirs(job_id)
     return {ENV_CACHE_GLOBAL_DIR: str(dirs.global_dir), ENV_CACHE_JOB_DIR: str(dirs.job_dir)}
@@ -206,7 +207,7 @@ def _container_cache_configured() -> bool:
     return bool(docker_host_cache_dir() or os.environ.get(ENV_K8S_CACHE_PVC))
 
 
-def prepare_host_scope_dirs(job_id: int) -> None:
+def prepare_host_scope_dirs(job_id: UUID) -> None:
     """Create the job's two scope folders before a container launch, when a
     cache volume is configured: a bind-mount or ``subPath`` source the
     runtime creates itself would be root-owned and unwritable for the image."""
@@ -215,7 +216,7 @@ def prepare_host_scope_dirs(job_id: int) -> None:
             make_scope_dir(folder)
 
 
-def docker_cache_flags(job_id: int) -> list[str]:
+def docker_cache_flags(job_id: UUID) -> list[str]:
     """``docker run`` / ``docker create`` flags: the two task variables, plus
     one bind mount per scope when ``AAICLICK_DOCKER_CACHE_DIR`` is set."""
     flags = [flag for var, path in CONTAINER_CACHE_ENV.items() for flag in ("-e", f"{var}={path}")]
@@ -233,7 +234,7 @@ class PodCache(NamedTuple):
     volumes: list[dict]
 
 
-def pod_cache(job_id: int) -> PodCache:
+def pod_cache(job_id: UUID) -> PodCache:
     """The two task variables, plus the claim ``AAICLICK_K8S_CACHE_PVC``
     mounted once per scope by ``subPath`` when it is set."""
     env = [{"name": var, "value": path} for var, path in CONTAINER_CACHE_ENV.items()]

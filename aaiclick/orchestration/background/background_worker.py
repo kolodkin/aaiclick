@@ -28,6 +28,7 @@ import logging
 import os
 from datetime import datetime, timedelta
 from typing import NamedTuple, cast
+from uuid import UUID
 
 from croniter import croniter
 from sqlalchemy import select as sa_select
@@ -102,7 +103,7 @@ class SandboxOutcome(NamedTuple):
     """Jobs created for one sandbox file, in ``job_names`` order, and the
     first failure (``None`` when all ran)."""
 
-    job_ids: list[int]
+    job_ids: list[UUID]
     error: str | None
 
 
@@ -191,7 +192,7 @@ class BackgroundWorker:
             await self._clean_task_refs(session, tasks, exhausted)
 
             # Transition each task and collect jobs that need completion check
-            failed_job_ids: set[int] = set()
+            failed_job_ids: set[UUID] = set()
             for task in tasks:
                 if task.has_retries:
                     retry_after = utc_now() + timedelta(
@@ -330,7 +331,7 @@ class BackgroundWorker:
         # 2. Clean up orphaned resources (no job association)
         await self._cleanup_orphaned_resources(ttl_days)
 
-    async def _delete_job_data(self, job_id: int) -> None:
+    async def _delete_job_data(self, job_id: UUID) -> None:
         """Delete all CH and SQL data for a single job.
 
         User-managed ``p_*`` tables are exempt from the CH drop list: they
@@ -610,7 +611,7 @@ class BackgroundWorker:
     ) -> SandboxOutcome:
         """``run_job`` per job name, inside the caller's ``orch_context``."""
         parts = module_parts(path)
-        job_ids: list[int] = []
+        job_ids: list[UUID] = []
         for job_name in job_names:
             try:
                 job = await run_job(

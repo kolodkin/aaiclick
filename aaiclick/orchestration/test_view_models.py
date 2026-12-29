@@ -1,6 +1,7 @@
 """Tests for orchestration view models and SQLModel adapters."""
 
 from datetime import datetime
+from uuid import UUID
 
 from ..datetime_utils import utc_now
 from .models import (
@@ -45,7 +46,7 @@ from .view_models import (
 
 def _make_job(
     *,
-    job_id: int = 1,
+    job_id: UUID = 1,
     name: str = "test_job",
     status: JobStatus = JOB_COMPLETED,
     created_at: datetime = datetime(2025, 1, 1, 12, 0, 0),
@@ -68,8 +69,8 @@ def _make_job(
 
 def _make_task(
     *,
-    task_id: int = 100,
-    job_id: int = 1,
+    task_id: UUID = 100,
+    job_id: UUID = 1,
     entrypoint: str = "pkg.mod:extract",
     status: TaskStatus = TASK_COMPLETED,
     created_at: datetime = datetime(2025, 1, 1, 12, 0, 0),
@@ -77,7 +78,7 @@ def _make_task(
     completed_at: datetime | None = datetime(2025, 1, 1, 12, 0, 5),
     error: str | None = None,
     kwargs: dict | None = None,
-    execution_worker_id: int | None = None,
+    execution_worker_id: UUID | None = None,
     result: dict | None = None,
     attempt: int = 1,
 ) -> Task:

@@ -15,7 +15,7 @@ from aaiclick.datetime_utils import utc_now
 from aaiclick.orchestration.factories import create_job, create_task
 from aaiclick.orchestration.models import Task
 from aaiclick.orchestration.orch_context import get_sql_session, task_scope
-from aaiclick.snowflake import get_snowflake_id
+from aaiclick.uuid7 import new_id
 from aaiclick.view_models import ObjectFilter, Page, PurgeObjectsRequest
 
 from . import errors, objects
@@ -153,7 +153,7 @@ async def test_purge_objects_requires_time_filter():
 # req: viewer, query, scope
 async def test_list_objects_job_scope_by_ref():
     job = await create_job("objs_job", _SAMPLE_TASK)
-    async with task_scope(task_id=get_snowflake_id(), job_id=job.id, run_id=get_snowflake_id()):
+    async with task_scope(task_id=new_id(), job_id=job.id, run_id=new_id()):
         await create_object_from_value([1, 2], name="result", scope="job")
     await create_object_from_value([3], name="persist", scope="global")
 
@@ -178,7 +178,7 @@ async def test_list_objects_job_scope_by_ref():
         await objects.get_object("persist", job=job.id)
 
     # The SQL-side name strips "j_<id>_" (not just "j_"), so prefix and order match both tiers.
-    async with task_scope(task_id=get_snowflake_id(), job_id=job.id, run_id=get_snowflake_id()):
+    async with task_scope(task_id=new_id(), job_id=job.id, run_id=new_id()):
         await create_object_from_value([4], name="persist_job", scope="job")
     filtered = await objects.list_objects(ObjectFilter(scope="all", prefix="persist", limit=1))
     assert ([(o.name, o.scope) for o in filtered.items], filtered.total) == ([("persist", "global")], 2)
@@ -192,7 +192,7 @@ async def test_list_objects_kind_adds_task_rows():
         task.result = native_ref(2)
         session.add(task)
         await session.commit()
-    async with task_scope(task_id=get_snowflake_id(), job_id=job.id, run_id=get_snowflake_id()):
+    async with task_scope(task_id=new_id(), job_id=job.id, run_id=new_id()):
         await create_object_from_value([1, 2], name="orders", scope="job")
 
     default = await objects.list_objects(ObjectFilter(job=job.id))

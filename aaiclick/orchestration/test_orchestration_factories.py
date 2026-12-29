@@ -1,6 +1,7 @@
 """Tests for orchestration factory functions."""
 
 from datetime import datetime
+from uuid import UUID
 
 import pytest
 from sqlalchemy import select
@@ -28,7 +29,7 @@ from aaiclick.orchestration.runner_config import (
 
 
 @job("kwarg_named_like_job_field")
-def _job_with_colliding_kwargs(run_type: str, registered_job_id: int) -> None:
+def _job_with_colliding_kwargs(run_type: str, registered_job_id: UUID) -> None:
     pass
 
 
@@ -193,7 +194,7 @@ def test_create_task_shell_has_no_entrypoint_and_is_named_after_command():
     assert t.name == "python"
 
 
-async def _task_entrypoints(job_id: int) -> list[str]:
+async def _task_entrypoints(job_id: UUID) -> list[str]:
     async with get_sql_session() as session:
         rows = (await session.execute(select(Task).where(Task.job_id == job_id))).scalars().all()
     return [t.entrypoint for t in rows]

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from unittest.mock import AsyncMock
+from uuid import UUID
 
 import pytest
 
@@ -53,7 +54,7 @@ async def dispatch_with_fake_cli(
     cli_bin.chmod(0o755)
     monkeypatch.setenv(cli_env, str(cli_bin))
 
-    async def fake_result_read(task_id: int, run_epoch: int) -> RunnerResult | None:
+    async def fake_result_read(task_id: UUID, run_epoch: int) -> RunnerResult | None:
         if container_registers_run:
             await register_run(task_id)
         return result_row

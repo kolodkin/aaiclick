@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from typing import Any, NamedTuple, Protocol, TypeVar, cast
+from uuid import UUID
 
 from sqlalchemy import ColumnElement, CursorResult, Update, case, or_, update
 from sqlalchemy.exc import IntegrityError
@@ -13,7 +14,7 @@ from sqlmodel import SQLModel, col, select
 
 from ..datetime_utils import utc_now
 from ..orchestration.orch_context import get_sql_session
-from ..snowflake import get_snowflake_id
+from ..uuid7 import new_id
 from .models import (
     ROLE_VIEWER,
     ApiToken,
@@ -78,9 +79,7 @@ async def create_user(
     # The unique index decides the race: a pre-check would let two concurrent
     # creates both pass it and the loser surface as a 500.
     try:
-        return await _insert(
-            User(id=get_snowflake_id(), username=username, password_hash=password_hash, role=role, email=email)
-        )
+        return await _insert(User(id=new_id(), username=username, password_hash=password_hash, role=role, email=email))
     except IntegrityError as exc:
         raise UsernameTaken(f"username '{username}' already exists") from exc
 
@@ -91,7 +90,7 @@ async def get_user_by_username(username: str) -> User | None:
         return result.scalar_one_or_none()
 
 
-async def get_user_by_id(user_id: int) -> User | None:
+async def get_user_by_id(user_id: UUID) -> User | None:
     async with get_sql_session() as session:
         result = await session.execute(select(User).where(User.id == user_id))
         return result.scalar_one_or_none()
@@ -104,23 +103,23 @@ async def has_users() -> bool:
         return result.first() is not None
 
 
-async def set_role(user_id: int, role: Role) -> User:
+async def set_role(user_id: UUID, role: Role) -> User:
     return await _update_user(user_id, role=role)
 
 
-async def set_disabled(user_id: int, disabled: bool) -> User:
+async def set_disabled(user_id: UUID, disabled: bool) -> User:
     return await _update_user(user_id, disabled=disabled)
 
 
-async def set_password_hash(user_id: int, password_hash: str) -> User:
+async def set_password_hash(user_id: UUID, password_hash: str) -> User:
     return await _update_user(user_id, password_hash=password_hash)
 
 
-async def set_email(user_id: int, email: str | None) -> User:
+async def set_email(user_id: UUID, email: str | None) -> User:
     return await _update_user(user_id, email=email)
 
 
-async def set_totp(user_id: int, *, totp_secret: str | None, mfa_enabled: bool) -> User:
+async def set_totp(user_id: UUID, *, totp_secret: str | None, mfa_enabled: bool) -> User:
     """Anything but confirming MFA replaces or drops the seed, so it also clears
     the replay record — steps claimed under the old seed say nothing of the new."""
     if mfa_enabled:
@@ -128,7 +127,7 @@ async def set_totp(user_id: int, *, totp_secret: str | None, mfa_enabled: bool) 
     return await _update_user(user_id, totp_secret=totp_secret, mfa_enabled=False, totp_last_step=None)
 
 
-async def claim_totp_step(user_id: int, step: int) -> bool:
+async def claim_totp_step(user_id: UUID, step: int) -> bool:
     """Record ``step`` as used; False if it, or a later one, already was.
 
     Conditional so two logins racing on one code cannot both claim it.
@@ -140,7 +139,7 @@ async def claim_totp_step(user_id: int, step: int) -> bool:
     return hit > 0
 
 
-async def record_failed_login(user_id: int, *, limit: int, lockout: timedelta) -> None:
+async def record_failed_login(user_id: UUID, *, limit: int, lockout: timedelta) -> None:
     """Count a failed password or code; reaching ``limit`` locks login for ``lockout``.
 
     One UPDATE, so concurrent guesses each count. Past the limit every further
@@ -157,11 +156,11 @@ async def record_failed_login(user_id: int, *, limit: int, lockout: timedelta) -
     )
 
 
-async def clear_failed_logins(user_id: int) -> None:
+async def clear_failed_logins(user_id: UUID) -> None:
     await _update_rows(update(User).where(col(User.id) == user_id).values(failed_logins=0, locked_until=None))
 
 
-async def _update_user(user_id: int, **fields) -> User:
+async def _update_user(user_id: UUID, **fields) -> User:
     async with get_sql_session() as session:
         user = (await session.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
         if user is None:
@@ -174,11 +173,9 @@ async def _update_user(user_id: int, **fields) -> User:
     return user
 
 
-async def create_refresh_token(*, user_id: int, token_hash: str, ttl: int) -> RefreshToken:
+async def create_refresh_token(*, user_id: UUID, token_hash: str, ttl: int) -> RefreshToken:
     return await _insert(
-        RefreshToken(
-            id=get_snowflake_id(), user_id=user_id, token_hash=token_hash, expires_at=utc_now() + timedelta(seconds=ttl)
-        )
+        RefreshToken(id=new_id(), user_id=user_id, token_hash=token_hash, expires_at=utc_now() + timedelta(seconds=ttl))
     )
 
 
@@ -195,7 +192,7 @@ async def get_active_refresh(token_hash: str) -> RefreshToken | None:
     return row
 
 
-async def rotate_refresh(token_id: int) -> bool:
+async def rotate_refresh(token_id: UUID) -> bool:
     """Consume the row; False if it was not active any more.
 
     Two refreshes racing on one token both pass ``get_active_refresh``, so
@@ -204,12 +201,12 @@ async def rotate_refresh(token_id: int) -> bool:
     return await _stamp_refresh(token_id, rotated_at=utc_now())
 
 
-async def revoke_refresh(token_id: int) -> None:
+async def revoke_refresh(token_id: UUID) -> None:
     """Idempotent: a row that is already rotated or revoked stays as it is."""
     await _stamp_refresh(token_id, revoked_at=utc_now())
 
 
-async def revoke_all_for_user(user_id: int) -> int:
+async def revoke_all_for_user(user_id: UUID) -> int:
     """Revoke every still-active refresh token for a user; returns the count.
 
     Ends the user's sessions at the refresh boundary — an already-issued access
@@ -224,7 +221,7 @@ async def revoke_all_for_user(user_id: int) -> int:
     )
 
 
-async def _stamp_refresh(token_id: int, **values: datetime) -> bool:
+async def _stamp_refresh(token_id: UUID, **values: datetime) -> bool:
     """Stamp the row only while it is still active; True if it was."""
     hit = await _update_rows(
         update(RefreshToken).where(col(RefreshToken.id) == token_id, *_refresh_active()).values(**values)
@@ -242,7 +239,7 @@ class ResolvedApiToken(NamedTuple):
 
 async def create_api_token(
     *,
-    user_id: int,
+    user_id: UUID,
     name: str,
     prefix: str,
     token_hash: str,
@@ -251,7 +248,7 @@ async def create_api_token(
 ) -> ApiToken:
     return await _insert(
         ApiToken(
-            id=get_snowflake_id(),
+            id=new_id(),
             user_id=user_id,
             name=name,
             prefix=prefix,
@@ -262,7 +259,7 @@ async def create_api_token(
     )
 
 
-async def list_api_tokens(user_id: int) -> list[ApiToken]:
+async def list_api_tokens(user_id: UUID) -> list[ApiToken]:
     """Every token of a user, newest first — revoked ones included so the owner
     can see what was revoked when."""
     async with get_sql_session() as session:
@@ -301,7 +298,7 @@ async def resolve_api_token(token_hash: str) -> ResolvedApiToken | None:
     return ResolvedApiToken(token=token, user=user)
 
 
-async def revoke_api_token(token_id: int, *, user_id: int) -> bool:
+async def revoke_api_token(token_id: UUID, *, user_id: UUID) -> bool:
     """Revoke a token owned by ``user_id``; False if no such active token exists.
 
     Scoping by owner in the query (rather than checking after a lookup) means a
@@ -351,10 +348,10 @@ async def _consume(model: type[SingleUseT], token_hash: str) -> SingleUseT | Non
     return row
 
 
-async def create_password_reset(*, user_id: int, token_hash: str, ttl: int) -> PasswordResetToken:
+async def create_password_reset(*, user_id: UUID, token_hash: str, ttl: int) -> PasswordResetToken:
     return await _insert(
         PasswordResetToken(
-            id=get_snowflake_id(), user_id=user_id, token_hash=token_hash, expires_at=utc_now() + timedelta(seconds=ttl)
+            id=new_id(), user_id=user_id, token_hash=token_hash, expires_at=utc_now() + timedelta(seconds=ttl)
         )
     )
 
@@ -363,7 +360,7 @@ async def consume_password_reset(token_hash: str) -> PasswordResetToken | None:
     return await _consume(PasswordResetToken, token_hash)
 
 
-async def void_password_resets(user_id: int) -> int:
+async def void_password_resets(user_id: UUID) -> int:
     """Consume every outstanding reset link of a user; returns the count.
 
     A new password supersedes them: a link minted before it must not reset the

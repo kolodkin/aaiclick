@@ -21,8 +21,8 @@ from aaiclick.orchestration.models import (
     TaskStatus,
 )
 from aaiclick.orchestration.orch_context import commit_tasks, get_sql_session
-from aaiclick.snowflake import get_snowflake_id
 from aaiclick.testing import set_task_runs
+from aaiclick.uuid7 import new_id
 
 from . import errors, jobs
 
@@ -43,7 +43,7 @@ async def test_timings_lists_attempts_in_order(orch_ctx):
     job = await create_job("timings_attempts", _SAMPLE_TASK)
     task = create_task(_SAMPLE_TASK)
     await commit_tasks(task, job_id=job.id)
-    await set_task_runs(task.id, [get_snowflake_id(), get_snowflake_id()], [TASK_FAILED, TASK_COMPLETED])
+    await set_task_runs(task.id, [new_id(), new_id()], [TASK_FAILED, TASK_COMPLETED])
 
     timing = _by_id(await jobs.get_job_timings(job.id))[task.id]
 
@@ -100,7 +100,7 @@ async def test_timings_ready_at_none_after_upstream_failed(orch_ctx):
 # req: ui, jobs, timings, ready
 async def test_timings_ready_at_through_group(orch_ctx):
     job = await create_job("timings_group", _SAMPLE_TASK)
-    stage = Group(id=get_snowflake_id(), name="stage")
+    stage = Group(id=new_id(), name="stage")
     first = create_task(_SAMPLE_TASK)
     second = create_task(_SAMPLE_TASK)
     first.group_id = stage.id
@@ -127,7 +127,7 @@ async def test_timings_ignores_swept_upstream(orch_ctx):
     async with get_sql_session() as session:
         session.add(
             Dependency(
-                previous_id=get_snowflake_id(),
+                previous_id=new_id(),
                 previous_type=DEPENDENCY_TASK,
                 next_id=task.id,
                 next_type=DEPENDENCY_TASK,
@@ -142,4 +142,4 @@ async def test_timings_ignores_swept_upstream(orch_ctx):
 
 async def test_timings_unknown_ref(orch_ctx):
     with pytest.raises(errors.NotFound):
-        await jobs.get_job_timings(get_snowflake_id())
+        await jobs.get_job_timings(new_id())

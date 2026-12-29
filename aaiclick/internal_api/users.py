@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from uuid import UUID
 
 from sqlmodel import col
 
@@ -52,14 +53,14 @@ async def list_users(filter: UserListFilter | None = None) -> Page[UserView]:
     return Page[UserView](items=[_to_view(u) for u in page.rows], total=page.total)
 
 
-async def get_user(user_id: int) -> UserView:
+async def get_user(user_id: UUID) -> UserView:
     user = await store.get_user_by_id(user_id)
     if user is None:
         raise NotFound(f"user {user_id} not found")
     return _to_view(user)
 
 
-async def set_role(user_id: int, role: Role) -> UserView:
+async def set_role(user_id: UUID, role: Role) -> UserView:
     """Change a user's role and end their sessions, so a demotion cannot be
     outlived by a refresh token still minting the old claim."""
     try:
@@ -70,7 +71,7 @@ async def set_role(user_id: int, role: Role) -> UserView:
     return _to_view(user)
 
 
-async def disable_user(user_id: int, disabled: bool = True) -> UserView:
+async def disable_user(user_id: UUID, disabled: bool = True) -> UserView:
     try:
         user = await store.set_disabled(user_id, disabled)
     except store.UserNotFound as exc:
@@ -80,7 +81,7 @@ async def disable_user(user_id: int, disabled: bool = True) -> UserView:
     return _to_view(user)
 
 
-async def set_password(user_id: int, password: str) -> UserView:
+async def set_password(user_id: UUID, password: str) -> UserView:
     """Admin password reset — also ends the user's sessions and voids their
     outstanding reset links, so resetting a suspected-compromised account
     actually locks the other party out."""
@@ -93,7 +94,7 @@ async def set_password(user_id: int, password: str) -> UserView:
     return _to_view(user)
 
 
-async def set_email(user_id: int, email: str | None) -> UserView:
+async def set_email(user_id: UUID, email: str | None) -> UserView:
     try:
         user = await store.set_email(user_id, email)
     except store.UserNotFound as exc:
@@ -101,7 +102,7 @@ async def set_email(user_id: int, email: str | None) -> UserView:
     return _to_view(user)
 
 
-async def reset_mfa(user_id: int) -> UserView:
+async def reset_mfa(user_id: UUID) -> UserView:
     """Admin recovery for a lost authenticator: clear the secret and flag,
     and end the user's sessions so the account is re-verified on next login."""
     try:

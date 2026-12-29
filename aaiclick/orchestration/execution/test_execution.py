@@ -7,6 +7,7 @@ import inspect
 from datetime import datetime
 from functools import cached_property
 from typing import Annotated, Generic, TypeVar
+from uuid import UUID
 
 import numpy as np
 import pytest
@@ -75,8 +76,8 @@ from aaiclick.orchestration.models import (
 from aaiclick.orchestration.orch_context import commit_tasks, get_sql_session
 from aaiclick.orchestration.result import TaskResult, task_result, tasks_list
 from aaiclick.orchestration.runner_config import ImageBuild
-from aaiclick.snowflake import get_snowflake_id
 from aaiclick.testing import get_task_runs, seed_registry_row, until
+from aaiclick.uuid7 import new_id
 
 
 class _SampleModel(BaseModel):
@@ -494,7 +495,7 @@ async def test_resolve_plain_kwargs_rejects_other_jobs_task(orch_ctx):
 
 # req: task, define, group, results
 async def test_group_results_resolve_only_within_job(orch_ctx):
-    group = Group(id=get_snowflake_id(), name="g")
+    group = Group(id=new_id(), name="g")
     src = await _completed_task(native_ref(1), group)
     kwargs = {"x": group_results_ref(group.id)}
     assert await deserialize_task_params(kwargs, src.job_id) == {"x": [1]}
@@ -503,7 +504,7 @@ async def test_group_results_resolve_only_within_job(orch_ctx):
 
 # req: task, define, group, results
 async def test_group_results_come_in_task_order(orch_ctx):
-    group = Group(id=get_snowflake_id(), name="ordered")
+    group = Group(id=new_id(), name="ordered")
     job = await create_job("group_order", "aaiclick.orchestration.fixtures.sample_tasks.simple_task")
     members = [create_task("mod.member", name=f"m{n}") for n in range(3)]
     for n, member in enumerate(members):
@@ -1094,7 +1095,7 @@ async def test_job_test_simple(orch_ctx):
 def test_task_result_both(orch_ctx):
     """TaskResult with both data and tasks."""
     t = create_task("mod.func")
-    g = Group(id=get_snowflake_id(), name="g1")
+    g = Group(id=new_id(), name="g1")
     r = task_result(data="result", tasks=[t, g])
     assert r.data == "result"
     assert t in r.tasks
@@ -1123,7 +1124,7 @@ async def test_returned_tasks_keep_explicit_dependency(orch_ctx):
 # register_returned_tasks tests
 
 
-async def _is_ready(task_id: int) -> bool:
+async def _is_ready(task_id: UUID) -> bool:
     """Whether the scheduler's dependency check lets ``task_id`` be claimed."""
     async with get_sql_session() as session:
         row = await session.execute(
@@ -1138,7 +1139,7 @@ async def test_hold_covers_members_added_to_a_successor_group_later(orch_ctx):
     """parent >> G with G empty at registration: a member added afterwards still waits for the data task."""
     job = await create_job("hold_late_member", "mod.func")
     parent = create_task("mod.parent")
-    group = Group(id=get_snowflake_id(), name="later")
+    group = Group(id=new_id(), name="later")
     parent >> group
     await commit_tasks([parent, group], job_id=job.id)
 

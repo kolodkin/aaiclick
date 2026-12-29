@@ -66,7 +66,7 @@ from aaiclick.orchestration.models import (
     TaskStatus,
 )
 from aaiclick.orchestration.orch_context import commit_tasks, get_sql_session, orch_context, task_scope
-from aaiclick.snowflake import get_snowflake_id
+from aaiclick.uuid7 import new_id
 from aaiclick.viewer.view_models import DashboardIn, DashboardParam, ObjectQuery
 
 #: The job ``seed_viewer_objects`` gives job-scoped objects, for the job page's
@@ -126,7 +126,7 @@ async def _build(job_name: str, states: Mapping[str, TaskState], job_status: Job
     notify = create_task(ENTRYPOINT, name="notify")
     report = create_task(ENTRYPOINT, name="report")
 
-    transforms = Group(id=get_snowflake_id(), name="transforms")
+    transforms = Group(id=new_id(), name="transforms")
     transform_a.group_id = transforms.id
     transform_b.group_id = transforms.id
 
@@ -174,7 +174,7 @@ async def _build(job_name: str, states: Mapping[str, TaskState], job_status: Job
             if task.started_at is not None:
                 session.add(
                     TaskRun(
-                        run_id=get_snowflake_id(),
+                        run_id=new_id(),
                         task_id=task.id,
                         status=task.status,
                         started_at=task.started_at,
@@ -217,7 +217,7 @@ async def seed_viewer_objects() -> None:
     the life of the process — so this runs in its own short-lived process
     (``python seed.py viewer``) that exits before the e2e server starts.
     """
-    seed_id = get_snowflake_id()
+    seed_id = new_id()
     async with orch_context(), task_scope(task_id=seed_id, job_id=seed_id, run_id=seed_id):
         # The local database survives between runs: drop a previous seed so the
         # row count the tests assert on stays exact.

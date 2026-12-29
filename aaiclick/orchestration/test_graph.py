@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from uuid import UUID
+
 import pytest
 
 from .graph import (
@@ -27,7 +29,7 @@ from .models import (
 )
 
 
-def _task_dep(previous_id: int, next_id: int) -> DependencyRow:
+def _task_dep(previous_id: UUID, next_id: UUID) -> DependencyRow:
     return DependencyRow(previous_id, DEPENDENCY_TASK, next_id, DEPENDENCY_TASK)
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
+from uuid import UUID
 
 from sqlmodel import col, func, select
 
@@ -13,7 +14,7 @@ from ..models import Job, JobStatus, Task
 from ..orch_context import get_sql_session
 
 
-async def get_job(job_id: int) -> Job | None:
+async def get_job(job_id: UUID) -> Job | None:
     """Get a job by ID.
 
     Args:
@@ -82,7 +83,7 @@ async def count_jobs(
         return result.scalar_one()
 
 
-async def get_task(task_id: int) -> Task | None:
+async def get_task(task_id: UUID) -> Task | None:
     """Get a task by ID.
 
     Args:
@@ -96,7 +97,7 @@ async def get_task(task_id: int) -> Task | None:
         return result.scalar_one_or_none()
 
 
-async def get_tasks_for_job(job_id: int) -> list[Task]:
+async def get_tasks_for_job(job_id: UUID) -> list[Task]:
     """Get all tasks for a job, ordered by creation time.
 
     Args:

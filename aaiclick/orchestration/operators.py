@@ -38,7 +38,7 @@ from typing import Any
 from aaiclick.data.models import ORIENT_RECORDS
 from aaiclick.data.object import Object, View
 from aaiclick.data.object_context import create_object
-from aaiclick.snowflake import get_snowflake_id
+from aaiclick.uuid7 import new_id
 
 from .decorators import TaskFactory, task
 from .execution.execution_worker_context import get_current_task_info
@@ -110,7 +110,7 @@ def _framed(name: str, expander: Task) -> Task:
     the expander and ``_finalize``, are fail-fast siblings, but they never
     run at the same time, so the sibling abort has nothing to cancel.
     """
-    Group(id=get_snowflake_id(), name=name).add_task(expander)
+    Group(id=new_id(), name=name).add_task(expander)
     return expander
 
 
@@ -137,7 +137,7 @@ async def _expand_map(
 
     out = await create_object(obj.materialized_schema) if collect else None
 
-    group = Group(id=get_snowflake_id(), name="parts")
+    group = Group(id=new_id(), name="parts")
     for part in _partition_refs(obj, partition, row_count):
         group.add_task(_map_part(cbk=cbk, part=part, out=out, cbk_args=cbk_args, cbk_kwargs=cbk_kwargs))
 
@@ -263,7 +263,7 @@ def _build_layer_group(
     cbk_kwargs: dict,
 ) -> Group:
     """Build one reduce layer: a Group with ceil(src_size/partition) part tasks."""
-    group = Group(id=get_snowflake_id(), name=f"layer_{L}")
+    group = Group(id=new_id(), name=f"layer_{L}")
     if prev_group is not None:
         group.depends_on(prev_group)
     for part in _partition_refs(src, partition, src_size):

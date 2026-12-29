@@ -7,11 +7,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import secrets
 import weakref
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from datetime import UTC, datetime
 from typing import NamedTuple
+from uuid import UUID
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -25,7 +27,6 @@ from aaiclick.data.object_context.object_context import _engine_var, _objects_va
 from aaiclick.locks import lookup_advisory_id
 from aaiclick.oplog.models import get_column_types, init_oplog_tables
 
-from ..snowflake import get_snowflake_id
 from .dependency_graph import successor_task_ids
 from .env import get_db_url
 from .events import register_session_hooks
@@ -74,9 +75,9 @@ class OrchLifecycleHandler(LifecycleHandler):
 
     def __init__(
         self,
-        task_id: int,
-        job_id: int,
-        run_id: int,
+        task_id: UUID,
+        job_id: UUID,
+        run_id: UUID,
     ):
         self._task_id = task_id
         self._job_id = job_id
@@ -311,7 +312,7 @@ class OrchLifecycleHandler(LifecycleHandler):
                     # distributed mode, so concurrent INCREFs on the same
                     # table_name serialize and agree on one advisory_id.
                     existing = await lookup_advisory_id(session, msg.table_name)
-                    advisory_id = existing if existing is not None else get_snowflake_id()
+                    advisory_id = existing if existing is not None else secrets.randbits(63)
 
                     # Register table in context refs (idempotent)
                     await session.execute(
@@ -460,9 +461,9 @@ async def orch_context() -> AsyncIterator[None]:
 
 @asynccontextmanager
 async def task_scope(
-    task_id: int,
-    job_id: int,
-    run_id: int,
+    task_id: UUID,
+    job_id: UUID,
+    run_id: UUID,
 ) -> AsyncIterator[None]:
     """Per-task context nested inside orch_context.
 
@@ -579,7 +580,7 @@ def _current_parent() -> _Parent:
 
 async def commit_tasks(
     items: TasksType,
-    job_id: int,
+    job_id: UUID,
     extra_dependencies: list[Dependency] | None = None,
     job: Job | None = None,
 ) -> TasksType:

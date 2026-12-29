@@ -22,7 +22,7 @@ from aaiclick.orchestration.models import JOB_COMPLETED, Group, Job
 from aaiclick.orchestration.operators import map
 from aaiclick.orchestration.orch_context import get_sql_session, task_scope
 from aaiclick.orchestration.sql_context import _sql_engine_var
-from aaiclick.snowflake import get_snowflake_id
+from aaiclick.uuid7 import new_id
 
 from .background.test_failure_cleanup import run_cleanup_pass
 
@@ -156,7 +156,7 @@ def map_pipeline():
 @job("lifecycle_group_consumer")
 def group_consumer_pipeline():
     """Two producers in a group feed one consumer over a group >> task edge."""
-    group = Group(id=get_snowflake_id(), name="producers")
+    group = Group(id=new_id(), name="producers")
     for _ in range(2):
         group.add_task(produce())
     reader = read_group_sum(results=group)

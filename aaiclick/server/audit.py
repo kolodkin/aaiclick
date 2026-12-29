@@ -22,7 +22,7 @@ from aaiclick.audit import config, store
 from aaiclick.audit.models import AuditLog
 from aaiclick.datetime_utils import utc_now
 from aaiclick.orchestration.orch_context import orch_context
-from aaiclick.snowflake import get_snowflake_id
+from aaiclick.uuid7 import new_id
 
 from .auth import AUTH_KIND_NONE, SAFE_METHODS
 from .request_state import audit_state
@@ -89,7 +89,7 @@ class AuditMiddleware:
             if should_audit(config.audit_policy(), method, path, audit.action):
                 client = scope.get("client")
                 row = AuditLog(
-                    id=get_snowflake_id(),
+                    id=new_id(),
                     at=started_at,
                     user_id=audit.principal.user_id if audit.principal else None,
                     username=audit.username,

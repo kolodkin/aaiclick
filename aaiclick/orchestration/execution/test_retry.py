@@ -1,6 +1,7 @@
 """Tests for task retry logic with PENDING_FAILURE_CLEANUP lifecycle."""
 
 from datetime import timedelta
+from uuid import UUID
 
 from sqlalchemy import text
 from sqlmodel import select
@@ -74,7 +75,7 @@ async def test_claim_respects_retry_after(orch_ctx):
     await deregister_execution_worker(worker.id)
 
 
-async def _run_until_terminal(job_id: int, max_cycles: int = 20) -> None:
+async def _run_until_terminal(job_id: UUID, max_cycles: int = 20) -> None:
     """Run worker + cleanup cycles until the task reaches a terminal state.
 
     Each cycle: check status → run worker (executes one task) → run background cleanup.

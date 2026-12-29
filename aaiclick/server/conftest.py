@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from uuid import UUID
 
 import httpx
 import pytest
@@ -27,7 +28,7 @@ def enabled(monkeypatch):
     monkeypatch.setenv("AAICLICK_JWT_SECRET", TEST_JWT_SECRET)
 
 
-def bearer(user_id: int, *, role: Role = ROLE_VIEWER) -> dict[str, str]:
+def bearer(user_id: UUID, *, role: Role = ROLE_VIEWER) -> dict[str, str]:
     """An ``Authorization`` header for a freshly minted access JWT."""
     token = security.encode_access_token(user_id=user_id, role=role, secret=TEST_JWT_SECRET, ttl=60)
     return {"Authorization": f"Bearer {token}"}

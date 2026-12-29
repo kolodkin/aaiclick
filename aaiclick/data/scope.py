@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 from typing import Literal
+from uuid import UUID
 
 SCOPE_TEMP = "temp"
 SCOPE_TEMP_NAMED = "temp_named"
@@ -69,7 +70,7 @@ def name_from_table(table_name: str) -> str:
 def make_scoped_table_name(
     scope: NamedScope,
     name: str,
-    job_id: int | None = None,
+    job_id: UUID | None = None,
     snowid: int | None = None,
 ) -> str:
     """Build the full CH table name for a scoped named object.

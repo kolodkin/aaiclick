@@ -18,6 +18,7 @@ import asyncio
 import json
 import logging
 from typing import NamedTuple
+from uuid import UUID
 
 from . import cli
 
@@ -40,7 +41,7 @@ IO_IN_CONTAINER = "io-in"
 RESYNC_DELAY = 1.0
 
 
-def pod_labels(task_id: int, job_id: int, run_epoch: int) -> dict[str, str]:
+def pod_labels(task_id: UUID, job_id: UUID, run_epoch: int) -> dict[str, str]:
     """Labels every task Pod (and its Secret) carries."""
     return {
         LABEL_MANAGED: "true",
@@ -68,8 +69,8 @@ class PodState(NamedTuple):
     """What the watch knows about one task Pod."""
 
     name: str
-    job_id: int
-    task_id: int
+    job_id: UUID
+    task_id: UUID
     run_epoch: int
     node_name: str | None
     phase: str

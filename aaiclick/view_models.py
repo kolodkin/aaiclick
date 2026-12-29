@@ -7,7 +7,7 @@ Domain-specific view models live in ``aaiclick.orchestration.view_models`` and
 The view models never import SQLModel classes; adapters do. Enums from
 ``aaiclick.orchestration.models`` are reused so the CLI, REST, and MCP
 surfaces share one vocabulary. Primitives needed inside ``orchestration``
-itself (``SnowflakeId``, the log vocabulary) live in ``aaiclick.log_models``
+itself (``UUID``, the log vocabulary) live in ``aaiclick.log_models``
 and are re-exported here — orchestration imports the leaf module, never this
 one, so import order between the two packages doesn't matter.
 """
@@ -17,6 +17,7 @@ from __future__ import annotations
 from datetime import datetime
 from enum import Enum
 from typing import Any, Generic, Literal, TypeVar
+from uuid import UUID
 
 from pydantic import Field, model_validator
 
@@ -30,7 +31,6 @@ from .log_models import (
     LogStream,
     PageLimit,
     PageOffset,
-    SnowflakeId,
     UtcDateTime,
 )
 from .orchestration.models import ExecutionWorkerStatus, JobStatus, PreservationMode, TaskStatus

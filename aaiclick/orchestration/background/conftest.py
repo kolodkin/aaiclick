@@ -22,7 +22,7 @@ from aaiclick.orchestration.background.background_worker import BackgroundWorker
 from aaiclick.orchestration.background.sqlite_handler import SqliteBackgroundHandler
 from aaiclick.orchestration.models import SQLModel
 from aaiclick.orchestration.sql_context import _sql_engine_var, create_sql_engine
-from aaiclick.snowflake import get_snowflake_id
+from aaiclick.uuid7 import new_id
 
 from ...datetime_utils import utc_now
 
@@ -160,7 +160,7 @@ async def insert_worker(engine, worker_id, *, stale_by=timedelta(0)):
 async def insert_context_ref(engine, table_name, context_id, advisory_id=None):
     # Auto-mint so separate tables never silently share a lock key in tests.
     if advisory_id is None:
-        advisory_id = get_snowflake_id()
+        advisory_id = new_id()
     async with AsyncSession(engine) as session:
         await session.execute(
             text("INSERT INTO table_context_refs (table_name, context_id, advisory_id) VALUES (:t, :c, :a)"),

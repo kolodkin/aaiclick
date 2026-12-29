@@ -12,6 +12,7 @@ affinity rules.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from uuid import UUID
 
 from sqlmodel import select
 
@@ -71,7 +72,7 @@ _SHELL_RUNNERS: dict[WorkerRunner, Callable[[Task, int, JobDispatch, int | None]
 multi-step create/cp/start sequence, not one argv for the mp child."""
 
 
-async def dispatch_execute(task: Task, execution_worker_id: int) -> ExecuteResult:
+async def dispatch_execute(task: Task, execution_worker_id: UUID) -> ExecuteResult:
     """ExecuteFn that picks the runner per task. Kubernetes Pods are not
     dispatched here: ``k8s_worker_loop`` drives them through the shared watch
     and only hands host tasks to this function."""

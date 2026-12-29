@@ -5,7 +5,7 @@ from aaiclick.audit.models import AuditLog
 from aaiclick.audit.view_models import AuditListFilter
 from aaiclick.datetime_utils import utc_now
 from aaiclick.internal_api import audit
-from aaiclick.snowflake import get_snowflake_id
+from aaiclick.uuid7 import new_id
 
 
 async def _row(**overrides):
@@ -22,7 +22,7 @@ async def _row(**overrides):
         "client_ip": "127.0.0.1",
     }
     values.update(overrides)
-    row = AuditLog(id=get_snowflake_id(), **values)
+    row = AuditLog(id=new_id(), **values)
     await store.insert(row)
     return row
 

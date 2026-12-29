@@ -4,6 +4,7 @@ import asyncio
 from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
+from uuid import UUID
 
 from aaiclick.datetime_utils import utc_now
 from aaiclick.orchestration.background.background_worker import SANDBOX_STALE_AFTER, BackgroundWorker
@@ -28,7 +29,7 @@ async def _insert_row(job_names: list[str]) -> SandboxFile:
     return row
 
 
-async def _reload(row_id: int) -> SandboxFile:
+async def _reload(row_id: UUID) -> SandboxFile:
     async with get_sql_session() as session:
         row = await session.get(SandboxFile, row_id)
     assert row is not None

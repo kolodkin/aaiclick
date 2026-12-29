@@ -8,6 +8,8 @@ session via the contextvar getter. Returns pydantic view models.
 
 from __future__ import annotations
 
+from uuid import UUID
+
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
@@ -117,7 +119,7 @@ async def list_sandbox_files(filter: SandboxFileFilter | None = None) -> Page[Sa
     return Page[SandboxFileView](items=items, total=page.total)
 
 
-async def get_sandbox_file(file_id: int) -> SandboxFileDetailView:
+async def get_sandbox_file(file_id: UUID) -> SandboxFileDetailView:
     """One submission plus its committed source, read from the remote the
     row was committed to — not necessarily today's ``AAICLICK_SANDBOX``."""
     async with get_sql_session() as session:

@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from datetime import datetime
+from uuid import UUID
 
 from pydantic import Field
 
 from ..api_model import ApiModel
-from ..log_models import PageLimit, PageOffset, SnowflakeId, UtcDateTime
+from ..log_models import PageLimit, PageOffset, UtcDateTime
 from .models import ROLE_VIEWER, SCOPE_READ, Role, ScopeLevel
 
 
@@ -37,14 +38,14 @@ class MeView(ApiModel):
     """Current principal. ``id``/``username`` are ``None`` in local mode
     (auth disabled — the synthetic admin has no user row)."""
 
-    id: SnowflakeId | None
+    id: UUID | None
     username: str | None
     role: Role
     mfa_enabled: bool = False
 
 
 class UserView(ApiModel):
-    id: SnowflakeId
+    id: UUID
     username: str
     role: Role
     disabled: bool
@@ -91,7 +92,7 @@ class UserListFilter(ApiModel):
 class ApiTokenView(ApiModel):
     """A token as listed — never carries the secret."""
 
-    id: SnowflakeId
+    id: UUID
     name: str
     prefix: str
     scope: ScopeLevel

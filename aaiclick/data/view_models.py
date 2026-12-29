@@ -11,9 +11,9 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Literal
+from uuid import UUID
 
 from ..api_model import ApiModel
-from ..log_models import SnowflakeId
 from .models import Schema
 from .scope import ObjectScope
 
@@ -48,7 +48,7 @@ class ObjectView(ApiModel):
     table: str
     scope: ObjectScope
     persistent: bool
-    job_id: SnowflakeId | None = None
+    job_id: UUID | None = None
     job_name: str | None = None
     row_count: int | None = None
     size_bytes: int | None = None
@@ -57,7 +57,7 @@ class ObjectView(ApiModel):
     # There ``name`` is the row's address and ``label`` its display name.
     kind: ObjectKind = OBJECT_KIND_OBJECT
     label: str | None = None
-    task_id: SnowflakeId | None = None
+    task_id: UUID | None = None
     direction: ValueDirection | None = None
     owner: ValueOwner | None = None
     ref_type: str | None = None

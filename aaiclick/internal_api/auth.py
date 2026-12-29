@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import functools
 from datetime import timedelta
+from uuid import UUID
 
 from aaiclick.auth import config, security, store
 from aaiclick.auth.models import User
@@ -114,7 +115,7 @@ async def refresh(request: RefreshRequest, *, secret: str) -> TokenPair:
     return await _mint_pair(user=user, secret=secret)
 
 
-async def change_password(user_id: int, request: ChangePasswordRequest) -> None:
+async def change_password(user_id: UUID, request: ChangePasswordRequest) -> None:
     """Change the caller's own password, then end all their sessions.
 
     Revoking is the point of the feature: someone changing their password
@@ -137,14 +138,14 @@ async def logout(request: LogoutRequest) -> None:
 # --- MFA ------------------------------------------------------------------
 
 
-async def _require_current_user(user_id: int) -> User:
+async def _require_current_user(user_id: UUID) -> User:
     user = await store.get_user_by_id(user_id)
     if user is None:
         raise Unauthorized("user not found")
     return user
 
 
-async def mfa_setup(user_id: int) -> MfaSetupView:
+async def mfa_setup(user_id: UUID) -> MfaSetupView:
     """Issue a fresh pending secret. Re-running replaces an unconfirmed one;
     an enabled account must disable MFA first so a stolen session cannot
     silently swap the authenticator."""
@@ -156,7 +157,7 @@ async def mfa_setup(user_id: int) -> MfaSetupView:
     return MfaSetupView(secret=secret, otpauth_uri=security.totp_uri(secret, user.username))
 
 
-async def mfa_enable(user_id: int, request: MfaEnableRequest) -> None:
+async def mfa_enable(user_id: UUID, request: MfaEnableRequest) -> None:
     """Confirm the pending secret with a live code, then end the user's other
     sessions so every open client re-authenticates with the second factor."""
     user = await _require_current_user(user_id)
@@ -170,7 +171,7 @@ async def mfa_enable(user_id: int, request: MfaEnableRequest) -> None:
     await store.revoke_all_for_user(user.id)
 
 
-async def mfa_disable(user_id: int, request: MfaDisableRequest) -> None:
+async def mfa_disable(user_id: UUID, request: MfaDisableRequest) -> None:
     user = await _require_current_user(user_id)
     if not user.mfa_enabled or user.totp_secret is None:
         raise Conflict("MFA is not enabled")

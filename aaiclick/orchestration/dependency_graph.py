@@ -10,6 +10,7 @@ mirrors it in ``graph.py`` (``_member_edges``) — change all three together.
 """
 
 from typing import NamedTuple
+from uuid import UUID
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,11 +22,11 @@ from .sql_utils import batched, in_clause
 class EdgeTarget(NamedTuple):
     """The ``next`` end of a dependency row: a task, or a group standing for its members."""
 
-    id: int
+    id: UUID
     type: DependencyType
 
 
-async def successor_edges(session: AsyncSession, task_ids: set[int]) -> set[EdgeTarget]:
+async def successor_edges(session: AsyncSession, task_ids: set[UUID]) -> set[EdgeTarget]:
     """Targets of the edges leaving ``task_ids`` and the groups they belong to, unexpanded.
 
     A group target stays the group, so an edge copied onto another source
@@ -48,7 +49,7 @@ async def successor_edges(session: AsyncSession, task_ids: set[int]) -> set[Edge
     return targets
 
 
-async def successor_task_ids(session: AsyncSession, task_ids: set[int]) -> set[int]:
+async def successor_task_ids(session: AsyncSession, task_ids: set[UUID]) -> set[int]:
     """Task ids one dependency hop downstream of ``task_ids``.
 
     ``successor_edges`` with group targets expanded to their members. The
@@ -56,7 +57,7 @@ async def successor_task_ids(session: AsyncSession, task_ids: set[int]) -> set[i
     downstream of one another.
     """
     successors: set[int] = set()
-    group_ids: set[int] = set()
+    group_ids: set[UUID] = set()
     for target in await successor_edges(session, task_ids):
         (successors if target.type == DEPENDENCY_TASK else group_ids).add(target.id)
     for batch in batched(sorted(group_ids)):

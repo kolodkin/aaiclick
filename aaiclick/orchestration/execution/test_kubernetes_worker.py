@@ -11,6 +11,7 @@ import json
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
+from uuid import UUID
 
 import pytest
 
@@ -466,7 +467,7 @@ def shell_pod(monkeypatch, tmp_path):
     monkeypatch.setattr(kw, "last_task_log_time", AsyncMock(return_value=None))
     watch = PodWatch("ns", "kubectl")
 
-    def start(*, image_tag: str | None = "img:1", run_id: int | None = None, detach: list[bool] | None = None):
+    def start(*, image_tag: str | None = "img:1", run_id: UUID | None = None, detach: list[bool] | None = None):
         coro = kw.run_shell_pod(
             _SHELL_TASK,
             1,

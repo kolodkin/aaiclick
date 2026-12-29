@@ -1,6 +1,7 @@
 """Tests for complete_task_and_roll_up() — a task's completion and its job rollup in one commit."""
 
 import asyncio
+from uuid import UUID
 
 import pytest
 
@@ -25,13 +26,13 @@ async def _running_job(name: str, n_tasks: int) -> tuple[int, list[int]]:
     return job.id, task_ids
 
 
-async def _task(task_id: int) -> Task:
+async def _task(task_id: UUID) -> Task:
     task = await get_task(task_id)
     assert task is not None
     return task
 
 
-async def _job_status(job_id: int) -> str:
+async def _job_status(job_id: UUID) -> str:
     job = await get_job(job_id)
     assert job is not None
     return job.status

@@ -16,6 +16,7 @@ this module), building ``Task`` rows directly instead.
 from __future__ import annotations
 
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from aaiclick.data.object.refs import NATIVE, UPSTREAM, ref_kind
 
 from ..datetime_utils import utc_now
-from ..snowflake import get_snowflake_id
+from ..uuid7 import new_id
 from .docker_config import image_key
 from .execution.image_build_task import IMAGE_BUILD_ENTRYPOINT, build_task_name
 from .models import TASK_PENDING, Job, Task
@@ -103,11 +104,11 @@ def validate_plain_data_plane_tasks(tasks: list[Task]) -> None:
                 )
 
 
-def _make_build_task(source: ImageBuild, job_id: int) -> Task:
+def _make_build_task(source: ImageBuild, job_id: UUID) -> Task:
     """Build-task kwargs mirror ``run_image_build``'s signature exactly (the
     module task is invoked as ``run_image_build(**kwargs)``)."""
     return Task(
-        id=get_snowflake_id(),
+        id=new_id(),
         job_id=job_id,
         entrypoint=IMAGE_BUILD_ENTRYPOINT,
         name=build_task_name(source),
