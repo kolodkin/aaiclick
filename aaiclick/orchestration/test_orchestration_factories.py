@@ -60,7 +60,7 @@ def bare_named_job() -> None:
 
 # req: deploy, modes, record ids
 async def test_create_task_unique_ids(orch_ctx):
-    """Test that each task gets a unique snowflake ID."""
+    """Test that each task gets a unique id."""
     task1 = create_task("mymodule.task1")
     task2 = create_task("mymodule.task2")
 

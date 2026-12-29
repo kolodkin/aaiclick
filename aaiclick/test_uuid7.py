@@ -27,6 +27,7 @@ def test_new_ids_increase_within_a_process():
     assert len(set(ids)) == len(ids)
 
 
+# req: deploy, modes, record ids
 def test_new_ids_are_unique_across_threads():
     with ThreadPoolExecutor(8) as pool:
         ids = list(pool.map(lambda _: new_id(), range(20_000)))
