@@ -53,13 +53,13 @@ from .sqlite_handler import SqliteDbHandler
 
 
 # req: task, logs, destination, both
-# req: task, logs, destination, clickhouse
+# req: task, logs, destination, db
 # req: task, logs, destination, console
 @pytest.mark.parametrize(
     "value, expected",
     [
         pytest.param("", "both", id="unset_defaults_to_both"),
-        pytest.param("clickhouse", "clickhouse", id="clickhouse"),
+        pytest.param("db", "db", id="db"),
         pytest.param("console", "console", id="console"),
     ],
 )
@@ -69,8 +69,9 @@ def test_task_logs_destination(monkeypatch, value, expected):
 
 
 # req: task, logs, destination, unknown
-def test_task_logs_destination_rejects_unknown_value(monkeypatch):
-    monkeypatch.setenv("AAICLICK_TASK_LOGS", "stdout")
+@pytest.mark.parametrize("value", ["stdout", "clickhouse"])
+def test_task_logs_destination_rejects_unknown_value(monkeypatch, value):
+    monkeypatch.setenv("AAICLICK_TASK_LOGS", value)
     with pytest.raises(ValueError, match="AAICLICK_TASK_LOGS must be one of"):
         task_logs_destination()
 

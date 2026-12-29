@@ -15,8 +15,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from aaiclick.backend import internal_table
 from aaiclick.data.object_context import ChClient, get_ch_client
+from aaiclick.log_models import STDOUT_STREAM, LogLine
 from aaiclick.orchestration.background.handler import BackgroundHandler
 from aaiclick.orchestration.background.sqlite_handler import SqliteBackgroundHandler
+from aaiclick.orchestration.logging import flush_task_logs
 from aaiclick.testing import create_ch_tables, list_ch_tables
 
 from ...datetime_utils import utc_now
@@ -297,8 +299,8 @@ async def _log_job_ids(ch: ChClient, table: str) -> set[int]:
 
 # req: task, logs, retention
 # req: worker, background, expired job
-async def test_delete_job_data_purges_ch_log_tables(orch_ctx, bg_db):
-    """``_delete_job_data`` synchronously deletes the job's operation_log and task_logs rows, and no other job's."""
+async def test_delete_job_data_purges_log_tables(orch_ctx, bg_db):
+    """``_delete_job_data`` deletes the job's operation_log and task_logs rows, and no other job's."""
     job_id, other_job_id = 556, 557
     await insert_job(bg_db, job_id, preservation_mode="NONE")
     ch = get_ch_client()
@@ -307,17 +309,16 @@ async def test_delete_job_data_purges_ch_log_tables(orch_ctx, bg_db):
             f"INSERT INTO {internal_table('operation_log')} (result_table, operation, kwargs, job_id, created_at) "
             f"VALUES ('t_{jid}', 'create', map(), {jid}, now64(3))"
         )
-        await ch.command(
-            f"INSERT INTO {internal_table('task_logs')} (task_id, job_id, run_id, seq, stream, line, created_at) "
-            f"VALUES ({jid}, {jid}, {jid}, 0, 'stdout', 'hello', now64(3))"
-        )
+        await flush_task_logs(jid, jid, jid, [LogLine(stream=STDOUT_STREAM, text="hello")])
 
     worker = make_worker()
 
     await worker._delete_job_data(job_id)
 
     assert await _log_job_ids(ch, "operation_log") == {other_job_id}
-    assert await _log_job_ids(ch, "task_logs") == {other_job_id}
+    async with AsyncSession(bg_db) as session:
+        remaining = (await session.execute(text("SELECT DISTINCT job_id FROM task_logs"))).scalars().all()
+    assert set(remaining) == {other_job_id}
 
 
 async def test_delete_job_data_keeps_job_when_log_purge_fails(orch_ctx, bg_db):
@@ -329,12 +330,12 @@ async def test_delete_job_data_keeps_job_when_log_purge_fails(orch_ctx, bg_db):
     job_id = 558
     await insert_job(bg_db, job_id, status="COMPLETED")
     ch = get_ch_client()
-    await ch.command(f"DROP TABLE {internal_table('task_logs')}")
+    await ch.command(f"DROP TABLE {internal_table('operation_log')}")
     await ch.command(
-        f"CREATE TABLE {internal_table('task_logs')} (raw UInt64, job_id UInt64 ALIAS raw + throwIf(raw = {job_id}, 'purge failed')) "
+        f"CREATE TABLE {internal_table('operation_log')} (raw UInt64, job_id UInt64 ALIAS raw + throwIf(raw = {job_id}, 'purge failed')) "
         "ENGINE = MergeTree ORDER BY raw"
     )
-    await ch.command(f"INSERT INTO {internal_table('task_logs')} (raw) VALUES ({job_id})")
+    await ch.command(f"INSERT INTO {internal_table('operation_log')} (raw) VALUES ({job_id})")
 
     worker = make_worker()
 

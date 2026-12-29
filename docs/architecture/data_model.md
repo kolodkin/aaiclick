@@ -32,14 +32,15 @@ Three `TaskStatus` values are set by the background sweep, not the worker:
 - **Group** — logical task grouping, nestable via `parent_group_id`.
 - **Dependency** — composite PK `(previous_id, previous_type, next_id, next_type)`; each side is `'task'` or `'group'`, so all four combinations are supported.
 - **ExecutionWorker** — a worker process with heartbeat and task counters.
+- **TaskLog** — one captured output line of a task run, ordered by its Snowflake `id`; no foreign keys, so a best-effort write never fails on a row cleanup removed.
 
 # Storage
 
 ## Databases
 
 The `AAICLICK_CH_URL` database holds only user objects. The internal tables
-(`operation_log`, `task_logs`, `schema_migrations`) live beside it in
-`<data_db>_internal` (`default_internal` under chdb), <!-- req: deploy, modes, internal database, tables: the operation log and task logs are written to the internal database --> so grants, retention
+(`operation_log`, `schema_migrations`) live beside it in
+`<data_db>_internal` (`default_internal` under chdb), <!-- req: deploy, modes, internal database, tables: the operation log is written to the internal database --> so grants, retention
 and backups can treat them apart. A data database ending in `_internal` is
 refused, so two deployments sharing a server can't collide. <!-- req: deploy, modes, internal database, name: a data database whose name ends in _internal is refused --> Every internal query names it through
 `internal_table()` in `aaiclick/backend.py`; migration scripts write
@@ -49,8 +50,8 @@ refused, so two deployments sharing a server can't collide. <!-- req: deploy, mo
 
 Append-only audit log. Fields: `id` (Snowflake), `result_table`, `operation`,
 `kwargs` (`Map(String, String)`), `sql_template`, `task_id`, `job_id`,
-`run_id`, `created_at` (`DateTime64(3, 'UTC')`, like `task_logs.created_at`
-and `schema_migrations.applied_at`). ORDER BY `(result_table, created_at)`.
+`run_id`, `created_at` (`DateTime64(3, 'UTC')`, like
+`schema_migrations.applied_at`). ORDER BY `(result_table, created_at)`.
 Deleted with the owning job when it expires (`AAICLICK_JOB_TTL_DAYS`).
 
 `kwargs` names every input (e.g. `{"left": ..., "right": ...}` for binary

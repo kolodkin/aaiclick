@@ -362,7 +362,7 @@ Runs these passes every `poll_interval` (default 10s), in order:
 
 1. **Failure / cancelled cleanup** — drops refs of failed and cancelled runs and settles them. Failure runs first: its fail-fast sweep cancels group siblings, which the cancelled pass then settles in the same cycle. <!-- req: worker, background, failed job: a job fails once its cancelled sibling tasks are settled -->
 2. **Table cleanup** — DROPs tables with no pin_refs and no run_refs, <!-- req: worker, background, tables: a table that nothing uses is dropped --> skipping jobs with `"FULL"` preservation.
-3. **Expired jobs** — deletes all data of jobs past `AAICLICK_JOB_TTL_DAYS` (CH tables, oplog, `task_logs`, SQL metadata), <!-- req: worker, background, expired job: deleting a job deletes its logs and operation log, and those of no other job --> plus orphans: tables registered without a job (`job_id IS NULL`) older than the same TTL.
+3. **Expired jobs** — deletes all data of jobs past `AAICLICK_JOB_TTL_DAYS` (CH tables, oplog, SQL metadata including `task_logs`), <!-- req: worker, background, expired job: deleting a job deletes its logs and operation log, and those of no other job --> plus orphans: tables registered without a job (`job_id IS NULL`) older than the same TTL.
 4. **Liveness** — expired heartbeats → workers STOPPED (cutoff `WORKER_TIMEOUT`); <!-- req: worker, background, dead worker: a worker without heartbeats is marked stopped --> expired claims → tasks PENDING_FAILURE_CLEANUP.
 5. **Job scheduling** — creates runs for registered jobs whose `next_run_at` is due.
 6. **Sandbox files** — submits every `@job` of a pending sandbox file once. <!-- req: worker, background, sandbox: every job of a sandbox file is started once -->
@@ -410,7 +410,7 @@ Task stdout/stderr stream into the SQL `task_logs` table every `LOG_FLUSH_INTERV
 
 - Only stdout/stderr are captured; `logging` is left alone, so a record reaches the log only if its handler writes there. A failing task prints its traceback to stderr, even when its entrypoint cannot be imported. <!-- req: task, logs, captured, traceback: a task that cannot be imported still leaves its traceback in the log -->
 - Each row carries its `stream` (`stdout`/`stderr`, kept apart by separate pipes) <!-- req: task, logs, captured, stream: each log line keeps whether it came from stdout or stderr --> and a per-line `created_at` (emit time, not flush time); the UI colors lines by keyword (`src/lib/logTone.ts`).
-- Rows are job-scoped: the background worker drops a job's `task_logs` with its `operation_log` on TTL expiry, so logs share the job's retention.
+- Rows are job-scoped: the background worker deletes a job's `task_logs` with its other SQL rows on TTL expiry, so logs share the job's retention.
 
 Every entry type writes through one sink, so log reads hit one host-independent source wherever the task ran. `module` tasks feed it in-process; otherwise the host pumps the process's pipes:
 

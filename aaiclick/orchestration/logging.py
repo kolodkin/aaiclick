@@ -33,14 +33,14 @@ logger = logging.getLogger(__name__)
 
 
 TASK_LOGS_BOTH = "both"
-TASK_LOGS_CLICKHOUSE = "clickhouse"
+TASK_LOGS_DB = "db"
 TASK_LOGS_CONSOLE = "console"
-TaskLogsDestination = Literal["both", "clickhouse", "console"]
+TaskLogsDestination = Literal["both", "db", "console"]
 
 
 def task_logs_destination() -> TaskLogsDestination:
     """Where captured task output goes, from ``AAICLICK_TASK_LOGS``:
-    ``"both"`` (the default), ``"clickhouse"`` (``task_logs`` only — what the
+    ``"both"`` (the default), ``"db"`` (``task_logs`` only — what the
     UI log panel reads) or ``"console"`` (the process's stdout/stderr only)."""
     value = os.environ.get("AAICLICK_TASK_LOGS") or TASK_LOGS_BOTH
     allowed = get_args(TaskLogsDestination)
@@ -218,7 +218,7 @@ async def stream_to_task_logs(
     tasks are tailed live; ``run_id=None`` (no run to key them by) sends to the
     console only. Console lines carry ``console_prefix``."""
     destination = task_logs_destination()
-    console = destination != TASK_LOGS_CLICKHOUSE
+    console = destination != TASK_LOGS_DB
     if run_id is None or destination == TASK_LOGS_CONSOLE:
         sink = LogSink(keep=False, console=console, prefix=console_prefix)
         try:

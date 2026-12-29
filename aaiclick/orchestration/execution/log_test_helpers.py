@@ -1,17 +1,11 @@
 """Test helpers for task-log capture tests.
 
-``read_logs_via_child``: for mp-module tests (``orch_ctx_no_ch``) the parent
-holds no chdb session, so reading back what a worker child wrote requires
-another child that opens its own ``orch_context``.
-
 ``dispatch_with_fake_cli``: run a persisted task through ``dispatch_execute``
 against a fake ``docker`` script (kubernetes Pods are driven by the reconciler, see ``test_k8s_worker_loop``).
 """
 
 from __future__ import annotations
 
-import asyncio
-import multiprocessing
 from pathlib import Path
 from unittest.mock import AsyncMock
 
@@ -20,36 +14,12 @@ import pytest
 from ..factories import create_job
 from ..jobs import get_task
 from ..jobs.queries import get_tasks_for_job
-from ..logging import read_task_logs
 from ..models import Task
 from . import dispatch, docker_worker, execution_worker
 from .execution_worker import JobDispatch, RunnerResult
 from .runner import register_run
 
 _SUCCESS = RunnerResult(True, None, None)
-
-_mp_ctx = multiprocessing.get_context("spawn")
-
-
-def _read_logs_child_target(task_id: int, run_id: int, queue: multiprocessing.Queue) -> None:
-    # Circular dep: orch_context imports the execution package at top level.
-    from ..orch_context import orch_context  # noqa: PLC0415
-
-    async def _run() -> None:
-        async with orch_context():
-            lines = await read_task_logs(task_id, run_id)
-            queue.put([line.text for line in lines])
-
-    asyncio.run(_run())
-
-
-def read_logs_via_child(task_id: int, run_id: int) -> list[str]:
-    queue = _mp_ctx.Queue()
-    proc = _mp_ctx.Process(target=_read_logs_child_target, args=(task_id, run_id, queue), daemon=True)
-    proc.start()
-    texts = queue.get(timeout=60)
-    proc.join()
-    return texts
 
 
 # A shell command on the file data plane: reads ``n`` from in.json and writes

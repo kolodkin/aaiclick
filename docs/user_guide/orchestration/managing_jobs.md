@@ -109,11 +109,11 @@ place whichever host, container, or Pod ran the task.
 
 `AAICLICK_TASK_LOGS` picks where task output goes:
 
-| Value            | ClickHouse `task_logs` (UI log panel) | Console |
-|------------------|---------------------------------------|---------|
-| `both` (default) | yes                                   | yes <!-- req: task, logs, destination, both: by default task output goes to ClickHouse and to the console --> |
-| `clickhouse`     | yes                                   | no <!-- req: task, logs, destination, clickhouse: AAICLICK_TASK_LOGS=clickhouse keeps task output off the console --> |
-| `console`        | no                                    | yes <!-- req: task, logs, destination, console: AAICLICK_TASK_LOGS=console keeps task output out of ClickHouse --> |
+| Value            | `task_logs` (UI log panel) | Console |
+|------------------|----------------------------|---------|
+| `both` (default) | yes                        | yes <!-- req: task, logs, destination, both: by default task output goes to task_logs and to the console --> |
+| `db`             | yes                        | no <!-- req: task, logs, destination, db: AAICLICK_TASK_LOGS=db keeps task output off the console --> |
+| `console`        | no                         | yes <!-- req: task, logs, destination, console: AAICLICK_TASK_LOGS=console keeps task output out of task_logs --> |
 
 Any other value is an error. <!-- req: task, logs, destination, unknown: an unknown AAICLICK_TASK_LOGS value is an error -->
 

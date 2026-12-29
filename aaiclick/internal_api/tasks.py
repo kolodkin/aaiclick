@@ -81,7 +81,7 @@ async def get_task(task_id: int) -> TaskDetail:
 async def get_task_logs(task_id: int, tail: int = MAX_TASK_LOG_LINES, attempt: int | None = None) -> TaskLogsView:
     """Return the last ``tail`` captured log lines of one run of a task.
 
-    Reads the ClickHouse ``task_logs`` stream, so logs are available whichever
+    Reads the ``task_logs`` table, so logs are available whichever
     host ran the task. ``attempt`` is 1-based over the task's ``task_runs``
     rows and defaults to the latest run. Returns ``available=False`` when the
     task has not run yet or the chosen run produced no output.

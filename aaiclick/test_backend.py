@@ -61,12 +61,12 @@ def test_local_urls_derive_from_local_root(monkeypatch, tmp_path):
 def test_internal_db(monkeypatch, url, expected):
     monkeypatch.setenv("AAICLICK_CH_URL", url)
     assert internal_db() == expected
-    assert internal_table("task_logs") == f"`{expected}`.`task_logs`"
+    assert internal_table("operation_log") == f"`{expected}`.`operation_log`"
 
 
 def test_internal_table_escapes_backticks(monkeypatch):
     monkeypatch.setenv("AAICLICK_CH_URL", "clickhouse://h:8123/we`ird")
-    assert internal_table("task_logs") == "`we``ird_internal`.`task_logs`"
+    assert internal_table("operation_log") == "`we``ird_internal`.`operation_log`"
 
 
 # req: deploy, modes, internal database, name

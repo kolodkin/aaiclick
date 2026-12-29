@@ -359,22 +359,23 @@ class BackgroundWorker:
                 await session.commit()
                 raise RuntimeError(f"{len(table_names) - len(dropped_tables)} table(s) of job {job_id} not dropped yet")
 
-            # 3. Purge CH log rows. A failure propagates: _cleanup_expired_jobs
-            #    logs it and retries the whole (idempotent) deletion next cycle
-            #    rather than committing the SQL deletes over orphaned CH rows.
-            #    mutations_sync=2 waits for the mutation on every replica, so a
-            #    failure raises here, not later in system.mutations.
-            for log_table in ("operation_log", "task_logs"):
-                await get_ch_client().command(
-                    f"ALTER TABLE {internal_table(log_table)} DELETE WHERE job_id = {job_id}",
-                    settings={"mutations_sync": 2},
-                )
+            # 3. Purge the job's operation_log rows. A failure propagates:
+            #    _cleanup_expired_jobs logs it and retries the whole (idempotent)
+            #    deletion next cycle rather than committing the SQL deletes over
+            #    orphaned CH rows. mutations_sync=2 waits for the mutation on
+            #    every replica, so a failure raises here, not later in
+            #    system.mutations.
+            await get_ch_client().command(
+                f"ALTER TABLE {internal_table('operation_log')} DELETE WHERE job_id = {job_id}",
+                settings={"mutations_sync": 2},
+            )
 
             # 4. Delete SQL metadata (registry rows for the exempt p_* tables too)
             await session.execute(
                 text("DELETE FROM table_registry WHERE job_id = :job_id"),
                 {"job_id": job_id},
             )
+            await session.execute(text("DELETE FROM task_logs WHERE job_id = :job_id"), {"job_id": job_id})
             # Delete dependencies touching this job's tasks and groups, one
             # indexed end per statement (an OR of two subqueries scans the table).
             job_tasks = "SELECT id FROM tasks WHERE job_id = :job_id"

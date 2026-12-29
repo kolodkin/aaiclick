@@ -185,8 +185,9 @@ async def test_upgrade_leaves_data_database_empty(orch_ctx):
     ch = get_ch_client()
     await ch_upgrade(ch)
     assert await list_ch_tables(ch) == set()
-    for table in ("operation_log", "task_logs", "schema_migrations"):
+    for table in ("operation_log", "schema_migrations"):
         assert (await ch.query(f"EXISTS TABLE {internal_table(table)}")).result_rows[0][0] == 1, table
+    assert (await ch.query(f"EXISTS TABLE {internal_table('task_logs')}")).result_rows[0][0] == 0
 
 
 async def test_init_oplog_tables_local_auto_migrates(orch_ctx, monkeypatch):
@@ -226,12 +227,10 @@ async def test_get_column_types_reads_live_schema(orch_ctx):
     clear_schema_cache()
 
     op_types = await get_column_types(ch, "operation_log")
-    log_types = await get_column_types(ch, "task_logs")
 
     assert op_types["kwargs"] == "Map(String, String)"
     assert op_types["task_id"] == "Nullable(UInt64)"
-    assert list(log_types) == ["task_id", "job_id", "run_id", "seq", "stream", "line", "created_at"]
-    assert log_types["created_at"] == "DateTime64(3, 'UTC')"
+    assert op_types["created_at"] == "DateTime64(3, 'UTC')"
 
 
 async def test_get_column_types_is_cached(orch_ctx):
@@ -248,7 +247,6 @@ async def test_get_column_types_is_cached(orch_ctx):
 async def test_get_column_types_raises_without_schema(orch_ctx):
     ch = get_ch_client()
     await ch.command(f"DROP TABLE IF EXISTS {internal_table('operation_log')}")
-    await ch.command(f"DROP TABLE IF EXISTS {internal_table('task_logs')}")
     clear_schema_cache()
 
     with pytest.raises(RuntimeError, match="operation_log"):
@@ -259,8 +257,8 @@ async def test_reset_truncates_internal_tables(orch_ctx):
     ch = get_ch_client()
     await drop_all_ch_tables()
     await ch.command(
-        f"INSERT INTO {internal_table('task_logs')} (task_id, job_id, run_id, seq, stream, line, created_at) "
-        "VALUES (1, 1, 1, 0, 'stdout', 'x', now64(3))"
+        f"INSERT INTO {internal_table('operation_log')} (result_table, operation, kwargs, created_at) "
+        "VALUES ('t_x', 'create', map(), now64(3))"
     )
     await drop_all_ch_tables()
-    assert (await ch.query(f"SELECT count() FROM {internal_table('task_logs')}")).result_rows[0][0] == 0
+    assert (await ch.query(f"SELECT count() FROM {internal_table('operation_log')}")).result_rows[0][0] == 0

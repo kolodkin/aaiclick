@@ -9,13 +9,13 @@ Process roles, deployment modes and where task code runs.
 
 | Component         | Count | Role                                                                 |
 |-------------------|-------|----------------------------------------------------------------------|
-| PostgreSQL        | 1     | Orchestration + user state: jobs, tasks, workers, auth, table refs   |
-| ClickHouse        | 1     | Data factory: Object tables, `task_logs`, oplog                      |
+| PostgreSQL        | 1     | Orchestration + user state: jobs, tasks, `task_logs`, workers, auth  |
+| ClickHouse        | 1     | Data factory: Object tables, oplog                                   |
 | API server        | 1     | Combined REST + MCP FastAPI app                                      |
 | Background worker | 1     | Cron scheduling, dead-worker detection, sole table-cleanup authority |
 | Execution worker  | N     | Claims tasks; runs each in a child process / container / Pod         |
 
-Processes never talk to each other: claiming, heartbeats and cancellation polling go through PostgreSQL; data and logs through ClickHouse. Local mode collapses the three process roles into one process (hence exactly one execution worker) on embedded chdb + SQLite.
+Processes never talk to each other: claiming, heartbeats, cancellation polling and task logs go through PostgreSQL; data through ClickHouse. Local mode collapses the three process roles into one process (hence exactly one execution worker) on embedded chdb + SQLite.
 
 # Deployment Modes
 

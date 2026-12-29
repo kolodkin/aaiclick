@@ -337,7 +337,7 @@ async def register_run(task_id: int) -> int:
 
     Shared by ``execute_task`` (module tasks, in the task process) and the
     shell vehicles (host side), so every attempt — module or shell — keys its
-    ClickHouse ``task_logs`` rows by a registered run_id.
+    ``task_logs`` rows by a registered run_id.
 
     Raises ``TaskNotFound`` for an unknown task: a run row is never orphaned.
     """
@@ -355,7 +355,7 @@ async def execute_task(task: Task, shell_spec: ShellSpec | None = None) -> Any:
     Execute a single task inside orch_context.
 
     Registers a per-attempt run_id (snowflake) as a ``task_runs`` row; the
-    attempt's output streams to CH ``task_logs`` under that run_id.
+    attempt's output streams to ``task_logs`` under that run_id.
 
     Returns:
         The task result. The caller closes the run with its final status.
@@ -518,7 +518,7 @@ async def finish_shell_result(task: Task, out_value: Any) -> Any:
 
 
 async def execute_shell_task(task: Task, spec: ShellSpec | None = None) -> Any:
-    """Run a shell task's argv, streaming its output to CH ``task_logs``.
+    """Run a shell task's argv, streaming its output to ``task_logs``.
 
     One code path for every in-process shell run: the in-process worker and
     ``job_test`` call it directly (``spec=None`` → the task's own argv), and

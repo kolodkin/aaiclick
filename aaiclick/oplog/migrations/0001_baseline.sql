@@ -14,14 +14,3 @@ CREATE TABLE IF NOT EXISTS {internal_db}.operation_log (
     created_at      DateTime64(3, 'UTC')
 ) ENGINE = MergeTree()
 ORDER BY (result_table, created_at);
-
-CREATE TABLE IF NOT EXISTS {internal_db}.task_logs (
-    task_id     UInt64,
-    job_id      UInt64,
-    run_id      UInt64,
-    seq         UInt64,
-    stream      String,
-    line        String,
-    created_at  DateTime64(3, 'UTC')
-) ENGINE = MergeTree()
-ORDER BY (task_id, run_id, seq);

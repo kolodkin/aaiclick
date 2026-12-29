@@ -351,12 +351,12 @@ async def test_execute_shell_task_splits_streams(orch_ctx):
 
 _DESTINATION_CASES = [
     pytest.param("both", True, True, id="both"),
-    pytest.param("clickhouse", False, True, id="clickhouse_only"),
+    pytest.param("db", False, True, id="db_only"),
     pytest.param("console", True, False, id="console_only"),
 ]
 
 
-# req: task, logs, destination, clickhouse
+# req: task, logs, destination, db
 # req: task, logs, destination, console
 # req: task, logs, destination, both
 @pytest.mark.parametrize("destination, on_console, in_task_logs", _DESTINATION_CASES)
@@ -373,7 +373,7 @@ async def test_shell_output_goes_to_task_logs_destination(
     assert ("out line" in texts) is in_task_logs
 
 
-# req: task, logs, destination, clickhouse
+# req: task, logs, destination, db
 # req: task, logs, destination, console
 # req: task, logs, destination, both
 @pytest.mark.parametrize("destination, on_console, in_task_logs", _DESTINATION_CASES)
@@ -723,7 +723,7 @@ async def test_run_job_tasks_single_task(orch_ctx):
 
 # req: task, logs, captured
 async def test_run_job_tasks_streams_logs_to_clickhouse(orch_ctx):
-    """Task stdout/stderr is readable cross-host via the CH task_logs stream."""
+    """Task stdout/stderr is readable cross-host via the task_logs table."""
     job = await create_job("test_job_ch_log", "aaiclick.orchestration.fixtures.sample_tasks.task_with_output")
 
     await run_job_tasks(job)

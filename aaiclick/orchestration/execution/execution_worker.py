@@ -23,7 +23,7 @@ from aaiclick.snowflake import get_snowflake_id
 
 from ...datetime_utils import utc_now
 from ..kubernetes_config import KubernetesConfig
-from ..logging import TASK_LOGS_CLICKHOUSE, TASK_LOGS_CONSOLE, task_logs_destination
+from ..logging import TASK_LOGS_CONSOLE, TASK_LOGS_DB, task_logs_destination
 from ..models import (
     CANCELLING_TASK_STATUSES,
     EXECUTION_WORKER_ACTIVE,
@@ -300,7 +300,7 @@ async def _collect_unfollowed_output(
             return
         destination = task_logs_destination()
         rescue = destination != TASK_LOGS_CONSOLE and await get_run_count(task.id) == runs_before
-        if not rescue and destination == TASK_LOGS_CLICKHOUSE:
+        if not rescue and destination == TASK_LOGS_DB:
             return
         run_id = await register_run(task.id) if rescue else None
         with suppress(TimeoutError):

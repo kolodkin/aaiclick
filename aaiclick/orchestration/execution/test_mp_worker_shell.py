@@ -1,12 +1,13 @@
 """Tests for shell tasks on the subprocess runner's task child."""
 
 from aaiclick.data.object.refs import native_ref
-from aaiclick.orchestration.execution.log_test_helpers import IO_DOUBLE_COMMAND, read_logs_via_child
+from aaiclick.orchestration.execution.log_test_helpers import IO_DOUBLE_COMMAND
 from aaiclick.orchestration.execution.mp_worker import _run_task_in_child
 from aaiclick.orchestration.execution.runner import ShellSpec
 from aaiclick.orchestration.factories import create_job, create_task
 from aaiclick.orchestration.fixtures.sample_tasks import simple_task
 from aaiclick.orchestration.jobs.queries import get_task
+from aaiclick.orchestration.logging import read_task_logs
 from aaiclick.orchestration.models import Task
 from aaiclick.orchestration.orch_context import commit_tasks
 from aaiclick.testing import get_task_runs
@@ -46,8 +47,8 @@ async def test_shell_in_child_command_env_overlaid(orch_ctx_no_ch):
 
 # req: task, shell, place, child, logs
 # req: task, logs, source, shell
-async def test_shell_in_child_streams_logs_to_clickhouse(orch_ctx_no_ch):
-    """Shell output is captured to CH task_logs under a registered run_id."""
+async def test_shell_in_child_streams_logs_to_task_logs(orch_ctx_no_ch):
+    """Shell output is captured to task_logs under a registered run_id."""
     cmd = ["sh", "-c", "echo first line; echo second line"]
     task = await _persisted_shell_task(cmd)
 
@@ -57,7 +58,8 @@ async def test_shell_in_child_streams_logs_to_clickhouse(orch_ctx_no_ch):
     refreshed = await get_task(task.id)
     assert refreshed is not None
     (run,) = await get_task_runs(task.id)
-    assert read_logs_via_child(task.id, run.run_id) == ["first line", "second line"]
+    lines = await read_task_logs(task.id, run.run_id)
+    assert [line.text for line in lines] == ["first line", "second line"]
 
 
 # req: task, interface, result, stored

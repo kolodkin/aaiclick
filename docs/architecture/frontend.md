@@ -203,7 +203,7 @@ woken by it.
 |---------------------------------------|-------------------------------|--------------------------------------------------------------------------------------------------------------------|
 | Execution worker claiming a task      | 1 s poll of `claim_next_task` | A task becoming claimable publishes a signal, but no worker subscribes; pickup latency is the poll, not the signal |
 | Background worker cleanup             | 10 s poll                     | Time-driven work, not row-driven                                                                                   |
-| Task log panel                        | poll while the task runs      | `task_logs` is written to ClickHouse, outside the SQL commit the hooks watch                                       |
+| Task log panel                        | poll while the task runs      | `task_logs` rows are best-effort batches in a table the change hooks do not watch                                  |
 | Vehicle cancellation / child liveness | 1 s, 0.5 s polls              | Container and process state, not database rows                                                                     |
 
 ## Local mode vs distributed mode
@@ -324,8 +324,8 @@ next to the age, so the reader who notices the staleness has the fix in the same
 place. It invalidates by key *prefix*, so a compound key (`["object", scope,
 name]`) refreshes along with its list.
 
-**Task logs.** Lines reach ClickHouse from the task process on its own flush
-cadence, never through a SQL commit, so no signal marks a new line. The policy
+**Task logs.** Lines reach `task_logs` from the task process on its own flush
+cadence, in a table the change hooks do not watch, so no signal marks a new line. The policy
 lives in `useTaskLogs`: poll at 2 s only while the task is running. A `PENDING`
 task cannot have produced output, so it is not fetched at all and the panel
 says so — the status change that starts it arrives over `/events` and switches
