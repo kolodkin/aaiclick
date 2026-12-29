@@ -99,7 +99,7 @@ async def test_dispatch_shell_on_docker_uses_the_shell_vehicle(monkeypatch):
     """Container shell tasks run host-side (the file plane is multi-step), under
     a host-registered log run; only the subprocess runner uses the mp child."""
     monkeypatch.setattr(dispatch, "resolve_dispatch", AsyncMock(return_value=JobDispatch(RUNNER_DOCKER, None, "shell")))
-    monkeypatch.setattr(dispatch, "register_host_log_run", AsyncMock(return_value=99))
+    monkeypatch.setattr(dispatch, "register_host_log_run", AsyncMock(return_value=tid(99)))
     vehicle = AsyncMock(return_value=(True, None, None))
     monkeypatch.setitem(dispatch._SHELL_RUNNERS, RUNNER_DOCKER, vehicle)
     child = AsyncMock()
@@ -126,7 +126,7 @@ async def testresolve_dispatch_jvm_command_is_the_class_name(monkeypatch):
 async def test_dispatch_jvm_uses_shell_vehicle(monkeypatch):
     resolved = JobDispatch(RUNNER_DOCKER, None, "jvm", ["com.example.Pipeline"], image_source=PREBUILT)
     monkeypatch.setattr(dispatch, "resolve_dispatch", AsyncMock(return_value=resolved))
-    monkeypatch.setattr(dispatch, "register_host_log_run", AsyncMock(return_value=99))
+    monkeypatch.setattr(dispatch, "register_host_log_run", AsyncMock(return_value=tid(99)))
     vehicle = AsyncMock(return_value=(True, None, None))
     monkeypatch.setitem(dispatch._SHELL_RUNNERS, RUNNER_DOCKER, vehicle)
 

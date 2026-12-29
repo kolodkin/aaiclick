@@ -8,6 +8,7 @@ Also tests clean_task_run for crash recovery.
 from __future__ import annotations
 
 from unittest.mock import AsyncMock
+from uuid import UUID
 
 import pytest
 from sqlalchemy import text
@@ -324,7 +325,7 @@ async def test_delete_job_data_purges_log_tables(orch_ctx, bg_db):
     assert await _log_job_ids(ch, "operation_log") == {other_job_id}
     async with AsyncSession(bg_db) as session:
         remaining = (await session.execute(text("SELECT DISTINCT job_id FROM task_logs"))).scalars().all()
-    assert set(remaining) == {other_job_id}
+    assert {UUID(str(r)) for r in remaining} == {other_job_id}
 
 
 async def test_delete_job_data_keeps_job_when_log_purge_fails(orch_ctx, bg_db):
@@ -338,10 +339,10 @@ async def test_delete_job_data_keeps_job_when_log_purge_fails(orch_ctx, bg_db):
     ch = get_ch_client()
     await ch.command(f"DROP TABLE {internal_table('operation_log')}")
     await ch.command(
-        f"CREATE TABLE {internal_table('operation_log')} (raw UInt64, job_id UInt64 ALIAS raw + throwIf(raw = {job_id}, 'purge failed')) "
+        f"CREATE TABLE {internal_table('operation_log')} (raw UUID, job_id UUID ALIAS if(throwIf(raw = toUUID('{job_id}'), 'purge failed') = 0, raw, raw)) "
         "ENGINE = MergeTree ORDER BY raw"
     )
-    await ch.command(f"INSERT INTO {internal_table('operation_log')} (raw) VALUES ({job_id})")
+    await ch.command(f"INSERT INTO {internal_table('operation_log')} (raw) VALUES ('{job_id}')")
 
     worker = make_worker()
 

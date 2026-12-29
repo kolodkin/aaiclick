@@ -45,8 +45,8 @@ async def test_oplog_writes_on_operation(orch_ctx):
     assert reg is not None
     assert reg[0] == table_name
     assert UUID(str(reg[1])) == tid(99)
-    assert reg[2] == 42
-    assert reg[3] == 420
+    assert UUID(str(reg[2])) == tid(42)
+    assert UUID(str(reg[3])) == tid(420)
 
 
 async def test_job_scoped_named_object(orch_ctx):

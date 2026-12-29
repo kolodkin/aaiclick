@@ -59,7 +59,7 @@ def test_pod_resources_default(resources, expected):
 # req: runner, kubernetes, pod, labels
 def test_build_pod_manifest_shape():
     m = kw._build_pod_manifest(
-        name="aaiclick-task-7-2",
+        name=f"aaiclick-task-{tid(7)}-2",
         namespace="ml",
         image_tag="reg/aaiclick-job:abc",
         task_id=tid(7),
@@ -71,7 +71,7 @@ def test_build_pod_manifest_shape():
         resources={"limits": {"cpu": "1"}},
     )
     assert m["kind"] == "Pod"
-    assert m["metadata"] == {"name": "aaiclick-task-7-2", "namespace": "ml", "labels": LABELS}
+    assert m["metadata"] == {"name": f"aaiclick-task-{tid(7)}-2", "namespace": "ml", "labels": LABELS}
     spec = m["spec"]
     assert spec["restartPolicy"] == "Never"
     assert spec["serviceAccountName"] == "sa"
@@ -82,7 +82,7 @@ def test_build_pod_manifest_shape():
     assert c["envFrom"] == [{"secretRef": {"name": "p"}}]
     assert c["env"] == _CACHE_ENV
     assert "volumes" not in spec
-    assert c["command"][-4:] == ["--task-id", "7", "--run-epoch", "2"]
+    assert c["command"][-4:] == ["--task-id", str(tid(7)), "--run-epoch", "2"]
 
 
 def test_build_pod_manifest_omits_optional_fields():
@@ -108,7 +108,12 @@ def _vehicle():
     return kw._KubernetesVehicle(kw._PodSpec("img", tid(1), "default", None, None, None, "module", None, None))
 
 
-LABELS = {"aaiclick/managed": "true", "aaiclick/job-id": "3", "aaiclick/task-id": "7", "aaiclick/run-epoch": "2"}
+LABELS = {
+    "aaiclick/managed": "true",
+    "aaiclick/job-id": str(tid(3)),
+    "aaiclick/task-id": str(tid(7)),
+    "aaiclick/run-epoch": "2",
+}
 _CACHE_ENV = [
     {"name": "AAICLICK_CACHE_GLOBAL_DIR", "value": "/tmp/aaiclick-cache/global"},
     {"name": "AAICLICK_CACHE_JOB_DIR", "value": "/tmp/aaiclick-cache/job"},
@@ -129,10 +134,10 @@ def _fake_create(created: list[dict]):
 # req: task, interface, environment, container, not on argv
 # req: runner, kubernetes, secret, owned
 def test_env_secret_owned_by_pod():
-    secret = kw._build_env_secret("aaiclick-task-7-2", "ns", {"A": "1"}, labels=LABELS, owner_uid="u1")
+    secret = kw._build_env_secret(f"aaiclick-task-{tid(7)}-2", "ns", {"A": "1"}, labels=LABELS, owner_uid="u1")
     assert secret["metadata"]["labels"] == LABELS
     assert secret["metadata"]["ownerReferences"] == [
-        {"apiVersion": "v1", "kind": "Pod", "name": "aaiclick-task-7-2", "uid": "u1"}
+        {"apiVersion": "v1", "kind": "Pod", "name": f"aaiclick-task-{tid(7)}-2", "uid": "u1"}
     ]
 
 
@@ -244,7 +249,7 @@ def test_pod_manifests_mount_the_cache_claim_into_the_task_container_only(monkey
     claim = {"name": "aaiclick-cache", "persistentVolumeClaim": {"claimName": "models"}}
     cache_mounts = [
         {"name": "aaiclick-cache", "mountPath": "/tmp/aaiclick-cache/global", "subPath": "global"},
-        {"name": "aaiclick-cache", "mountPath": "/tmp/aaiclick-cache/job", "subPath": "jobs/3"},
+        {"name": "aaiclick-cache", "mountPath": "/tmp/aaiclick-cache/job", "subPath": f"jobs/{tid(3)}"},
     ]
 
     assert module["spec"]["volumes"] == [claim]
@@ -318,7 +323,7 @@ def _pod_json(name: str, task_state: dict, *, node: str | None = "n1") -> dict:
 
 _POD_CONFIG = KubernetesConfig("ns", None, None)
 _MODULE_TASK = Task(id=tid(7), job_id=tid(3), entrypoint="m.f", name="t", run_epoch=2)
-_POD = "aaiclick-task-7-2"
+_POD = f"aaiclick-task-{tid(7)}-2"
 
 
 @pytest.fixture
@@ -372,7 +377,7 @@ async def test_cancel_with_deadline_reason_reports_it_and_deletes_pod(module_pod
     run = module_pod.start()
     await asyncio.sleep(0)
 
-    run.cancel("Pod aaiclick-task-7-2 not started after 900s: ImagePullBackOff: back-off")
+    run.cancel(f"Pod aaiclick-task-{tid(7)}-2 not started after 900s: ImagePullBackOff: back-off")
     result = await run
 
     assert result.success is False and "ImagePullBackOff" in (result.error or "")
@@ -470,7 +475,7 @@ def shell_pod(monkeypatch, tmp_path):
     monkeypatch.setattr(kw, "stage_in_json", AsyncMock(return_value=io_dir))
     monkeypatch.setattr(kw.cli, "run", fake_cli)
     monkeypatch.setattr(kw, "follow_vehicle_output", fake_follow)
-    monkeypatch.setattr(kw, "register_run", AsyncMock(return_value=123))
+    monkeypatch.setattr(kw, "register_run", AsyncMock(return_value=tid(123)))
     monkeypatch.setattr(kw, "last_task_log_time", AsyncMock(return_value=None))
     watch = PodWatch("ns", "kubectl")
 
@@ -520,7 +525,7 @@ async def test_run_shell_pod_full_lifecycle(shell_pod):
 
     shell_pod.watch.apply(_shell_pod_json(_POD, {"terminated": {"exitCode": 0}}, {"running": {}}), deleted=False)
     await until(lambda: shell_pod.follows, what="log follower started")
-    kw.register_run.assert_awaited_once_with(7)
+    kw.register_run.assert_awaited_once_with(tid(7))
     assert shell_pod.follows[0][1:3] == ["logs", "--follow"]
     assert not any(a.startswith("--since-time") for a in shell_pod.follows[0])
 
@@ -560,7 +565,7 @@ async def test_run_shell_pod_adopted_at_task_running_reuses_run_and_follows_sinc
 
     assert _cp_targets(shell_pod.cli) == []
     kw.register_run.assert_not_awaited()
-    kw.last_task_log_time.assert_awaited_once_with(7, 555)
+    kw.last_task_log_time.assert_awaited_once_with(tid(7), tid(555))
     assert "--since-time=2026-11-05T12:00:01Z" in shell_pod.follows[0]
     shell_pod.watch.apply(
         _shell_pod_json(_POD, {"terminated": {"exitCode": 0}}, {"terminated": {"exitCode": 0}}), deleted=False
@@ -721,5 +726,5 @@ async def test_kubectl_delete_does_not_wait(monkeypatch):
         return 0, "", ""
 
     monkeypatch.setattr(kw.cli, "run", fake_run)
-    await kw._kubectl_delete("aaiclick-task-7-2", "ns")
-    assert "--wait=false" in calls[0] and "pod/aaiclick-task-7-2" in calls[0]
+    await kw._kubectl_delete(f"aaiclick-task-{tid(7)}-2", "ns")
+    assert "--wait=false" in calls[0] and f"pod/aaiclick-task-{tid(7)}-2" in calls[0]

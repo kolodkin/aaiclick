@@ -222,9 +222,9 @@ def test_build_job_graph_view_draws_group_dependency_as_one_edge():
     assert {n.id for n in view.nodes if n.kind == GRAPH_NODE_TASK} == {tid(101), tid(102), tid(103)}
     assert {(e.source_id, e.target_id) for e in view.edges} == {(tid(101), tid(102)), (tid(200), tid(103))}
     assert {(e.source_id, e.target_id) for e in view.layout_edges} == {
-        (101, tid(102)),
-        (101, tid(103)),
-        (102, tid(103)),
+        (tid(101), tid(102)),
+        (tid(101), tid(103)),
+        (tid(102), tid(103)),
     }
     assert view.dropped_cycle_edges == 0
 
