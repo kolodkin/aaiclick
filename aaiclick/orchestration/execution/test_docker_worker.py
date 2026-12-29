@@ -114,7 +114,7 @@ def test_container_commands_mount_the_cache_volume(monkeypatch, env):
     create = build_docker_create_cmd("n", "img:tag", ["true"], None, None, tid(1))
     for cmd in (run, create):
         mounts = [cmd[i + 1] for i, flag in enumerate(cmd) if flag == "-v"]
-        assert mounts == ["/host/c/global:/tmp/aaiclick-cache/global", "/host/c/jobs/1:/tmp/aaiclick-cache/job"]
+        assert mounts == ["/host/c/global:/tmp/aaiclick-cache/global", f"/host/c/jobs/{tid(1)}:/tmp/aaiclick-cache/job"]
         assert cmd.index("-v") < cmd.index("img:tag")
 
 

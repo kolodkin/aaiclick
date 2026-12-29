@@ -54,7 +54,7 @@ def test_cache_directory_is_abstract():
 
 
 def test_task_scope_dirs_prefers_task_env(cache_root, monkeypatch):
-    assert task_scope_dirs(tid(7)) == ScopeDirs(cache_root / "global", cache_root / "jobs" / "7")
+    assert task_scope_dirs(tid(7)) == ScopeDirs(cache_root / "global", cache_root / "jobs" / str(tid(7)))
 
     monkeypatch.setenv(ENV_CACHE_GLOBAL_DIR, "/c/global")
     monkeypatch.setenv(ENV_CACHE_JOB_DIR, "/c/job")
@@ -159,7 +159,7 @@ def test_worker_creates_world_writable_scope_folders_for_containers(cache_root, 
 
     monkeypatch.setenv(setting, "/host/c")
     prepare_host_scope_dirs(tid(7))
-    for folder in (cache_root / "global", cache_root / "jobs" / "7"):
+    for folder in (cache_root / "global", cache_root / "jobs" / str(tid(7))):
         assert stat.S_IMODE(folder.stat().st_mode) == 0o777
 
 
@@ -168,7 +168,7 @@ def test_scope_roots_stay_writable_for_containers_after_a_worker_side_task(cache
     monkeypatch.setenv(ENV_DOCKER_CACHE_DIR, "/host/c")
     bind_caches(probe.func, tid(7))
     prepare_host_scope_dirs(tid(7))
-    for folder in (cache_root / "global", cache_root / "jobs" / "7"):
+    for folder in (cache_root / "global", cache_root / "jobs" / str(tid(7))):
         assert stat.S_IMODE(folder.stat().st_mode) == 0o777
 
 

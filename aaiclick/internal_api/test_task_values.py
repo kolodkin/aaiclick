@@ -40,10 +40,10 @@ async def _pipeline() -> tuple[Job, Task, Task]:
     async with get_sql_session() as session:
         for row in (await session.execute(select(Task).where(Task.job_id == job.id))).scalars():
             if row.name == "load":
-                row.result = {"_aaiclick_type": "object", "table": f"j_{job.id}_orders", "persistent": True}
+                row.result = {"_aaiclick_type": "object", "table": f"j_{job.id.hex}_orders", "persistent": True}
             elif row.name == "clean":
                 row.result = native_ref({"dropped": 12})
-                row.kwargs = {**row.kwargs, "v": {"_aaiclick_type": "view", "table": f"j_{job.id}_orders"}}
+                row.kwargs = {**row.kwargs, "v": {"_aaiclick_type": "view", "table": f"j_{job.id.hex}_orders"}}
             session.add(row)
         await session.commit()
     return job, load, clean

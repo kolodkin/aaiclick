@@ -42,7 +42,7 @@ async def test_scope_job_explicit(orch_ctx):
     assert job_id is not None
 
     obj = await create_object_from_value([1, 2, 3], name="explicit_job", scope="job")
-    assert obj.table == f"j_{job_id}_explicit_job"
+    assert obj.table == f"j_{job_id.hex}_explicit_job"
     assert obj.scope == "job"
     assert obj.persistent is True
 
@@ -88,7 +88,7 @@ async def test_open_object_round_trip_job(orch_ctx):
 
     await create_object_from_value([7, 8, 9], name="open_job_trip", scope="job")
     opened = await open_object("open_job_trip", scope="job")
-    assert opened.table == f"j_{job_id}_open_job_trip"
+    assert opened.table == f"j_{job_id.hex}_open_job_trip"
     assert await opened.data() == [7, 8, 9]
 
 

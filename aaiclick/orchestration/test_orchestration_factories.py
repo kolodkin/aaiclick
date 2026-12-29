@@ -26,7 +26,6 @@ from aaiclick.orchestration.runner_config import (
     ImagePrebuilt,
     dump_image_source,
 )
-from aaiclick.testing import tid
 
 
 @job("kwarg_named_like_job_field")
@@ -66,15 +65,15 @@ async def test_create_task_unique_ids(orch_ctx):
     task2 = create_task("mymodule.task2")
 
     assert task1.id != task2.id
-    assert task1.id > 0
-    assert task2.id > 0
+    assert task1.id.version == 7
+    assert task2.id.version == 7
 
 
 async def test_create_job_with_string(orch_ctx):
     """Test job creation with string callback."""
     job = await create_job("test_job", "mymodule.task1")
 
-    assert job.id > 0
+    assert job.id.version == 7
     assert job.name == "test_job"
     assert job.status == JOB_PENDING
     assert isinstance(job.created_at, datetime)
@@ -105,7 +104,7 @@ async def test_create_job_with_task(orch_ctx):
     task = create_task("mymodule.task2", {"param": "value"})
     job = await create_job("test_job_2", task)
 
-    assert job.id > 0
+    assert job.id.version == 7
     assert job.name == "test_job_2"
 
     # Verify task has job_id assigned via the public query helper
@@ -123,8 +122,8 @@ async def test_create_job_unique_ids(orch_ctx):
     job2 = await create_job("job2", "mymodule.task2")
 
     assert job1.id != job2.id
-    assert job1.id > 0
-    assert job2.id > 0
+    assert job1.id.version == 7
+    assert job2.id.version == 7
 
 
 @pytest.mark.parametrize(
@@ -255,7 +254,7 @@ async def test_create_container_job_prebuilt_injects_nothing(orch_ctx_no_ch, mon
 
 async def test_job_factory_passes_kwargs_named_like_job_fields_to_the_task(orch_ctx_no_ch):
     """``run_type`` / ``registered_job_id`` are entry point arguments, not job settings."""
-    created = await _job_with_colliding_kwargs(run_type="nightly", registered_job_id=tid(7))
+    created = await _job_with_colliding_kwargs(run_type="nightly", registered_job_id=7)
 
     assert created.run_type == RUN_MANUAL and created.registered_job_id is None
     (entry,) = await get_tasks_for_job(created.id)

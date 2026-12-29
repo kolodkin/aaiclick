@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import String, and_, case, cast, func, or_
+from sqlalchemy import and_, case, func, or_
 from sqlmodel import col, select
 
 from aaiclick.data.object import Object
@@ -113,7 +113,8 @@ async def list_objects(filter: ObjectFilter | None = None) -> Page[ObjectView]:
     name_col = case(
         (
             table_col.startswith(JOB_PREFIX, autoescape=True),
-            func.substr(table_col, func.length(cast(job_id_col, String)) + len(JOB_PREFIX) + 2),
+            # The id in a table name is always 32 hex characters.
+            func.substr(table_col, len(JOB_PREFIX) + 32 + 2),
         ),
         else_=func.substr(table_col, len(GLOBAL_PREFIX) + 1),
     )

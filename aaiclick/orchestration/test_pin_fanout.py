@@ -10,7 +10,7 @@ them, expanding group targets to their member tasks.
 
 from uuid import UUID
 
-from sqlalchemy import text
+from sqlalchemy import Uuid, text
 
 from aaiclick.data.object_context.lifecycle import get_data_lifecycle
 from aaiclick.orchestration.factories import create_job, create_task
@@ -36,7 +36,7 @@ async def _pin_from(producer_id: UUID, job_id: UUID) -> set[int]:
         lifecycle.pin(_TABLE)
         await lifecycle.flush()
     async with get_sql_session() as session:
-        rows = await session.execute(text("SELECT task_id FROM table_pin_refs"))
+        rows = await session.execute(text("SELECT task_id FROM table_pin_refs").columns(task_id=Uuid))
         return {row[0] for row in rows}
 
 

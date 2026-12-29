@@ -25,7 +25,7 @@ from aaiclick.testing import make_job_stats, tid
 
 def _tasks(*statuses: TaskStatus) -> list[TaskStatsView]:
     """One placeholder task per status; ``wait_for_job`` reads only their counts."""
-    return [TaskStatsView(id=i, entrypoint="mod.t", status=s) for i, s in enumerate(statuses, start=1)]
+    return [TaskStatsView(id=tid(i), entrypoint="mod.t", status=s) for i, s in enumerate(statuses, start=1)]
 
 
 @contextmanager
