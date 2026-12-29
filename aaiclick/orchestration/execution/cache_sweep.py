@@ -44,7 +44,7 @@ async def sweep_job_caches(warned: set[str], leftovers: bool = True) -> None:
     except OSError:
         return
     # Only the spelling host_scope_dirs writes: a stray folder is not ours to remove.
-    job_ids = {job_id for name in names if (job_id := parse_id(name)) is not None and str(job_id) == name}
+    job_ids = {job_id for name in names if (job_id := parse_id(name)) is not None}
     finished: list[UUID] = []
     if job_ids:
         async with get_sql_session() as session:

@@ -140,10 +140,6 @@ def _id_or_handle(value: object) -> object:
     return value
 
 
-def _id_to_wire(value: UUID | str) -> str:
-    return str(value)
-
-
 def stored_id(ref: dict[str, Any], key: str) -> UUID:
     """The committed id a stored ref carries under ``key``.
 
@@ -159,8 +155,8 @@ def stored_id(ref: dict[str, Any], key: str) -> UUID:
 
 # A committed id or a handle. Refs live in JSON columns, so an id is a string
 # on the wire and a ``UUID`` in Python.
-RefTarget = Annotated[UUID | str, BeforeValidator(_id_or_handle), PlainSerializer(_id_to_wire, return_type=str)]
-WireId = Annotated[UUID, PlainSerializer(_id_to_wire, return_type=str)]
+RefTarget = Annotated[UUID | str, BeforeValidator(_id_or_handle), PlainSerializer(str, return_type=str)]
+WireId = Annotated[UUID, PlainSerializer(str, return_type=str)]
 
 
 class UpstreamRef(_FrozenRef):

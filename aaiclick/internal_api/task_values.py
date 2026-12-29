@@ -36,7 +36,7 @@ from aaiclick.data.object.refs import (
     VALUE,
     VIEW,
 )
-from aaiclick.data.scope import JOB_PREFIX, SCOPE_JOB, name_from_table
+from aaiclick.data.scope import SCOPE_JOB, job_table_prefix, name_from_table
 from aaiclick.data.view_models import (
     DIRECTION_IN,
     DIRECTION_OUT,
@@ -93,7 +93,7 @@ def _describe(
     task_names: dict[UUID, str],
     with_result: set[UUID],
     group_sizes: Counter[UUID],
-    job_table_prefix: str,
+    table_prefix: str,
 ) -> _Described:
     """How one stored value lists.
 
@@ -115,7 +115,7 @@ def _describe(
         table = str(value[TABLE])
         preview = name_from_table(table)
         # Links open in this job's scope, so only this job's own tables get one.
-        target = preview if table.startswith(job_table_prefix) else None
+        target = preview if table.startswith(table_prefix) else None
     elif tag == UPSTREAM:
         ref_type = REF_TYPE_TASK
         raw = value.get(TASK_ID)
@@ -154,7 +154,7 @@ async def list_task_values(job: Job) -> list[ObjectView]:
         ).all()
     task_names = {t.id: t.name for t in tasks}
     with_result = {t.id for t in tasks if t.result is not None}
-    job_table_prefix = f"{JOB_PREFIX}{job.id.hex}_"
+    table_prefix = job_table_prefix(job.id)
     group_sizes = Counter(t.group_id for t in tasks if t.group_id is not None)
 
     rows: list[ObjectView] = []
@@ -180,7 +180,7 @@ async def list_task_values(job: Job) -> list[ObjectView]:
                     # The entry task is named after the job (as get_job_result finds it),
                     # so its rows are the job's own inputs and result.
                     owner=OWNER_JOB if task.name == job.name else OWNER_TASK,
-                    **_describe(value, task_names, with_result, group_sizes, job_table_prefix)._asdict(),
+                    **_describe(value, task_names, with_result, group_sizes, table_prefix)._asdict(),
                 )
             )
 
@@ -204,9 +204,7 @@ async def read_task_value(job_id: UUID, address: str) -> JsonValue:
     match = _ADDRESS_RE.match(address)
     if match is None:
         raise NotFound(f"Object not found: {address}")
-    task_id, key = parse_id(match.group(1)), match.group(2)
-    if task_id is None:
-        raise NotFound(f"Object not found: {address}")
+    task_id, key = UUID(match.group(1)), match.group(2)
     # The address says which column holds the value: no kwarg part means the result.
     column = col(Task.result) if key is None else col(Task.kwargs)
     async with get_sql_session() as session:
