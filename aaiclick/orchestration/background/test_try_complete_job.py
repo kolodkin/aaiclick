@@ -36,7 +36,7 @@ async def _insert_tasks(engine, job_id, statuses):
                     ":status, :now, 0, 0)"
                 ),
                 {
-                    "id": job_id * 100 + idx,
+                    "id": as_id(job_id * 100 + idx),
                     "job_id": as_id(job_id),
                     "status": status,
                     "now": utc_now(),
@@ -110,13 +110,13 @@ async def _get_job(engine, job_id):
 
 async def _run_try_complete(engine, job_id):
     async with AsyncSession(engine) as session:
-        await try_complete_job(session, job_id)
+        await try_complete_job(session, as_id(job_id))
         await session.commit()
 
 
 async def _run_roll_up(engine, job_id):
     async with AsyncSession(engine) as session:
-        await roll_up_job(session, job_id)
+        await roll_up_job(session, as_id(job_id))
         await session.commit()
 
 

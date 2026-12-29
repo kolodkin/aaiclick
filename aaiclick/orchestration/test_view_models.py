@@ -114,7 +114,7 @@ def test_task_to_view_omits_detail_fields():
     task = _make_task(kwargs={"x": 1}, execution_worker_id=tid(42))
     view = task_to_view(task)
     dumped = view.model_dump()
-    assert dumped["id"] == 100
+    assert dumped["id"] == tid(100)
     assert dumped["job_id"] == 1
     assert dumped["status"] == TASK_COMPLETED
     assert "kwargs" not in dumped
@@ -156,7 +156,7 @@ def test_compute_job_stats_view_basic():
     ]
     stats = compute_job_stats_view(job, tasks)
     assert isinstance(stats, JobStatsView)
-    assert stats.job_id == 1
+    assert stats.job_id == tid(1)
     assert stats.job_status == JOB_COMPLETED
     assert stats.total_tasks == 2
     assert stats.status_counts == {"COMPLETED": 2}
@@ -205,7 +205,7 @@ def test_task_to_stats_view_queue_and_exec_ms():
 def test_build_job_graph_view_draws_group_dependency_as_one_edge():
     """``G >> c`` is drawn as one edge from the container, and laid out through
     every member so the layout engine, which cannot anchor a container, places c."""
-    job = Job(id=1, name="graph_job")
+    job = Job(id=tid(1), name="graph_job")
     tasks = [
         Task(id=tid(101), job_id=tid(1), group_id=tid(200), entrypoint="m.a", name="a"),
         Task(id=tid(102), job_id=tid(1), group_id=tid(200), entrypoint="m.b", name="b"),
@@ -219,15 +219,19 @@ def test_build_job_graph_view_draws_group_dependency_as_one_edge():
 
     view = build_job_graph_view(job, tasks, groups, dependencies)
 
-    assert {n.id for n in view.nodes if n.kind == GRAPH_NODE_TASK} == {101, 102, 103}
-    assert {(e.source_id, e.target_id) for e in view.edges} == {(101, 102), (200, 103)}
-    assert {(e.source_id, e.target_id) for e in view.layout_edges} == {(101, 102), (101, 103), (102, 103)}
+    assert {n.id for n in view.nodes if n.kind == GRAPH_NODE_TASK} == {tid(101), tid(102), tid(103)}
+    assert {(e.source_id, e.target_id) for e in view.edges} == {(101, tid(102)), (200, tid(103))}
+    assert {(e.source_id, e.target_id) for e in view.layout_edges} == {
+        (101, tid(102)),
+        (101, tid(103)),
+        (102, tid(103)),
+    }
     assert view.dropped_cycle_edges == 0
 
 
 def test_build_job_graph_view_skips_edges_to_swept_tasks_and_missing_groups():
     """React Flow throws on an edge whose endpoint is not a node."""
-    job = Job(id=1, name="graph_job")
+    job = Job(id=tid(1), name="graph_job")
     tasks = [
         Task(id=tid(101), job_id=tid(1), group_id=tid(300), entrypoint="m.a", name="a"),
         Task(id=tid(102), job_id=tid(1), entrypoint="m.b", name="b"),
@@ -241,14 +245,14 @@ def test_build_job_graph_view_skips_edges_to_swept_tasks_and_missing_groups():
 
     # Group 300's row is gone, so it has no node to draw an edge from.
     assert view.edges == []
-    assert {(e.source_id, e.target_id) for e in view.layout_edges} == {(101, 102)}
+    assert {(e.source_id, e.target_id) for e in view.layout_edges} == {(101, tid(102))}
 
 
 # req: ui, jobs, graph, group, rollup
 def test_build_job_graph_view_emits_group_container_with_rolled_up_status():
     """A group becomes a ``"group"`` node whose status and timing summarise its
     members, and member tasks point at it via ``parent_group_id``."""
-    job = Job(id=1, name="graph_job")
+    job = Job(id=tid(1), name="graph_job")
     tasks = [
         Task(
             id=tid(101),
@@ -276,21 +280,21 @@ def test_build_job_graph_view_emits_group_container_with_rolled_up_status():
     view = build_job_graph_view(job, tasks, groups, [])
 
     by_id = {n.id: n for n in view.nodes}
-    assert by_id[200].kind == GRAPH_NODE_GROUP
-    assert by_id[200].name == "g"
-    assert by_id[200].parent_group_id is None
-    assert by_id[200].status == TASK_RUNNING
-    assert by_id[200].started_at == datetime(2025, 1, 1, 12, 0, 0)
-    assert by_id[200].completed_at is None
-    assert by_id[101].parent_group_id == 200
-    assert by_id[103].parent_group_id is None
+    assert by_id[tid(200)].kind == GRAPH_NODE_GROUP
+    assert by_id[tid(200)].name == "g"
+    assert by_id[tid(200)].parent_group_id is None
+    assert by_id[tid(200)].status == TASK_RUNNING
+    assert by_id[tid(200)].started_at == datetime(2025, 1, 1, 12, 0, 0)
+    assert by_id[tid(200)].completed_at is None
+    assert by_id[tid(101)].parent_group_id == tid(200)
+    assert by_id[tid(103)].parent_group_id is None
 
 
 # req: ui, jobs, graph, group, rollup
 def test_build_job_graph_view_nested_group_rolls_up_descendants():
     """A parent group's status covers tasks in nested child groups, and the
     child group carries ``parent_group_id`` so the client can nest containers."""
-    job = Job(id=1, name="graph_job")
+    job = Job(id=tid(1), name="graph_job")
     tasks = [
         Task(id=tid(101), job_id=tid(1), group_id=tid(200), entrypoint="m.a", name="a", status=TASK_COMPLETED),
         Task(id=tid(102), job_id=tid(1), group_id=tid(201), entrypoint="m.b", name="b", status=TASK_FAILED),
@@ -303,14 +307,14 @@ def test_build_job_graph_view_nested_group_rolls_up_descendants():
     view = build_job_graph_view(job, tasks, groups, [])
 
     by_id = {n.id: n for n in view.nodes}
-    assert by_id[200].status == TASK_FAILED
-    assert by_id[201].status == TASK_FAILED
-    assert by_id[201].parent_group_id == 200
+    assert by_id[tid(200)].status == TASK_FAILED
+    assert by_id[tid(201)].status == TASK_FAILED
+    assert by_id[tid(201)].parent_group_id == tid(200)
 
 
 # req: ui, jobs, graph, group, rollup
 def test_build_job_graph_view_completed_group_ends_at_latest_member():
-    job = Job(id=1, name="graph_job")
+    job = Job(id=tid(1), name="graph_job")
     tasks = [
         Task(
             id=tid(101),
@@ -345,7 +349,7 @@ def test_build_job_graph_view_completed_group_ends_at_latest_member():
 # req: ui, jobs, graph, group, empty
 def test_build_job_graph_view_omits_empty_groups():
     """A group with no tasks anywhere beneath it has nothing to contain."""
-    job = Job(id=1, name="graph_job")
+    job = Job(id=tid(1), name="graph_job")
     tasks = [Task(id=tid(101), job_id=tid(1), entrypoint="m.a", name="a")]
     groups = [
         Group(id=tid(200), job_id=tid(1), name="empty"),
@@ -354,13 +358,13 @@ def test_build_job_graph_view_omits_empty_groups():
 
     view = build_job_graph_view(job, tasks, groups, [])
 
-    assert {n.id for n in view.nodes} == {101}
+    assert {n.id for n in view.nodes} == {tid(101)}
 
 
 def test_build_job_graph_view_classifies_build_edges_and_the_attaching_one():
     """A build gates every task sharing its image; only the edge into a task
     with no other predecessor attaches it to the pipeline."""
-    job = Job(id=1, name="graph_job")
+    job = Job(id=tid(1), name="graph_job")
     tasks = [
         Task(id=tid(100), job_id=tid(1), entrypoint="m.build", name="build", is_image_build=True),
         Task(id=tid(101), job_id=tid(1), entrypoint="m.a", name="a"),
@@ -375,16 +379,16 @@ def test_build_job_graph_view_classifies_build_edges_and_the_attaching_one():
     view = build_job_graph_view(job, tasks, [], dependencies)
     by_pair = {(e.source_id, e.target_id): e for e in view.edges}
 
-    assert by_pair[(101, 102)].kind == GRAPH_EDGE_DEPENDENCY
-    assert not by_pair[(101, 102)].attaches_build
+    assert by_pair[(tid(101), tid(102))].kind == GRAPH_EDGE_DEPENDENCY
+    assert not by_pair[(tid(101), tid(102))].attaches_build
 
     # `a` is a pipeline root, so its build edge is the attaching one.
-    assert by_pair[(100, 101)].kind == GRAPH_EDGE_BUILD
-    assert by_pair[(100, 101)].attaches_build
+    assert by_pair[(tid(100), tid(101))].kind == GRAPH_EDGE_BUILD
+    assert by_pair[(tid(100), tid(101))].attaches_build
 
     # `b` already depends on `a`, so its build edge is collapsible.
-    assert by_pair[(100, 102)].kind == GRAPH_EDGE_BUILD
-    assert not by_pair[(100, 102)].attaches_build
+    assert by_pair[(tid(100), tid(102))].kind == GRAPH_EDGE_BUILD
+    assert not by_pair[(tid(100), tid(102))].attaches_build
 
 
 def test_registered_job_view_exposes_image_source_fields():
