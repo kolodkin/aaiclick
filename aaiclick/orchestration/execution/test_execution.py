@@ -490,7 +490,7 @@ async def test_resolve_plain_kwargs_rejects_other_jobs_task(orch_ctx):
     """A ref resolves only inside the consumer's job, so it cannot read another job's result."""
     src = await _completed_task(native_ref(1))
     with pytest.raises(ValueError, match="not found in job"):
-        await resolve_plain_kwargs({"x": upstream_ref(src.id)}, src.job_id + 1)
+        await resolve_plain_kwargs({"x": upstream_ref(src.id)}, new_id())
 
 
 # req: task, define, group, results
@@ -499,7 +499,7 @@ async def test_group_results_resolve_only_within_job(orch_ctx):
     src = await _completed_task(native_ref(1), group)
     kwargs = {"x": group_results_ref(group.id)}
     assert await deserialize_task_params(kwargs, src.job_id) == {"x": [1]}
-    assert await deserialize_task_params(kwargs, src.job_id + 1) == {"x": []}
+    assert await deserialize_task_params(kwargs, new_id()) == {"x": []}
 
 
 # req: task, define, group, results

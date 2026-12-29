@@ -50,7 +50,7 @@ def test_object_ref_to_dict(ref, expected):
 
 
 def test_models_round_trip_through_alias():
-    wire = {"_aaiclick_type": "upstream", "task_id": tid(7)}
+    wire = {"_aaiclick_type": "upstream", "task_id": str(tid(7))}
     assert UpstreamRef.model_validate(wire).to_dict() == wire
     assert UpstreamRef(task_id="w1").to_dict() == {"_aaiclick_type": "upstream", "task_id": "w1"}
 
