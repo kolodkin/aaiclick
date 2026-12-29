@@ -51,7 +51,7 @@ T = TypeVar("T")
 # the MCP serverInfo.version. Bumped together on a breaking route or tool change.
 API_VERSION = "v0"
 
-RefId = int | str
+RefId = UUID | str
 """Reference to an entity by numeric ID or human-readable name."""
 
 

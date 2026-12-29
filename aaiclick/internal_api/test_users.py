@@ -3,6 +3,7 @@ import pytest
 from aaiclick.auth.view_models import CreateUserRequest, LoginRequest, RefreshRequest, UserView
 from aaiclick.internal_api import auth, users
 from aaiclick.internal_api.errors import Conflict, NotFound, Unauthorized
+from aaiclick.testing import tid
 from aaiclick.view_models import Page
 
 SECRET = "internal-api-users-test-secret-key-32-plus-bytes"
@@ -39,7 +40,7 @@ async def test_list_users_paginated(orch_ctx):
 
 async def test_set_role_missing_raises_not_found(orch_ctx):
     with pytest.raises(NotFound):
-        await users.set_role(12345, "admin")
+        await users.set_role(tid(12345), "admin")
 
 
 # req: auth, session, ended
@@ -101,4 +102,4 @@ async def test_enable_and_set_email(orch_ctx):
     assert (await users.set_email(view.id, "f@example.com")).email == "f@example.com"
     assert (await users.set_email(view.id, None)).email is None
     with pytest.raises(NotFound):
-        await users.set_email(12345, "x@example.com")
+        await users.set_email(tid(12345), "x@example.com")

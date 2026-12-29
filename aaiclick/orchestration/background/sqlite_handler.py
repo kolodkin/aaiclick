@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from uuid import UUID
+
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,7 +15,7 @@ class SqliteBackgroundHandler(BackgroundHandler):
     """SQLite: batch operations via IN clause."""
 
     @staticmethod
-    async def clean_task_runs(session: AsyncSession, run_ids: list[str]) -> None:
+    async def clean_task_runs(session: AsyncSession, run_ids: list[UUID]) -> None:
         for batch in batched(run_ids):
             placeholders, params = in_clause(batch, "rid")
             await session.execute(

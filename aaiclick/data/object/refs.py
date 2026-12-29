@@ -144,6 +144,19 @@ def _id_to_wire(value: UUID | str) -> str:
     return str(value)
 
 
+def stored_id(ref: dict[str, Any], key: str) -> UUID:
+    """The committed id a stored ref carries under ``key``.
+
+    Raises:
+        ValueError: when it holds a handle or anything else that is not an id.
+    """
+    value = ref.get(key)
+    found = value if isinstance(value, UUID) else parse_id(value) if isinstance(value, str) else None
+    if found is None:
+        raise ValueError(f"{key} {value!r} is not an id")
+    return found
+
+
 # A committed id or a handle. Refs live in JSON columns, so an id is a string
 # on the wire and a ``UUID`` in Python.
 RefTarget = Annotated[UUID | str, BeforeValidator(_id_or_handle), PlainSerializer(_id_to_wire, return_type=str)]

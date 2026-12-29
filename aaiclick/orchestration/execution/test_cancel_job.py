@@ -5,6 +5,8 @@ from uuid import UUID
 import pytest
 from sqlmodel import select
 
+from aaiclick.testing import tid
+
 from ...testing import get_task_runs
 from ..factories import create_job, create_task
 from ..jobs import get_task
@@ -148,7 +150,7 @@ async def test_cancel_already_cancelled_raises_already_terminal(orch_ctx):
 async def test_cancel_nonexistent_job_raises_not_found(orch_ctx):
     """Test that cancelling a non-existent job raises JobNotFound."""
     with pytest.raises(JobNotFound, match="999999999"):
-        await cancel_job(999999999)
+        await cancel_job(tid(999999999))
 
 
 async def test_claim_skips_cancelled_job_tasks(orch_ctx):

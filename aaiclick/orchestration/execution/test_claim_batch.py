@@ -9,6 +9,8 @@ from uuid import UUID
 from sqlalchemy import update
 from sqlmodel import col, select
 
+from aaiclick.testing import tid
+
 from ...datetime_utils import utc_now
 from ...testing import get_task_runs
 from ..factories import create_job
@@ -96,7 +98,7 @@ async def test_in_flight_status_flags_cancelled_and_cleared(orch_ctx):
     await cancel_job(cancelled.job_id)
     await clear_task(cleared.id)
 
-    statuses = await in_flight_status([_key(live), _key(cancelled), _key(cleared), RunKey(999_999, 0)])
+    statuses = await in_flight_status([_key(live), _key(cancelled), _key(cleared), RunKey(tid(999_999), 0)])
 
     assert {s.task_id: s.aborted for s in statuses} == {
         live.id: False,

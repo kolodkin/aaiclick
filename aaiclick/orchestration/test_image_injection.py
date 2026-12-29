@@ -7,6 +7,7 @@ from sqlmodel import select
 
 from aaiclick.data.models import ViewSchema
 from aaiclick.data.object.refs import callable_ref, group_results_ref, native_ref, pydantic_ref, upstream_ref
+from aaiclick.testing import tid
 
 from .execution.execution_worker_context import TaskInfo, current_task_info
 from .execution.image_build_task import IMAGE_BUILD_ENTRYPOINT
@@ -67,7 +68,7 @@ def _jvm_task(kwargs: dict | None = None, image_source: dict | None = PREBUILT) 
     "kwargs",
     [
         pytest.param({"date": "2026-08-20", "window": 7}, id="plain"),
-        pytest.param({"rows": [upstream_ref(5)]}, id="nested-upstream-ref"),
+        pytest.param({"rows": [upstream_ref(tid(5))]}, id="nested-upstream-ref"),
         # The kwargs map is never a ref, so a parameter may carry a ref key's name.
         pytest.param({"_aaiclick_type": "csv", "value": "x"}, id="ref-key-as-param-name"),
         # native is opaque to the shim, like to Python's deserializer.
@@ -90,7 +91,7 @@ def test_validate_plain_data_plane_accepts(kwargs):
             {"inputs": [{"nested": OBJECT_REF}]}, PREBUILT, "object ref in kwarg .inputs.", id="nested-object-ref"
         ),
         pytest.param({"fn": callable_ref("m.f")}, PREBUILT, "callable ref in kwarg 'fn'", id="callable-ref"),
-        pytest.param({"parts": group_results_ref(9)}, PREBUILT, "group_results ref", id="group-ref"),
+        pytest.param({"parts": group_results_ref(tid(9))}, PREBUILT, "group_results ref", id="group-ref"),
         pytest.param(
             {"m": pydantic_ref(ViewSchema(fieldtype="a", columns={}))}, PREBUILT, "pydantic ref", id="pydantic-ref"
         ),
@@ -204,7 +205,7 @@ async def test_commit_tasks_stamps_and_injects_for_docker_job(orch_ctx_no_ch, mo
 async def test_commit_tasks_rejects_jvm_task_without_own_image(orch_ctx_no_ch):
     """The committing task's image is not a substitute for a jvm task's own."""
     job = await create_job("j", "m.entry")
-    with current_task_info(TaskInfo(task_id=1, job_id=job.id, image_source=BUILD_A)):
+    with current_task_info(TaskInfo(task_id=tid(1), job_id=job.id, image_source=BUILD_A)):
         with pytest.raises(ValueError, match="no image_source"):
             await commit_tasks(create_task("com.example.Pipeline", entry_type="jvm"), job.id)
 

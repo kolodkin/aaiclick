@@ -12,7 +12,7 @@ mirrors it in ``graph.py`` (``_member_edges``) — change all three together.
 from typing import NamedTuple
 from uuid import UUID
 
-from sqlalchemy import text
+from sqlalchemy import Uuid, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .models import DEPENDENCY_TASK, DependencyType
@@ -42,7 +42,7 @@ async def successor_edges(session: AsyncSession, task_ids: set[UUID]) -> set[Edg
                 f"WHERE (previous_type = 'task' AND previous_id IN ({ph})) "
                 f"OR (previous_type = 'group' AND previous_id IN "
                 f"(SELECT group_id FROM tasks WHERE id IN ({ph}) AND group_id IS NOT NULL))"
-            ),
+            ).columns(next_id=Uuid),
             params,
         )
         targets.update(EdgeTarget(next_id, next_type) for next_id, next_type in edges)
@@ -56,12 +56,14 @@ async def successor_task_ids(session: AsyncSession, task_ids: set[UUID]) -> set[
     result never contains a task from ``task_ids``: parallel siblings are not
     downstream of one another.
     """
-    successors: set[int] = set()
+    successors: set[UUID] = set()
     group_ids: set[UUID] = set()
     for target in await successor_edges(session, task_ids):
         (successors if target.type == DEPENDENCY_TASK else group_ids).add(target.id)
     for batch in batched(sorted(group_ids)):
         gph, gparams = in_clause(batch, "g")
-        members = await session.execute(text(f"SELECT id FROM tasks WHERE group_id IN ({gph})"), gparams)
+        members = await session.execute(
+            text(f"SELECT id FROM tasks WHERE group_id IN ({gph})").columns(id=Uuid), gparams
+        )
         successors.update(row[0] for row in members)
     return successors - task_ids

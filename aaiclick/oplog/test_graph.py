@@ -18,6 +18,7 @@ from aaiclick.oplog.lineage import (
     oplog_subgraph,
 )
 from aaiclick.orchestration.orch_context import task_scope
+from aaiclick.testing import tid
 
 
 class PipelineTables(NamedTuple):
@@ -29,7 +30,7 @@ class PipelineTables(NamedTuple):
 @pytest.fixture(scope="module")
 async def pipeline(orch_shared_ctx) -> PipelineTables:
     """One create/concat pipeline shared by the read-only graph tests."""
-    async with task_scope(task_id=1, job_id=1, run_id=100):
+    async with task_scope(task_id=tid(1), job_id=tid(1), run_id=tid(100)):
         a = await create_object_from_value([1, 2, 3])
         b = await create_object_from_value([4, 5, 6])
         result = await a.concat(b)
@@ -64,7 +65,7 @@ async def test_backward_oplog(pipeline):
 
 async def test_view_arithmetic_records_sql_over_live_sources(orch_shared_ctx):
     """The temp-table operator path must not record SQL against the dropped tmp_ table."""
-    async with task_scope(task_id=3, job_id=1, run_id=102):
+    async with task_scope(task_id=tid(3), job_id=tid(1), run_id=tid(102)):
         a = await create_object_from_value([1, 2, 3])
         b = await create_object_from_value([10, 20, 30])
         result = await (a.view(order_by="value") + b.view(order_by="value"))
@@ -89,7 +90,7 @@ class DerivedTables(NamedTuple):
 @pytest.fixture(scope="module")
 async def derived(orch_shared_ctx) -> DerivedTables:
     """group_by, join and nearest results, built once so the module-scoped context stays read-only in tests."""
-    async with task_scope(task_id=2, job_id=1, run_id=101):
+    async with task_scope(task_id=tid(2), job_id=tid(1), run_id=tid(101)):
         sales = await create_object_from_value({"k": ["a", "b"], "v": [1, 2]})
         total = await sales.group_by("k").sum("v")
         joined = await sales.join(total, on="k", how="inner", suffixes=True)

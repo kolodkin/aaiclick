@@ -17,7 +17,7 @@ from aaiclick.orchestration.logging import (
     read_task_logs,
 )
 from aaiclick.snowflake.snowflake_id import SnowflakeGenerator
-from aaiclick.testing import until
+from aaiclick.testing import tid, until
 
 
 # req: task, logs, captured, stream
@@ -69,7 +69,7 @@ def test_sink_finalize_after_drain_flushes_partials():
 )
 async def test_capture_task_output_stream(orch_ctx_no_ch, emit, stream):
     """Text printed inside the capture scope lands in task_logs under its stream."""
-    task_id, job_id, run_id = 12345, 99, 555
+    task_id, job_id, run_id = tid(12345), tid(99), tid(555)
 
     async with capture_task_output(task_id, job_id, run_id):
         emit("Hello, world!")
@@ -82,7 +82,7 @@ async def test_capture_task_output_stream(orch_ctx_no_ch, emit, stream):
 async def test_capture_task_output_streams_mid_run(orch_ctx_no_ch, monkeypatch):
     """Completed lines are readable from task_logs while the task body is still running."""
     monkeypatch.setattr("aaiclick.orchestration.logging.LOG_FLUSH_INTERVAL", 0.05)
-    task_id, job_id, run_id = 71, 1, 9101
+    task_id, job_id, run_id = tid(71), tid(1), tid(9101)
     async with capture_task_output(task_id, job_id, run_id):
         print("early line")
         flushed = await until(lambda: read_task_logs(task_id, run_id), timeout=30, what="'early line' in task_logs")
@@ -94,7 +94,7 @@ async def test_capture_task_output_streams_mid_run(orch_ctx_no_ch, monkeypatch):
 
 
 async def test_last_task_log_time_is_newest_line(orch_ctx_no_ch):
-    task_id, job_id, run_id = 777, 99, 556
+    task_id, job_id, run_id = tid(777), tid(99), tid(556)
     assert await last_task_log_time(task_id, run_id) is None
     await flush_task_logs(task_id, job_id, run_id, [LogLine(stream=STDOUT_STREAM, text="first")])
     await flush_task_logs(task_id, job_id, run_id, [LogLine(stream=STDOUT_STREAM, text="second")])
@@ -109,22 +109,22 @@ async def test_last_task_log_time_is_newest_line(orch_ctx_no_ch):
 
 # req: task, logs, live, second follower
 async def test_second_flush_of_a_run_appends(orch_ctx_no_ch):
-    task_id, job_id, run_id = 9101, 9102, 9103
+    task_id, job_id, run_id = tid(9101), tid(9102), tid(9103)
     await flush_task_logs(task_id, job_id, run_id, [LogLine(stream=STDOUT_STREAM, text="first")])
     await flush_task_logs(task_id, job_id, run_id, [LogLine(stream=STDOUT_STREAM, text="second")])
     assert [line.text for line in await read_task_logs(task_id, run_id)] == ["first", "second"]
 
 
 async def test_read_task_logs_returns_one_run_only(orch_ctx_no_ch):
-    await flush_task_logs(9201, 9202, 9203, [LogLine(stream=STDOUT_STREAM, text="run a")])
-    await flush_task_logs(9201, 9202, 9204, [LogLine(stream=STDERR_STREAM, text="run b")])
-    assert [line.text for line in await read_task_logs(9201, 9204)] == ["run b"]
+    await flush_task_logs(tid(9201), tid(9202), tid(9203), [LogLine(stream=STDOUT_STREAM, text="run a")])
+    await flush_task_logs(tid(9201), tid(9202), tid(9204), [LogLine(stream=STDERR_STREAM, text="run b")])
+    assert [line.text for line in await read_task_logs(tid(9201), tid(9204))] == ["run b"]
 
 
 async def test_read_task_logs_tail_keeps_the_last_lines_in_order(orch_ctx_no_ch):
     lines = [LogLine(stream=STDOUT_STREAM, text=text) for text in ("one", "two", "three")]
-    await flush_task_logs(9401, 9402, 9403, lines)
-    assert [line.text for line in await read_task_logs(9401, 9403, tail=2)] == ["two", "three"]
+    await flush_task_logs(tid(9401), tid(9402), tid(9403), lines)
+    assert [line.text for line in await read_task_logs(tid(9401), tid(9403), tail=2)] == ["two", "three"]
 
 
 @asynccontextmanager
@@ -135,7 +135,7 @@ async def _raising_session() -> AsyncIterator[None]:
 
 async def test_flush_task_logs_swallows_a_failed_write(orch_ctx_no_ch, monkeypatch):
     monkeypatch.setattr(orch_logging, "get_sql_session", _raising_session)
-    await flush_task_logs(9301, 9302, 9303, [LogLine(stream=STDOUT_STREAM, text="lost")])
+    await flush_task_logs(tid(9301), tid(9302), tid(9303), [LogLine(stream=STDOUT_STREAM, text="lost")])
 
 
 def _no_snowflake_ids(self: SnowflakeGenerator) -> int:
@@ -145,11 +145,11 @@ def _no_snowflake_ids(self: SnowflakeGenerator) -> int:
 async def test_flush_task_logs_mints_no_snowflake_id(orch_ctx_no_ch, monkeypatch):
     """A log write must not reach ClickHouse, where distributed mode mints snowflake ids."""
     monkeypatch.setattr(SnowflakeGenerator, "generate", _no_snowflake_ids)
-    await flush_task_logs(9501, 9502, 9503, [LogLine(stream=STDOUT_STREAM, text="kept")])
-    assert [line.text for line in await read_task_logs(9501, 9503)] == ["kept"]
+    await flush_task_logs(tid(9501), tid(9502), tid(9503), [LogLine(stream=STDOUT_STREAM, text="kept")])
+    assert [line.text for line in await read_task_logs(tid(9501), tid(9503))] == ["kept"]
 
 
 async def test_flush_task_logs_strips_nul_characters(orch_ctx_no_ch):
     """PostgreSQL TEXT rejects NUL, which would drop the whole batch."""
-    await flush_task_logs(9601, 9602, 9603, [LogLine(stream=STDOUT_STREAM, text="a\x00b")])
-    assert [line.text for line in await read_task_logs(9601, 9603)] == ["ab"]
+    await flush_task_logs(tid(9601), tid(9602), tid(9603), [LogLine(stream=STDOUT_STREAM, text="a\x00b")])
+    assert [line.text for line in await read_task_logs(tid(9601), tid(9603))] == ["ab"]

@@ -20,6 +20,7 @@ import logging
 from typing import NamedTuple
 from uuid import UUID
 
+from ...uuid7 import NIL_ID
 from . import cli
 
 logger = logging.getLogger(__name__)
@@ -297,7 +298,7 @@ class PodWatch:
 
 
 def _gone(name: str) -> PodState:
-    return PodState(name, 0, 0, 0, None, POD_NOT_FOUND, _NO_CONTAINER, _NO_CONTAINER, True, None)
+    return PodState(name, NIL_ID, NIL_ID, 0, None, POD_NOT_FOUND, _NO_CONTAINER, _NO_CONTAINER, True, None)
 
 
 def _tombstone(state: PodState) -> dict:

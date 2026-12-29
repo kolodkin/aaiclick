@@ -477,7 +477,7 @@ def build_job_timings_view(
     job: Job,
     tasks: list[Task],
     runs: list[TaskRun],
-    upstream: Mapping[int, set[int]],
+    upstream: Mapping[UUID, set[UUID]],
 ) -> JobTimingsView:
     """Assemble each task's ready time and attempts (``runs`` ordered by ``run_id``)."""
     tasks_by_id = {t.id: t for t in tasks}
@@ -549,7 +549,7 @@ def sandbox_file_to_view(row: SandboxFile, username: str | None) -> SandboxFileV
         path=row.path,
         git_sha=row.git_sha,
         job_names=row.job_names,
-        job_ids=row.job_ids,
+        job_ids=[UUID(job_id) for job_id in row.job_ids] if row.job_ids is not None else None,
         status=row.status,
         error=row.error,
         submitted_by=username,

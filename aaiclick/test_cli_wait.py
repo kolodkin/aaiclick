@@ -20,7 +20,7 @@ from aaiclick.orchestration.models import JOB_COMPLETED, Job, TaskStatus
 from aaiclick.orchestration.orch_context import get_sql_session
 from aaiclick.orchestration.registered_jobs import run_job
 from aaiclick.orchestration.view_models import JobStatsView, TaskStatsView
-from aaiclick.testing import make_job_stats
+from aaiclick.testing import make_job_stats, tid
 
 
 def _tasks(*statuses: TaskStatus) -> list[TaskStatsView]:
@@ -50,7 +50,7 @@ def _patch_stats(*returns: JobStatsView):
 
 async def test_wait_returns_immediately_when_job_already_terminal():
     with _patch_stats(make_job_stats("COMPLETED", _tasks("COMPLETED", "COMPLETED"))) as stats:
-        result = await wait_for_job(1, timeout=5.0, poll_interval=0)
+        result = await wait_for_job(tid(1), timeout=5.0, poll_interval=0)
 
     assert result.job_status == "COMPLETED"
     assert stats.await_count == 1
@@ -63,7 +63,7 @@ async def test_wait_polls_until_job_reaches_terminal_status():
         make_job_stats("RUNNING", _tasks("COMPLETED", "RUNNING")),
         make_job_stats("COMPLETED", _tasks("COMPLETED", "COMPLETED")),
     ) as stats:
-        result = await wait_for_job(1, timeout=5.0, poll_interval=0)
+        result = await wait_for_job(tid(1), timeout=5.0, poll_interval=0)
 
     assert result.job_status == "COMPLETED"
     assert stats.await_count == 3
@@ -73,7 +73,7 @@ async def test_wait_polls_until_job_reaches_terminal_status():
 async def test_wait_treats_cancelled_as_terminal():
     """A cancelled job must end the loop — otherwise the CLI hangs until timeout."""
     with _patch_stats(make_job_stats("CANCELLED", _tasks("CANCELLED"))):
-        result = await wait_for_job(1, timeout=5.0, poll_interval=0)
+        result = await wait_for_job(tid(1), timeout=5.0, poll_interval=0)
 
     assert result.job_status == "CANCELLED"
 
@@ -81,7 +81,7 @@ async def test_wait_treats_cancelled_as_terminal():
 async def test_wait_raises_timeout_when_job_never_finishes():
     with _patch_stats(make_job_stats("RUNNING", _tasks("RUNNING"))):
         with pytest.raises(JobWaitTimeout, match="did not reach a terminal"):
-            await wait_for_job(1, timeout=0.0, poll_interval=0)
+            await wait_for_job(tid(1), timeout=0.0, poll_interval=0)
 
 
 # req: job, wait, table
@@ -95,14 +95,14 @@ async def test_on_change_fires_only_when_status_counts_change():
         make_job_stats("RUNNING", _tasks("RUNNING")),
         make_job_stats("COMPLETED", _tasks("COMPLETED")),
     ):
-        await wait_for_job(1, timeout=5.0, poll_interval=0, on_change=lambda s: seen.append(s.job_status))
+        await wait_for_job(tid(1), timeout=5.0, poll_interval=0, on_change=lambda s: seen.append(s.job_status))
 
     assert seen == ["RUNNING", "COMPLETED"]
 
 
 async def test_no_output_without_a_callback(capsys):
     with _patch_stats(make_job_stats("COMPLETED", _tasks("COMPLETED"))):
-        await wait_for_job(1, timeout=5.0, poll_interval=0)
+        await wait_for_job(tid(1), timeout=5.0, poll_interval=0)
 
     assert capsys.readouterr().out == ""
 
@@ -110,10 +110,10 @@ async def test_no_output_without_a_callback(capsys):
 async def test_timeout_carries_the_stats_for_diagnosis():
     """A timeout is only actionable if it names the stuck task, so the caller
     gets the last stats rather than a bare message."""
-    tasks = [TaskStatsView(id=7, entrypoint="mod.stuck", status="RUNNING")]
+    tasks = [TaskStatsView(id=tid(7), entrypoint="mod.stuck", status="RUNNING")]
     with _patch_stats(make_job_stats("RUNNING", tasks)):
         with pytest.raises(JobWaitTimeout) as exc:
-            await wait_for_job(1, timeout=0.0, poll_interval=0)
+            await wait_for_job(tid(1), timeout=0.0, poll_interval=0)
 
     assert [t.entrypoint for t in exc.value.stats.tasks] == ["mod.stuck"]
 
@@ -207,7 +207,7 @@ async def test_signal_advances_loop_without_waiting_slow_poll():
     with _patch_stats(make_job_stats("RUNNING", _tasks("RUNNING")), make_job_stats("COMPLETED", _tasks("COMPLETED"))):
         with signal_transport(_SignallingTransport()):
             result = await asyncio.wait_for(
-                wait_for_job(1, timeout=30.0, poll_interval=30.0, signal_poll_interval=30.0),
+                wait_for_job(tid(1), timeout=30.0, poll_interval=30.0, signal_poll_interval=30.0),
                 timeout=2.0,
             )
     assert result.job_status == "COMPLETED"
@@ -234,7 +234,7 @@ async def test_signal_published_during_fetch_is_not_lost():
     ):
         with signal_transport(_SilentTransport()):
             result = await asyncio.wait_for(
-                wait_for_job(1, timeout=30.0, poll_interval=30.0, signal_poll_interval=30.0),
+                wait_for_job(tid(1), timeout=30.0, poll_interval=30.0, signal_poll_interval=30.0),
                 timeout=2.0,
             )
     assert result.job_status == "COMPLETED"
@@ -251,7 +251,7 @@ async def test_feed_is_torn_down_when_the_wait_times_out():
     with _patch_stats(make_job_stats("RUNNING", _tasks("RUNNING"))):
         with signal_transport(transport):
             with pytest.raises(JobWaitTimeout):
-                await wait_for_job(1, timeout=0.05, poll_interval=0.01, signal_poll_interval=0.01)
+                await wait_for_job(tid(1), timeout=0.05, poll_interval=0.01, signal_poll_interval=0.01)
     assert transport.feed_started is True
     assert transport.feed_finished is True
 
@@ -261,5 +261,5 @@ async def test_no_feed_started_when_transport_is_not_cross_process():
     transport = _LocalLikeTransport()
     with _patch_stats(make_job_stats("COMPLETED", _tasks("COMPLETED"))):
         with signal_transport(transport):
-            await wait_for_job(1, timeout=5.0, poll_interval=0)
+            await wait_for_job(tid(1), timeout=5.0, poll_interval=0)
     assert transport.feed_started is False

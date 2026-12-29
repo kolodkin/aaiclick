@@ -31,8 +31,8 @@ from typing import NamedTuple, cast
 from uuid import UUID
 
 from croniter import croniter
+from sqlalchemy import Uuid, text, update
 from sqlalchemy import select as sa_select
-from sqlalchemy import text, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
@@ -170,7 +170,7 @@ class BackgroundWorker:
         A task scheduled for retry keeps its pins: they hold its input tables
         for the next attempt.
         """
-        run_ids_to_clean = [str(t.run_id) for t in tasks if t.run_id is not None]
+        run_ids_to_clean = [t.run_id for t in tasks if t.run_id is not None]
         if run_ids_to_clean:
             await self._handler.clean_task_runs(session, run_ids_to_clean)
         for t in pin_tasks:
@@ -311,7 +311,7 @@ class BackgroundWorker:
             result = await session.execute(
                 text(
                     "SELECT id FROM jobs WHERE status IN (:completed, :failed, :cancelled) AND completed_at < :cutoff"
-                ),
+                ).columns(id=Uuid),
                 {
                     "completed": JOB_COMPLETED,
                     "failed": JOB_FAILED,
@@ -367,7 +367,7 @@ class BackgroundWorker:
             #    every replica, so a failure raises here, not later in
             #    system.mutations.
             await get_ch_client().command(
-                f"ALTER TABLE {internal_table('operation_log')} DELETE WHERE job_id = {job_id}",
+                f"ALTER TABLE {internal_table('operation_log')} DELETE WHERE job_id = '{job_id}'",
                 settings={"mutations_sync": 2},
             )
 
@@ -460,7 +460,7 @@ class BackgroundWorker:
                 text(
                     "UPDATE execution_workers SET status = 'STOPPED' "
                     "WHERE status IN ('ACTIVE', 'STOPPING') AND last_heartbeat < :cutoff RETURNING id"
-                ),
+                ).columns(id=Uuid),
                 {"cutoff": cutoff},
             )
             dead_execution_worker_ids = [row[0] for row in result.fetchall()]
@@ -496,7 +496,7 @@ class BackgroundWorker:
                     "SELECT id, name, entrypoint, schedule, next_run_at "
                     "FROM registered_jobs "
                     "WHERE enabled = :enabled AND next_run_at <= :now"
-                ),
+                ).columns(id=Uuid),
                 {"enabled": True, "now": now},
             )
             due_jobs = result.fetchall()
@@ -598,7 +598,7 @@ class BackgroundWorker:
                         update(SandboxFile)
                         .where(col(SandboxFile.id) == row.id)
                         .values(
-                            job_ids=outcome.job_ids,
+                            job_ids=[str(job_id) for job_id in outcome.job_ids],
                             error=outcome.error,
                             status=SANDBOX_FAILED if outcome.error is not None else SANDBOX_SUBMITTED,
                             updated_at=utc_now(),

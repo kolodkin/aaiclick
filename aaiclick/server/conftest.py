@@ -11,6 +11,7 @@ from aaiclick.auth import config, security
 from aaiclick.auth.models import ROLE_ADMIN, ROLE_VIEWER, Role, ScopeLevel
 from aaiclick.auth.view_models import CreateApiTokenRequest, CreateUserRequest
 from aaiclick.internal_api import api_tokens, users
+from aaiclick.testing import tid
 
 from .app import API_PREFIX, app
 from .auth import PrincipalAuthMiddleware
@@ -52,7 +53,7 @@ def _admin_headers() -> dict[str, str]:
     """
     if not config.auth_enabled():
         return {}
-    token = security.encode_access_token(user_id=1, role=ROLE_ADMIN, secret=config.require_jwt_secret(), ttl=3600)
+    token = security.encode_access_token(user_id=tid(1), role=ROLE_ADMIN, secret=config.require_jwt_secret(), ttl=3600)
     return {"Authorization": f"Bearer {token}"}
 
 

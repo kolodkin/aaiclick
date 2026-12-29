@@ -67,7 +67,7 @@ logger = logging.getLogger(__name__)
 
 # Task execution strategy used by _execution_worker_loop.
 # Args: (task, execution_worker_id). Returns: (success, result_ref, error).
-ExecuteFn = Callable[[Task, int], Awaitable[tuple[bool, dict | None, str | None]]]
+ExecuteFn = Callable[[Task, UUID], Awaitable[tuple[bool, dict | None, str | None]]]
 
 # Poll interval when no tasks available
 POLL_INTERVAL = 1

@@ -76,7 +76,7 @@ from aaiclick.orchestration.models import (
 from aaiclick.orchestration.orch_context import commit_tasks, get_sql_session
 from aaiclick.orchestration.result import TaskResult, task_result, tasks_list
 from aaiclick.orchestration.runner_config import ImageBuild
-from aaiclick.testing import get_task_runs, seed_registry_row, until
+from aaiclick.testing import get_task_runs, seed_registry_row, tid, until
 from aaiclick.uuid7 import new_id
 
 
@@ -409,7 +409,7 @@ async def test_register_run_inserts_running_rows(orch_ctx):
 async def test_register_run_missing_task_raises(orch_ctx):
     """A run row cannot be orphaned: registering against a missing task raises."""
     with pytest.raises(TaskNotFound):
-        await register_run(999999999)
+        await register_run(tid(999999999))
 
 
 # Execution tests
@@ -440,7 +440,7 @@ async def test_import_callback_invalid_format(orch_ctx):
 
 async def test_deserialize_task_params_empty(orch_ctx):
     """Test deserializing empty parameters."""
-    result = await deserialize_task_params({}, job_id=0)
+    result = await deserialize_task_params({}, job_id=tid(0))
     assert result == {}
 
 
@@ -448,7 +448,7 @@ async def test_deserialize_task_params_native_python(orch_ctx):
     """Test that native Python values are passed through unchanged."""
     kwargs = {"x": 5, "y": 10, "name": "test", "items": [1, 2, 3]}
 
-    result = await deserialize_task_params(kwargs, job_id=0)
+    result = await deserialize_task_params(kwargs, job_id=tid(0))
     assert result["x"] == 5
     assert result["y"] == 10
     assert result["name"] == "test"
@@ -522,7 +522,7 @@ async def test_deserialize_task_params_rejects_unknown_type(orch_ctx):
     kwargs = {"x": {"_aaiclick_type": "banana", "value": 5}}
 
     with pytest.raises(ValueError, match="Unknown _aaiclick_type"):
-        await deserialize_task_params(kwargs, job_id=0)
+        await deserialize_task_params(kwargs, job_id=tid(0))
 
 
 # req: task, values, object
@@ -531,7 +531,7 @@ async def test_deserialize_task_params_object(orch_ctx):
     await seed_registry_row("t123")
     kwargs = {"data": {"_aaiclick_type": "object", "table": "t123"}}
 
-    result = await deserialize_task_params(kwargs, job_id=0)
+    result = await deserialize_task_params(kwargs, job_id=tid(0))
     assert "data" in result
     assert isinstance(result["data"], Object)
     assert result["data"].table == "t123"
@@ -551,7 +551,7 @@ async def test_deserialize_task_params_view(orch_ctx):
     )
     kwargs = {"data": ViewRef(table="t456", view_schema=schema).to_dict()}
 
-    result = await deserialize_task_params(kwargs, job_id=0)
+    result = await deserialize_task_params(kwargs, job_id=tid(0))
     assert "data" in result
     assert isinstance(result["data"], View)
     assert result["data"].table == "t456"
@@ -564,7 +564,7 @@ async def test_deserialize_task_params_view(orch_ctx):
 # req: task, values, none
 async def test_serialize_task_result_none(orch_ctx):
     """Test serializing None result."""
-    assert serialize_task_result(None, job_id=2) is None
+    assert serialize_task_result(None, job_id=tid(2)) is None
 
 
 # req: task, define, returns, object
@@ -1032,7 +1032,7 @@ async def test_returned_native_kwarg_stays_literal(orch_ctx):
     """A ``native`` value is never interpreted, so an upstream-shaped dict inside it is plain data."""
     job = await _shell_job_coro("shell_native_literal", ["true"])
     parent = (await get_tasks_for_job(job.id))[0]
-    literal = upstream_ref(5)
+    literal = upstream_ref(tid(5))
     child = {
         "_aaiclick_type": "task",
         "entry_type": "shell",
@@ -1058,7 +1058,11 @@ async def test_run_job_tasks_dict_return_native_data(orch_ctx):
     [
         pytest.param(spawn_duplicate_handle, "duplicate handle 'w1'", id="duplicate"),
         pytest.param(spawn_unknown_handle, "unknown handle 'nope'", id="unknown"),
-        pytest.param(spawn_raw_task_id, "must name a sibling handle, not 1", id="raw-task-id"),
+        pytest.param(
+            spawn_raw_task_id,
+            "must name a sibling handle, not '00000000-0000-0000-0000-000000000000'",
+            id="raw-task-id",
+        ),
         pytest.param(spawn_bad_entry_type, "unknown entry_type 'banana'", id="bad-entry-type"),
         pytest.param(spawn_group_data, "data may be a plain value or a task handle", id="group-data"),
         pytest.param(spawn_wrong_handle_kind, "handle 'w1' names a task, not a group", id="wrong-kind"),
@@ -1245,7 +1249,9 @@ async def test_register_returned_tasks_task_result_with_data(orch_ctx):
 )
 async def test_register_returned_tasks_passes_data_through(orch_ctx, value):
     """Returns holding no Task/Group register nothing and come back unchanged."""
-    assert await register_returned_tasks(value, parent_task_id=1, job_id=1, parent_entry_type="module") == value
+    assert (
+        await register_returned_tasks(value, parent_task_id=tid(1), job_id=tid(1), parent_entry_type="module") == value
+    )
 
 
 @pytest.mark.parametrize(
@@ -1292,7 +1298,7 @@ async def test_register_returned_tasks_rejects_nesting(orch_ctx, build_payload):
     payload = build_payload(create_task("mod.child0"), create_task("mod.child1"))
 
     with pytest.raises(TypeError, match="nested"):
-        await register_returned_tasks(payload, parent_task_id=1, job_id=1, parent_entry_type="module")
+        await register_returned_tasks(payload, parent_task_id=tid(1), job_id=tid(1), parent_entry_type="module")
 
 
 # req: task, define, children, no mixed list

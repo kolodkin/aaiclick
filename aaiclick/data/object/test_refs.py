@@ -19,6 +19,7 @@ from aaiclick.data.object.refs import (
     native_ref,
     ref_kind,
 )
+from aaiclick.testing import tid
 
 
 @pytest.mark.parametrize(
@@ -57,7 +58,7 @@ def test_models_round_trip_through_alias():
 @pytest.mark.parametrize(
     "value, expected",
     [
-        pytest.param(UpstreamRef(task_id=1).to_dict(), "upstream", id="upstream"),
+        pytest.param(UpstreamRef(task_id=tid(1)).to_dict(), "upstream", id="upstream"),
         pytest.param(native_ref(3), "native", id="native"),
         pytest.param(ObjectRef(table="t").to_dict(), "object", id="object"),
         pytest.param({"_aaiclick_type": "task", "id": "w1"}, "task", id="task"),
@@ -75,7 +76,7 @@ def test_ref_kind_unknown_type_raises():
 
 
 def test_is_upstream_ref_predicate():
-    assert is_upstream_ref(UpstreamRef(task_id=1).to_dict()) is True
+    assert is_upstream_ref(UpstreamRef(task_id=tid(1)).to_dict()) is True
     assert is_upstream_ref({"_aaiclick_type": "group_results", "group_id": 1}) is False
     assert is_upstream_ref(native_ref(1)) is False
     assert is_upstream_ref(None) is False

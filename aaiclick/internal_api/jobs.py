@@ -230,11 +230,11 @@ async def cancel_job(ref: RefId) -> JobView:
 
     Raises ``NotFound`` if the job does not exist, or ``Conflict`` if the job
     is already in a terminal state. String refs are resolved to a job id first
-    (the orchestration impl takes ``int`` only); int refs go straight to the
+    (the orchestration impl takes an id only); id refs go straight to the
     impl, which is authoritative about both not-found and terminal-state via
     typed exceptions.
     """
-    if isinstance(ref, int):
+    if isinstance(ref, UUID):
         job_id = ref
     else:
         job = await resolve_job(ref)

@@ -22,6 +22,7 @@ from aaiclick.orchestration.models import JOB_COMPLETED, Group, Job
 from aaiclick.orchestration.operators import map
 from aaiclick.orchestration.orch_context import get_sql_session, task_scope
 from aaiclick.orchestration.sql_context import _sql_engine_var
+from aaiclick.testing import tid
 from aaiclick.uuid7 import new_id
 
 from .background.test_failure_cleanup import run_cleanup_pass
@@ -373,7 +374,7 @@ async def test_run_ref_outlives_collected_object(orch_ctx):
     exit. A parent hands its children tables it drops on return; the run ref
     must bridge the gap until the children's pins land, or the sweep drops the
     table in between (race window: no e2e can time it)."""
-    async with task_scope(task_id=1, job_id=1, run_id=7):
+    async with task_scope(task_id=tid(1), job_id=tid(1), run_id=tid(7)):
         table = (await create_object_from_value([1, 2, 3])).table
         gc.collect()
         lifecycle = get_data_lifecycle()

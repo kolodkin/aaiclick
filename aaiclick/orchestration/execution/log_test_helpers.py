@@ -12,6 +12,7 @@ from uuid import UUID
 
 import pytest
 
+from ...testing import tid
 from ..factories import create_job
 from ..jobs import get_task
 from ..jobs.queries import get_tasks_for_job
@@ -66,10 +67,10 @@ async def dispatch_with_fake_cli(
     job = await create_job("fake_cli_job", "aaiclick.orchestration.fixtures.sample_tasks.simple_task")
     task = (await get_tasks_for_job(job.id))[0]
     task.entry_type = spec.entry_type
-    success, result_ref, error = await dispatch.dispatch_execute(task, execution_worker_id=1)
+    success, result_ref, error = await dispatch.dispatch_execute(task, execution_worker_id=tid(1))
     # Persist the outcome the way the worker loop does, so ``stored`` carries
     # status, result and error, not only the logs.
-    await execution_worker._handle_task_result(task, 1, success, result_ref, error)
+    await execution_worker._handle_task_result(task, tid(1), success, result_ref, error)
     stored = await get_task(task.id)
     assert stored is not None
     return stored

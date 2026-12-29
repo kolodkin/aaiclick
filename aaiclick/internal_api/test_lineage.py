@@ -17,6 +17,7 @@ from aaiclick.internal_api import objects
 from aaiclick.internal_api.errors import Invalid, NotFound
 from aaiclick.oplog.lineage import lineage_context
 from aaiclick.orchestration.orch_context import task_scope
+from aaiclick.testing import tid
 
 _REVENUE = "lineage_api_revenue"
 REVENUE_TABLE = f"p_{_REVENUE}"
@@ -25,13 +26,13 @@ REVENUE_TABLE = f"p_{_REVENUE}"
 @pytest.fixture
 async def revenue_table(orch_ctx):
     """A persistent ``[1, 2]`` object with recorded lineage; returns its table name."""
-    async with task_scope(task_id=1, job_id=1, run_id=100):
+    async with task_scope(task_id=tid(1), job_id=tid(1), run_id=tid(100)):
         await create_object_from_value([1, 2], name=_REVENUE, scope="global")
     return REVENUE_TABLE
 
 
 async def test_oplog_subgraph_follows_direction_and_depth(orch_ctx):
-    async with task_scope(task_id=1, job_id=1, run_id=100):
+    async with task_scope(task_id=tid(1), job_id=tid(1), run_id=tid(100)):
         a = await create_object_from_value([1, 2, 3])
         b = await create_object_from_value([4, 5, 6])
         result = await a.concat(b)

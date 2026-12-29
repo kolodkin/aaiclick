@@ -139,7 +139,7 @@ async def get_job_result(job: Job) -> Any:
         raise ValueError(f"Job {job.id} (name='{job.name}') has no result")
 
     if ref_kind(result) in (OBJECT, VIEW):
-        result[JOB_ID] = job.id
+        result[JOB_ID] = str(job.id)
 
     async with get_sql_session() as session:
         return await _deserialize_value(result, session, job.id)

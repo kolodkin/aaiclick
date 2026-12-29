@@ -13,6 +13,7 @@ from aaiclick.auth.models import ROLE_ADMIN, ROLE_MEMBER, SCOPE_ADMIN, SCOPE_REA
 from aaiclick.internal_api.errors import Forbidden
 from aaiclick.orchestration.factories import create_job
 from aaiclick.orchestration.fixtures.sample_tasks import simple_task
+from aaiclick.testing import tid
 
 from .auth import Principal
 from .conftest import api_token_headers, mcp_http, mcp_rpc, mcp_tool_names
@@ -21,7 +22,7 @@ from .mcp_rbac import TAG_ADMIN, TAG_READ, TAG_WRITE, authorize_tool
 
 
 def _principal(*, role: Role = ROLE_ADMIN, scope: ScopeLevel = SCOPE_ADMIN):
-    return Principal(user_id=5, role=role, scope=scope, kind="token")
+    return Principal(user_id=tid(5), role=role, scope=scope, kind="token")
 
 
 # --- authorize_tool ------------------------------------------------------

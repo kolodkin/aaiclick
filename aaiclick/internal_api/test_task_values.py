@@ -9,6 +9,7 @@ from aaiclick.data.object.refs import callable_ref, group_results_ref, native_re
 from aaiclick.orchestration.factories import create_job, create_task
 from aaiclick.orchestration.models import Job, Task
 from aaiclick.orchestration.orch_context import commit_tasks, get_sql_session
+from aaiclick.testing import tid
 
 from . import errors, task_values
 
@@ -27,7 +28,7 @@ async def _pipeline() -> tuple[Job, Task, Task]:
             "df": upstream_ref(load.id),
             "rules": {"_aaiclick_type": "pydantic", "type": "m.Rules", "data": {"dedupe": True}},
             "fmt": callable_ref("m.f"),
-            "parts": group_results_ref(7),
+            "parts": group_results_ref(tid(7)),
             "odd": {"_aaiclick_type": "mystery"},
             "ext": {"_aaiclick_type": "object", "table": "p_shared", "persistent": True},
         },

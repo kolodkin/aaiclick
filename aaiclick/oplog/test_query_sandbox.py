@@ -28,6 +28,7 @@ from aaiclick.oplog.query_sandbox import (
     run_select,
     sandboxed_select,
 )
+from aaiclick.testing import tid
 
 INTERMEDIATE_TABLE = "t_11111111111111111111"
 TARGET_TABLE = "t_22222222222222222222"
@@ -58,7 +59,7 @@ def _ch_client_with_real_parser(rows, column_names=None):
 # The four scope shapes, built through their real producers. The guard reads
 # table position from the parse tree rather than matching names, so these are
 # regression cases for the shape-blind hole rather than the mechanism itself.
-OUT_OF_SCOPE_ID = 7502577539063427072
+OUT_OF_SCOPE_ID = tid(7502577539063427072)
 OUT_OF_SCOPE_TABLES: dict[str, str] = {
     # The unnamed-temp form has no factory; aaiclick/data/object/object.py builds it.
     "temp": f"t_{OUT_OF_SCOPE_ID}",

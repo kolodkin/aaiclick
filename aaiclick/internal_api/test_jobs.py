@@ -10,6 +10,7 @@ from aaiclick.orchestration.models import JOB_CANCELLED, JOB_COMPLETED, JOB_PEND
 from aaiclick.orchestration.orch_context import get_sql_session
 from aaiclick.orchestration.registered_jobs import register_job
 from aaiclick.orchestration.view_models import JobDetail, JobStatsView, JobView
+from aaiclick.testing import tid
 from aaiclick.uuid7 import new_id
 from aaiclick.view_models import JobListFilter, Page, RunJobRequest
 
@@ -131,7 +132,7 @@ async def test_job_stats_structure(orch_ctx):
 
 async def test_job_stats_not_found_raises(orch_ctx):
     with pytest.raises(errors.NotFound):
-        await jobs.job_stats(0)
+        await jobs.job_stats(tid(0))
 
 
 # req: job, cancel, all tasks
@@ -156,7 +157,7 @@ async def test_cancel_job_terminal_raises_conflict(orch_ctx):
 
 async def test_cancel_job_not_found_raises(orch_ctx):
     with pytest.raises(errors.NotFound):
-        await jobs.cancel_job(0)
+        await jobs.cancel_job(tid(0))
 
 
 # req: job, run, unregistered

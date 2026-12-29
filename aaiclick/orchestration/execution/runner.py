@@ -20,7 +20,7 @@ from typing import Any, NamedTuple
 from uuid import UUID
 
 from pydantic import BaseModel
-from sqlalchemy import func, text
+from sqlalchemy import Uuid, func, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
@@ -54,6 +54,7 @@ from aaiclick.data.object.refs import (
     native_ref,
     pydantic_ref,
     ref_kind,
+    stored_id,
     upstream_ref,
 )
 from aaiclick.data.object_context import (
@@ -62,7 +63,7 @@ from aaiclick.data.object_context import (
 )
 from aaiclick.data.object_context.lifecycle import read_table_schema
 from aaiclick.log_models import STDERR_STREAM, STDOUT_STREAM, LogStream
-from aaiclick.uuid7 import new_id
+from aaiclick.uuid7 import new_id, parse_id
 
 from ...datetime_utils import utc_now
 from ..cache import bind_caches, subprocess_cache_env
@@ -167,7 +168,7 @@ async def _resolve_upstream_ref(ref: dict, session: AsyncSession, job_id: UUID) 
     Raises:
         ValueError: If upstream task not found or not completed
     """
-    task_id = ref[TASK_ID]
+    task_id = stored_id(ref, TASK_ID)
     db_result = await session.execute(select(Task.result, Task.status).where(Task.id == task_id, Task.job_id == job_id))
     row = db_result.one_or_none()
 
@@ -213,7 +214,7 @@ async def _deserialize_value(value: Any, session: AsyncSession, job_id: UUID) ->
 
     # A Group passed as a kwarg: the members' results, in task order
     if kind == GROUP_RESULTS:
-        group_id = value["group_id"]
+        group_id = stored_id(value, GROUP_ID)
         result = await session.execute(
             select(Task.result)
             .where(
@@ -665,7 +666,7 @@ def serialize_task_result(result: Any, job_id: UUID) -> dict | None:
 
     if isinstance(result, Object):
         ref = result._serialize_ref()
-        ref["job_id"] = job_id
+        ref["job_id"] = str(job_id)
         return ref
 
     if isinstance(result, BaseModel):
@@ -793,7 +794,8 @@ def _handle_ref(value: Any) -> tuple[str, str] | None:
     if kind is None or kind not in _HANDLE_KEYS:
         return None
     handle = value.get(_HANDLE_KEYS[kind])
-    if not isinstance(handle, str):
+    # In JSON an id is a string too, so a handle is any string that does not spell one.
+    if not isinstance(handle, str) or parse_id(handle) is not None:
         raise ValueError(f"a returned {kind} ref must name a sibling handle, not {handle!r}")
     return kind, handle
 
@@ -826,7 +828,7 @@ def _swap_handles(value: Any, handles: Handles, resolved: list[Task | Group]) ->
         kind, handle = ref
         node = _handle_node(handles, handle, kind)
         resolved.append(node)
-        return {**value, _HANDLE_KEYS[kind]: node.id}
+        return {**value, _HANDLE_KEYS[kind]: str(node.id)}
     return {k: _swap_handles(v, handles, resolved) for k, v in value.items()}
 
 
@@ -1067,7 +1069,7 @@ async def run_job_tasks(job: Job) -> None:
         async with get_sql_session() as session:
             # Fetch next ready task (dependency-aware)
             result = await session.execute(
-                text(_READY_TASK_SQL),
+                text(_READY_TASK_SQL).columns(id=Uuid),
                 {
                     "job_id": job.id,
                     "pending_status": TASK_PENDING,

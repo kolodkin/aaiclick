@@ -16,6 +16,7 @@ from uuid import UUID
 import pytest
 
 from aaiclick.data.object.refs import native_ref
+from aaiclick.testing import tid
 
 from ...testing import get_task_runs, until
 from ..factories import create_job, create_task
@@ -61,8 +62,8 @@ def test_build_pod_manifest_shape():
         name="aaiclick-task-7-2",
         namespace="ml",
         image_tag="reg/aaiclick-job:abc",
-        task_id=7,
-        job_id=3,
+        task_id=tid(7),
+        job_id=tid(3),
         run_epoch=2,
         env_secret="p",
         service_account="sa",
@@ -89,8 +90,8 @@ def test_build_pod_manifest_omits_optional_fields():
         name="n",
         namespace="default",
         image_tag="img",
-        task_id=1,
-        job_id=1,
+        task_id=tid(1),
+        job_id=tid(1),
         run_epoch=0,
         env_secret="n",
         service_account=None,
@@ -104,7 +105,7 @@ def test_build_pod_manifest_omits_optional_fields():
 
 
 def _vehicle():
-    return kw._KubernetesVehicle(kw._PodSpec("img", 1, "default", None, None, None, "module", None, None))
+    return kw._KubernetesVehicle(kw._PodSpec("img", tid(1), "default", None, None, None, "module", None, None))
 
 
 LABELS = {"aaiclick/managed": "true", "aaiclick/job-id": "3", "aaiclick/task-id": "7", "aaiclick/run-epoch": "2"}
@@ -141,7 +142,9 @@ async def test_module_launch_creates_pod_before_secret(monkeypatch):
     created: list[dict] = []
     monkeypatch.setattr(kw, "_kubectl_create_from_file", AsyncMock(side_effect=_fake_create(created)))
 
-    await _vehicle().launch(Task(id=7, job_id=3, entrypoint="m.f", name="t", run_epoch=2), execution_worker_id=1)
+    await _vehicle().launch(
+        Task(id=tid(7), job_id=tid(3), entrypoint="m.f", name="t", run_epoch=2), execution_worker_id=tid(1)
+    )
 
     assert [m["kind"] for m in created] == ["Pod", "Secret"]
     assert created[1]["metadata"]["ownerReferences"][0]["uid"] == "uid-pod"
@@ -154,10 +157,12 @@ async def test_shell_launch_creates_pod_before_secret(monkeypatch, tmp_path, com
     created: list[dict] = []
     monkeypatch.setattr(kw, "_kubectl_create_from_file", AsyncMock(side_effect=_fake_create(created)))
     monkeypatch.setattr(kw, "stage_in_json", AsyncMock(return_value=tmp_path))
-    spec = kw._PodSpec("img", 3, "ns", None, None, None, "shell", ["true"], command_env)
+    spec = kw._PodSpec("img", tid(3), "ns", None, None, None, "shell", ["true"], command_env)
     vehicle = kw._KubernetesShellVehicle(spec, timeout=None)
 
-    await vehicle.launch(Task(id=7, job_id=3, entrypoint="m.f", name="t", run_epoch=2), execution_worker_id=1)
+    await vehicle.launch(
+        Task(id=tid(7), job_id=tid(3), entrypoint="m.f", name="t", run_epoch=2), execution_worker_id=tid(1)
+    )
 
     assert [m["kind"] for m in created] == kinds
     if command_env:
@@ -172,7 +177,9 @@ async def test_module_pod_keeps_runner_env_out_of_the_pod_spec(monkeypatch):
     created: list[dict] = []
     monkeypatch.setattr(kw, "_kubectl_create_from_file", AsyncMock(side_effect=_fake_create(created)))
 
-    await _vehicle().launch(Task(id=7, job_id=1, entrypoint="m.f", name="t", run_epoch=2), execution_worker_id=1)
+    await _vehicle().launch(
+        Task(id=tid(7), job_id=tid(1), entrypoint="m.f", name="t", run_epoch=2), execution_worker_id=tid(1)
+    )
 
     pod, secret = created
     assert secret["kind"] == "Secret" and secret["stringData"] == {"AAICLICK_SQL_URL": "postgresql://u:hunter2@db/x"}
@@ -188,8 +195,8 @@ def test_shell_pod_manifest_has_io_helpers_and_shared_volume(monkeypatch):
         name="p",
         namespace="ns",
         image_tag="img",
-        task_id=7,
-        job_id=3,
+        task_id=tid(7),
+        job_id=tid(3),
         run_epoch=2,
         command=["sh", "-c", "x"],
         service_account="sa",
@@ -255,8 +262,8 @@ def test_shell_pod_manifest_without_command_env_has_no_env_from():
         name="p",
         namespace="ns",
         image_tag="img",
-        task_id=1,
-        job_id=1,
+        task_id=tid(1),
+        job_id=tid(1),
         run_epoch=0,
         command=["true"],
         service_account=None,
@@ -303,14 +310,14 @@ def _pod_json(name: str, task_state: dict, *, node: str | None = "n1") -> dict:
     if node:
         spec["nodeName"] = node
     return {
-        "metadata": {"name": name, "labels": pod_labels(7, 3, 2)},
+        "metadata": {"name": name, "labels": pod_labels(tid(7), tid(3), 2)},
         "spec": spec,
         "status": {"phase": "Running", "containerStatuses": [{"name": "task", "state": task_state}]},
     }
 
 
 _POD_CONFIG = KubernetesConfig("ns", None, None)
-_MODULE_TASK = Task(id=7, job_id=3, entrypoint="m.f", name="t", run_epoch=2)
+_MODULE_TASK = Task(id=tid(7), job_id=tid(3), entrypoint="m.f", name="t", run_epoch=2)
 _POD = "aaiclick-task-7-2"
 
 
@@ -328,7 +335,7 @@ def module_pod(monkeypatch):
 
     def start(*, image_tag: str | None = "img:1", detach: list[bool] | None = None) -> asyncio.Task:
         coro = kw.run_module_pod(
-            _MODULE_TASK, 1, _POD_CONFIG, watch, image_tag=image_tag, resources=None, detach=detach or [False]
+            _MODULE_TASK, tid(1), _POD_CONFIG, watch, image_tag=image_tag, resources=None, detach=detach or [False]
         )
         return asyncio.create_task(coro)
 
@@ -425,7 +432,7 @@ def _shell_pod_json(name: str, io_in: dict, task_state: dict, *, node: str | Non
     return pod
 
 
-_SHELL_TASK = Task(id=7, job_id=3, entrypoint="m.f", name="t", run_epoch=2, entry_type="shell", kwargs={})
+_SHELL_TASK = Task(id=tid(7), job_id=tid(3), entrypoint="m.f", name="t", run_epoch=2, entry_type="shell", kwargs={})
 _OUT_JSON = '{"_aaiclick_type": "native", "value": {"k": "v"}}'
 
 
@@ -470,7 +477,7 @@ def shell_pod(monkeypatch, tmp_path):
     def start(*, image_tag: str | None = "img:1", run_id: UUID | None = None, detach: list[bool] | None = None):
         coro = kw.run_shell_pod(
             _SHELL_TASK,
-            1,
+            tid(1),
             _POD_CONFIG,
             watch,
             image_tag=image_tag,
@@ -674,7 +681,7 @@ async def test_run_shell_pod_jvm_logs_reach_task_logs(orch_ctx, monkeypatch, tmp
     run = asyncio.create_task(
         kw.run_shell_pod(
             task,
-            1,
+            tid(1),
             KubernetesConfig("default", None, None),
             watch,
             image_tag="img:1",

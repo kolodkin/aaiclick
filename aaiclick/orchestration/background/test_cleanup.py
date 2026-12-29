@@ -19,7 +19,7 @@ from aaiclick.log_models import STDOUT_STREAM, LogLine
 from aaiclick.orchestration.background.handler import BackgroundHandler
 from aaiclick.orchestration.background.sqlite_handler import SqliteBackgroundHandler
 from aaiclick.orchestration.logging import flush_task_logs
-from aaiclick.testing import create_ch_tables, list_ch_tables
+from aaiclick.testing import create_ch_tables, list_ch_tables, tid
 
 from ...datetime_utils import utc_now
 from .conftest import (
@@ -205,7 +205,7 @@ async def test_delete_job_data_keeps_job_until_every_table_drops(bg_db):
     mock_ch().command.side_effect = _fail_drop_of
 
     with pytest.raises(RuntimeError, match="not dropped yet"):
-        await worker._delete_job_data(998)
+        await worker._delete_job_data(tid(998))
 
     assert await _table_names(bg_db, "table_registry") == {"t_stuck"}
     async with AsyncSession(bg_db) as session:
@@ -219,7 +219,7 @@ async def test_delete_job_removes_task_runs(bg_db):
     await insert_task_run(bg_db, 111, 100)
     await insert_task_run(bg_db, 222, 100)
 
-    await make_worker()._delete_job_data(998)
+    await make_worker()._delete_job_data(tid(998))
 
     assert await task_run_statuses(bg_db, 100) == []
 
@@ -235,7 +235,7 @@ async def test_delete_job_data_removes_remote_task_results(bg_db):
         )
         await session.commit()
 
-    await make_worker()._delete_job_data(998)
+    await make_worker()._delete_job_data(tid(998))
 
     async with AsyncSession(bg_db) as session:
         assert (await session.execute(text("SELECT count(*) FROM tasks WHERE job_id = 998"))).scalar_one() == 0
@@ -277,7 +277,7 @@ async def test_cleanup_skips_persistent_and_job_scoped_tables(bg_db):
 # req: object, scope, kept, job expiry
 async def test_delete_job_data_exempts_persistent_tables(orch_ctx, bg_db):
     """``_delete_job_data`` drops ``t_*`` and ``j_*`` but never ``p_*``."""
-    job_id = 555
+    job_id = tid(555)
     await insert_job(bg_db, job_id, preservation_mode="NONE")
     ch = get_ch_client()
     job_tables = {"p_user_catalog", "j_555_intermediate", "t_scratch"}
@@ -301,7 +301,7 @@ async def _log_job_ids(ch: ChClient, table: str) -> set[int]:
 # req: worker, background, expired job
 async def test_delete_job_data_purges_log_tables(orch_ctx, bg_db):
     """``_delete_job_data`` deletes the job's operation_log and task_logs rows, and no other job's."""
-    job_id, other_job_id = 556, 557
+    job_id, other_job_id = tid(556), tid(557)
     await insert_job(bg_db, job_id, preservation_mode="NONE")
     ch = get_ch_client()
     for jid in (job_id, other_job_id):
@@ -327,7 +327,7 @@ async def test_delete_job_data_keeps_job_when_log_purge_fails(orch_ctx, bg_db):
     The ``throwIf`` alias raises only when the mutation executes, which a
     ClickHouse server does after the ALTER has returned.
     """
-    job_id = 558
+    job_id = tid(558)
     await insert_job(bg_db, job_id, status="COMPLETED")
     ch = get_ch_client()
     await ch.command(f"DROP TABLE {internal_table('operation_log')}")

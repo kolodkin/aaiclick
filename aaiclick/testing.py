@@ -308,7 +308,7 @@ async def run_cli(*argv: str) -> None:
 def make_job_stats(job_status: JobStatus, tasks: list[TaskStatsView]) -> JobStatsView:
     """A ``JobStatsView`` whose ``status_counts`` and ``total_tasks`` match ``tasks``."""
     return JobStatsView(
-        job_id=1,
+        job_id=tid(1),
         job_name="j",
         job_status=job_status,
         total_tasks=len(tasks),

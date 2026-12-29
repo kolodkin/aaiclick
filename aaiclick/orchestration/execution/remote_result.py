@@ -110,7 +110,7 @@ def _remote_entry_cli() -> None:
         prog="python -m aaiclick.orchestration.execution.remote_result",
         description="Container-side entrypoint for the docker and kubernetes runners.",
     )
-    parser.add_argument("--task-id", type=int, required=True)
+    parser.add_argument("--task-id", type=UUID, required=True)
     parser.add_argument("--run-epoch", type=int, required=True)
     args = parser.parse_args()
     sys.exit(asyncio.run(remote_entry_main(args.task_id, args.run_epoch)))

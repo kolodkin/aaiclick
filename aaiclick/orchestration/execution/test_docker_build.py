@@ -11,6 +11,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from aaiclick.testing import tid
+
 from .. import docker_config
 from ..runner_config import ImageBuild, ImagePrebuilt
 from . import docker_build
@@ -380,12 +382,12 @@ async def test_buildx_build_resolves_host_gateway(monkeypatch):
 
 async def test_resolve_launch_image_prebuilt_tag_verbatim():
     source = ImagePrebuilt(image_tag="ghcr.io/x/y:1")
-    assert await resolve_launch_image(source, task_id=1) == "ghcr.io/x/y:1"
+    assert await resolve_launch_image(source, task_id=tid(1)) == "ghcr.io/x/y:1"
 
 
 async def test_resolve_launch_image_rejects_missing_source():
     with pytest.raises(ValueError, match="no image_source"):
-        await resolve_launch_image(None, task_id=42)
+        await resolve_launch_image(None, task_id=tid(42))
 
 
 # req: image, build, launch
@@ -405,7 +407,7 @@ async def test_resolve_launch_image_never_builds(monkeypatch, registry, expected
     monkeypatch.setattr(docker_build, "build_image_to_tag", build)
     source = ImageBuild(git_remote="https://example.com/r.git", git_sha="a" * 40)
 
-    assert await resolve_launch_image(source, task_id=1) == expected_tag
+    assert await resolve_launch_image(source, task_id=tid(1)) == expected_tag
     build.assert_not_awaited()
 
 

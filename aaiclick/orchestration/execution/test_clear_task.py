@@ -5,6 +5,8 @@ from uuid import UUID
 import pytest
 from sqlmodel import select
 
+from aaiclick.testing import tid
+
 from ...datetime_utils import utc_now
 from ...testing import get_task_runs, set_task_runs
 from ...uuid7 import new_id
@@ -100,8 +102,8 @@ async def test_clear_resets_transitive_chain(orch_ctx):
     cleared, _ = await clear_task(a.id)
 
     assert set(cleared) == {a.id, b.id, c.id}
-    for tid in (a.id, b.id, c.id):
-        assert await _status(tid) == TASK_PENDING
+    for task_id in (a.id, b.id, c.id):
+        assert await _status(task_id) == TASK_PENDING
     assert await _status(unrelated.id) == TASK_COMPLETED
 
 
@@ -167,8 +169,8 @@ async def test_clear_task_to_group_resets_group_members(orch_ctx):
     cleared, _ = await clear_task(x.id)
 
     assert set(cleared) == {x.id, m1.id, m2.id}
-    for tid in (x.id, m1.id, m2.id):
-        assert await _status(tid) == TASK_PENDING
+    for task_id in (x.id, m1.id, m2.id):
+        assert await _status(task_id) == TASK_PENDING
 
 
 # req: task, clear, job reactivated
@@ -221,7 +223,7 @@ async def test_clear_drops_last_run_refs(orch_ctx):
     job = await create_job("clear_run_refs", EP)
     t = _task(job.id, status=TASK_RUNNING)
     await _insert(t, TableRunRef(table_name="t_old", run_id="111"), TableRunRef(table_name="t_live", run_id="222"))
-    await set_task_runs(t.id, [111, 222])
+    await set_task_runs(t.id, [tid(111), tid(222)])
 
     await clear_task(t.id)
 
@@ -236,7 +238,7 @@ async def test_clear_closes_running_run_as_cancelled(orch_ctx):
     job = await create_job("clear_closes_run", EP)
     t = _task(job.id, status=TASK_RUNNING)
     await _insert(t)
-    await set_task_runs(t.id, [111, 222], [TASK_FAILED, TASK_RUNNING])
+    await set_task_runs(t.id, [tid(111), tid(222)], [TASK_FAILED, TASK_RUNNING])
 
     await clear_task(t.id)
 
@@ -248,7 +250,7 @@ async def test_clear_closes_running_run_as_cancelled(orch_ctx):
 async def test_clear_nonexistent_task_raises(orch_ctx):
     """Clearing a missing task raises TaskNotFound."""
     with pytest.raises(TaskNotFound, match="999999999"):
-        await clear_task(999999999)
+        await clear_task(tid(999999999))
 
 
 # req: task, clear, late writes
@@ -273,7 +275,7 @@ async def test_clear_fences_stale_failure_cleanup(orch_ctx):
     job = await create_job("fence_cleanup", EP)
     t = _task(job.id, status=TASK_RUNNING)
     await _insert(t)
-    await set_task_runs(t.id, [111], [TASK_RUNNING])
+    await set_task_runs(t.id, [tid(111)], [TASK_RUNNING])
 
     await clear_task(t.id)  # run_epoch 0 -> 1
 
@@ -302,4 +304,4 @@ async def test_check_run_aborted(orch_ctx):
     await update_task_status(t.id, TASK_CANCELLED, expected_epoch=1)
     assert await check_run_aborted(t.id, 1) is True
 
-    assert await check_run_aborted(999999999, 0) is False
+    assert await check_run_aborted(tid(999999999), 0) is False

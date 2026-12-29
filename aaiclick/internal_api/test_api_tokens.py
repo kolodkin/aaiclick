@@ -8,6 +8,7 @@ from aaiclick.auth.view_models import ApiTokenCreated, CreateApiTokenRequest, Cr
 from aaiclick.datetime_utils import utc_now
 from aaiclick.internal_api import api_tokens, users
 from aaiclick.internal_api.errors import Invalid, NotFound
+from aaiclick.testing import tid
 
 
 async def _user(username: str = "alice", role: Role = ROLE_MEMBER):
@@ -99,4 +100,4 @@ async def test_admin_mints_every_level(orch_ctx):
 
 async def test_unknown_user_is_not_found(orch_ctx):
     with pytest.raises(NotFound):
-        await api_tokens.create_token(999, CreateApiTokenRequest(name="no"))
+        await api_tokens.create_token(tid(999), CreateApiTokenRequest(name="no"))

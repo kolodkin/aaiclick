@@ -31,6 +31,7 @@ from aaiclick.orchestration.factories import create_job, create_task
 from aaiclick.orchestration.fixtures.cache_pipelines import cache_probe_pipeline, probe
 from aaiclick.orchestration.jobs import get_tasks_for_job
 from aaiclick.orchestration.models import JOB_COMPLETED
+from aaiclick.testing import tid
 
 _PROBE = "aaiclick.orchestration.fixtures.cache_pipelines.probe"
 
@@ -53,11 +54,11 @@ def test_cache_directory_is_abstract():
 
 
 def test_task_scope_dirs_prefers_task_env(cache_root, monkeypatch):
-    assert task_scope_dirs(7) == ScopeDirs(cache_root / "global", cache_root / "jobs" / "7")
+    assert task_scope_dirs(tid(7)) == ScopeDirs(cache_root / "global", cache_root / "jobs" / "7")
 
     monkeypatch.setenv(ENV_CACHE_GLOBAL_DIR, "/c/global")
     monkeypatch.setenv(ENV_CACHE_JOB_DIR, "/c/job")
-    assert [str(p) for p in task_scope_dirs(7)] == ["/c/global", "/c/job"]
+    assert [str(p) for p in task_scope_dirs(tid(7))] == ["/c/global", "/c/job"]
 
 
 def test_make_shared_dir_is_world_writable_and_idempotent(tmp_path):
@@ -132,7 +133,7 @@ def test_file_in_place_of_a_cache_folder_is_refused(cache_root, monkeypatch):
     (cache_root / "global").mkdir()
     (cache_root / "global" / "probe").write_text("")
     with pytest.raises(FileExistsError):
-        bind_caches(probe.func, 7)
+        bind_caches(probe.func, tid(7))
 
 
 # req: task, interface, cache
@@ -153,11 +154,11 @@ async def test_shell_task_sees_the_folders_python_tasks_get(orch_ctx, cache_root
 # req: task, cache, volume, any user
 @pytest.mark.parametrize("setting", [ENV_DOCKER_CACHE_DIR, ENV_K8S_CACHE_PVC])
 def test_worker_creates_world_writable_scope_folders_for_containers(cache_root, monkeypatch, setting):
-    prepare_host_scope_dirs(7)
+    prepare_host_scope_dirs(tid(7))
     assert not (cache_root / "global").exists()
 
     monkeypatch.setenv(setting, "/host/c")
-    prepare_host_scope_dirs(7)
+    prepare_host_scope_dirs(tid(7))
     for folder in (cache_root / "global", cache_root / "jobs" / "7"):
         assert stat.S_IMODE(folder.stat().st_mode) == 0o777
 
@@ -165,8 +166,8 @@ def test_worker_creates_world_writable_scope_folders_for_containers(cache_root, 
 # req: task, cache, volume, any user, worker task
 def test_scope_roots_stay_writable_for_containers_after_a_worker_side_task(cache_root, monkeypatch):
     monkeypatch.setenv(ENV_DOCKER_CACHE_DIR, "/host/c")
-    bind_caches(probe.func, 7)
-    prepare_host_scope_dirs(7)
+    bind_caches(probe.func, tid(7))
+    prepare_host_scope_dirs(tid(7))
     for folder in (cache_root / "global", cache_root / "jobs" / "7"):
         assert stat.S_IMODE(folder.stat().st_mode) == 0o777
 
@@ -176,7 +177,7 @@ def test_symlinked_cache_folder_is_refused_when_shared_with_containers(cache_roo
     (cache_root / "global").mkdir()
     (cache_root / "global" / "probe").symlink_to(tmp_path_factory.mktemp("outside"))
     with pytest.raises(RuntimeError, match="symlink"):
-        bind_caches(probe.func, 7)
+        bind_caches(probe.func, tid(7))
 
 
 # req: task, cache, volume, check, docker path

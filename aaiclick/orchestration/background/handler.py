@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import NamedTuple, cast
 from uuid import UUID
 
-from sqlalchemy import select, text, update
+from sqlalchemy import Uuid, select, text, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
@@ -332,7 +332,7 @@ class BackgroundHandler(ABC):
 
     @staticmethod
     @abstractmethod
-    async def clean_task_runs(session: AsyncSession, run_ids: list[str]) -> None:
+    async def clean_task_runs(session: AsyncSession, run_ids: list[UUID]) -> None:
         """Batch-delete table_run_refs rows for multiple run_ids."""
         ...
 
@@ -347,9 +347,9 @@ class BackgroundHandler(ABC):
         unowned = " AND t.execution_worker_id IS NULL" if status == TASK_PENDING_CANCELLED_CLEANUP else ""
         result = await session.execute(
             text(
-                "SELECT t.id, t.job_id, (SELECT r.run_id FROM task_runs r WHERE r.task_id = t.id ORDER BY r.run_id DESC LIMIT 1), "
+                "SELECT t.id, t.job_id, (SELECT r.run_id FROM task_runs r WHERE r.task_id = t.id ORDER BY r.run_id DESC LIMIT 1) AS run_id, "
                 f"t.attempt, t.max_retries FROM tasks t WHERE t.status = :status{unowned}"
-            ),
+            ).columns(id=Uuid, job_id=Uuid, run_id=Uuid),
             {"status": status},
         )
         return [CleanupTask._make(row) for row in result.fetchall()]

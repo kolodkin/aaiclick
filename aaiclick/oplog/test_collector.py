@@ -14,13 +14,14 @@ from aaiclick.data.object_context.ch_client import get_ch_client
 from aaiclick.oplog.oplog_api import oplog_record, oplog_record_sample
 from aaiclick.orchestration.orch_context import task_scope
 from aaiclick.orchestration.sql_context import get_sql_session
+from aaiclick.testing import tid
 
 
 # req: deploy, modes, internal database, tables
 # req: lineage, log, record
 async def test_oplog_writes_on_operation(orch_ctx):
     """Operations are written to operation_log with correct metadata."""
-    async with task_scope(task_id=42, job_id=99, run_id=420):
+    async with task_scope(task_id=tid(42), job_id=tid(99), run_id=tid(420)):
         obj = await create_object_from_value([5])
         table_name = obj.table
 
@@ -48,7 +49,7 @@ async def test_oplog_writes_on_operation(orch_ctx):
 
 async def test_job_scoped_named_object(orch_ctx):
     """Inside an orch task_scope ``scope='job'`` yields ``j_<job_id>_<name>``."""
-    async with task_scope(task_id=7, job_id=1234, run_id=700):
+    async with task_scope(task_id=tid(7), job_id=tid(1234), run_id=tid(700)):
         obj = await create_object_from_value([1, 2, 3], name="catalog_intermediate", scope="job")
         assert obj.table == "j_1234_catalog_intermediate"
         assert obj.scope == "job"
@@ -57,7 +58,7 @@ async def test_job_scoped_named_object(orch_ctx):
 
 async def test_global_scope_overrides_job_default(orch_ctx):
     """scope='global' in orch yields ``p_<name>``."""
-    async with task_scope(task_id=8, job_id=1234, run_id=800):
+    async with task_scope(task_id=tid(8), job_id=tid(1234), run_id=tid(800)):
         obj = await create_object_from_value(
             [1, 2, 3],
             name="cross_job_catalog",
@@ -86,7 +87,7 @@ def test_oplog_record_rejects_non_string_kwarg():
 # req: lineage, log, inputs
 async def test_concat_records_kwargs(orch_ctx):
     """Concat records source tables as kwargs (source_0, source_1)."""
-    async with task_scope(task_id=1, job_id=1, run_id=100):
+    async with task_scope(task_id=tid(1), job_id=tid(1), run_id=tid(100)):
         a = await create_object_from_value([1, 2, 3])
         b = await create_object_from_value([4, 5, 6])
         result = await a.concat(b)
@@ -127,7 +128,7 @@ async def _insert_into(a: Object, b: Object) -> Object:
     ],
 )
 async def test_operation_records_its_input_tables(orch_ctx, build, operation, expected):
-    async with task_scope(task_id=2, job_id=2, run_id=200):
+    async with task_scope(task_id=tid(2), job_id=tid(2), run_id=tid(200)):
         a = await create_object_from_value([1, 2, 3])
         b = await create_object_from_value([2, 3, 4])
         result = await build(a, b)
@@ -146,7 +147,7 @@ async def test_operation_records_its_input_tables(orch_ctx, build, operation, ex
 # req: lineage, log, one record
 async def test_table_creation_records_one_operation(orch_ctx):
     """``create_object()`` registers the table; only the caller's operation is logged."""
-    async with task_scope(task_id=3, job_id=3, run_id=300):
+    async with task_scope(task_id=tid(3), job_id=tid(3), run_id=tid(300)):
         table_name = (await create_object_from_value([1])).table
 
     rows = (

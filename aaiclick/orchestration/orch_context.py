@@ -533,7 +533,7 @@ def _collect_from_registry(items: list[Task | Group]) -> list[Task | Group]:
     if registry is None:
         return items
 
-    visited: dict[UUID, Task | Group] = {}
+    visited: dict[int, Task | Group] = {}
     result: list[Task | Group] = []
 
     def visit(node: Task | Group) -> None:

@@ -6,6 +6,8 @@ from uuid import UUID
 
 import pytest
 
+from aaiclick.testing import tid
+
 from .graph import (
     DependencyRow,
     GraphEdge,
@@ -36,16 +38,23 @@ def _task_dep(previous_id: UUID, next_id: UUID) -> DependencyRow:
 @pytest.mark.parametrize(
     "dependencies, group_tasks, expected",
     [
-        pytest.param([_task_dep(1, 2)], {}, [GraphEdge(1, 2)], id="task-to-task-passes-through"),
+        pytest.param([_task_dep(tid(1), tid(2))], {}, [GraphEdge(tid(1), tid(2))], id="task-to-task-passes-through"),
         # The scheduler matches ``tasks.group_id`` only, so a child group's tasks do not wait.
         pytest.param(
-            [DependencyRow(3, DEPENDENCY_TASK, 10, DEPENDENCY_GROUP)],
+            [DependencyRow(tid(3), DEPENDENCY_TASK, tid(10), DEPENDENCY_GROUP)],
             {10: {1}, 11: {2}},
-            [GraphEdge(3, 1)],
+            [GraphEdge(tid(3), tid(1))],
             id="group-edge-skips-nested-group-tasks",
         ),
-        pytest.param([DependencyRow(10, DEPENDENCY_GROUP, 3, DEPENDENCY_TASK)], {10: set()}, [], id="empty-group"),
-        pytest.param([_task_dep(1, 2), _task_dep(1, 2)], {}, [GraphEdge(1, 2)], id="duplicates-collapse"),
+        pytest.param(
+            [DependencyRow(tid(10), DEPENDENCY_GROUP, tid(3), DEPENDENCY_TASK)], {10: set()}, [], id="empty-group"
+        ),
+        pytest.param(
+            [_task_dep(tid(1), tid(2)), _task_dep(tid(1), tid(2))],
+            {},
+            [GraphEdge(tid(1), tid(2))],
+            id="duplicates-collapse",
+        ),
     ],
 )
 def test_build_graph_edges_layout(dependencies, group_tasks, expected):
@@ -53,7 +62,7 @@ def test_build_graph_edges_layout(dependencies, group_tasks, expected):
 
 
 def test_group_member_tasks_includes_nested_children():
-    members = group_member_tasks(10, {10: {1}, 11: {2, 3}}, {10: {11}})
+    members = group_member_tasks(tid(10), {10: {1}, 11: {2, 3}}, {10: {11}})
 
     assert members == {1, 2, 3}
 
@@ -62,40 +71,45 @@ def test_group_member_tasks_includes_nested_children():
     "group_dep, expected",
     [
         pytest.param(
-            DependencyRow(10, DEPENDENCY_GROUP, 3, DEPENDENCY_TASK),
-            {GraphEdge(1, 3), GraphEdge(2, 3)},
+            DependencyRow(tid(10), DEPENDENCY_GROUP, tid(3), DEPENDENCY_TASK),
+            {GraphEdge(tid(1), tid(3)), GraphEdge(tid(2), tid(3))},
             id="group-to-task-from-every-member",
         ),
         pytest.param(
-            DependencyRow(3, DEPENDENCY_TASK, 10, DEPENDENCY_GROUP),
-            {GraphEdge(3, 1), GraphEdge(3, 2)},
+            DependencyRow(tid(3), DEPENDENCY_TASK, tid(10), DEPENDENCY_GROUP),
+            {GraphEdge(tid(3), tid(1)), GraphEdge(tid(3), tid(2))},
             id="task-to-group-into-every-member",
         ),
         pytest.param(
-            DependencyRow(10, DEPENDENCY_GROUP, 11, DEPENDENCY_GROUP),
-            {GraphEdge(1, 4), GraphEdge(1, 5), GraphEdge(2, 4), GraphEdge(2, 5)},
+            DependencyRow(tid(10), DEPENDENCY_GROUP, tid(11), DEPENDENCY_GROUP),
+            {
+                GraphEdge(tid(1), tid(4)),
+                GraphEdge(tid(1), tid(5)),
+                GraphEdge(tid(2), tid(4)),
+                GraphEdge(tid(2), tid(5)),
+            },
             id="group-to-group-every-pair",
         ),
     ],
 )
 def test_group_edges_expand_to_every_member_like_the_scheduler(group_dep, expected):
     """Intra-group ordering does not narrow a group edge: the scheduler makes every member wait."""
-    dependencies = [_task_dep(1, 2), _task_dep(4, 5), group_dep]
+    dependencies = [_task_dep(tid(1), tid(2)), _task_dep(tid(4), tid(5)), group_dep]
 
     edges = build_graph_edges(dependencies, {10: {1, 2}, 11: {4, 5}}).layout
 
-    assert set(edges) == {GraphEdge(1, 2), GraphEdge(4, 5)} | expected
+    assert set(edges) == {GraphEdge(tid(1), tid(2)), GraphEdge(tid(4), tid(5))} | expected
 
 
 def test_drop_cycle_edges_removes_back_edge_and_counts_it():
-    kept, dropped = drop_cycle_edges([GraphEdge(1, 2), GraphEdge(2, 3), GraphEdge(3, 1)])
+    kept, dropped = drop_cycle_edges([GraphEdge(tid(1), tid(2)), GraphEdge(tid(2), tid(3)), GraphEdge(tid(3), tid(1))])
 
     assert dropped == 1
     assert len(kept) == 2
 
 
 def test_drop_cycle_edges_keeps_acyclic_graph_intact():
-    edges = [GraphEdge(1, 2), GraphEdge(1, 3), GraphEdge(2, 4), GraphEdge(3, 4)]
+    edges = [GraphEdge(tid(1), tid(2)), GraphEdge(tid(1), tid(3)), GraphEdge(tid(2), tid(4)), GraphEdge(tid(3), tid(4))]
 
     kept, dropped = drop_cycle_edges(edges)
 
@@ -114,7 +128,7 @@ def test_drop_cycle_edges_handles_deep_chain_without_recursion_error():
 
 
 def test_build_graph_edges_expands_then_drops_cycles():
-    dependencies = [_task_dep(1, 2), _task_dep(2, 1)]
+    dependencies = [_task_dep(tid(1), tid(2)), _task_dep(tid(2), tid(1))]
 
     graph = build_graph_edges(dependencies, {})
 
@@ -124,26 +138,26 @@ def test_build_graph_edges_expands_then_drops_cycles():
 
 
 def test_build_graph_edges_draws_group_edge_once_and_lays_it_out_per_member():
-    dependencies = [_task_dep(1, 2), DependencyRow(3, DEPENDENCY_TASK, 10, DEPENDENCY_GROUP)]
+    dependencies = [_task_dep(tid(1), tid(2)), DependencyRow(tid(3), DEPENDENCY_TASK, tid(10), DEPENDENCY_GROUP)]
 
     graph = build_graph_edges(dependencies, {10: {1, 2}})
 
-    assert graph.drawn == [GraphEdge(1, 2), GraphEdge(3, 10)]
-    assert graph.layout == [GraphEdge(1, 2), GraphEdge(3, 1), GraphEdge(3, 2)]
+    assert graph.drawn == [GraphEdge(tid(1), tid(2)), GraphEdge(tid(3), tid(10))]
+    assert graph.layout == [GraphEdge(tid(1), tid(2)), GraphEdge(tid(3), tid(1)), GraphEdge(tid(3), tid(2))]
 
 
 def test_build_graph_edges_skips_group_edge_with_nothing_to_anchor():
     """An empty group, or one whose every member edge is a dropped back-edge, draws nothing."""
     dependencies = [
-        DependencyRow(3, DEPENDENCY_TASK, 10, DEPENDENCY_GROUP),
-        _task_dep(4, 5),
-        DependencyRow(5, DEPENDENCY_TASK, 11, DEPENDENCY_GROUP),
+        DependencyRow(tid(3), DEPENDENCY_TASK, tid(10), DEPENDENCY_GROUP),
+        _task_dep(tid(4), tid(5)),
+        DependencyRow(tid(5), DEPENDENCY_TASK, tid(11), DEPENDENCY_GROUP),
     ]
 
     graph = build_graph_edges(dependencies, {10: set(), 11: {4}})
 
     assert graph.dropped == 1
-    assert graph.drawn == [GraphEdge(4, 5)]
+    assert graph.drawn == [GraphEdge(tid(4), tid(5))]
 
 
 @pytest.mark.parametrize(
@@ -165,11 +179,11 @@ def test_rollup_status(statuses, expected):
 
 
 def test_upstream_task_ids_task_to_task():
-    assert upstream_task_ids([_task_dep(1, 2), _task_dep(2, 3)], {}) == {2: {1}, 3: {2}}
+    assert upstream_task_ids([_task_dep(tid(1), tid(2)), _task_dep(tid(2), tid(3))], {}) == {2: {1}, 3: {2}}
 
 
 def test_upstream_task_ids_group_waits_on_direct_members_only():
     """Matches the scheduler: a nested group's tasks do not gate the dependent."""
-    dependencies = [DependencyRow(10, DEPENDENCY_GROUP, 9, DEPENDENCY_TASK)]
+    dependencies = [DependencyRow(tid(10), DEPENDENCY_GROUP, tid(9), DEPENDENCY_TASK)]
 
     assert upstream_task_ids(dependencies, {10: {1, 2}, 11: {3}}) == {9: {1, 2}}

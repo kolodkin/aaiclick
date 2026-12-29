@@ -6,6 +6,7 @@ from uuid import UUID
 import pytest
 
 from aaiclick.backend import is_postgres
+from aaiclick.testing import tid
 
 from ..factories import create_job, create_task
 from ..jobs import get_job, get_task, get_tasks_for_job
@@ -74,7 +75,7 @@ async def test_cancelled_completion_is_refused(orch_ctx):
 
 
 async def test_missing_task_is_refused(orch_ctx):
-    assert await complete_task_and_roll_up(999999999, 999999999, None, expected_epoch=0) is False
+    assert await complete_task_and_roll_up(tid(999999999), tid(999999999), None, expected_epoch=0) is False
 
 
 @pytest.mark.skipif(not is_postgres(), reason="Postgres backend only: SQLite serializes writers")

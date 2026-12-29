@@ -14,6 +14,7 @@ from aaiclick.auth.view_models import (
 )
 from aaiclick.internal_api import auth, invites, password_reset, users
 from aaiclick.internal_api.errors import Conflict, Forbidden, NotFound, Unauthorized
+from aaiclick.testing import tid
 
 SECRET = "internal-api-invites-test-secret-key-32-plus-bytes"
 
@@ -81,7 +82,7 @@ async def test_only_an_admin_may_invite(orch_ctx, role):
 
 async def test_unknown_inviter_is_not_found(orch_ctx):
     with pytest.raises(NotFound):
-        await invites.invite(999, InviteUserRequest(username="nope"))
+        await invites.invite(tid(999), InviteUserRequest(username="nope"))
 
 
 # req: auth, invite, cli

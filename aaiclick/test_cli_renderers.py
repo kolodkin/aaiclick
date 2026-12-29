@@ -4,7 +4,7 @@ import pytest
 
 from aaiclick.cli_renderers import render_job_failure, render_migration_result, render_setup_result
 from aaiclick.orchestration.view_models import TaskStatsView
-from aaiclick.testing import make_job_stats
+from aaiclick.testing import make_job_stats, tid
 from aaiclick.view_models import ChVersionStatus, MigrationResult, SetupResult, SetupStep
 
 
@@ -16,8 +16,8 @@ def test_render_job_failure_shows_full_error_not_the_table_truncation(capsys):
     stats = make_job_stats(
         "FAILED",
         [
-            TaskStatsView(id=7, entrypoint="mod.boom", status="FAILED", error=long_error),
-            TaskStatsView(id=8, entrypoint="mod.ok", status="COMPLETED"),
+            TaskStatsView(id=tid(7), entrypoint="mod.boom", status="FAILED", error=long_error),
+            TaskStatsView(id=tid(8), entrypoint="mod.ok", status="COMPLETED"),
         ],
     )
     render_job_failure(stats)
@@ -34,8 +34,10 @@ def test_render_job_failure_is_not_silent_on_a_cascade_only_failure(capsys):
     stats = make_job_stats(
         "FAILED",
         [
-            TaskStatsView(id=9, entrypoint="mod.downstream", status="UPSTREAM_FAILED", error="Upstream task failed"),
-            TaskStatsView(id=8, entrypoint="mod.origin", status="CANCELLED"),
+            TaskStatsView(
+                id=tid(9), entrypoint="mod.downstream", status="UPSTREAM_FAILED", error="Upstream task failed"
+            ),
+            TaskStatsView(id=tid(8), entrypoint="mod.origin", status="CANCELLED"),
         ],
     )
     render_job_failure(stats)
@@ -51,8 +53,10 @@ def test_render_job_failure_hides_cascade_victims_when_a_real_failure_exists(cap
     stats = make_job_stats(
         "FAILED",
         [
-            TaskStatsView(id=7, entrypoint="mod.boom", status="FAILED", error="ValueError: real"),
-            TaskStatsView(id=9, entrypoint="mod.downstream", status="UPSTREAM_FAILED", error="Upstream task failed"),
+            TaskStatsView(id=tid(7), entrypoint="mod.boom", status="FAILED", error="ValueError: real"),
+            TaskStatsView(
+                id=tid(9), entrypoint="mod.downstream", status="UPSTREAM_FAILED", error="Upstream task failed"
+            ),
         ],
     )
     render_job_failure(stats)

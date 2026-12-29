@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from contextvars import ContextVar
+from uuid import UUID
 
 from sqlmodel import select
 
@@ -125,7 +126,7 @@ class LifecycleHandler(ABC):
         lifecycle handler writes to ``table_registry``.
         """
 
-    def current_job_id(self) -> int | None:
+    def current_job_id(self) -> UUID | None:
         """Return the job ID owning this handler, or ``None`` outside orch.
 
         Used by ``create_object_from_value(scope="job")`` to build the

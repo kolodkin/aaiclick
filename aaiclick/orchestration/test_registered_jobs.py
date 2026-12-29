@@ -6,6 +6,8 @@ from unittest.mock import AsyncMock
 import pytest
 from sqlmodel import select
 
+from aaiclick.testing import tid
+
 from ..datetime_utils import utc_now
 from . import docker_config
 from . import registered_jobs as registered_jobs_module
@@ -270,7 +272,7 @@ async def test_run_job_with_existing_registration(orch_ctx):
     [
         pytest.param(
             PRESERVATION_NONE,
-            RegisteredJob(id=1, name="x", entrypoint="foo", preservation_mode=PRESERVATION_FULL),
+            RegisteredJob(id=tid(1), name="x", entrypoint="foo", preservation_mode=PRESERVATION_FULL),
             PRESERVATION_NONE,
             id="explicit-wins-over-registered",
         ),
@@ -289,12 +291,12 @@ def test_resolve_job_config_without_env(monkeypatch, explicit, registered, expec
     [
         pytest.param(
             "NONE",
-            RegisteredJob(id=1, name="x", entrypoint="foo", preservation_mode=PRESERVATION_FULL),
+            RegisteredJob(id=tid(1), name="x", entrypoint="foo", preservation_mode=PRESERVATION_FULL),
             id="registered-wins-over-env",
         ),
         pytest.param(
             "FULL",
-            RegisteredJob(id=1, name="x", entrypoint="foo"),
+            RegisteredJob(id=tid(1), name="x", entrypoint="foo"),
             id="env-wins-when-no-registered-default",
         ),
     ],

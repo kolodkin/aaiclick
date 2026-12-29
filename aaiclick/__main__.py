@@ -45,6 +45,7 @@ from contextlib import closing, redirect_stdout
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, cast, get_args
+from uuid import UUID
 
 from aaiclick import cli_renderers, cli_wait, internal_api
 from aaiclick.audit.view_models import AuditListFilter
@@ -921,7 +922,7 @@ def build_parser() -> argparse.ArgumentParser:
         "get",
         help="Get task details by ID",
     )
-    task_get_parser.add_argument("task_id", type=int, help="Task ID")
+    task_get_parser.add_argument("task_id", type=UUID, help="Task ID")
     _add_json_flag(task_get_parser)
 
     # Add register-job subcommand
@@ -1284,33 +1285,33 @@ def build_parser() -> argparse.ArgumentParser:
     _add_json_flag(user_list_parser)
 
     user_set_role_parser = user_subparsers.add_parser("set-role", help="Change a user's role")
-    user_set_role_parser.add_argument("user_id", type=int)
+    user_set_role_parser.add_argument("user_id", type=UUID)
     user_set_role_parser.add_argument("role", choices=list(ROLES))
     _add_json_flag(user_set_role_parser)
 
     user_disable_parser = user_subparsers.add_parser("disable", help="Disable a user")
-    user_disable_parser.add_argument("user_id", type=int)
+    user_disable_parser.add_argument("user_id", type=UUID)
     _add_json_flag(user_disable_parser)
 
     user_enable_parser = user_subparsers.add_parser("enable", help="Re-enable a disabled user")
-    user_enable_parser.add_argument("user_id", type=int)
+    user_enable_parser.add_argument("user_id", type=UUID)
     _add_json_flag(user_enable_parser)
 
     user_reset_link_parser = user_subparsers.add_parser("reset-link", help="Mint a one-time password-reset link")
-    user_reset_link_parser.add_argument("user_id", type=int)
+    user_reset_link_parser.add_argument("user_id", type=UUID)
     _add_json_flag(user_reset_link_parser)
 
     user_reset_mfa_parser = user_subparsers.add_parser("reset-mfa", help="Clear a user's authenticator (lost device)")
-    user_reset_mfa_parser.add_argument("user_id", type=int)
+    user_reset_mfa_parser.add_argument("user_id", type=UUID)
     _add_json_flag(user_reset_mfa_parser)
 
     user_set_email_parser = user_subparsers.add_parser("set-email", help="Set (or clear) a user's email")
-    user_set_email_parser.add_argument("user_id", type=int)
+    user_set_email_parser.add_argument("user_id", type=UUID)
     user_set_email_parser.add_argument("email", nargs="?", default=None, help="Omit to clear")
     _add_json_flag(user_set_email_parser)
 
     user_passwd_parser = user_subparsers.add_parser("passwd", help="Set a user's password")
-    user_passwd_parser.add_argument("user_id", type=int)
+    user_passwd_parser.add_argument("user_id", type=UUID)
     user_passwd_parser.add_argument("--password", required=True)
     _add_json_flag(user_passwd_parser)
 
@@ -1319,7 +1320,7 @@ def build_parser() -> argparse.ArgumentParser:
     audit_subparsers = audit_parser.add_subparsers(dest="audit_command", help="Audit commands")
 
     audit_list_parser = audit_subparsers.add_parser("list", help="List audit entries, newest first")
-    audit_list_parser.add_argument("--user-id", type=int, default=None)
+    audit_list_parser.add_argument("--user-id", type=UUID, default=None)
     audit_list_parser.add_argument("--username", default=None)
     audit_list_parser.add_argument("--method", default=None, help="HTTP method, e.g. POST")
     audit_list_parser.add_argument("--path", default=None, help="Path prefix, e.g. /api/v0/jobs")
@@ -1345,7 +1346,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     token_revoke_parser = token_subparsers.add_parser("revoke", help="Revoke one of a user's API tokens")
     token_revoke_parser.add_argument("username")
-    token_revoke_parser.add_argument("token_id", type=int)
+    token_revoke_parser.add_argument("token_id", type=UUID)
 
     return parser
 

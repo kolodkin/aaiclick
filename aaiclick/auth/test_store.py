@@ -4,6 +4,7 @@ import pytest
 
 from aaiclick.auth import store
 from aaiclick.auth.models import ROLE_ADMIN, ROLE_VIEWER
+from aaiclick.testing import tid
 
 
 async def test_create_and_get_user(orch_ctx):
@@ -30,7 +31,7 @@ async def test_set_role_and_disable(orch_ctx):
 
 async def test_set_role_missing_user_raises(orch_ctx):
     with pytest.raises(store.UserNotFound):
-        await store.set_role(999, ROLE_ADMIN)
+        await store.set_role(tid(999), ROLE_ADMIN)
 
 
 # req: auth, session, ended

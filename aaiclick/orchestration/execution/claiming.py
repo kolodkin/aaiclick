@@ -174,7 +174,7 @@ async def in_flight_status(runs: Collection[RunKey]) -> list[InFlightStatus]:
     return [found.get(task_id, InFlightStatus(task_id, False, None)) for task_id in expected]
 
 
-async def adopt_run(run: RunKey, previous_owner: int, execution_worker_id: UUID) -> bool:
+async def adopt_run(run: RunKey, previous_owner: UUID | None, execution_worker_id: UUID) -> bool:
     """Take over a ``RUNNING`` run from a worker that is ``STOPPED`` or has not
     heartbeated for ``ADOPT_AFTER``. Fenced on the previous owner and the
     epoch, so two adopters cannot both win; the claim is renewed on success."""
@@ -492,7 +492,7 @@ async def _downstream_task_ids(session: AsyncSession, task_id: UUID) -> set[UUID
     group's *consumers* — the group is no longer fully complete — but never its
     parallel siblings, which are not downstream.
     """
-    downstream: set[int] = set()
+    downstream: set[UUID] = set()
     frontier = {task_id}
     while frontier:
         frontier = await successor_task_ids(session, frontier) - downstream - {task_id}

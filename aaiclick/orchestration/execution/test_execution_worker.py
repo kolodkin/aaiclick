@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from aaiclick.backend import is_sqlite
+from aaiclick.testing import tid
 
 from ...datetime_utils import utc_now
 from ...uuid7 import new_id
@@ -124,7 +125,7 @@ async def test_worker_heartbeat(orch_ctx):
 
 async def test_worker_heartbeat_nonexistent(orch_ctx):
     """An unknown worker is told to stop."""
-    assert await execution_worker_heartbeat(999999999) == EXECUTION_WORKER_STOPPED
+    assert await execution_worker_heartbeat(tid(999999999)) == EXECUTION_WORKER_STOPPED
 
 
 # req: worker, execution, heartbeat, stopped worker
@@ -158,7 +159,7 @@ async def test_deregister_worker(orch_ctx):
 
 async def test_deregister_worker_nonexistent(orch_ctx):
     """Test deregistering non-existent execution_worker returns False."""
-    result = await deregister_execution_worker(999999999)
+    result = await deregister_execution_worker(tid(999999999))
     assert result is False
 
 
@@ -205,7 +206,7 @@ async def test_request_worker_stop(orch_ctx):
 
 async def test_request_worker_stop_nonexistent(orch_ctx):
     """Test requesting stop for non-existent execution_worker returns False."""
-    result = await request_execution_worker_stop(999999999)
+    result = await request_execution_worker_stop(tid(999999999))
     assert result is False
 
 
@@ -556,11 +557,11 @@ class _StillRunningVehicle:
 async def test_drive_vehicle_does_not_drain_a_still_running_vehicle(orch_ctx):
     """Internal: timing. After a vehicle error the follower gets only a short
     grace, not the full drain timeout, before cleanup runs."""
-    task = Task(id=new_id(), job_id=1, entrypoint="", name="t")
+    task = Task(id=new_id(), job_id=tid(1), entrypoint="", name="t")
     start = time.monotonic()
     result = await drive_vehicle(
         task,
-        1,
+        tid(1),
         _StillRunningVehicle(),
         timeout=None,
         poll_interval=60,
@@ -589,8 +590,10 @@ async def test_drive_vehicle_survives_a_failing_output_collection(orch_ctx, monk
     while deciding what to do with a finished vehicle's output must not turn
     a successful run into a failed one."""
     monkeypatch.setattr(execution_worker, "get_run_count", AsyncMock(side_effect=RuntimeError("db down")))
-    task = Task(id=new_id(), job_id=1, entrypoint="", name="t")
-    result = await drive_vehicle(task, 1, _FinishedVehicle(), timeout=None, poll_interval=60, heartbeat_fn=AsyncMock())
+    task = Task(id=new_id(), job_id=tid(1), entrypoint="", name="t")
+    result = await drive_vehicle(
+        task, tid(1), _FinishedVehicle(), timeout=None, poll_interval=60, heartbeat_fn=AsyncMock()
+    )
     assert result.success
 
 
@@ -629,14 +632,14 @@ async def test_heartbeat_self_stop_aborts_the_run(orch_ctx, monkeypatch, heartbe
     """Internal: race window. The worker aborts its run and stops when a
     heartbeat finds it STOPPED or none has reached the DB for SELF_STOP_AFTER."""
     monkeypatch.setattr(execution_worker, "SELF_STOP_AFTER", self_stop_after)
-    task = Task(id=new_id(), job_id=1, entrypoint="", name="t")
+    task = Task(id=new_id(), job_id=tid(1), entrypoint="", name="t")
     aborted = asyncio.Event()
 
     async def abort():
         aborted.set()
 
     await asyncio.wait_for(
-        execution_worker._heartbeat_while_waiting(1, task, asyncio.Event(), 0.01, heartbeat, abort), timeout=5
+        execution_worker._heartbeat_while_waiting(tid(1), task, asyncio.Event(), 0.01, heartbeat, abort), timeout=5
     )
     assert aborted.is_set()
 
@@ -659,11 +662,11 @@ class _HangingVehicle(_StillRunningVehicle):
 async def test_drive_vehicle_raises_when_worker_self_stops(orch_ctx):
     """A self-stopped worker's run is terminated and surfaces as WorkerStopped,
     never as a task result."""
-    task = Task(id=new_id(), job_id=1, entrypoint="", name="t")
+    task = Task(id=new_id(), job_id=tid(1), entrypoint="", name="t")
     with pytest.raises(WorkerStopped):
         await drive_vehicle(
             task,
-            1,
+            tid(1),
             _HangingVehicle(),
             timeout=None,
             poll_interval=60,

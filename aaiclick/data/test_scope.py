@@ -12,6 +12,7 @@ from aaiclick.data.scope import (
     name_from_table,
     scope_of,
 )
+from aaiclick.testing import tid
 
 
 # req: object, scope, from name
@@ -112,5 +113,5 @@ def test_name_from_table(table, expected):
 
 def test_make_scoped_table_name_ignores_ids_it_does_not_need():
     """Only the scope that needs an id reads it — a stray one is not encoded."""
-    assert make_scoped_table_name("global", "x", job_id=42, snowid=99) == "p_x"
-    assert make_scoped_table_name("job", "x", job_id=42, snowid=99) == "j_42_x"
+    assert make_scoped_table_name("global", "x", job_id=tid(42), snowid=99) == "p_x"
+    assert make_scoped_table_name("job", "x", job_id=tid(42), snowid=99) == "j_42_x"

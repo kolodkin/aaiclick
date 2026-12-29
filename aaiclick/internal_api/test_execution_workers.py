@@ -10,6 +10,7 @@ from aaiclick.orchestration.execution.execution_worker import (
 )
 from aaiclick.orchestration.models import EXECUTION_WORKER_ACTIVE, EXECUTION_WORKER_STOPPED, EXECUTION_WORKER_STOPPING
 from aaiclick.orchestration.view_models import ExecutionWorkerView
+from aaiclick.testing import tid
 from aaiclick.view_models import ExecutionWorkerFilter, Page
 
 from . import errors, execution_workers
@@ -68,7 +69,7 @@ async def test_stop_worker_transitions_to_stopping(orch_ctx):
 
 async def test_stop_worker_not_found_raises(orch_ctx):
     with pytest.raises(errors.NotFound):
-        await execution_workers.stop_execution_worker(999_999_999)
+        await execution_workers.stop_execution_worker(tid(999_999_999))
 
 
 async def test_stop_worker_already_stopping_raises_conflict(orch_ctx):

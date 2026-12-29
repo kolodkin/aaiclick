@@ -22,6 +22,7 @@ from aaiclick.orchestration.background.background_worker import BackgroundWorker
 from aaiclick.orchestration.background.sqlite_handler import SqliteBackgroundHandler
 from aaiclick.orchestration.models import SQLModel
 from aaiclick.orchestration.sql_context import _sql_engine_var, create_sql_engine
+from aaiclick.testing import tid
 from aaiclick.uuid7 import new_id
 
 from ...datetime_utils import utc_now
@@ -84,7 +85,7 @@ async def insert_job(engine, job_id, *, status="RUNNING", preservation_mode="NON
         await session.commit()
 
 
-WORKER_ID = 999
+WORKER_ID = tid(999)
 
 
 async def insert_task(

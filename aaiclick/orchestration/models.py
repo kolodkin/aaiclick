@@ -196,7 +196,7 @@ class SandboxFile(SQLModel, table=True):
     git_remote: str = Field()
     git_sha: str = Field()
     job_names: list[str] = Field(sa_column=Column(JSON, nullable=False))
-    job_ids: list[UUID] | None = Field(default=None, sa_column=Column(JSON, nullable=True))
+    job_ids: list[str] | None = Field(default=None, sa_column=Column(JSON, nullable=True))
     status: SandboxStatus = Field(
         default=SANDBOX_PENDING,
         sa_column=Column(String, nullable=False, server_default=SANDBOX_PENDING, index=True),

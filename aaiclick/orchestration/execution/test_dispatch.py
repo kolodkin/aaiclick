@@ -6,6 +6,8 @@ from unittest.mock import ANY, AsyncMock
 
 import pytest
 
+from aaiclick.testing import tid
+
 from ..kubernetes_config import ENV_NAMESPACE, KubernetesConfig
 from ..models import Task
 from ..runner_config import ImageBuild, ImagePrebuilt, dump_image_source
@@ -48,7 +50,7 @@ class _FakeSession:
 async def test_jvm_without_container_runner_fails_instead_of_python_child():
     task = _task(entrypoint="com.example.Pipeline", image_source=None)
     task.entry_type = "jvm"
-    success, result_ref, error = await dispatch.dispatch_execute(task, execution_worker_id=1)
+    success, result_ref, error = await dispatch.dispatch_execute(task, execution_worker_id=tid(1))
     assert success is False
     assert result_ref is None
     assert "jvm" in (error or "")
@@ -103,7 +105,7 @@ async def test_dispatch_shell_on_docker_uses_the_shell_vehicle(monkeypatch):
     child = AsyncMock()
     monkeypatch.setattr(dispatch, "_run_task_in_child", child)
 
-    assert await dispatch.dispatch_execute(_task(), execution_worker_id=1) == (True, None, None)
+    assert await dispatch.dispatch_execute(_task(), execution_worker_id=tid(1)) == (True, None, None)
 
     vehicle.assert_awaited_once_with(ANY, 1, ANY, 99)
     child.assert_not_awaited()
@@ -128,6 +130,6 @@ async def test_dispatch_jvm_uses_shell_vehicle(monkeypatch):
     vehicle = AsyncMock(return_value=(True, None, None))
     monkeypatch.setitem(dispatch._SHELL_RUNNERS, RUNNER_DOCKER, vehicle)
 
-    assert await dispatch.dispatch_execute(_task(), execution_worker_id=1) == (True, None, None)
+    assert await dispatch.dispatch_execute(_task(), execution_worker_id=tid(1)) == (True, None, None)
 
     vehicle.assert_awaited_once_with(ANY, 1, resolved, 99)

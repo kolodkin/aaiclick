@@ -41,7 +41,7 @@ from aaiclick.data.url_utils import S3_ENDPOINTS_ENV, STORAGE_S3, STORAGE_URL, A
 from aaiclick.orchestration.execution.runner import deserialize_task_params
 from aaiclick.orchestration.orch_context import task_scope
 from aaiclick.orchestration.sql_context import get_sql_session
-from aaiclick.testing import SAMPLE_TABLE
+from aaiclick.testing import SAMPLE_TABLE, tid
 
 _BUCKET = "aaiclick-test"
 _HOST = os.getenv("AAICLICK_TEST_FILESERVER_HOST", "localhost")
@@ -507,7 +507,7 @@ async def test_create_object_types_an_http_location_like_open(ctx, bucket, monke
 # req: object, blob, across tasks
 async def test_located_object_survives_a_task_boundary(ctx, store, sample_url):
     opened = await open_object_from_url(sample_url, connection=store.connection)
-    params = await deserialize_task_params({"data": opened._serialize_ref()}, job_id=0)
+    params = await deserialize_task_params({"data": opened._serialize_ref()}, job_id=tid(0))
     rehydrated = params["data"]
     assert rehydrated.schema.connection == store.connection
     assert await rehydrated.data() == SAMPLE_TABLE
@@ -611,7 +611,7 @@ async def test_server_needs_connection(ctx, monkeypatch):
 
 # req: object, blob, secrets
 async def test_oplog_and_registry_carry_no_account_key(ctx, container):
-    async with task_scope(task_id=7, job_id=70, run_id=700):
+    async with task_scope(task_id=tid(7), job_id=tid(70), run_id=tid(700)):
         obj = await create_object_from_value(SAMPLE_TABLE)
         url = await obj.export(container.url("open/oplog.parquet"), overwrite=True, connection=container.connection)
         opened = await open_object_from_url(url, connection=container.connection)

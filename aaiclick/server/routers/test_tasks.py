@@ -9,7 +9,7 @@ from aaiclick.orchestration.fixtures.sample_tasks import simple_task
 from aaiclick.orchestration.jobs.queries import get_tasks_for_job
 from aaiclick.orchestration.logging import flush_task_logs
 from aaiclick.orchestration.view_models import ClearTaskView, TaskDetail, TaskLogsView, TaskView
-from aaiclick.testing import set_task_runs
+from aaiclick.testing import set_task_runs, tid
 from aaiclick.view_models import STDOUT_STREAM, LogLine, Page, Problem, ProblemCode
 
 from ..app import API_PREFIX
@@ -24,7 +24,7 @@ async def test_viewer_cannot_clear_task(orch_ctx, app_client, monkeypatch):
     monkeypatch.setenv("AAICLICK_JWT_SECRET", RBAC_SECRET)
     job = await create_job("rbac_clear_job", simple_task)
     task = (await get_tasks_for_job(job.id))[0]
-    token = security.encode_access_token(user_id=2, role="viewer", secret=RBAC_SECRET, ttl=60)
+    token = security.encode_access_token(user_id=tid(2), role="viewer", secret=RBAC_SECRET, ttl=60)
 
     response = await app_client.post(
         f"{API_PREFIX}/tasks/{task.id}/clear", headers={"Authorization": f"Bearer {token}"}
@@ -61,8 +61,8 @@ async def test_get_task_logs_reads_through_scope(orch_ctx, app_client):
     path through the router's ``orch_scope`` dependency."""
     job = await create_job("logs_route", simple_task)
     task = (await get_tasks_for_job(job.id))[0]
-    await flush_task_logs(task.id, job.id, 123, [LogLine(stream=STDOUT_STREAM, text="hello from the log")])
-    await set_task_runs(task.id, [123])
+    await flush_task_logs(task.id, job.id, tid(123), [LogLine(stream=STDOUT_STREAM, text="hello from the log")])
+    await set_task_runs(task.id, [tid(123)])
 
     response = await app_client.get(f"{API_PREFIX}/tasks/{task.id}/logs")
 
@@ -85,9 +85,9 @@ async def test_get_task_logs_accepts_tail_param(orch_ctx, app_client):
 async def test_get_task_logs_attempt_param(orch_ctx, app_client):
     job = await create_job("logs_attempt_route", simple_task)
     task = (await get_tasks_for_job(job.id))[0]
-    await flush_task_logs(task.id, job.id, 1, [LogLine(stream=STDOUT_STREAM, text="try one")])
-    await flush_task_logs(task.id, job.id, 2, [LogLine(stream=STDOUT_STREAM, text="try two")])
-    await set_task_runs(task.id, [1, 2])
+    await flush_task_logs(task.id, job.id, tid(1), [LogLine(stream=STDOUT_STREAM, text="try one")])
+    await flush_task_logs(task.id, job.id, tid(2), [LogLine(stream=STDOUT_STREAM, text="try two")])
+    await set_task_runs(task.id, [tid(1), tid(2)])
 
     first = await app_client.get(f"{API_PREFIX}/tasks/{task.id}/logs", params={"attempt": 1})
     missing = await app_client.get(f"{API_PREFIX}/tasks/{task.id}/logs", params={"attempt": 3})
