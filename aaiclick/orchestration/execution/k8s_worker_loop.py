@@ -502,8 +502,7 @@ async def k8s_worker_main_loop(
     """Main loop of the kubernetes worker (``AAICLICK_RUNNER=kubernetes``).
 
     Must be called inside an active ``orch_context``. Like the mp worker, the
-    parent never queries ClickHouse through the shared client (``ch_refused``);
-    shell-Pod log followers open their own.
+    parent never queries ClickHouse through the shared client (``ch_refused``).
 
     Args:
         execution_worker_id: ExecutionWorker ID (registers a new worker if None).
@@ -516,7 +515,7 @@ async def k8s_worker_main_loop(
         Number of tasks that completed successfully.
     """
     validate_worker_runner()
-    # shortcut: bans chdb with a runner; flush container logs from the child to lift it.
+    # A Pod has no access to this host's embedded chdb data directory.
     if is_chdb():
         raise ValueError("the kubernetes worker cannot run on chdb; use a ClickHouse server")
     if execution_worker_id is None:

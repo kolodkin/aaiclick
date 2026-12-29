@@ -264,9 +264,8 @@ async def mp_worker_main_loop(
 
     Must be called inside an active orch_context(). The main process only
     needs SQL for claiming and status updates, so any ClickHouse call through
-    the shared client raises. Container task logs are the exception: with a
-    ClickHouse server their flusher opens its own client, but under chdb it
-    would use the shared one, so chdb cannot be combined with a runner here.
+    the shared client raises. A container cannot open the worker's embedded
+    chdb files, so chdb cannot be combined with a runner here.
     Heartbeats continue while the child is running.
 
     Task timeout is read from AAICLICK_TASK_TIMEOUT env var (seconds).
@@ -287,7 +286,7 @@ async def mp_worker_main_loop(
         Number of tasks successfully executed.
     """
     validate_worker_runner()
-    # shortcut: bans chdb with a runner; flush container logs from the child to lift it.
+    # A container has no access to this host's embedded chdb data directory.
     if is_chdb() and get_worker_runner() is not None:
         raise ValueError("the mp worker cannot combine chdb with AAICLICK_RUNNER; use a ClickHouse server")
     # Delayed import: dispatch imports this module at top level.
