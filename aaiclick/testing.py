@@ -695,3 +695,8 @@ async def get_task_runs(task_id: UUID) -> list[TaskRun]:
 def tid(n: int) -> UUID:
     """A fixed id for the small integer ``n``, increasing with ``n``: readable ids for tests."""
     return UUID(int=(0x7 << 76) | (0b10 << 62) | n)
+
+
+def as_id(value: UUID | int | None) -> UUID | None:
+    """``value`` as an id: a small integer becomes ``tid(value)``. For raw-SQL test helpers."""
+    return tid(value) if isinstance(value, int) else value

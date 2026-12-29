@@ -132,7 +132,7 @@ async def test_cleanup_full_mode_skips_drop(bg_db):
     """Tables belonging to a FULL-mode job are preserved by cleanup."""
     await insert_job(bg_db, 777, preservation_mode="FULL")
     await insert_context_ref(bg_db, "t_full", 100)
-    await insert_table_registry(bg_db, "t_full", job_id=777)
+    await insert_table_registry(bg_db, "t_full", job_id=tid(777))
 
     worker = make_worker()
 
@@ -151,7 +151,7 @@ async def test_cleanup_none_mode_drops(bg_db):
     """Tables belonging to a NONE-mode job are dropped as normal."""
     await insert_job(bg_db, 888, preservation_mode="NONE")
     await insert_context_ref(bg_db, "t_none", 100)
-    await insert_table_registry(bg_db, "t_none", job_id=888)
+    await insert_table_registry(bg_db, "t_none", job_id=tid(888))
 
     worker = make_worker()
 
@@ -198,8 +198,8 @@ async def test_orphan_cleanup_keeps_registry_row_when_drop_fails(bg_db):
 async def test_delete_job_data_keeps_job_until_every_table_drops(bg_db):
     """Job expiry forgets the dropped tables, then raises so the job is retried next cycle."""
     await insert_job(bg_db, 998, status="COMPLETED")
-    await insert_table_registry(bg_db, "t_stuck", job_id=998)
-    await insert_table_registry(bg_db, "t_fine", job_id=998)
+    await insert_table_registry(bg_db, "t_stuck", job_id=tid(998))
+    await insert_table_registry(bg_db, "t_fine", job_id=tid(998))
 
     worker = make_worker()
     mock_ch().command.side_effect = _fail_drop_of
@@ -260,7 +260,7 @@ async def test_drop_tables_gives_up_after_consecutive_failures(bg_db):
 async def test_cleanup_skips_persistent_and_job_scoped_tables(bg_db):
     """``p_*`` and ``j_<id>_*`` tables are exempt from refcount-based cleanup."""
     await insert_context_ref(bg_db, "p_user_catalog", 100)
-    await insert_context_ref(bg_db, "j_42_intermediate", 101)
+    await insert_context_ref(bg_db, "j_0000000000007000800000000000002a_intermediate", 101)
     await insert_context_ref(bg_db, "t_scratch", 102)
 
     worker = make_worker()
@@ -269,7 +269,7 @@ async def test_cleanup_skips_persistent_and_job_scoped_tables(bg_db):
 
     remaining = await _table_names(bg_db, "table_context_refs")
     assert "p_user_catalog" in remaining, "Persistent global table was dropped"
-    assert "j_42_intermediate" in remaining, "Job-scoped table was dropped before TTL"
+    assert "j_0000000000007000800000000000002a_intermediate" in remaining, "Job-scoped table was dropped before TTL"
     assert "t_scratch" not in remaining, "Temp table was not cleaned up"
 
 
@@ -280,7 +280,7 @@ async def test_delete_job_data_exempts_persistent_tables(orch_ctx, bg_db):
     job_id = tid(555)
     await insert_job(bg_db, job_id, preservation_mode="NONE")
     ch = get_ch_client()
-    job_tables = {"p_user_catalog", "j_555_intermediate", "t_scratch"}
+    job_tables = {"p_user_catalog", "j_0000000000007000800000000000022b_intermediate", "t_scratch"}
     await create_ch_tables(ch, *job_tables)
     for table_name in job_tables:
         await insert_table_registry(bg_db, table_name, job_id=job_id)

@@ -50,7 +50,7 @@ def test_object_ref_to_dict(ref, expected):
 
 
 def test_models_round_trip_through_alias():
-    wire = {"_aaiclick_type": "upstream", "task_id": 7}
+    wire = {"_aaiclick_type": "upstream", "task_id": tid(7)}
     assert UpstreamRef.model_validate(wire).to_dict() == wire
     assert UpstreamRef(task_id="w1").to_dict() == {"_aaiclick_type": "upstream", "task_id": "w1"}
 
@@ -77,7 +77,7 @@ def test_ref_kind_unknown_type_raises():
 
 def test_is_upstream_ref_predicate():
     assert is_upstream_ref(UpstreamRef(task_id=tid(1)).to_dict()) is True
-    assert is_upstream_ref({"_aaiclick_type": "group_results", "group_id": 1}) is False
+    assert is_upstream_ref({"_aaiclick_type": "group_results", "group_id": tid(1)}) is False
     assert is_upstream_ref(native_ref(1)) is False
     assert is_upstream_ref(None) is False
     assert is_upstream_ref("str") is False

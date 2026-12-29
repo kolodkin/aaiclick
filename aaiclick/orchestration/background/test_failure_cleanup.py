@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from aaiclick.data.object_context.ch_client import _ch_client_var
 from aaiclick.orchestration.background.background_worker import RETRY_BASE_DELAY, BackgroundWorker
+from aaiclick.testing import as_id
 
 from ...datetime_utils import utc_now
 from .conftest import (
@@ -40,7 +41,7 @@ async def _get_task_status(engine, task_id):
             text(
                 "SELECT status, attempt, retry_after, error, execution_worker_id, completed_at FROM tasks WHERE id = :id"
             ),
-            {"id": task_id},
+            {"id": as_id(task_id)},
         )
         row = result.fetchone()
         assert row is not None
@@ -51,7 +52,7 @@ async def _get_pin_refs(engine, task_id):
     async with AsyncSession(engine) as session:
         result = await session.execute(
             text("SELECT table_name FROM table_pin_refs WHERE task_id = :tid"),
-            {"tid": task_id},
+            {"tid": as_id(task_id)},
         )
         return {row[0] for row in result.fetchall()}
 
@@ -60,7 +61,7 @@ async def _get_job_status(engine, job_id):
     async with AsyncSession(engine) as session:
         result = await session.execute(
             text("SELECT status FROM jobs WHERE id = :id"),
-            {"id": job_id},
+            {"id": as_id(job_id)},
         )
         row = result.fetchone()
         return row[0] if row else None
@@ -243,7 +244,7 @@ async def test_failure_cleanup_retry_backoff(bg_db):
 
 async def _get_run_epoch(engine, task_id):
     async with AsyncSession(engine) as session:
-        result = await session.execute(text("SELECT run_epoch FROM tasks WHERE id = :id"), {"id": task_id})
+        result = await session.execute(text("SELECT run_epoch FROM tasks WHERE id = :id"), {"id": as_id(task_id)})
         return result.scalar_one()
 
 

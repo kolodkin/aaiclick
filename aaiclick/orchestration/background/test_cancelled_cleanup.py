@@ -14,6 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from aaiclick.orchestration.background.background_worker import BackgroundWorker
+from aaiclick.testing import as_id
 
 from .conftest import (
     WORKER_ID,
@@ -40,7 +41,9 @@ async def run_cancelled_cleanup() -> None:
 
 async def _get_worker_ownership(engine, task_id):
     async with AsyncSession(engine) as session:
-        result = await session.execute(text("SELECT execution_worker_id FROM tasks WHERE id = :id"), {"id": task_id})
+        result = await session.execute(
+            text("SELECT execution_worker_id FROM tasks WHERE id = :id"), {"id": as_id(task_id)}
+        )
         return result.scalar_one()
 
 

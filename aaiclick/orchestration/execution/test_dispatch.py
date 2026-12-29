@@ -20,7 +20,7 @@ BUILD_A = dump_image_source(ImageBuild(git_remote="https://example.com/r.git", g
 PREBUILT = dump_image_source(ImagePrebuilt(image_tag="ghcr.io/x/y:1"))
 
 
-def _task(entrypoint="user.module.entry", task_id=42, job_id=1, image_source=None) -> Task:
+def _task(entrypoint="user.module.entry", task_id=tid(42), job_id=tid(1), image_source=None) -> Task:
     return Task(id=task_id, job_id=job_id, entrypoint=entrypoint, name="test", image_source=image_source)
 
 

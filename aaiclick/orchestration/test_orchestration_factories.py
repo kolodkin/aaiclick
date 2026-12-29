@@ -26,6 +26,7 @@ from aaiclick.orchestration.runner_config import (
     ImagePrebuilt,
     dump_image_source,
 )
+from aaiclick.testing import tid
 
 
 @job("kwarg_named_like_job_field")
@@ -254,7 +255,7 @@ async def test_create_container_job_prebuilt_injects_nothing(orch_ctx_no_ch, mon
 
 async def test_job_factory_passes_kwargs_named_like_job_fields_to_the_task(orch_ctx_no_ch):
     """``run_type`` / ``registered_job_id`` are entry point arguments, not job settings."""
-    created = await _job_with_colliding_kwargs(run_type="nightly", registered_job_id=7)
+    created = await _job_with_colliding_kwargs(run_type="nightly", registered_job_id=tid(7))
 
     assert created.run_type == RUN_MANUAL and created.registered_job_id is None
     (entry,) = await get_tasks_for_job(created.id)

@@ -232,8 +232,8 @@ def test_pod_manifests_mount_the_cache_claim_into_the_task_container_only(monkey
         "name": "p",
         "namespace": "ns",
         "image_tag": "img",
-        "task_id": 7,
-        "job_id": 3,
+        "task_id": tid(7),
+        "job_id": tid(3),
         "run_epoch": 2,
         "service_account": None,
         "image_pull_secret": None,
@@ -555,7 +555,7 @@ async def test_run_shell_pod_adopted_at_task_running_reuses_run_and_follows_sinc
     since = datetime(2026, 11, 5, 12, 0, 1, tzinfo=UTC)
     monkeypatch.setattr(kw, "last_task_log_time", AsyncMock(return_value=since))
     shell_pod.watch.apply(_shell_pod_json(_POD, {"terminated": {"exitCode": 0}}, {"running": {}}), deleted=False)
-    run = shell_pod.start(image_tag=None, run_id=555)
+    run = shell_pod.start(image_tag=None, run_id=tid(555))
     await until(lambda: shell_pod.follows, what="log follower started")
 
     assert _cp_targets(shell_pod.cli) == []
@@ -574,7 +574,7 @@ async def test_run_shell_pod_adopted_at_done_reads_out_json(shell_pod):
         _shell_pod_json(_POD, {"terminated": {"exitCode": 0}}, {"terminated": {"exitCode": 0}}), deleted=False
     )
 
-    result = await shell_pod.start(image_tag=None, run_id=555)
+    result = await shell_pod.start(image_tag=None, run_id=tid(555))
 
     assert result.success and [c[1] for c in shell_pod.cli] == ["exec"]
 
@@ -629,7 +629,7 @@ async def test_run_shell_pod_out_json_read_failures(shell_pod, mode, expected):
     done = _shell_pod_json(_POD, {"terminated": {"exitCode": 0}}, {"terminated": {"exitCode": 0}})
     shell_pod.watch.apply(done, deleted=False)
 
-    assert await shell_pod.start(image_tag=None, run_id=555) == expected
+    assert await shell_pod.start(image_tag=None, run_id=tid(555)) == expected
 
 
 # req: task, interface, kubernetes, copy fails

@@ -12,7 +12,7 @@ from aaiclick.uuid7 import new_id
 async def _row(**overrides):
     values = {
         "at": utc_now(),
-        "user_id": 1,
+        "user_id": tid(1),
         "username": "alice",
         "auth_kind": "session",
         "method": "POST",
@@ -31,7 +31,7 @@ async def _row(**overrides):
 # req: auth, audit, list
 async def test_list_filters_and_orders_newest_first(orch_ctx):
     old = await _row(at=utc_now() - timedelta(days=2), method="GET", path="/api/v0/jobs")
-    await _row(user_id=2, username="bob", path="/mcp/", action="run_job")
+    await _row(user_id=tid(2), username="bob", path="/mcp/", action="run_job")
     newest = await _row()
 
     page = await audit.list_audit()

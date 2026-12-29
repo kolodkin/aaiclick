@@ -10,6 +10,7 @@ from aaiclick.orchestration.background.background_worker import BackgroundWorker
 from aaiclick.orchestration.models import PRESERVATION_FULL
 from aaiclick.orchestration.orch_context import get_sql_session
 from aaiclick.orchestration.registered_jobs import register_job
+from aaiclick.testing import as_id
 
 from ...datetime_utils import utc_now
 
@@ -61,7 +62,7 @@ async def test_check_schedules_creates_job(orch_ctx):
     async with get_sql_session() as session:
         result = await session.execute(
             text("SELECT entrypoint, name, kwargs FROM tasks WHERE job_id = :job_id"),
-            {"job_id": job_id},
+            {"job_id": as_id(job_id)},
         )
         tasks = result.fetchall()
 

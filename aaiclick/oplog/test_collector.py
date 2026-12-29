@@ -51,7 +51,7 @@ async def test_job_scoped_named_object(orch_ctx):
     """Inside an orch task_scope ``scope='job'`` yields ``j_<job_id>_<name>``."""
     async with task_scope(task_id=tid(7), job_id=tid(1234), run_id=tid(700)):
         obj = await create_object_from_value([1, 2, 3], name="catalog_intermediate", scope="job")
-        assert obj.table == "j_1234_catalog_intermediate"
+        assert obj.table == "j_000000000000700080000000000004d2_catalog_intermediate"
         assert obj.scope == "job"
         assert obj.persistent is True
 

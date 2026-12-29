@@ -65,7 +65,7 @@ def test_write_command_env_file_rejects_newline():
         write_command_env_file({"K": "a\nb"})
 
 
-def _task(entrypoint="user.module.entry", task_id=42, job_id=1) -> Task:
+def _task(entrypoint="user.module.entry", task_id=tid(42), job_id=tid(1)) -> Task:
     return Task(
         id=task_id,
         job_id=job_id,

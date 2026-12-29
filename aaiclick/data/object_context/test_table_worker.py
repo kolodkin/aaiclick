@@ -85,15 +85,20 @@ async def test_worker_survives_failed_drop():
 async def test_worker_never_drops_persistent_tables(ctx):
     """``p_*`` and ``j_<id>_*`` tables survive both refcount zero and shutdown."""
     ch = get_ch_client()
-    persistent = {"p_released", "j_1_released", "p_held", "j_1_held"}
+    persistent = {
+        "p_released",
+        "j_00000000000070008000000000000001_released",
+        "p_held",
+        "j_00000000000070008000000000000001_held",
+    }
     await create_ch_tables(ch, *persistent, "t_held")
     worker = AsyncTableWorker(ch)
     await worker.start()
 
-    for table_name in ("p_released", "j_1_released"):
+    for table_name in ("p_released", "j_00000000000070008000000000000001_released"):
         worker.incref(table_name)
         worker.decref(table_name)
-    for table_name in ("p_held", "j_1_held", "t_held"):
+    for table_name in ("p_held", "j_00000000000070008000000000000001_held", "t_held"):
         worker.incref(table_name)
 
     await worker.stop()
