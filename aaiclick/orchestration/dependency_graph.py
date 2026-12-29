@@ -49,7 +49,7 @@ async def successor_edges(session: AsyncSession, task_ids: set[UUID]) -> set[Edg
     return targets
 
 
-async def successor_task_ids(session: AsyncSession, task_ids: set[UUID]) -> set[int]:
+async def successor_task_ids(session: AsyncSession, task_ids: set[UUID]) -> set[UUID]:
     """Task ids one dependency hop downstream of ``task_ids``.
 
     ``successor_edges`` with group targets expanded to their members. The

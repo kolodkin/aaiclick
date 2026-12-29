@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterable
 from typing import NamedTuple
+from uuid import UUID
 
 from ..kubernetes_config import K8sLimits
 from .pod_watch import PodState
@@ -21,7 +22,7 @@ from .pod_watch import PodState
 class GateDecision(NamedTuple):
     open: bool
     """Whether any claim is allowed this tick."""
-    blocked_jobs: frozenset[int]
+    blocked_jobs: frozenset[UUID]
     """Jobs at their unscheduled-Pod cap; the claim query skips their tasks."""
 
 

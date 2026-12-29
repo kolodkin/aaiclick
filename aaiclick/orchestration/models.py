@@ -22,7 +22,6 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
-    func,
     update,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -588,7 +587,13 @@ async def end_run(session: AsyncSession, task_id: UUID, status: TaskStatus) -> N
     a second ender affects no row. Callers issue this only after their
     task-level write landed, in the same transaction.
     """
-    latest = select(func.max(TaskRun.run_id)).where(col(TaskRun.task_id) == task_id).scalar_subquery()
+    latest = (
+        select(TaskRun.run_id)
+        .where(col(TaskRun.task_id) == task_id)
+        .order_by(col(TaskRun.run_id).desc())
+        .limit(1)
+        .scalar_subquery()
+    )
     await session.execute(
         update(TaskRun)
         .where(col(TaskRun.run_id) == latest, col(TaskRun.status) == TASK_RUNNING)

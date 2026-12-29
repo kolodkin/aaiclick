@@ -332,7 +332,7 @@ async def resolve_plain_kwargs(kwargs: dict, job_id: UUID) -> dict:
         return {k: await _resolve_plain_value(k, v, session, job_id) for k, v in kwargs.items()}
 
 
-async def register_run(task_id: UUID) -> int:
+async def register_run(task_id: UUID) -> UUID:
     """Mint a per-attempt snowflake run_id and open the attempt as a
     ``RUNNING`` ``task_runs`` row.
 
@@ -556,7 +556,7 @@ async def get_run_count(task_id: UUID) -> int:
         ).scalar_one()
 
 
-async def register_host_log_run(task: Task, entry_type: EntryType) -> int | None:
+async def register_host_log_run(task: Task, entry_type: EntryType) -> UUID | None:
     """Register an image task's attempt on the host; return its run_id, or
     None for ``module``.
 

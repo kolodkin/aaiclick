@@ -217,7 +217,7 @@ async def _heartbeat_while_waiting(
     task: Task,
     done: asyncio.Event,
     interval: float,
-    heartbeat_fn: Callable[[int], Awaitable[Any]],
+    heartbeat_fn: Callable[[UUID], Awaitable[Any]],
     abort: Callable[[], Awaitable[None]],
 ) -> bool:
     """Heartbeat every ``interval`` seconds until ``done`` is set, renewing
@@ -319,7 +319,7 @@ async def drive_vehicle(
     *,
     timeout: float | None,
     poll_interval: float,
-    heartbeat_fn: Callable[[int], Awaitable[Any]],
+    heartbeat_fn: Callable[[UUID], Awaitable[Any]],
     heartbeat_interval: float = HEARTBEAT_INTERVAL,
     log_run_id: UUID | None = None,
 ) -> RunnerResult:

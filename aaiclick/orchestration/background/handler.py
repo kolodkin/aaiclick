@@ -347,7 +347,7 @@ class BackgroundHandler(ABC):
         unowned = " AND t.execution_worker_id IS NULL" if status == TASK_PENDING_CANCELLED_CLEANUP else ""
         result = await session.execute(
             text(
-                "SELECT t.id, t.job_id, (SELECT MAX(r.run_id) FROM task_runs r WHERE r.task_id = t.id), "
+                "SELECT t.id, t.job_id, (SELECT r.run_id FROM task_runs r WHERE r.task_id = t.id ORDER BY r.run_id DESC LIMIT 1), "
                 f"t.attempt, t.max_retries FROM tasks t WHERE t.status = :status{unowned}"
             ),
             {"status": status},

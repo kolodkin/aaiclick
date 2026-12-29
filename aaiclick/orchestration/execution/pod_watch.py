@@ -135,8 +135,8 @@ def parse_pod(obj: dict) -> PodState:
     )
     return PodState(
         name=meta["name"],
-        job_id=int(labels[LABEL_JOB_ID]),
-        task_id=int(labels[LABEL_TASK_ID]),
+        job_id=UUID(labels[LABEL_JOB_ID]),
+        task_id=UUID(labels[LABEL_TASK_ID]),
         run_epoch=int(labels[LABEL_RUN_EPOCH]),
         node_name=obj.get("spec", {}).get("nodeName") or None,
         phase=status.get("phase", ""),

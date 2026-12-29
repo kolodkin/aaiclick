@@ -50,7 +50,7 @@ from aaiclick.data.view_models import (
 )
 from aaiclick.orchestration.models import Job, Task
 from aaiclick.orchestration.orch_context import get_sql_session
-from aaiclick.snowflake import parse_snowflake_id
+from aaiclick.uuid7 import UUID_PATTERN, parse_id
 
 from .errors import NotFound
 
@@ -64,8 +64,7 @@ REF_TYPE_GROUP = "group"
 REF_TYPE_FUNCTION = "function"
 
 _RESULT = "result"
-# 19 digits hold any int64; a longer run is not a task id.
-_ADDRESS_RE = re.compile(r"^(\d{1,19})(?:\.([A-Za-z_][A-Za-z0-9_]*))?$")
+_ADDRESS_RE = re.compile(rf"^({UUID_PATTERN})(?:\.([A-Za-z_][A-Za-z0-9_]*))?$")
 
 
 def is_address(name: str) -> bool:
@@ -91,9 +90,9 @@ class _Described(NamedTuple):
 
 def _describe(
     value: JsonValue,
-    task_names: dict[int, str],
-    with_result: set[int],
-    group_sizes: Counter[int],
+    task_names: dict[UUID, str],
+    with_result: set[UUID],
+    group_sizes: Counter[UUID],
     job_table_prefix: str,
 ) -> _Described:
     """How one stored value lists.
@@ -119,18 +118,20 @@ def _describe(
         target = preview if table.startswith(job_table_prefix) else None
     elif tag == UPSTREAM:
         ref_type = REF_TYPE_TASK
-        task_id = value.get(TASK_ID)
-        name = task_names.get(task_id) if isinstance(task_id, int) else None
-        # A string task_id is a handle to a sibling not committed yet: nothing to open.
-        preview = f"{name}.{_RESULT}" if name else f"task {task_id}"
+        raw = value.get(TASK_ID)
+        # Any string that is not an id is a handle to a sibling not committed yet: nothing to open.
+        task_id = parse_id(raw) if isinstance(raw, str) else None
+        name = task_names.get(task_id) if task_id is not None else None
+        preview = f"{name}.{_RESULT}" if name else f"task {raw}"
         # Nothing to open until that task has stored a result.
         target = str(task_id) if task_id in with_result else None
     elif tag == GROUP_RESULTS:
         ref_type = REF_TYPE_GROUP
-        group_id = value.get(GROUP_ID)
-        size = group_sizes[group_id] if isinstance(group_id, int) else 0
+        raw = value.get(GROUP_ID)
+        group_id = parse_id(raw) if isinstance(raw, str) else None
+        size = group_sizes[group_id] if group_id is not None else 0
         # Direct members only; a nested group or a handle counts none, so say nothing then.
-        preview = f"group {group_id} results" + (f" ({size} tasks)" if size else "")
+        preview = f"group {raw} results" + (f" ({size} tasks)" if size else "")
     elif tag == CALLABLE:
         ref_type = REF_TYPE_FUNCTION
         preview = str(value.get(ENTRYPOINT))
@@ -153,7 +154,7 @@ async def list_task_values(job: Job) -> list[ObjectView]:
         ).all()
     task_names = {t.id: t.name for t in tasks}
     with_result = {t.id for t in tasks if t.result is not None}
-    job_table_prefix = f"{JOB_PREFIX}{job.id}_"
+    job_table_prefix = f"{JOB_PREFIX}{job.id.hex}_"
     group_sizes = Counter(t.group_id for t in tasks if t.group_id is not None)
 
     rows: list[ObjectView] = []
@@ -203,7 +204,7 @@ async def read_task_value(job_id: UUID, address: str) -> JsonValue:
     match = _ADDRESS_RE.match(address)
     if match is None:
         raise NotFound(f"Object not found: {address}")
-    task_id, key = parse_snowflake_id(match.group(1)), match.group(2)
+    task_id, key = parse_id(match.group(1)), match.group(2)
     if task_id is None:
         raise NotFound(f"Object not found: {address}")
     # The address says which column holds the value: no kwarg part means the result.

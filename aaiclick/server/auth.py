@@ -149,7 +149,7 @@ async def require_session(principal: Principal = Depends(require_principal)) -> 
     return principal
 
 
-async def require_user_id(principal: Principal = Depends(require_session)) -> int:
+async def require_user_id(principal: Principal = Depends(require_session)) -> UUID:
     """The current user's id — account surfaces need a real user row, which
     local mode's synthetic admin does not have (``422``)."""
     if principal.user_id is None:

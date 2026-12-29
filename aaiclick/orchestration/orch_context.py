@@ -218,7 +218,7 @@ class OrchLifecycleHandler(LifecycleHandler):
             )
         )
 
-    def current_job_id(self) -> int | None:
+    def current_job_id(self) -> UUID | None:
         return self._job_id
 
     # -- Internal --
@@ -533,7 +533,7 @@ def _collect_from_registry(items: list[Task | Group]) -> list[Task | Group]:
     if registry is None:
         return items
 
-    visited: dict[int, Task | Group] = {}
+    visited: dict[UUID, Task | Group] = {}
     result: list[Task | Group] = []
 
     def visit(node: Task | Group) -> None:

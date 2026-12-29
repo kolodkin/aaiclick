@@ -60,12 +60,12 @@ async def resolve_dispatch(task: Task) -> JobDispatch:
 # Image-based runners need the dispatch snapshot and the host-registered log
 # run_id; subprocess is the default and needs neither, so it stays off the
 # registry rather than carry unused args.
-_IMAGE_RUNNERS: dict[WorkerRunner, Callable[[Task, int, JobDispatch, int | None], Awaitable[ExecuteResult]]] = {
+_IMAGE_RUNNERS: dict[WorkerRunner, Callable[[Task, UUID, JobDispatch, UUID | None], Awaitable[ExecuteResult]]] = {
     RUNNER_DOCKER: _run_task_in_container,
 }
 
 
-_SHELL_RUNNERS: dict[WorkerRunner, Callable[[Task, int, JobDispatch, int | None], Awaitable[ExecuteResult]]] = {
+_SHELL_RUNNERS: dict[WorkerRunner, Callable[[Task, UUID, JobDispatch, UUID | None], Awaitable[ExecuteResult]]] = {
     RUNNER_DOCKER: _run_shell_in_container,
 }
 """Shell/jvm tasks on the file data plane run host-side: the launch is a

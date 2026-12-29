@@ -29,7 +29,7 @@ PersistentScope = Literal["job", "global"]
 GLOBAL_PREFIX = "p_"
 JOB_PREFIX = "j_"
 TEMP_PREFIX = "t_"
-JOB_SCOPED_RE = re.compile(rf"^{JOB_PREFIX}\d+_")
+JOB_SCOPED_RE = re.compile(rf"^{JOB_PREFIX}[0-9a-f]{{32}}_")
 TEMP_NAMED_RE = re.compile(rf"^{TEMP_PREFIX}[a-zA-Z_][a-zA-Z0-9_]*_\d+$")
 
 
@@ -92,4 +92,5 @@ def make_scoped_table_name(
             "scope='job' requires a job_id; create_object_from_value(scope='job') "
             "must run inside orch_context()/task_scope(). Use scope='global' outside orch."
         )
-    return f"{JOB_PREFIX}{job_id}_{name}"
+    # Hex, not dashed: table names reach SQL unquoted.
+    return f"{JOB_PREFIX}{job_id.hex}_{name}"

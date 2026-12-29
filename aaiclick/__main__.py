@@ -556,7 +556,7 @@ async def _run_audit_list(args: argparse.Namespace) -> None:
     _render(args, page, lambda p: cli_renderers.render_audit_page(p, offset=args.offset))
 
 
-async def _resolve_user_id(username: str) -> int:
+async def _resolve_user_id(username: str) -> UUID:
     user = await auth_store.get_user_by_username(username)
     if user is None:
         raise NotFound(f"user '{username}' not found")

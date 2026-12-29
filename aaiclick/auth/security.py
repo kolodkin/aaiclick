@@ -108,7 +108,7 @@ def decode_access_token(token: str, secret: str) -> AccessClaims:
     if role not in ROLES:
         raise TokenError("malformed claims")
     try:
-        return AccessClaims(user_id=int(payload["sub"]), role=role)
+        return AccessClaims(user_id=UUID(payload["sub"]), role=role)
     except (KeyError, ValueError) as exc:
         raise TokenError("malformed claims") from exc
 

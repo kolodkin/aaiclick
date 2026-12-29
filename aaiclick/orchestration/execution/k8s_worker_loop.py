@@ -110,7 +110,7 @@ class _Reconciler:
         self.max_tasks = max_tasks
         self.max_empty_polls = max_empty_polls
         self.watch = PodWatch(pod_config.namespace, _kubectl_bin())
-        self.in_flight: dict[int, InFlight] = {}
+        self.in_flight: dict[UUID, InFlight] = {}
         self.wake = asyncio.Event()
         # Timers end on this event, never by cancellation: a cancel landing
         # inside a DB write would leave the transaction open (SQLite locks).
@@ -124,7 +124,7 @@ class _Reconciler:
         self._deleting: set[str] = set()
         # Task ids whose coroutine was cancelled: a cancel is delivered once —
         # a second one would land inside the coroutine's cleanup and drop its result.
-        self._cancelled: set[int] = set()
+        self._cancelled: set[UUID] = set()
 
     # -- dispatch -----------------------------------------------------------
 
@@ -560,13 +560,13 @@ def _classify(state: PodState, task: Task | None) -> Verdict:
     return "delete"
 
 
-async def _load_tasks(task_ids: set[UUID]) -> dict[int, Task]:
+async def _load_tasks(task_ids: set[UUID]) -> dict[UUID, Task]:
     async with get_sql_session() as session:
         rows = (await session.execute(select(Task).where(col(Task.id).in_(list(task_ids))))).scalars().all()
     return {task.id: task for task in rows}
 
 
-async def _running_run_id(task_id: UUID) -> int | None:
+async def _running_run_id(task_id: UUID) -> UUID | None:
     """The attempt's open ``task_runs`` row, for an adopted shell Pod whose
     previous owner already registered the run."""
     async with get_sql_session() as session:

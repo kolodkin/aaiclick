@@ -8,6 +8,8 @@ The engine is set by orch_context() and accessed via get_sql_session().
 
 from __future__ import annotations
 
+import sqlite3
+import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from contextvars import ContextVar
@@ -16,6 +18,11 @@ from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
 _sql_engine_var: ContextVar[AsyncEngine | None] = ContextVar("sql_engine", default=None)
+
+# SQLite stores a Uuid column as 32 hex characters. A raw ``text()`` statement
+# has no column type to convert its parameters, so teach the driver the same
+# spelling. Process-wide by nature: sqlite3 keeps one adapter table.
+sqlite3.register_adapter(uuid.UUID, lambda value: value.hex)
 
 
 def _enable_sqlite_foreign_keys(dbapi_connection, _record) -> None:

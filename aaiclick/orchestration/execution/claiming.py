@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import NamedTuple, cast
 from uuid import UUID
 
-from sqlalchemy import and_, exists, func, or_, text, update
+from sqlalchemy import and_, delete, exists, or_, text, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
@@ -16,6 +16,7 @@ from sqlmodel import col, select
 from ...datetime_utils import utc_now
 from ..background.handler import cancelling_transition, roll_up_job
 from ..dependency_graph import successor_task_ids
+from ..lifecycle.db_lifecycle import TableRunRef
 from ..models import (
     ADOPT_AFTER,
     CANCELLING_TASK_STATUSES,
@@ -133,7 +134,7 @@ def _runs_match(runs: Collection[RunKey]):
     return or_(*(and_(col(Task.id) == r.task_id, col(Task.run_epoch) == r.run_epoch) for r in runs))
 
 
-async def renew_claims(execution_worker_id: UUID, runs: Collection[RunKey]) -> set[int]:
+async def renew_claims(execution_worker_id: UUID, runs: Collection[RunKey]) -> set[UUID]:
     """Push ``claim_expires_at`` out by ``WORKER_TIMEOUT`` for every run this
     worker still owns; one UPDATE. Returns the task ids renewed — a missing id
     is a run the worker no longer owns (cleared, reaped, or adopted)."""
@@ -484,7 +485,7 @@ async def check_run_aborted(task_id: UUID, expected_epoch: int) -> bool:
     return status in CANCELLING_TASK_STATUSES or run_epoch != expected_epoch
 
 
-async def _downstream_task_ids(session: AsyncSession, task_id: UUID) -> set[int]:
+async def _downstream_task_ids(session: AsyncSession, task_id: UUID) -> set[UUID]:
     """Return every task id transitively downstream of ``task_id`` (excluding it).
 
     Iterates ``successor_task_ids`` to a fixpoint. A grouped task pulls in the
@@ -499,7 +500,7 @@ async def _downstream_task_ids(session: AsyncSession, task_id: UUID) -> set[int]
     return downstream
 
 
-async def clear_task(task_id: UUID) -> tuple[list[int], Job]:
+async def clear_task(task_id: UUID) -> tuple[list[UUID], Job]:
     """Reset a task and all its transitive downstream tasks to PENDING.
 
     Mirrors Airflow's "clear task": the target task and every task that
@@ -534,17 +535,15 @@ async def clear_task(task_id: UUID) -> tuple[list[int], Job]:
 
         for batch in batched(affected):
             # A cleared run may be killed before it drops its own run_refs; no cleanup pass sees a PENDING task.
-            latest = (
-                await session.execute(
-                    select(func.max(TaskRun.run_id))
-                    .where(col(TaskRun.task_id).in_(batch))
-                    .group_by(col(TaskRun.task_id))
-                )
-            ).scalars()
-            last_runs = [str(r) for r in latest]
+            runs = await session.execute(
+                select(TaskRun.task_id, TaskRun.run_id)
+                .where(col(TaskRun.task_id).in_(batch))
+                .order_by(col(TaskRun.run_id))
+            )
+            # Ordered by run_id, so each task's last entry wins.
+            last_runs = list({r.task_id: r.run_id for r in runs}.values())
             if last_runs:
-                rph, rparams = in_clause(last_runs, "rid")
-                await session.execute(text(f"DELETE FROM table_run_refs WHERE run_id IN ({rph})"), rparams)
+                await session.execute(delete(TableRunRef).where(col(TableRunRef.run_id).in_(last_runs)))
 
             # Close the cleared in-flight run so it neither reads as running forever nor absorbs the next outcome.
             await session.execute(

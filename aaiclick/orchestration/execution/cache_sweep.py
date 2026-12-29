@@ -11,9 +11,11 @@ import shutil
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
+from uuid import UUID
 
 from sqlmodel import col, select
 
+from ...uuid7 import parse_id
 from ..cache import cache_root
 from ..models import TERMINAL_JOB_STATUSES, Job
 from ..orch_context import get_sql_session
@@ -41,8 +43,9 @@ async def sweep_job_caches(warned: set[str], leftovers: bool = True) -> None:
         names = [entry.name for entry in jobs_dir.iterdir()]
     except OSError:
         return
-    job_ids = {int(name) for name in names if name.isascii() and name.isdigit()}
-    finished: list[int] = []
+    # Only the spelling host_scope_dirs writes: a stray folder is not ours to remove.
+    job_ids = {job_id for name in names if (job_id := parse_id(name)) is not None and str(job_id) == name}
+    finished: list[UUID] = []
     if job_ids:
         async with get_sql_session() as session:
             rows = await session.execute(

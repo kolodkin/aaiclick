@@ -18,6 +18,9 @@ import uuid
 NIL_ID = uuid.UUID(int=0)
 """Stands in for "no id yet" where a column is not nullable."""
 
+UUID_PATTERN = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+"""The canonical spelling, for regexes that embed an id."""
+
 _COUNTER_BITS = 12
 _COUNTER_MAX = (1 << _COUNTER_BITS) - 1
 _VERSION_7 = 0x7 << 76

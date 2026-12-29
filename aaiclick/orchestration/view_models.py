@@ -410,12 +410,12 @@ def build_job_graph_view(
     dependencies: list[Dependency],
 ) -> JobGraphView:
     """Resolve the job's DAG into nodes, drawn edges, and layout edges."""
-    group_members: dict[int, set[int]] = {g.id: set() for g in groups}
+    group_members: dict[UUID, set[UUID]] = {g.id: set() for g in groups}
     for task in tasks:
         if task.group_id is not None:
             group_members.setdefault(task.group_id, set()).add(task.id)
 
-    group_children: dict[int, set[int]] = {g.id: set() for g in groups}
+    group_children: dict[UUID, set[UUID]] = {g.id: set() for g in groups}
     for group in groups:
         if group.parent_group_id is not None:
             group_children.setdefault(group.parent_group_id, set()).add(group.id)
@@ -462,7 +462,7 @@ def build_job_graph_view(
     )
 
 
-def _ready_at(task: Task, upstream: set[int], tasks_by_id: Mapping[int, Task]) -> datetime | None:
+def _ready_at(task: Task, upstream: set[UUID], tasks_by_id: Mapping[UUID, Task]) -> datetime | None:
     # A dependency on a task removed by retention counts as met, as in the scheduler's join.
     present = [tasks_by_id[i] for i in upstream if i in tasks_by_id]
     if not present:
@@ -481,7 +481,7 @@ def build_job_timings_view(
 ) -> JobTimingsView:
     """Assemble each task's ready time and attempts (``runs`` ordered by ``run_id``)."""
     tasks_by_id = {t.id: t for t in tasks}
-    attempts: dict[int, list[TaskAttemptView]] = {}
+    attempts: dict[UUID, list[TaskAttemptView]] = {}
     for run in runs:
         mine = attempts.setdefault(run.task_id, [])
         mine.append(
