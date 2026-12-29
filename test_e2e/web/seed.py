@@ -35,6 +35,7 @@ import json
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import NamedTuple, get_args
+from uuid import UUID
 
 from sqlmodel import func, select
 
@@ -325,7 +326,7 @@ async def _submit(args: argparse.Namespace) -> dict:
 
 async def _result(args: argparse.Namespace) -> dict:
     async with orch_context():
-        job = await get_job(int(args.job_id))
+        job = await get_job(UUID(args.job_id))
         assert job is not None, f"no job {args.job_id}"
         return {"result": await get_job_result(job)}
 
@@ -338,7 +339,7 @@ async def _viewer(args: argparse.Namespace) -> None:
 def main() -> None:
     """The specs' entry point (``test_e2e/web/api.ts``): one JSON line on stdout.
 
-    Ids are strings: snowflakes exceed JavaScript's safe-integer range.
+    Ids are strings, as the API writes them.
     """
     parser = argparse.ArgumentParser(prog="seed.py")
     sub = parser.add_subparsers(dest="cmd", required=True)

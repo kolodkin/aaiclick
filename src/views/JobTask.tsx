@@ -16,10 +16,10 @@ export function JobTask({ job, task, onPrompt }: { job: string; task: string; on
         <Chips chips={[{ label: "@jobs", cmd: "@jobs" }]} onPrompt={onPrompt} />
       </>
     );
-  // Ids are 64-bit snowflakes in time order, too big to compare as numbers.
+  // Ids are UUIDv7 strings: they sort by creation time as text.
   const latest = data.tasks
     .filter((t) => t.name === task)
-    .reduce<string | null>((id, t) => (id === null || BigInt(t.id) > BigInt(id) ? t.id : id), null);
+    .reduce<string | null>((id, t) => (id === null || t.id > id ? t.id : id), null);
   if (!latest)
     return (
       <>

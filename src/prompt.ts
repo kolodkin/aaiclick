@@ -68,8 +68,7 @@ export function parsePrompt(raw: string): Route {
     if (view === "task") return arg ? { kind: "job-task", job: ref, task: arg } : { kind: "unknown", raw: p };
     return { kind: "job", ref, view: view as JobViewMode, item: view === "data" ? (arg ?? null) : null };
   }
-  // Ids are 64-bit snowflakes — keep them as opaque strings (parseInt would
-  // round past Number.MAX_SAFE_INTEGER and break the lookup).
+  // Ids are UUID strings, passed through as given.
   if (p.startsWith("@task ")) {
     const [id, view] = p.slice(6).trim().split(/\s+/);
     return { kind: "task", id, view: view === "data" ? "data" : "log" };

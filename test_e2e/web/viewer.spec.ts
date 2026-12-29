@@ -98,7 +98,7 @@ test("job opened by name keeps its header on a tab click", async ({ page }) => {
   await header.waitFor({ timeout: 15_000 });
 
   // Hold the by-id job fetch (not the listing behind the Data tab) until the header is checked.
-  await page.route(/\/api\/v0\/jobs\/\d+$/, () => {});
+  await page.route(/\/api\/v0\/jobs\/[0-9a-f-]{36}$/, () => {});
   await page.getByTestId("job-data-tab").click();
   await page.waitForURL((url) => decoded(url).endsWith(" data"));
   await expect(header).toBeVisible({ timeout: 1_500 });

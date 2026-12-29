@@ -146,7 +146,7 @@ test("job graph view renders nodes", async ({ page, api, shot }) => {
 
 test("task view meta cells do not overflow", async ({ page, shot }) => {
   // Grid and flex items default to `min-width: auto` and refuse to shrink below
-  // their content, so an unbreakable entrypoint or snowflake id used to spill
+  // their content, so an unbreakable entrypoint or id used to spill
   // across the neighbouring cell.
   await openPage(page, `/?p=@task ${outputTaskId}`);
   await page.locator(".meta div").first().waitFor();
