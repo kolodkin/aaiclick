@@ -44,15 +44,19 @@ and a single path is the smallest change that gets there.
 
 A `task_logs` SQLModel table in `aaiclick/orchestration/models.py`:
 
-| Column       | Type       | Notes                         |
-|--------------|------------|-------------------------------|
-| `run_id`     | BigInteger | primary key, part 1           |
-| `seq`        | BigInteger | primary key, part 2           |
-| `task_id`    | BigInteger |                               |
-| `job_id`     | BigInteger | indexed, for job cleanup      |
-| `stream`     | String     | `"stdout"` or `"stderr"`      |
-| `line`       | Text       |                               |
-| `created_at` | DateTime   | naive UTC, like other tables  |
+| Column       | Type       | Notes                                   |
+|--------------|------------|-----------------------------------------|
+| `id`         | BigInteger | primary key, snowflake id, time-ordered |
+| `run_id`     | BigInteger | indexed with `id`, for the tail read    |
+| `task_id`    | BigInteger |                                         |
+| `job_id`     | BigInteger | indexed, for job cleanup                |
+| `stream`     | String     | `"stdout"` or `"stderr"`                |
+| `line`       | Text       |                                         |
+| `created_at` | DateTime   | naive UTC, like other tables            |
+
+No `seq` column: lines are ordered by `id`. A worker that adopts a running Pod
+starts a new follower, whose counter would restart at zero and collide with the
+rows already stored.
 
 No foreign keys: a log write is best-effort and must not fail on a row that a
 concurrent cleanup removed. The Alembic revision comes from the
@@ -62,8 +66,8 @@ concurrent cleanup removed. The Alembic revision comes from the
 
 - `flush_task_logs`, `read_task_logs` and `last_task_log_time` use
   `get_sql_session()`. A failed write is still logged and swallowed.
-- `_SinkFlusher` loses its per-backend client choice; each flush opens its own
-  session.
+- `_SinkFlusher` loses its per-backend client choice and its `seq` offset; each
+  flush opens its own session.
 - `_ensure_task_logs_table` goes away: the SQL schema exists before any task
   runs.
 - Job cleanup deletes `task_logs` rows by `job_id` in the transaction that
