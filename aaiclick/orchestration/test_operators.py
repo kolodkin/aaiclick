@@ -1,6 +1,7 @@
 """The committed group tree of a ``map()`` / ``foreach()`` / ``reduce()`` run."""
 
 from collections import Counter
+from uuid import UUID
 
 import pytest
 from sqlmodel import select
@@ -81,7 +82,7 @@ async def test_operator_call_is_one_group_frame(orch_ctx, pipeline, groups, memb
     async with get_sql_session() as session:
         rows = (await session.execute(select(Group).where(Group.job_id == j.id))).scalars().all()
         tasks = (await session.execute(select(Task).where(Task.job_id == j.id))).scalars().all()
-    group_names: dict[int | None, str | None] = {None: None} | {g.id: g.name for g in rows}
+    group_names: dict[UUID | None, str | None] = {None: None} | {g.id: g.name for g in rows}
 
     assert {(g.name, group_names[g.parent_group_id]) for g in rows} == groups
     grouped = Counter((t.name, group_names[t.group_id]) for t in tasks if t.group_id is not None)

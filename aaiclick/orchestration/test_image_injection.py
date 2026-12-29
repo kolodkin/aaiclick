@@ -125,7 +125,7 @@ def test_validate_plain_data_plane_ignores_module_tasks():
     validate_plain_data_plane_tasks([t])
 
 
-async def _build_tasks_and_edges(job_id: UUID) -> tuple[list[Task], set[tuple[int, int]]]:
+async def _build_tasks_and_edges(job_id: UUID) -> tuple[list[Task], set[tuple[UUID, UUID]]]:
     """Persisted image-build tasks of ``job_id`` and every persisted ``(previous_id, next_id)`` edge."""
     async with get_sql_session() as session:
         builds = (await session.execute(select(Task).where(Task.job_id == job_id, Task.is_image_build))).scalars().all()

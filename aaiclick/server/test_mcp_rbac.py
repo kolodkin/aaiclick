@@ -99,11 +99,11 @@ async def test_member_can_read_but_not_admin(orch_ctx, enabled):
     member = await api_token_headers(SCOPE_WRITE, role=ROLE_MEMBER)
     job = await create_job("mcp_rbac_job", simple_task)
     async with mcp_http() as client:
-        ok = await mcp_rpc(client, "tools/call", {"name": "get_job", "arguments": {"ref": job.id}}, member)
+        ok = await mcp_rpc(client, "tools/call", {"name": "get_job", "arguments": {"ref": str(job.id)}}, member)
         assert ok.status_code == 200, ok.text
         assert ok.json()["result"]["structuredContent"]["name"] == "mcp_rbac_job"
 
-        denied = await mcp_rpc(client, "tools/call", {"name": "cancel_job", "arguments": {"ref": job.id}}, member)
+        denied = await mcp_rpc(client, "tools/call", {"name": "cancel_job", "arguments": {"ref": str(job.id)}}, member)
         assert denied.status_code == 200, denied.text
         result = denied.json()["result"]
         assert result["isError"] is True

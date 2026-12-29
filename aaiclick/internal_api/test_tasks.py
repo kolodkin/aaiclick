@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from uuid import UUID
+
 import pytest
 from sqlmodel import col, update
 
@@ -53,7 +55,7 @@ async def test_clear_task_not_found_raises(orch_ctx):
         await tasks.clear_task(tid(999_999_999))
 
 
-async def _two_jobs() -> tuple[list[int], int]:
+async def _two_jobs() -> tuple[list[UUID], UUID]:
     first = await create_job("list_tasks_a", _SAMPLE_TASK)
     second = await create_job("list_tasks_b", _FAILING_TASK)
     first_task = (await get_tasks_for_job(first.id))[0]

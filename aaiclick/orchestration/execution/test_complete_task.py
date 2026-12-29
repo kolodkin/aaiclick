@@ -17,7 +17,7 @@ from .claiming import cancel_job, clear_task, complete_task_and_roll_up, update_
 EP = "aaiclick.orchestration.fixtures.sample_tasks.simple_task"
 
 
-async def _running_job(name: str, n_tasks: int) -> tuple[int, list[int]]:
+async def _running_job(name: str, n_tasks: int) -> tuple[UUID, list[UUID]]:
     """A job whose ``n_tasks`` tasks are all RUNNING at ``run_epoch`` 0."""
     job = await create_job(name, EP)
     await commit_tasks([create_task(EP) for _ in range(n_tasks - 1)], job_id=job.id)

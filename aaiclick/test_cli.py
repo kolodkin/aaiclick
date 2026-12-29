@@ -4,6 +4,7 @@ import json
 import re
 from pathlib import Path
 from unittest.mock import MagicMock, patch
+from uuid import UUID
 
 import pytest
 from sqlmodel import select
@@ -278,7 +279,7 @@ async def test_register_job_replace_overwrites_existing(orch_ctx):
     assert registered.schedule is None
 
 
-async def _seed_job(job_status: JobStatus | None, entrypoint: str, *, task_error: str | None = None) -> int:
+async def _seed_job(job_status: JobStatus | None, entrypoint: str, *, task_error: str | None = None) -> UUID:
     """Create a one-task job; set it to ``job_status`` with a failed task when
     ``task_error`` is given. ``None`` leaves the fresh job non-terminal."""
     job = await run_job("waitable", entrypoint)

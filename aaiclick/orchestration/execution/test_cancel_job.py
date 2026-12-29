@@ -45,7 +45,7 @@ async def _job_tasks(job_id: UUID) -> list[Task]:
         return list((await session.execute(select(Task).where(Task.job_id == job_id).order_by(Task.id))).scalars())
 
 
-async def _claim_fresh(worker_id: UUID, job_name: str) -> tuple[int, int]:
+async def _claim_fresh(worker_id: UUID, job_name: str) -> tuple[UUID, UUID]:
     """Drain leftover tasks, create a one-task job, claim it. Returns (job_id, task_id)."""
     while await claim_next_task(worker_id) is not None:
         pass
