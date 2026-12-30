@@ -72,26 +72,44 @@ does today. With none set:
   `AAICLICK_CH_URL=chdb://` where they use Objects.
 - **Compose and the Helm chart**: already set it.
 
-# Driver as an extra
+# Install
 
-| Extra        | Adds                              |
-|--------------|-----------------------------------|
-| `clickhouse` | `clickhouse-connect` (new)        |
-| `local`      | `chdb`, `aiosqlite`               |
-| `all`        | `local`, `clickhouse`, `server`   |
+Neither ClickHouse backend is installed by default. The user asks for one:
 
-- `aaiclick-client` alone: orchestration on PostgreSQL, no Objects.
-- `aaiclick` (meta) and the published images install `all`: unchanged.
-- `snowflake_id.py` imports the driver only when it fetches from a server;
-  `clickhouse_client.py` raises an `ImportError` naming
-  `aaiclick-client[clickhouse]`, as `chdb_client.py` does for chdb.
-- The default task Dockerfile (`docker_scaffold.py`), the `sample_job` e2e
-  Dockerfile and "Bring your own image" install `aaiclick-client[clickhouse]`,
-  so container tasks keep Objects.
-- `test` extra adds `clickhouse`; `uv.lock` is regenerated.
+| Install                         | Gets                                              |
+|---------------------------------|---------------------------------------------------|
+| `pip install aaiclick`          | orchestration, SQLite + PostgreSQL, REST + MCP server, UI |
+| `pip install aaiclick[chdb]`    | plus embedded chdb                                |
+| `pip install aaiclick[clickhouse]` | plus the ClickHouse server driver (`clickhouse-connect`) |
 
-**Breaking**: a plain `pip install aaiclick-client` against a ClickHouse
-server now needs `[clickhouse]`. Goes in the changelog.
+`uv add` takes the same names. Both extras can be combined.
+
+Packaging behind it:
+
+- **`aaiclick-client`** (the code): `clickhouse-connect` leaves the base
+  dependencies; `aiosqlite` joins them, since SQLite is the default database.
+  Extras: `chdb`, `clickhouse`, `server`, and `all` (the three together).
+  The `local` extra is removed; `chdb` replaces it.
+- **`aaiclick`** (meta): depends on `aaiclick-client[server]` and gains
+  `chdb` and `clickhouse` extras that forward to the client's.
+  `meta/build.sh` pins all three.
+- **Published images** keep `aaiclick-client[all]`: compose and the chart run
+  a ClickHouse server.
+- **Task images**: the default Dockerfile (`docker_scaffold.py`), the
+  `sample_job` e2e Dockerfile and "Bring your own image" install
+  `aaiclick-client[clickhouse]`, so container tasks keep Objects.
+- **Missing backend**: `clickhouse_client.py` and `chdb_client.py` raise an
+  `ImportError` naming the extra (`pip install aaiclick[clickhouse]` /
+  `aaiclick[chdb]`). `snowflake_id.py` imports the driver only when it
+  fetches from a server.
+- `test` extra adds `chdb` and `clickhouse`; example projects move from
+  `[local]` to `[chdb]`; `uv.lock` is regenerated.
+
+**User guide**: the README and the Object pages say Objects need one of the
+two extras plus `AAICLICK_CH_URL`; the orchestration pages need neither.
+
+**Breaking**: `pip install aaiclick` no longer brings chdb or the server
+driver, and `aaiclick-client[local]` is gone. Goes in the changelog.
 
 # Container runner with chdb
 
