@@ -1,6 +1,6 @@
 {{/*
 Connection URLs: env.sqlUrl / env.chUrl when set, else built from the
-devDependencies credentials. Called from credentials.yaml with the resolved
+bundled database's credentials. Called from credentials.yaml with the resolved
 password: dict "root" $ "password" $pw.
 shortcut: urlquery encodes a space as "+", which a URL password reads as a
 literal "+"; avoid spaces or set env.* yourself.
@@ -9,7 +9,7 @@ literal "+"; avoid spaces or set env.* yourself.
 {{- if .root.Values.env.sqlUrl -}}
 {{- .root.Values.env.sqlUrl -}}
 {{- else -}}
-{{- with .root.Values.devDependencies.postgres -}}
+{{- with .root.Values.bundled.postgres -}}
 postgresql+asyncpg://{{ .user | urlquery }}:{{ $.password | urlquery }}@aaiclick-postgres:5432/{{ .db }}
 {{- end -}}
 {{- end -}}
@@ -19,7 +19,7 @@ postgresql+asyncpg://{{ .user | urlquery }}:{{ $.password | urlquery }}@aaiclick
 {{- if .root.Values.env.chUrl -}}
 {{- .root.Values.env.chUrl -}}
 {{- else -}}
-{{- with .root.Values.devDependencies.clickhouse -}}
+{{- with .root.Values.bundled.clickhouse -}}
 clickhouse://{{ .user | urlquery }}:{{ $.password | urlquery }}@aaiclick-clickhouse:8123/default
 {{- end -}}
 {{- end -}}
@@ -45,11 +45,44 @@ An env entry read from the credentials Secret: dict "root" $ "name" ENV "key" KE
 {{- end -}}
 
 {{/*
-The database URL env pair every aaiclick container reads.
+"true" when the release uses ClickHouse: bundled, or an external env.chUrl.
+*/}}
+{{- define "aaiclick.hasClickhouse" -}}
+{{- if or .Values.bundled.clickhouse.enabled .Values.env.chUrl -}}true{{- end -}}
+{{- end -}}
+
+{{/*
+Fails the render on a database named twice, or on no PostgreSQL at all.
+*/}}
+{{- define "aaiclick.validateDatabases" -}}
+{{- if and .Values.bundled.postgres.enabled .Values.env.sqlUrl -}}
+{{- fail "PostgreSQL is set twice: bundled.postgres.enabled deploys one and builds its URL, so leave env.sqlUrl empty (or turn the flag off)" -}}
+{{- end -}}
+{{- if and .Values.bundled.clickhouse.enabled .Values.env.chUrl -}}
+{{- fail "ClickHouse is set twice: bundled.clickhouse.enabled deploys one and builds its URL, so leave env.chUrl empty (or turn the flag off)" -}}
+{{- end -}}
+{{- if not (or .Values.bundled.postgres.enabled .Values.env.sqlUrl .Values.auth.existingSecret) -}}
+{{- fail "no PostgreSQL: set env.sqlUrl, bundled.postgres.enabled=true, or auth.existingSecret" -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+The database URL env every aaiclick container reads. AAICLICK_CH_URL is set
+only when the release uses ClickHouse; with auth.existingSecret the chart
+cannot tell, so the Secret's ch-url key is read if it is there.
 */}}
 {{- define "aaiclick.dbEnv" -}}
 {{ include "aaiclick.secretEnv" (dict "root" . "name" "AAICLICK_SQL_URL" "key" "sql-url") }}
+{{- if .Values.auth.existingSecret }}
+- name: AAICLICK_CH_URL
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "aaiclick.credentialsSecret" . }}
+      key: ch-url
+      optional: true
+{{- else if include "aaiclick.hasClickhouse" . }}
 {{ include "aaiclick.secretEnv" (dict "root" . "name" "AAICLICK_CH_URL" "key" "ch-url") }}
+{{- end }}
 {{- end -}}
 
 {{/*
@@ -66,8 +99,8 @@ rendered Secret: a fresh install renders random values per include, which
 would roll every pod on the first no-op upgrade.
 */}}
 {{- define "aaiclick.credentialsChecksum" -}}
-{{- $dev := .Values.devDependencies -}}
-{{- $inputs := list .Values.auth .Values.env.sqlUrl .Values.env.chUrl $dev.enabled $dev.postgres.password $dev.clickhouse.password -}}
+{{- $b := .Values.bundled -}}
+{{- $inputs := list .Values.auth .Values.env.sqlUrl .Values.env.chUrl $b.postgres.enabled $b.clickhouse.enabled $b.postgres.password $b.clickhouse.password -}}
 checksum/credentials: {{ $inputs | toJson | sha256sum }}
 {{- end -}}
 

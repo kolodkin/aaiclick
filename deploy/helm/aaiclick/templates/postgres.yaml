@@ -1,4 +1,4 @@
-{{- if .Values.devDependencies.enabled }}
+{{- if .Values.bundled.postgres.enabled }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -17,18 +17,18 @@ spec:
     spec:
       containers:
         - name: postgres
-          image: {{ .Values.devDependencies.postgres.image }}
+          image: {{ .Values.bundled.postgres.image }}
           env:
             - name: POSTGRES_USER
-              value: {{ .Values.devDependencies.postgres.user | quote }}
+              value: {{ .Values.bundled.postgres.user | quote }}
             {{- include "aaiclick.secretEnv" (dict "root" $ "name" "POSTGRES_PASSWORD" "key" "pg-password") | nindent 12 }}
             - name: POSTGRES_DB
-              value: {{ .Values.devDependencies.postgres.db | quote }}
+              value: {{ .Values.bundled.postgres.db | quote }}
           ports:
             - containerPort: 5432
           readinessProbe:
             exec:
-              command: ["pg_isready", "-U", "{{ .Values.devDependencies.postgres.user }}"]
+              command: ["pg_isready", "-U", "{{ .Values.bundled.postgres.user }}"]
             initialDelaySeconds: 5
             periodSeconds: 5
             timeoutSeconds: 5

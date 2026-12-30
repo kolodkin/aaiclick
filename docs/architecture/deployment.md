@@ -31,7 +31,7 @@ image), background cleanup Deployment, ServiceAccount + Role/RoleBinding
 (scoped to what the kubernetes runner needs: `pods`
 create/get/list/watch/delete, `pods/log` get, `pods/exec` create/get,
 `secrets` create/delete), the credentials Secret, and optional in-cluster
-ClickHouse + Postgres gated by `devDependencies.enabled` for evaluation.
+Postgres and ClickHouse, each gated by its `bundled.<db>.enabled` flag.
 
 Migrations run as an initContainer on the server, not a helm hook:
 pre-install hooks execute before chart resources exist, so they can never
@@ -71,9 +71,12 @@ Two paths, production first:
   values changes. It hashes values, not the rendered Secret: a fresh install
   renders random values per include, which would roll every pod on the first
   no-op upgrade.
-- **No database, no render**: without `existingSecret`, the render fails
-  unless `devDependencies.enabled` is on or both `env.sqlUrl` and
-  `env.chUrl` are set, rather than shipping an empty database URL.
+- **No PostgreSQL, no render**: without `existingSecret`, the render fails
+  unless `bundled.postgres.enabled` is on or `env.sqlUrl` is set, rather than
+  shipping an empty database URL. ClickHouse is optional: with neither its
+  flag nor `env.chUrl`, the pods get no `AAICLICK_CH_URL`. With
+  `existingSecret` the chart cannot tell, so the Secret's `ch-url` key is
+  read when present (`optional: true`).
 
 - **`lookup` over Airflow's `pre-install` hook Secret**: Argo CD runs Helm
   hooks on every sync, so a hook regenerates either way; `lookup` also covers

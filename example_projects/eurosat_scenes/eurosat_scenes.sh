@@ -37,7 +37,8 @@ IMAGE="k3d-$REGISTRY:$PORT/eurosat-scenes@${DIGEST#*@}"
 
 # k3d's local-path storage is single-node, hence ReadWriteOnce for the cache volume.
 helm upgrade --install aaiclick "$CHART" --version "$VERSION" \
-  --set devDependencies.enabled=true \
+  --set bundled.postgres.enabled=true \
+  --set bundled.clickhouse.enabled=true \
   --set cache.enabled=true \
   --set "cache.accessModes={ReadWriteOnce}" \
   --wait --timeout 15m

@@ -176,7 +176,8 @@ Install the published chart, then reach the UI through a port-forward:
 
 ```bash
 helm install aaiclick oci://ghcr.io/kolodkin/charts/aaiclick --version 1.4.2 \
-  --set devDependencies.enabled=true
+  --set bundled.postgres.enabled=true \
+  --set bundled.clickhouse.enabled=true
 kubectl port-forward svc/aaiclick-server 5255:5255
 ```
 
@@ -191,8 +192,8 @@ kubectl get secret aaiclick-credentials -o jsonpath='{.data.admin-password}' | b
 
 **Production credentials**: create the Secret outside Helm (External Secrets
 Operator, Sealed Secrets, Vault, `kubectl`) with keys `jwt-secret`,
-`admin-password`, `sql-url` and `ch-url` (plus `pg-password` and
-`ch-password` with `devDependencies`), and name it with
+`admin-password`, `sql-url`, and `ch-url` when ClickHouse is used (plus
+`pg-password` / `ch-password` for a bundled database), and name it with
 `--set auth.existingSecret=<name>`. The chart then renders no credentials.
 
 !!! warning "`helm template` and Argo CD rotate generated credentials"
@@ -202,9 +203,22 @@ Operator, Sealed Secrets, Vault, `kubectl`) with keys `jwt-secret`,
 
 The chart ships a server Deployment, a worker Deployment on the
 `aaiclick-kubectl` image with `AAICLICK_RUNNER=kubernetes`, the background
-worker, `buildkitd`, and dev PostgreSQL + ClickHouse under `devDependencies`,
-off by default and switched on above for evaluation. They keep no volumes: for anything real,
-leave them off and point `env.sqlUrl` / `env.chUrl` at managed databases.
+worker and `buildkitd`. Each database either comes with the chart or is one
+you already run:
+
+| Database   | `bundled.<db>.enabled=true`                          | Flag off, URL set                | Flag off, no URL |
+|------------|------------------------------------------------------|----------------------------------|------------------|
+| PostgreSQL | deployed in-cluster, password generated, URL built   | `env.sqlUrl` names your server   | render fails |
+| ClickHouse | deployed in-cluster, password generated, URL built   | `env.chUrl` names your server    | no ClickHouse |
+
+- Both flags are off by default. A bundled database keeps no volume: use it
+  for evaluation, and your own servers for anything real.
+- A flag together with its URL fails the render.
+
+**Why:** a bundled database's URL is not a setting. The chart deploys the
+database, generates its password and builds the URL to point at it. A URL
+supplied as well names a second database, and either one winning silently
+leaves you running against the one you did not mean.
 
 One worker replica drives many Pods at once, <!-- req: runner, kubernetes, many pods: one worker runs many Pods at the same time --> bounded by what the cluster
 schedules. Worker replicas are for availability, not throughput.
@@ -249,14 +263,14 @@ cloud identity.
 
 | Key                                                                                             | Purpose                                                                        |
 |-------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
-| `env.sqlUrl`, `env.chUrl`                                                                       | Full URLs for managed databases; empty builds them from `devDependencies`      |
+| `env.sqlUrl`, `env.chUrl`                                                                       | Full URLs of databases you run; leave empty for a bundled one                  |
 | `env.registry`                                                                                  | Registry the worker pushes `--build` images to; empty disables building        |
 | `env.registryInsecure`                                                                          | Push to `env.registry` over plain HTTP (no TLS)                                |
 | `githubApp.appId`, `githubApp.secretName`                                                       | GitHub App key for private-repo builds; both or neither                        |
 | `registryAuth.enabled`, `registryAuth.secretName`                                              | Registry login Secret for push and pull; name default `aaiclick-registry-auth`  |
 | `auth.existingSecret`                                                                           | Secret managed outside Helm holding every credential — use it in production    |
 | `auth.jwtSecret`, `auth.adminPassword`                                                          | Evaluation overrides; empty values are generated                               |
-| `devDependencies.enabled` + `.postgres` / `.clickhouse`                                         | In-chart dev databases without volumes; generated passwords also feed the URLs |
+| `bundled.postgres.enabled`, `bundled.clickhouse.enabled`                                        | Deploy that database in-cluster, without a volume; its password feeds the URL  |
 | `images.*`, `imagePullSecrets`                                                                  | Image repositories and tags, pull secret for private registries                |
 | `worker.replicas`, `server.replicas`                                                            | Availability, not throughput — one worker already drives many Pods             |
 | `cache.enabled`, `cache.existingClaim`, `cache.size`, `cache.storageClass`, `cache.accessModes` | A volume for task cache directories — [Cache volume](#cache-volume)            |
