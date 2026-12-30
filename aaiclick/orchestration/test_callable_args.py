@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 from collections import deque
+from pathlib import Path
 from typing import Any, Generic, TypeVar
 
 import pytest
@@ -205,6 +206,7 @@ def test_model_defined_in_the_submitting_script_is_stored_by_module(tmp_path):
         [sys.executable, str(script)],
         capture_output=True,
         text=True,
-        env={**os.environ, "PYTHONPATH": os.getcwd()},
+        # Not the cwd: a cwd above tmp_path would resolve the script to a dotted path.
+        env={**os.environ, "PYTHONPATH": str(Path(__file__).parents[2])},
     )
     assert done.stdout.strip() == "submit_script.Config", done.stderr
