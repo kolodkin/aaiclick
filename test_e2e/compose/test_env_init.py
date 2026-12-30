@@ -78,7 +78,9 @@ def test_env_init_flags_bundle_databases(stack, tmp_path, flags, profiles, has_c
 # req: deploy, compose, bundled, flag and url
 def test_env_init_refuses_a_flag_with_its_url(stack, tmp_path):
     template = stack / ".env.template"
-    template.write_text(template.read_text().replace("AAICLICK_SQL_URL=", "AAICLICK_SQL_URL=postgresql+asyncpg://u:p@db/x"))
+    template.write_text(
+        template.read_text().replace("AAICLICK_SQL_URL=", "AAICLICK_SQL_URL=postgresql+asyncpg://u:p@db/x")
+    )
 
     result = run_init(stack, tmp_path, "--postgres")
 

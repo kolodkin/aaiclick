@@ -14,19 +14,27 @@ aaiclick is an agent-first data framework: orchestration and a ClickHouse data w
 
 ## Installation
 
-The base install includes embedded [chdb](https://clickhouse.com/docs/chdb) and SQLite — no external servers needed:
+The base install runs jobs and tasks on SQLite and installs no ClickHouse. Objects need one, chosen by an extra and turned on with `AAICLICK_CH_URL`:
+
+| Install                              | Objects on                                                    | `AAICLICK_CH_URL` |
+|--------------------------------------|---------------------------------------------------------------|-------------------|
+| `pip install aaiclick`               | none: jobs and tasks only                                     | unset             |
+| `pip install "aaiclick[chdb]"`       | embedded [chdb](https://clickhouse.com/docs/chdb), no servers | `chdb://`         |
+| `pip install "aaiclick[clickhouse]"` | a ClickHouse server                                           | `clickhouse://…`  |
 
 ```bash
-pip install aaiclick
+pip install "aaiclick[chdb]"
+export AAICLICK_CH_URL=chdb://
 python -m aaiclick setup
 ```
 
-The same install also runs against a remote ClickHouse server + PostgreSQL. For a slim install inside a task image, use `pip install aaiclick-client`.
+For a slim install inside a task image, use `aaiclick-client` with the same extras.
 
 To drive it from your coding agent (Claude Code, Codex, any MCP client):
 
 ```bash
-pip install aaiclick
+pip install "aaiclick[chdb]"
+export AAICLICK_CH_URL=chdb://
 python -m aaiclick local start   # REST + MCP server on http://127.0.0.1:5255
 ```
 

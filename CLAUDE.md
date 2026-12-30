@@ -6,9 +6,9 @@ If any workflows fail, analyze the error logs and fix issues automatically.
 
 # Test Execution Strategy
 
-**Local testing is supported with the default backend (chdb + SQLite).**
+**Local testing runs on chdb + SQLite.**
 
-- Default URLs use chdb + SQLite — no infrastructure needed
+- `aaiclick/conftest.py` sets `AAICLICK_CH_URL=chdb://` unless one is set; SQLite is the default — no infrastructure needed
 - Tests also run in GitHub Actions with both local and distributed backends
 - For distributed testing, set `AAICLICK_CH_URL` and `AAICLICK_SQL_URL` to remote servers
 

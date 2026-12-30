@@ -112,7 +112,7 @@ def is_distributed() -> bool:
 
     Used to gate features that require cross-process coordination — e.g.
     advisory locks for serializing concurrent inserts into shared CH tables.
-    Local mode (chdb + SQLite) is single-process and needs no such gating.
+    Local mode (SQLite) is single-process and needs no such gating.
     """
     return is_postgres()
 

@@ -85,7 +85,7 @@ Use `!!! tip`, `!!! warning`, `??? info` only where a user would hit a confusing
 
 # GOOD — optional context, reader can skip
 ??? info "Which deployment mode?"
-    Start with the default (chdb + SQLite) — it needs zero setup.
+    Start with chdb + SQLite — it needs zero setup.
 
 # BAD — restating what the code already shows
 !!! tip

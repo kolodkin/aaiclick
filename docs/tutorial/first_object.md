@@ -5,8 +5,8 @@ An `Object` is a handle to a table in ClickHouse. You build one from ordinary
 Python values; the data is stored column-wise and the `Object` references it —
 nothing is held in Python memory.
 
-This tutorial runs on the default local backend (embedded chdb + SQLite) — no
-servers to start. Every snippet below runs inside an `object_context()`, which owns
+This tutorial runs on embedded chdb + SQLite (`pip install "aaiclick[chdb]"`,
+`AAICLICK_CH_URL=chdb://`) — no servers to start. Every snippet below runs inside an `object_context()`, which owns
 the lifecycle of the tables you create. Decorate an async function to wrap its
 whole body in one:
 

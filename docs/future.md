@@ -16,7 +16,7 @@ Keep a Changelog format.
 
 Deferred until a sharded backend exists.
 
-The default chdb backend is single-shard, so a plain `JOIN` suffices. A future sharded backend would use `GLOBAL JOIN` and `join_algorithm` hints (`parallel_hash`, `partial_merge`, `grace_hash`); the API leaves room for a later `strategy=` kwarg.
+The chdb backend is single-shard, so a plain `JOIN` suffices. A future sharded backend would use `GLOBAL JOIN` and `join_algorithm` hints (`parallel_hash`, `partial_merge`, `grace_hash`); the API leaves room for a later `strategy=` kwarg.
 
 Semi / anti / asof joins are not supported yet — each needs its own semantics (left-only output schema, required `order_by`, tolerance).
 
@@ -116,20 +116,6 @@ or neither.
 **When to revisit**: when re-running a single task of a finished job,
 without re-running its upstream, becomes a supported workflow.
 
-## Orchestration Without ClickHouse
-
-Two layers: orchestration on SQL alone as the base, ClickHouse and the Object
-interface as an add-on. Task logs are already in SQL, and ids are minted in
-Python (`aaiclick/uuid7.py`), so no row needs ClickHouse to get its id. Still
-open:
-
-- A "no ClickHouse" setting under which touching an Object raises a clear
-  error instead of starting chdb.
-- Startup, table cleanup and the oplog migration runner skip ClickHouse there.
-- `clickhouse-connect` moves from a hard dependency to an extra, as `chdb` is.
-- Workers refuse chdb with a container runner. A task that uses no Object
-  needs only SQL, so the refusal could narrow to tasks that touch one.
-
 ## Dedicated Internal ClickHouse Connection
 
 Internal tables share the data client today, qualified with
@@ -138,7 +124,7 @@ database = internal) would keep task code holding data credentials from
 reading or deleting logs, and let logs move to another server.
 
 Distributed only: chdb runs one embedded server per process, bound to its
-first data path, so local mode keeps the qualified names.
+first data path, so chdb keeps the qualified names.
 
 ## ClickHouse Settings Pass-Through
 

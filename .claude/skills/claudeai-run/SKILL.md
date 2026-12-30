@@ -11,7 +11,7 @@ Brings up the local services a task picks. `claudeai/run.sh` calls one
 under `.cache/` when missing, then starts it. That state survives a container
 resume, but the processes don't — so each session must run it again.
 
-Local mode (chdb + SQLite, the default URLs) needs none of this.
+Local mode (chdb + SQLite) needs none of this.
 
 ## Preflight: web environment only
 

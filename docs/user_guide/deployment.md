@@ -31,7 +31,7 @@ Compose and Kubernetes are the distributed modes:
   `.env`, and the chart generates a Secret. `.env.template` spells them
   `change-me-...`, and the server refuses to start while any is still one. <!-- req: deploy, credentials, template: the server refuses to start with a credential from the template -->
 - Each secret is set in one place — compose's `.env`, the chart's Secret —
-  and the connection URLs are built from it.
+  and a bundled database's URL is built from it.
 - The seed admin login: [Access — Admin bootstrap](access.md#admin-bootstrap).
 
 !!! warning "The signing secret is what forges tokens"
