@@ -8,13 +8,13 @@ other two start the full stack — ClickHouse, PostgreSQL,
 the API server, an execution worker, the background worker and a `buildkitd`
 for `--build` jobs — from the published images:
 
-| Aspect             | Local (default)                 | Docker Compose                                    | Kubernetes                                         |
-|--------------------|---------------------------------|---------------------------------------------------|----------------------------------------------------|
-| **Data backend**   | none, or chdb (embedded)        | ClickHouse container                              | ClickHouse (in-chart dev instance or managed)      |
-| **SQL backend**    | SQLite                          | PostgreSQL container                              | PostgreSQL (in-chart dev instance or managed)      |
-| **Tasks run as**   | in the server process           | containers on the host's Docker daemon            | Pods — one worker drives many at once              |
-| **Start**          | `python -m aaiclick local start`| `sh env.init.sh --postgres --clickhouse` + `docker compose up` | `helm install oci://…/aaiclick`                    |
-| **Auth**           | off — anyone on the port is admin | enforced, seeded `admin` login                    | enforced, seeded `admin` login <!-- req: deploy, modes, login: local mode has no login, and every distributed mode has one --> |
+| Aspect           | Local (default)                   | Docker Compose                                                 | Kubernetes                                                                                                                     |
+|------------------|-----------------------------------|----------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------|
+| **Data backend** | none, or chdb (embedded)          | ClickHouse container                                           | ClickHouse (in-chart dev instance or managed)                                                                                  |
+| **SQL backend**  | SQLite                            | PostgreSQL container                                           | PostgreSQL (in-chart dev instance or managed)                                                                                  |
+| **Tasks run as** | in the server process             | containers on the host's Docker daemon                         | Pods — one worker drives many at once                                                                                          |
+| **Start**        | `python -m aaiclick local start`  | `sh env.init.sh --postgres --clickhouse` + `docker compose up` | `helm install oci://…/aaiclick`                                                                                                |
+| **Auth**         | off — anyone on the port is admin | enforced, seeded `admin` login                                 | enforced, seeded `admin` login <!-- req: deploy, modes, login: local mode has no login, and every distributed mode has one --> |
 
 Compose and Kubernetes are the distributed modes:
 
@@ -108,10 +108,10 @@ Admin login: admin / <generated>
 
 Each database either comes with the stack or is one you already run:
 
-| Database   | `env.init.sh` flag | With the flag                                              | Without it                                                  |
-|------------|--------------------|------------------------------------------------------------|-------------------------------------------------------------|
-| PostgreSQL | `--postgres`       | `postgres` service, generated password, URLs written       | set `AAICLICK_SQL_URL` in `.env`; empty, it points at the bundled service, which is not running |
-| ClickHouse | `--clickhouse`     | `clickhouse` service, generated password, URLs written     | set `AAICLICK_CH_URL` in `.env`, or leave it empty for no ClickHouse |
+| Database   | `env.init.sh` flag | With the flag                                          | Without it                                                                                      |
+|------------|--------------------|--------------------------------------------------------|-------------------------------------------------------------------------------------------------|
+| PostgreSQL | `--postgres`       | `postgres` service, generated password, URLs written   | set `AAICLICK_SQL_URL` in `.env`; empty, it points at the bundled service, which is not running |
+| ClickHouse | `--clickhouse`     | `clickhouse` service, generated password, URLs written | set `AAICLICK_CH_URL` in `.env`, or leave it empty for no ClickHouse                            |
 
 - Without flags, `.env` bundles no database and names none. <!-- req: deploy, compose, bundled, off -->
 - A flag turns on that database's compose profile in `COMPOSE_PROFILES` and
@@ -121,16 +121,17 @@ Each database either comes with the stack or is one you already run:
 **Why:** a bundled database's URL is not a setting. The stack starts the
 database, generates its password and writes the URL that points at it. A URL
 supplied as well names a second database, and either one winning silently
-leaves you running against the one you did not mean. The Helm chart follows
-the same rule.
+leaves you running against the one you did not mean.
 
 `.env` holds only overrides: each service's `environment:` block in
 `docker-compose.yaml` lists the parameters that configure it, each as
 `${NAME:-default}`. Secrets have no default, so `up` fails naming the missing
-one. `AAICLICK_SQL_URL` defaults to the bundled `postgres` service. A variable
-exported in the shell that runs `docker compose` wins over `.env`, so unset
-`AAICLICK_SQL_URL` / `AAICLICK_CH_URL` there first. The compose file holds no secret and can be
-committed.
+one. `AAICLICK_SQL_URL` defaults to the bundled `postgres` service. The
+compose file holds no secret and can be committed.
+
+- A variable exported in the shell that runs `docker compose` wins over
+  `.env`: unset `AAICLICK_SQL_URL` and `AAICLICK_CH_URL` there first.
+- A database on the Docker host is reached as `host.docker.internal`.
 
 `up` starts the bundled databases, a server that answers and a registered worker. <!-- req: deploy, compose, stack: docker compose up starts a server that answers and a worker that is registered --> A one-shot `migrate`
 service applies the schema before the server starts. The UI is at
@@ -145,21 +146,21 @@ docker compose exec server python -m aaiclick run-job my_pipeline --progress
 
 **Configure** (overrides in `.env`, defaults in `docker-compose.yaml`):
 
-| Key                                                         | Purpose                                                                                                                           |
-|-------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------|
-| `.env`: `AAICLICK_IMAGE_TAG`                                | Image tag for every aaiclick service, `latest` by default — pin a release                                                         |
-| `.env`: `AAICLICK_JWT_SECRET`                               | Token signing secret                                                                                                              |
-| `.env`: `AAICLICK_ADMIN_PASSWORD`                           | Seed admin password                                                                                                               |
-| `.env`: `AAICLICK_PG_PASSWORD`                              | Bundled PostgreSQL's password, written by `--postgres`                                                                            |
-| `.env`: `AAICLICK_CH_PASSWORD`                              | Bundled ClickHouse's password, written by `--clickhouse`                                                                          |
-| `.env`: `COMPOSE_PROFILES`                                  | Bundled databases: `postgres`, `clickhouse`, both, or empty                                                                       |
-| `.env`: `AAICLICK_SQL_URL`                                  | PostgreSQL every service dials; bundled if empty                                                                                     |
-| `.env`: `AAICLICK_CH_URL`                                   | ClickHouse every service dials; empty for none                                                                                    |
-| `.env`: `AAICLICK_WORKER_SQL_URL` / `_CH_URL`               | Worker and task-container URLs of a bundled database, through `host.docker.internal`                                              |
-| `worker.AAICLICK_LOCAL_BUILD`, `worker.AAICLICK_BUILDKIT_ADDR`| Preset: build on the rootless `buildkitd`, load into the host's Docker — [Image source](orchestration/runners.md#image-source-docker-kubernetes)|
-| `worker.AAICLICK_GITHUB_APP_ID`, `_PEM_FILE`                | Commented out: GitHub App key for private-repo builds — [Image source](orchestration/runners.md#image-source-docker-kubernetes)   |
-| `worker.AAICLICK_CACHE_DIR`                                 | Commented out: a volume for task cache directories — [Cache volume](#cache-volume)                                                |
-| `server.AAICLICK_SANDBOX`                                   | Git remote that enables the [sandbox](sandbox.md) page                                                                            |
+| Key                                                            | Purpose                                                                                                                                          |
+|----------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------|
+| `.env`: `AAICLICK_IMAGE_TAG`                                   | Image tag for every aaiclick service, `latest` by default — pin a release                                                                        |
+| `.env`: `AAICLICK_JWT_SECRET`                                  | Token signing secret                                                                                                                             |
+| `.env`: `AAICLICK_ADMIN_PASSWORD`                              | Seed admin password                                                                                                                              |
+| `.env`: `AAICLICK_PG_PASSWORD`                                 | Bundled PostgreSQL's password, written by `--postgres`                                                                                           |
+| `.env`: `AAICLICK_CH_PASSWORD`                                 | Bundled ClickHouse's password, written by `--clickhouse`                                                                                         |
+| `.env`: `COMPOSE_PROFILES`                                     | Bundled databases: `postgres`, `clickhouse`, both, or empty                                                                                      |
+| `.env`: `AAICLICK_SQL_URL`                                     | PostgreSQL every service dials; bundled if empty                                                                                                 |
+| `.env`: `AAICLICK_CH_URL`                                      | ClickHouse every service dials; empty for none                                                                                                   |
+| `.env`: `AAICLICK_WORKER_SQL_URL` / `_CH_URL`                  | Worker and task-container URLs of a bundled database, through `host.docker.internal`                                                             |
+| `worker.AAICLICK_LOCAL_BUILD`, `worker.AAICLICK_BUILDKIT_ADDR` | Preset: build on the rootless `buildkitd`, load into the host's Docker — [Image source](orchestration/runners.md#image-source-docker-kubernetes) |
+| `worker.AAICLICK_GITHUB_APP_ID`, `_PEM_FILE`                   | Commented out: GitHub App key for private-repo builds — [Image source](orchestration/runners.md#image-source-docker-kubernetes)                  |
+| `worker.AAICLICK_CACHE_DIR`                                    | Commented out: a volume for task cache directories — [Cache volume](#cache-volume)                                                               |
+| `server.AAICLICK_SANDBOX`                                      | Git remote that enables the [sandbox](sandbox.md) page                                                                                           |
 
 A `--build` job's image is built from its git source on the stack's
 `buildkitd`, loaded into the host's Docker daemon, and run as a container from
@@ -233,19 +234,17 @@ The chart ships a server Deployment, a worker Deployment on the
 worker and `buildkitd`. Each database either comes with the chart or is one
 you already run:
 
-| Database   | `bundled.<db>.enabled=true`                          | Flag off, URL set                | Flag off, no URL |
-|------------|------------------------------------------------------|----------------------------------|------------------|
-| PostgreSQL | deployed in-cluster, password generated, URL built   | `env.sqlUrl` names your server   | render fails |
-| ClickHouse | deployed in-cluster, password generated, URL built   | `env.chUrl` names your server    | no ClickHouse |
+| Database   | `bundled.<db>.enabled=true`                        | Flag off, URL set              | Flag off, no URL |
+|------------|----------------------------------------------------|--------------------------------|------------------|
+| PostgreSQL | deployed in-cluster, password generated, URL built | `env.sqlUrl` names your server | render fails     |
+| ClickHouse | deployed in-cluster, password generated, URL built | `env.chUrl` names your server  | no ClickHouse    |
 
 - Both flags are off by default. A bundled database keeps no volume: use it
   for evaluation, and your own servers for anything real.
 - A flag together with its URL fails the render.
 
-**Why:** a bundled database's URL is not a setting. The chart deploys the
-database, generates its password and builds the URL to point at it. A URL
-supplied as well names a second database, and either one winning silently
-leaves you running against the one you did not mean.
+The reason is the same as for [Compose](#docker-compose-mode): a bundled
+database's URL just points at it.
 
 One worker replica drives many Pods at once, <!-- req: runner, kubernetes, many pods: one worker runs many Pods at the same time --> bounded by what the cluster
 schedules. Worker replicas are for availability, not throughput.
