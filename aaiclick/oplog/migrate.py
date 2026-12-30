@@ -17,7 +17,7 @@ import re
 from pathlib import Path
 from typing import NamedTuple
 
-from aaiclick.backend import internal_db, internal_table
+from aaiclick.backend import has_clickhouse, internal_db, internal_table
 from aaiclick.data.object_context import ChClient
 from aaiclick.data.object_context.ch_client import create_ch_client
 from aaiclick.data.sql_utils import quote_identifier
@@ -188,10 +188,17 @@ async def _ch_status_with_client() -> list[ChVersionState]:
 
 
 def ch_upgrade_standalone(dry_run: bool = False) -> list[str]:
-    """Sync entry for ``aaiclick migrate``: own client, own event loop."""
+    """Sync entry for ``aaiclick migrate``: own client, own event loop.
+
+    Nothing to apply while ClickHouse is off.
+    """
+    if not has_clickhouse():
+        return []
     return asyncio.run(_ch_upgrade_with_client(dry_run))
 
 
 def ch_status_standalone() -> list[ChVersionState]:
     """Sync entry for ``aaiclick migrate current/history``."""
+    if not has_clickhouse():
+        return []
     return asyncio.run(_ch_status_with_client())

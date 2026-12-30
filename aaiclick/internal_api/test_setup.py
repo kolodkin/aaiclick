@@ -10,6 +10,7 @@ from sqlalchemy import text as sa_text
 from sqlmodel import SQLModel
 
 from aaiclick.data.object_context import chdb_client
+from aaiclick.oplog import migrate as ch_migrate
 from aaiclick.oplog.migrate import ChVersionState
 from aaiclick.view_models import (
     MIGRATE_CURRENT,
@@ -94,7 +95,7 @@ def test_migrate_upgrade_without_clickhouse_runs_alembic_only(monkeypatch):
     monkeypatch.delenv("AAICLICK_CH_URL")
     monkeypatch.setattr(setup, "get_alembic_config", lambda: object())
     monkeypatch.setattr(setup.command, "upgrade", lambda config, revision: calls.append(("alembic", revision)))
-    monkeypatch.setattr(setup, "ch_upgrade_standalone", lambda: calls.append(("ch",)))
+    monkeypatch.setattr(ch_migrate, "create_ch_client", lambda: calls.append(("ch",)))
 
     result = setup.migrate(MIGRATE_UPGRADE)
 
@@ -142,7 +143,7 @@ def test_migrate_downgrade_stays_alembic_only(monkeypatch):
     calls: list[tuple] = []
     monkeypatch.setattr(setup, "get_alembic_config", lambda: object())
     monkeypatch.setattr(setup.command, "downgrade", lambda config, revision: calls.append(("alembic", revision)))
-    monkeypatch.setattr(setup, "ch_upgrade_standalone", lambda: calls.append(("ch",)))
+    monkeypatch.setattr(ch_migrate, "create_ch_client", lambda: calls.append(("ch",)))
 
     result = setup.migrate(MIGRATE_DOWNGRADE, "-1")
 

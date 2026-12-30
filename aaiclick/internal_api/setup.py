@@ -328,8 +328,6 @@ def setup(*, force: bool = False) -> SetupResult:
 
 
 def _ch_versions() -> list[ChVersionStatus]:
-    if not has_clickhouse():
-        return []
     return [ChVersionStatus(version=s.version, applied=s.applied) for s in ch_status_standalone()]
 
 
@@ -350,7 +348,7 @@ def migrate(action: MigrationAction, revision: str | None = None) -> MigrationRe
     if action == MIGRATE_UPGRADE:
         target = revision or "head"
         command.upgrade(config, target)
-        ch_applied = ch_upgrade_standalone() if has_clickhouse() else []
+        ch_applied = ch_upgrade_standalone()
         return MigrationResult(action=action, revision=target, ch_versions_applied=ch_applied)
 
     if action == MIGRATE_DOWNGRADE:

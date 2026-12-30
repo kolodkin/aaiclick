@@ -38,8 +38,6 @@ class ClickHouseNotSetUp(RuntimeError):
         super().__init__(CH_NOT_SET_UP)
 
 
-"""Raised wherever ClickHouse is needed and ``AAICLICK_CH_URL`` is unset."""
-
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "[::1]"})
 """Loopback names, as a bind address (``::1``) or a ``Host`` header (``[::1]``)."""
 

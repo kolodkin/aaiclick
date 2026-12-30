@@ -34,7 +34,8 @@ the one credentials.yaml generates.
 {{- end -}}
 
 {{/*
-An env entry read from the credentials Secret: dict "root" $ "name" ENV "key" KEY.
+An env entry read from the credentials Secret: dict "root" $ "name" ENV "key" KEY
+("optional" true lets the pod start without the key).
 */}}
 {{- define "aaiclick.secretEnv" -}}
 - name: {{ .name }}
@@ -42,6 +43,9 @@ An env entry read from the credentials Secret: dict "root" $ "name" ENV "key" KE
     secretKeyRef:
       name: {{ include "aaiclick.credentialsSecret" .root }}
       key: {{ .key }}
+      {{- if .optional }}
+      optional: true
+      {{- end }}
 {{- end -}}
 
 {{/*
@@ -77,12 +81,7 @@ ch-url key is read if it is there.
 {{- if include "aaiclick.hasClickhouse" . }}
 {{ include "aaiclick.secretEnv" (dict "root" . "name" "AAICLICK_CH_URL" "key" "ch-url") }}
 {{- else if .Values.auth.existingSecret }}
-- name: AAICLICK_CH_URL
-  valueFrom:
-    secretKeyRef:
-      name: {{ include "aaiclick.credentialsSecret" . }}
-      key: ch-url
-      optional: true
+{{ include "aaiclick.secretEnv" (dict "root" . "name" "AAICLICK_CH_URL" "key" "ch-url" "optional" true) }}
 {{- end }}
 {{- end -}}
 
