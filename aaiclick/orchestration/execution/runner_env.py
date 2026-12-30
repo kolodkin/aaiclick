@@ -12,6 +12,8 @@ from __future__ import annotations
 import os
 from typing import Literal, cast
 
+from aaiclick.backend import is_chdb
+
 from ..cache import ENV_K8S_CACHE_PVC, docker_host_cache_dir, validate_cache_config
 
 # --- worker runner: how this worker launches container tasks ---------------
@@ -80,7 +82,7 @@ def build_runner_env() -> dict[str, str]:
     """Collect env vars to forward into the remote executor.
 
     Always-passed vars + comma-separated extras from
-    ``AAICLICK_PASSTHROUGH_ENV``."""
+    ``AAICLICK_PASSTHROUGH_ENV``. A chdb ``AAICLICK_CH_URL`` is never forwarded."""
     env: dict[str, str] = {}
     for key in ALWAYS_PASSED_ENV_VARS:
         value = os.environ.get(key)
@@ -92,4 +94,7 @@ def build_runner_env() -> dict[str, str]:
         key = raw.strip()
         if key and key in os.environ:
             env[key] = os.environ[key]
+    # A container cannot open this host's embedded chdb directory: it runs without ClickHouse.
+    if is_chdb():
+        env.pop("AAICLICK_CH_URL", None)
     return env

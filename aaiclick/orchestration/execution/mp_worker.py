@@ -23,7 +23,6 @@ from uuid import UUID
 
 from sqlmodel import select
 
-from aaiclick.backend import is_chdb
 from aaiclick.data.object_context.ch_client import ch_refused
 
 from ..models import Task
@@ -266,7 +265,7 @@ async def mp_worker_main_loop(
     Must be called inside an active orch_context(). The main process only
     needs SQL for claiming and status updates, so any ClickHouse call through
     the shared client raises. A container cannot open the worker's embedded
-    chdb files, so chdb cannot be combined with a runner here.
+    chdb files, so a container task of a chdb worker runs without ClickHouse.
     Heartbeats continue while the child is running.
 
     Task timeout is read from AAICLICK_TASK_TIMEOUT env var (seconds).
@@ -287,9 +286,6 @@ async def mp_worker_main_loop(
         Number of tasks successfully executed.
     """
     validate_worker_runner()
-    # A container has no access to this host's embedded chdb data directory.
-    if is_chdb() and get_worker_runner() is not None:
-        raise ValueError("the mp worker cannot combine chdb with AAICLICK_RUNNER; use a ClickHouse server")
     # Delayed import: dispatch imports this module at top level.
     from .dispatch import dispatch_execute  # noqa: PLC0415
 

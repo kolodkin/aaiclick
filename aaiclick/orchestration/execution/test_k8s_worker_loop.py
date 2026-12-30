@@ -108,7 +108,6 @@ class _FakeWatch(PodWatch):
 def cluster(monkeypatch):
     """Fake cluster + worker wiring for ``k8s_worker_main_loop``."""
     monkeypatch.setenv("AAICLICK_RUNNER", "kubernetes")
-    monkeypatch.setattr(loop_mod, "is_chdb", lambda: False)
     monkeypatch.setattr(loop_mod, "resolve_k8s_limits", lambda: state.limits)
     monkeypatch.setattr(loop_mod, "resolve_launch_image", AsyncMock(return_value="img:1"))
     monkeypatch.setattr(kw, "build_runner_env", lambda: {"X": "1"})

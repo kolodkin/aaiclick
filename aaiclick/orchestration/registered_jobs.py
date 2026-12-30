@@ -452,9 +452,8 @@ async def run_job(
     # mask the real problem when the local backend cannot run containers.
     if is_local():
         raise ValueError(
-            "container jobs require distributed mode (Postgres + ClickHouse); "
-            "got chdb + SQLite. Set AAICLICK_SQL_URL and AAICLICK_CH_URL to "
-            "remote services before submitting these jobs."
+            "container jobs require PostgreSQL: a container cannot open the local "
+            "SQLite file. Set AAICLICK_SQL_URL to a server before submitting these jobs."
         )
     source = await resolve_image_source(
         registered,

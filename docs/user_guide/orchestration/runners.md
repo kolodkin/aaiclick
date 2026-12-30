@@ -17,9 +17,9 @@ Two independent dials control how a task runs:
 | **docker**               | Container via the worker's Docker daemon | Docker daemon + CLI (`AAICLICK_DOCKER_BIN`)            |
 | **kubernetes**           | Pod in a cluster                         | `kubectl` (+ Docker & `AAICLICK_REGISTRY` for `build`) |
 
-`docker` and `kubernetes` require the distributed backends: a container or Pod
-reaches shared ClickHouse + PostgreSQL over the network, but embedded chdb and a
-local SQLite file cannot be shared into it. <!-- req: runner, mode, distributed only: a job with an image is refused on the local backends --> A task with no image runs in either
+`docker` and `kubernetes` require PostgreSQL: a container or Pod reaches shared
+servers over the network, but a local SQLite file cannot be shared into it.
+Neither can embedded chdb — see [Deployment](../deployment.md#clickhouse). <!-- req: runner, mode, distributed only: a job with an image is refused on the local backends --> A task with no image runs in either
 mode: in a child process of a distributed worker, inside the server in local
 mode.
 
