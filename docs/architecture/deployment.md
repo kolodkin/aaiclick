@@ -107,29 +107,33 @@ release tag. `docker compose up` yields a complete docker-runner deployment:
 
 | Service    | Image                            | Role                                                                       |
 |------------|----------------------------------|----------------------------------------------------------------------------|
-| clickhouse | clickhouse/clickhouse-server     | Data backend; healthcheck; named volume                                    |
-| postgres   | postgres                         | Orchestration state; healthcheck; named volume                             |
+| clickhouse | clickhouse/clickhouse-server     | Data backend; healthcheck; named volume; profile `clickhouse`              |
+| postgres   | postgres                         | Orchestration state; healthcheck; named volume; profile `postgres`         |
 | registry   | registry:2                       | Task-image registry; host port published                                   |
 | migrate    | ghcr.io/kolodkin/aaiclick        | One-shot `python -m aaiclick migrate upgrade head`                         |
 | server     | ghcr.io/kolodkin/aaiclick        | Image default CMD (uvicorn :5255); port published                          |
 | worker     | ghcr.io/kolodkin/aaiclick-docker | `python -m aaiclick execution-worker start`; mounts `/var/run/docker.sock` |
 | background | ghcr.io/kolodkin/aaiclick        | `python -m aaiclick background start` (cleanup)                            |
 
-- migrate runs once postgres is healthy; server, worker and background start
+- migrate runs once a bundled postgres is healthy (`required: false`, so the
+  dependency is skipped when its profile is off); server, worker and background start
   after it exits 0 (`depends_on: condition: service_completed_successfully`).
 - Task containers run as siblings on the host daemon and cannot resolve
-  compose service names. So clickhouse, postgres and registry publish host
-  ports, `AAICLICK_REGISTRY` points at the host-published registry, and
-  task-facing DSNs use `host.docker.internal` (`extra_hosts: host-gateway`).
-  The worker itself uses `host.docker.internal` too, so spawned task
-  containers inherit its env values verbatim; only server and background use
-  service names in `AAICLICK_SQL_URL` / `AAICLICK_CH_URL`.
-- Every credential and `AAICLICK_IMAGE_TAG` is a `${VAR:?run sh env.init.sh}`
-  reference to `.env`, used by both the database service and every URL, so
-  each secret is set once and `up` without `.env` fails naming the variable.
-  Cost: a password lands in a URL verbatim, so it must be URL-safe.
-- **No profiles**: `docker compose up` always brings up the whole stack. CI
-  jobs that need only the infra services run the full stack too.
+  compose service names. So bundled clickhouse and postgres publish host
+  ports, and `env.init.sh` writes two URLs per bundled database: the
+  service-name one for server, migrate and background, and
+  `AAICLICK_WORKER_*_URL` through `host.docker.internal`
+  (`extra_hosts: host-gateway`) for the worker, whose spawned task containers
+  inherit its env values verbatim. Without a worker URL the worker falls back
+  to the shared one, which is right for a server outside the stack.
+- **Environment per service**: each service's `environment:` block lists
+  the parameters that configure it as `${NAME:-default}`; `.env` holds only
+  overrides. Secrets and `AAICLICK_SQL_URL` are `${NAME:?...}`, so `up`
+  fails naming the missing one. Cost: a password lands in a URL verbatim, so
+  it must be URL-safe.
+- **Bundled databases are profiles**: `postgres` and `clickhouse` start only
+  when `COMPOSE_PROFILES` names them. Their own password references carry no
+  `:?`, since compose interpolates every service, profile on or off.
 
 The worker ships the GitHub App key mount and its two `AAICLICK_GITHUB_APP_*`
 settings commented out: private-repo builds are opt-in, and the key is
@@ -142,6 +146,11 @@ Writes `.env` beside itself from `.env.template`, giving every
 `sh`, so it runs on Linux, macOS and in CI without Python. It refuses to
 overwrite an existing `.env`, whose passwords the database volumes already
 hold, and writes it with `umask 077`.
+
+`--postgres` / `--clickhouse` add that database's profile to
+`COMPOSE_PROFILES` and replace its empty URL line with a generated password
+and the two URLs. A flag whose URL the template already sets exits non-zero
+before anything is written.
 
 # Startup guard
 

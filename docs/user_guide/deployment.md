@@ -94,22 +94,43 @@ V=v1.4.2
 for f in docker-compose.yaml .env.template env.init.sh; do
   curl -fsSLO https://raw.githubusercontent.com/kolodkin/aaiclick/$V/deploy/compose/$f
 done
-sh env.init.sh && docker compose up
+sh env.init.sh --postgres --clickhouse && docker compose up
 ```
 
-`env.init.sh` writes `.env` from `.env.template` with every credential as a
+`env.init.sh` writes `.env` from `.env.template` with every secret as a
 random value, then prints the admin login once. <!-- req: deploy, compose, env file: env.init.sh writes random credentials to .env and prints the admin login -->
-It never overwrites an existing `.env`. <!-- req: deploy, compose, env file, kept --> The compose file only references `.env`, so it can be
-committed; `up` without `.env` fails naming the missing variable. Set
-`AAICLICK_IMAGE_TAG` in `.env` to the release you fetched (`latest` by
-default).
+It never overwrites an existing `.env`. <!-- req: deploy, compose, env file, kept -->
 
 ```text
 Wrote .env (keep it out of git)
 Admin login: admin / <generated>
 ```
 
-`up` brings up the whole stack — there are no profiles. <!-- req: deploy, compose, stack: docker compose up starts a server that answers and a worker that is registered --> A one-shot `migrate`
+Each database either comes with the stack or is one you already run:
+
+| Database   | `env.init.sh` flag | With the flag                                              | Without it                                                  |
+|------------|--------------------|------------------------------------------------------------|-------------------------------------------------------------|
+| PostgreSQL | `--postgres`       | `postgres` service, generated password, URLs written       | set `AAICLICK_SQL_URL` in `.env`; `up` fails while it is empty |
+| ClickHouse | `--clickhouse`     | `clickhouse` service, generated password, URLs written     | set `AAICLICK_CH_URL` in `.env`, or leave it empty for no ClickHouse |
+
+- Without flags, `.env` bundles no database and names none. <!-- req: deploy, compose, bundled, off -->
+- A flag turns on that database's compose profile in `COMPOSE_PROFILES` and
+  writes its password and URLs. <!-- req: deploy, compose, bundled, flags -->
+- A flag for a database whose URL `.env.template` already sets is refused. <!-- req: deploy, compose, bundled, flag and url -->
+
+**Why:** a bundled database's URL is not a setting. The stack starts the
+database, generates its password and writes the URL that points at it. A URL
+supplied as well names a second database, and either one winning silently
+leaves you running against the one you did not mean. The Helm chart follows
+the same rule.
+
+`.env` holds only overrides: each service's `environment:` block in
+`docker-compose.yaml` lists the parameters that configure it, each as
+`${NAME:-default}`. Secrets and `AAICLICK_SQL_URL` have no default, so `up`
+fails naming the missing one. The compose file holds no secret and can be
+committed.
+
+`up` starts the bundled databases, a server that answers and a registered worker. <!-- req: deploy, compose, stack: docker compose up starts a server that answers and a worker that is registered --> A one-shot `migrate`
 service applies the schema before the server starts. The UI is at
 <http://127.0.0.1:5255>; the worker image carries the Docker CLI and runs
 `--image` / `--build` tasks as containers on the host's daemon. Drive jobs
@@ -120,15 +141,19 @@ docker compose exec server python -m aaiclick register-job my_pipeline.my_pipeli
 docker compose exec server python -m aaiclick run-job my_pipeline --progress
 ```
 
-**Configure** (secrets in `.env`, the rest in `docker-compose.yaml`):
+**Configure** (overrides in `.env`, defaults in `docker-compose.yaml`):
 
 | Key                                                         | Purpose                                                                                                                           |
 |-------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------|
-| `.env`: `AAICLICK_IMAGE_TAG`                                | Image tag for every aaiclick service — pin a release                                                                              |
+| `.env`: `AAICLICK_IMAGE_TAG`                                | Image tag for every aaiclick service, `latest` by default — pin a release                                                         |
 | `.env`: `AAICLICK_JWT_SECRET`                               | Token signing secret                                                                                                              |
 | `.env`: `AAICLICK_ADMIN_PASSWORD`                           | Seed admin password                                                                                                               |
-| `.env`: `AAICLICK_PG_PASSWORD`                              | PostgreSQL password, read by the service and every URL — use URL-safe characters (letters, digits, `-`, `_`)                      |
-| `.env`: `AAICLICK_CH_PASSWORD`                              | ClickHouse password, same rule                                                                                                    |
+| `.env`: `AAICLICK_PG_PASSWORD`                              | Bundled PostgreSQL's password, written by `--postgres`                                                                            |
+| `.env`: `AAICLICK_CH_PASSWORD`                              | Bundled ClickHouse's password, written by `--clickhouse`                                                                          |
+| `.env`: `COMPOSE_PROFILES`                                  | Bundled databases: `postgres`, `clickhouse`, both, or empty                                                                       |
+| `.env`: `AAICLICK_SQL_URL`                                  | PostgreSQL every service dials; required                                                                                          |
+| `.env`: `AAICLICK_CH_URL`                                   | ClickHouse every service dials; empty for none                                                                                    |
+| `.env`: `AAICLICK_WORKER_SQL_URL` / `_CH_URL`               | Worker and task-container URLs of a bundled database, through `host.docker.internal`                                              |
 | `worker.AAICLICK_LOCAL_BUILD`, `worker.AAICLICK_BUILDKIT_ADDR`| Preset: build on the rootless `buildkitd`, load into the host's Docker — [Image source](orchestration/runners.md#image-source-docker-kubernetes)|
 | `worker.AAICLICK_GITHUB_APP_ID`, `_PEM_FILE`                | Commented out: GitHub App key for private-repo builds — [Image source](orchestration/runners.md#image-source-docker-kubernetes)   |
 | `worker.AAICLICK_CACHE_DIR`                                 | Commented out: a volume for task cache directories — [Cache volume](#cache-volume)                                                |
