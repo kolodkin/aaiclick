@@ -137,9 +137,13 @@ substitutes into each service's `environment:` block. Give each service its
 own environment source instead, so a service's settings and secrets can be
 set, stored and handed over without the others'.
 
-A single `.env` stays supported as a convenience, mainly for development: it
-fills in whatever the per-service sources leave unset and never overrides
-them. Deferred from the bundled-database flags, which keep the single `.env`.
+A single `.env` stays supported as a convenience, mainly for development.
+Compose reads a service's `env_file` list in order and later files win, so
+listing the shared `.env` first and the service's own file second makes it a
+fallback that never overrides. The cost: a shared `.env` reaches every
+service whole, so it is not for deployments that split secrets.
+
+Deferred from the bundled-database flags, which keep the single `.env`.
 
 ## Dedicated Internal ClickHouse Connection
 
