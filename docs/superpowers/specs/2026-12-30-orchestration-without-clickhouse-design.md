@@ -161,7 +161,13 @@ A URL given together with its flag is an error: two sources for one database.
 - The quickstart in the user guide becomes
   `sh env.init.sh --postgres --clickhouse` + `docker compose up`.
 
-CI's Helm and compose e2e runs turn both flags on.
+Everything in the repo that needs a database turns its flag on, and nothing
+else does: CI's Helm and compose e2e runs, `package.json` scripts, and example
+projects that deploy a stack (`eurosat_scenes.sh`). An example with no Object
+bundles PostgreSQL only.
+
+The breaking changes in this spec are accepted; each is listed in the
+changelog with its one-line fix.
 
 # Approaches
 
