@@ -13,6 +13,7 @@ may additionally import the per-test/per-module fixtures they need
 """
 
 import importlib.util
+import os
 from collections.abc import Iterator
 
 import pytest
@@ -27,6 +28,9 @@ from aaiclick.testing import (  # noqa: F401 - re-exported as pytest fixtures
     orch_shared_ctx_no_ch,
     worker_databases,
 )
+
+# ClickHouse is off unless a URL is set; the suite runs on embedded chdb by default.
+os.environ.setdefault("AAICLICK_CH_URL", "chdb://")
 
 # ``server`` is an optional extra: its package imports fastapi at import
 # time, so a full-suite run without the extra would error at collection.

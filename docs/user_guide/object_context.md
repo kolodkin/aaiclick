@@ -25,8 +25,8 @@ async def main():
 
 # Deployment Modes
 
-`AAICLICK_CH_URL` selects the ClickHouse backend — embedded chdb by default, a
-ClickHouse server in distributed mode. Object operations work identically on
+`AAICLICK_CH_URL` selects the ClickHouse backend — embedded chdb (`chdb://`) or a
+ClickHouse server. Unset, there is none and Objects raise. Object operations work identically on
 both. URLs and setup: [Deployment — Deployment Modes](deployment.md#deployment-modes).
 
 # Object Lifecycle and Staleness

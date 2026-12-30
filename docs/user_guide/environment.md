@@ -8,7 +8,7 @@ variable with no page is described here in full.
 
 | Variable              | Sets                                          | Described in                           |
 |-----------------------|-----------------------------------------------|----------------------------------------|
-| `AAICLICK_CH_URL`     | ClickHouse: embedded chdb, or a server        | [Local mode](deployment.md#local-mode) |
+| `AAICLICK_CH_URL`     | ClickHouse: none, embedded chdb, or a server  | [ClickHouse](deployment.md#clickhouse) |
 | `AAICLICK_SQL_URL`    | Orchestration database: SQLite, or PostgreSQL | [Local mode](deployment.md#local-mode) |
 | `AAICLICK_LOCAL_ROOT` | Directory for local-mode state                | [Local mode](deployment.md#local-mode) |
 

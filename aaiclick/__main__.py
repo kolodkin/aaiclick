@@ -710,7 +710,7 @@ def build_parser() -> argparse.ArgumentParser:
     # Add local subcommand (single-process: worker + background)
     local_parser = subparsers.add_parser(
         "local",
-        help="Local mode commands (single process, chdb + SQLite)",
+        help="Local mode commands (single process, SQLite)",
     )
     local_subparsers = local_parser.add_subparsers(
         dest="local_command",

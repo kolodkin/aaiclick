@@ -10,7 +10,7 @@ for `--build` jobs — from the published images:
 
 | Aspect             | Local (default)                 | Docker Compose                                    | Kubernetes                                         |
 |--------------------|---------------------------------|---------------------------------------------------|----------------------------------------------------|
-| **Data backend**   | chdb (embedded ClickHouse)      | ClickHouse container                              | ClickHouse (in-chart dev instance or managed)      |
+| **Data backend**   | none, or chdb (embedded)        | ClickHouse container                              | ClickHouse (in-chart dev instance or managed)      |
 | **SQL backend**    | SQLite                          | PostgreSQL container                              | PostgreSQL (in-chart dev instance or managed)      |
 | **Tasks run as**   | in the server process           | containers on the host's Docker daemon            | Pods — one worker drives many at once              |
 | **Start**          | `python -m aaiclick local start`| `sh env.init.sh` + `docker compose up`            | `helm install oci://…/aaiclick`                    |
@@ -40,6 +40,23 @@ Compose and Kubernetes are the distributed modes:
     of git, or the chart's `auth.existingSecret` from an external secret
     manager.
 
+## ClickHouse
+
+ClickHouse is off unless `AAICLICK_CH_URL` is set. Jobs, tasks, workers and
+logs need only the SQL database; Objects, lineage and the data viewer need
+ClickHouse.
+
+| `AAICLICK_CH_URL`                     | Backend                                  | Install                |
+|---------------------------------------|------------------------------------------|------------------------|
+| unset                                 | none                                     | `aaiclick`             |
+| `chdb://`                             | embedded chdb in `{root}/chdb_data`      | `aaiclick[chdb]`       |
+| `chdb:///some/path`                   | embedded chdb in that directory          | `aaiclick[chdb]`       |
+| `clickhouse://user:pass@host:8123/db` | ClickHouse server                        | `aaiclick[clickhouse]` |
+
+- With the variable unset, a job whose tasks use no Object runs. <!-- req: deploy, modes, no clickhouse -->
+- The first use of an Object then raises `RuntimeError` naming the variable. <!-- req: deploy, modes, no clickhouse, object -->
+- `aaiclick migrate upgrade` then upgrades the SQL database only. <!-- req: deploy, modes, no clickhouse, migrate -->
+
 ## Local mode
 
 Single process, no infrastructure. `local start` runs the REST + MCP server
@@ -63,7 +80,7 @@ python -m aaiclick local start [--host HOST] [--port PORT] [--reload]
 | Variable                 | Default                               | Description                                                                |
 |--------------------------|---------------------------------------|----------------------------------------------------------------------------|
 | `AAICLICK_LOCAL_ROOT`    | `~/.aaiclick`                         | Base directory for all local-mode state <!-- req: deploy, modes, local, files: both local databases are kept under AAICLICK_LOCAL_ROOT --> |
-| `AAICLICK_CH_URL`        | `chdb://{root}/chdb_data`             | Embedded ClickHouse data directory                                         |
+| `AAICLICK_CH_URL`        | unset                                 | `chdb://` turns embedded ClickHouse on — [ClickHouse](#clickhouse)         |
 | `AAICLICK_SQL_URL`       | `sqlite+aiosqlite:///{root}/local.db` | Orchestration database file                                                |
 | `AAICLICK_ALLOWED_HOSTS` | loopback names                        | Extra `Host` values the server answers — [DNS Rebinding](dns_rebinding.md) |
 

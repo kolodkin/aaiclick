@@ -40,7 +40,7 @@ async def local_runtime() -> AsyncIterator[None]:
     """Run BackgroundWorker + execution worker for the duration of the block."""
     if not is_local():
         raise RuntimeError(
-            "local_runtime() requires local mode (chdb + sqlite). "
+            "local_runtime() requires local mode (sqlite). "
             "In distributed mode, run `worker start` and `background start` "
             "as separate processes."
         )

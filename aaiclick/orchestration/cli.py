@@ -17,7 +17,7 @@ import logging
 import logging.config
 import signal
 
-from aaiclick.backend import LOOPBACK_HOSTS, is_local
+from aaiclick.backend import LOOPBACK_HOSTS, has_clickhouse, is_local
 from aaiclick.data.object_context.ch_client import get_ch_client
 
 from .background import BackgroundWorker
@@ -37,21 +37,18 @@ async def start_execution_worker(max_tasks: int | None = None) -> None:
     (``k8s_worker_main_loop``) drives many Pods at once instead.  Run ``background start`` separately for table cleanup
     and job scheduling.
 
-    Requires distributed backends (ClickHouse server + PostgreSQL).
+    Requires PostgreSQL.
 
     Args:
         max_tasks: Maximum tasks to execute (None for unlimited).
 
     Raises:
-        RuntimeError: If running in local mode (chdb + SQLite).
+        RuntimeError: If running in local mode (SQLite).
         ValueError: If ``AAICLICK_RUNNER`` is unknown or inconsistent.
     """
     validate_worker_runner()
     if is_local():
-        raise RuntimeError(
-            "'execution-worker start' requires distributed backends (ClickHouse server + PostgreSQL). "
-            "Use 'local start' for local mode (chdb + SQLite)."
-        )
+        raise RuntimeError("'execution-worker start' requires PostgreSQL. Use 'local start' for local mode (SQLite).")
     configure_logging()
     async with orch_context():
         if get_worker_runner() == RUNNER_KUBERNETES:
@@ -100,7 +97,7 @@ async def start_local(host: str = "127.0.0.1", port: int = 5255, reload: bool = 
     """
     if not is_local():
         raise RuntimeError(
-            "'local start' requires local mode (chdb + SQLite). "
+            "'local start' requires local mode (SQLite). "
             "Use `worker start` + `background start` + "
             "`uvicorn aaiclick.server.app:app` in distributed mode."
         )
@@ -144,17 +141,18 @@ async def start_background(poll_interval: float = 10.0) -> None:
         poll_interval: Cleanup poll interval in seconds.
 
     Raises:
-        RuntimeError: If running in local mode (chdb + SQLite).
+        RuntimeError: If running in local mode (SQLite).
     """
     if is_local():
         raise RuntimeError(
-            "'background start' requires distributed backends (ClickHouse server + PostgreSQL). "
-            "Use 'local start' for local mode (chdb + SQLite) — it includes the background worker."
+            "'background start' requires PostgreSQL. "
+            "Use 'local start' for local mode (SQLite) — it includes the background worker."
         )
     configure_logging()
     async with orch_context():
         # The context's client connects lazily; probe it so a bad AAICLICK_CH_URL fails at startup.
-        await get_ch_client().command("SELECT 1")
+        if has_clickhouse():
+            await get_ch_client().command("SELECT 1")
         background = BackgroundWorker(poll_interval=poll_interval)
         await background.start()
         shutdown = asyncio.Event()

@@ -28,6 +28,7 @@ from aaiclick.backend import (
     get_chdb_data_path,
     get_root,
     get_sql_url,
+    has_clickhouse,
     is_chdb,
     is_local,
     is_sqlite,
@@ -258,7 +259,7 @@ def _reset_stale_local_db(*, force: bool) -> bool:
 def setup(*, force: bool = False) -> SetupResult:
     """Initialize the local dev environment.
 
-    Creates the chdb data directory (when using embedded chdb), applies
+    Creates the chdb data directory (when ``AAICLICK_CH_URL`` names chdb), applies
     ``SQLModel.metadata.create_all`` (when using SQLite), and writes the
     ``setup_done`` marker file.
 
@@ -273,9 +274,12 @@ def setup(*, force: bool = False) -> SetupResult:
     CLI rendering is the caller's responsibility.
     """
     root = get_root()
+    ch_url = get_ch_url()
     steps: list[SetupStep] = []
 
-    if is_chdb():
+    if not has_clickhouse():
+        steps.append(SetupStep(name="clickhouse", status="skipped", detail="not set up"))
+    elif is_chdb():
         chdb_path = get_chdb_data_path()
         Path(chdb_path).mkdir(parents=True, exist_ok=True)
         # Load only the backend in use: aaiclick-client ships without chdb.
@@ -316,7 +320,7 @@ def setup(*, force: bool = False) -> SetupResult:
 
     return SetupResult(
         root=str(root),
-        ch_url=redact_url(get_ch_url()),
+        ch_url=redact_url(ch_url) if ch_url else None,
         sql_url=redact_url(get_sql_url()),
         mode="local" if is_local() else "distributed",
         steps=steps,
@@ -324,6 +328,8 @@ def setup(*, force: bool = False) -> SetupResult:
 
 
 def _ch_versions() -> list[ChVersionStatus]:
+    if not has_clickhouse():
+        return []
     return [ChVersionStatus(version=s.version, applied=s.applied) for s in ch_status_standalone()]
 
 
@@ -331,7 +337,8 @@ def migrate(action: MigrationAction, revision: str | None = None) -> MigrationRe
     """Run a migration subcommand against both orchestration databases.
 
     ``UPGRADE`` runs the alembic upgrade and then applies pending ClickHouse
-    migrations; ``CURRENT`` / ``HISTORY`` report both sides. ``DOWNGRADE`` /
+    migrations; ``CURRENT`` / ``HISTORY`` report both sides. With ClickHouse
+    off the ClickHouse half is skipped. ``DOWNGRADE`` /
     ``HEADS`` / ``SHOW`` are alembic-only (ClickHouse migrations are
     forward-only). ``UPGRADE`` defaults ``revision`` to ``"head"`` when
     omitted; ``DOWNGRADE`` and ``SHOW`` require an explicit revision. Alembic
@@ -343,7 +350,7 @@ def migrate(action: MigrationAction, revision: str | None = None) -> MigrationRe
     if action == MIGRATE_UPGRADE:
         target = revision or "head"
         command.upgrade(config, target)
-        ch_applied = ch_upgrade_standalone()
+        ch_applied = ch_upgrade_standalone() if has_clickhouse() else []
         return MigrationResult(action=action, revision=target, ch_versions_applied=ch_applied)
 
     if action == MIGRATE_DOWNGRADE:

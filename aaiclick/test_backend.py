@@ -1,6 +1,18 @@
 import pytest
 
-from aaiclick.backend import get_ch_url, get_sql_url, internal_db, internal_table, parse_ch_url, redact_url
+from aaiclick.backend import (
+    CH_NOT_SET_UP,
+    get_ch_url,
+    get_chdb_data_path,
+    get_sql_url,
+    has_clickhouse,
+    internal_db,
+    internal_table,
+    is_chdb,
+    is_local,
+    parse_ch_url,
+    redact_url,
+)
 
 
 def test_parse_ch_url_percent_decodes_userinfo(monkeypatch):
@@ -44,9 +56,44 @@ def test_redact_url(url, expected):
 def test_local_urls_derive_from_local_root(monkeypatch, tmp_path):
     monkeypatch.setenv("AAICLICK_LOCAL_ROOT", str(tmp_path))
     monkeypatch.delenv("AAICLICK_SQL_URL", raising=False)
-    monkeypatch.delenv("AAICLICK_CH_URL", raising=False)
+    monkeypatch.setenv("AAICLICK_CH_URL", "chdb://")
     assert get_sql_url() == f"sqlite+aiosqlite:///{tmp_path}/local.db"
     assert get_ch_url() == f"chdb://{tmp_path}/chdb_data"
+    assert get_chdb_data_path() == f"{tmp_path}/chdb_data"
+
+
+SQLITE = "sqlite+aiosqlite:////tmp/x/local.db"
+POSTGRES = "postgresql+asyncpg://u:p@h:5432/db"
+
+
+# req: deploy, modes, no clickhouse, local
+@pytest.mark.parametrize(
+    ("ch_url", "sql_url", "has_ch", "chdb", "local"),
+    [
+        pytest.param(None, SQLITE, False, False, True, id="unset_sqlite"),
+        pytest.param("", SQLITE, False, False, True, id="empty_sqlite"),
+        pytest.param(None, POSTGRES, False, False, False, id="unset_postgres"),
+        pytest.param("chdb://", SQLITE, True, True, True, id="chdb_sqlite"),
+        pytest.param("chdb:///tmp/x", POSTGRES, True, True, False, id="chdb_postgres"),
+        pytest.param("clickhouse://h/db", SQLITE, True, False, False, id="server_sqlite"),
+        pytest.param("clickhouse://h/db", POSTGRES, True, False, False, id="server_postgres"),
+    ],
+)
+def test_mode_follows_the_two_urls(monkeypatch, ch_url, sql_url, has_ch, chdb, local):
+    monkeypatch.setenv("AAICLICK_SQL_URL", sql_url)
+    if ch_url is None:
+        monkeypatch.delenv("AAICLICK_CH_URL", raising=False)
+    else:
+        monkeypatch.setenv("AAICLICK_CH_URL", ch_url)
+    assert (has_clickhouse(), is_chdb(), is_local()) == (has_ch, chdb, local)
+
+
+@pytest.mark.parametrize("helper", [get_chdb_data_path, parse_ch_url, internal_db])
+def test_url_helpers_raise_without_clickhouse(monkeypatch, helper):
+    monkeypatch.delenv("AAICLICK_CH_URL", raising=False)
+    with pytest.raises(RuntimeError, match="ClickHouse is not set up"):
+        helper()
+    assert "AAICLICK_CH_URL" in CH_NOT_SET_UP
 
 
 # req: deploy, modes, internal database

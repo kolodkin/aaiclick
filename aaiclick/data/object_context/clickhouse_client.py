@@ -9,7 +9,12 @@ pooling is owned by ``aiohttp.ClientSession`` / ``TCPConnector`` per
 client.
 """
 
-from clickhouse_connect import get_async_client
+try:
+    from clickhouse_connect import get_async_client
+except ImportError as e:
+    raise ImportError(
+        'The ClickHouse server driver is not installed. Install with: pip install "aaiclick[clickhouse]"'
+    ) from e
 
 from aaiclick.backend import parse_ch_url
 

@@ -24,9 +24,9 @@ Processes never talk to each other: claiming, heartbeats, cancellation polling a
 The two modes and their URLs are in [Deployment](../user_guide/deployment.md#deployment-modes).
 What changes inside the system between them:
 
-| Aspect              | Local (chdb + SQLite)                     | Distributed (ClickHouse + PostgreSQL)    |
+| Aspect              | Local (SQLite, chdb optional)             | Distributed (PostgreSQL, ClickHouse optional) |
 |---------------------|-------------------------------------------|------------------------------------------|
-| **Detection**       | `is_local()`: CH URL `chdb://` and SQL URL `sqlite` | otherwise                      |
+| **Detection**       | `is_local()`: SQL URL `sqlite` and no ClickHouse server <!-- req: deploy, modes, no clickhouse, local: SQLite with no ClickHouse URL is local mode --> | otherwise |
 | **Schema**          | `create_all`, no revision chain           | Alembic revision chain                   |
 | **Task claiming**   | One `UPDATE … RETURNING` statement        | Atomic CTE with `FOR UPDATE SKIP LOCKED` |
 | **Table lifecycle** | `LocalLifecycleHandler` (in-process task) | `OrchLifecycleHandler` (SQL refcounts)   |

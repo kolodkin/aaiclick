@@ -514,7 +514,7 @@ async def test_background_start_does_not_validate_worker_runner(monkeypatch, cap
         await run_cli("background", "start")
     err = capsys.readouterr().err
     assert "AAICLICK_RUNNER" not in err
-    assert "distributed backends" in err
+    assert "requires PostgreSQL" in err
 
 
 # req: job, inspect, tasks, cli

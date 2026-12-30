@@ -33,7 +33,7 @@ def local_db(tmp_path, monkeypatch):
     db = tmp_path / "local.db"
     monkeypatch.setenv("AAICLICK_LOCAL_ROOT", str(tmp_path))
     monkeypatch.setenv("AAICLICK_SQL_URL", f"sqlite+aiosqlite:///{db}")
-    monkeypatch.delenv("AAICLICK_CH_URL", raising=False)
+    monkeypatch.setenv("AAICLICK_CH_URL", "chdb://")
     monkeypatch.setattr(chdb_client, "get_shared_session", lambda _path: MagicMock())
     return db
 
@@ -86,6 +86,33 @@ def test_migrate_upgrade_runs_alembic_then_ch(monkeypatch):
     assert result.revision == "head"
     assert calls == [("alembic", "head"), ("ch",)]
     assert result.ch_versions_applied == ["0001"]
+
+
+# req: deploy, modes, no clickhouse, migrate
+def test_migrate_upgrade_without_clickhouse_runs_alembic_only(monkeypatch):
+    calls: list[tuple] = []
+    monkeypatch.delenv("AAICLICK_CH_URL")
+    monkeypatch.setattr(setup, "get_alembic_config", lambda: object())
+    monkeypatch.setattr(setup.command, "upgrade", lambda config, revision: calls.append(("alembic", revision)))
+    monkeypatch.setattr(setup, "ch_upgrade_standalone", lambda: calls.append(("ch",)))
+
+    result = setup.migrate(MIGRATE_UPGRADE)
+
+    assert calls == [("alembic", "head")]
+    assert result.ch_versions_applied == []
+
+
+def test_setup_without_clickhouse_creates_no_chdb_directory(tmp_path, monkeypatch):
+    monkeypatch.setenv("AAICLICK_LOCAL_ROOT", str(tmp_path))
+    monkeypatch.delenv("AAICLICK_CH_URL")
+    monkeypatch.delenv("AAICLICK_SQL_URL", raising=False)
+
+    result = setup.setup()
+
+    assert result.ch_url is None
+    assert result.mode == "local"
+    assert [(s.name, s.status, s.detail) for s in result.steps][0] == ("clickhouse", "skipped", "not set up")
+    assert not (tmp_path / "chdb_data").exists()
 
 
 @pytest.mark.parametrize(

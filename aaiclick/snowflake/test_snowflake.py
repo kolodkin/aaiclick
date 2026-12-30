@@ -213,3 +213,10 @@ def test_chdb_mode_does_not_touch_shared_session(monkeypatch):
     assert len(set(ids)) == 10
     assert ids == sorted(ids)
     assert "aaiclick.data.object_context.chdb_client" not in sys.modules
+
+
+def test_ids_without_clickhouse_need_no_driver(monkeypatch):
+    """With ClickHouse off, minting an id neither connects nor imports the driver."""
+    monkeypatch.delenv("AAICLICK_CH_URL", raising=False)
+    monkeypatch.setitem(sys.modules, "clickhouse_connect", None)
+    assert isinstance(SnowflakeGenerator().generate(), int)
