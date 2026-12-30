@@ -21,7 +21,7 @@ no `none` value: the variable being absent is the switch.
 | `AAICLICK_CH_URL`          | Backend                                   |
 |----------------------------|-------------------------------------------|
 | unset or empty             | none: orchestration on SQL only           |
-| `chdb://`                  | chdb under `{AAICLICK_LOCAL_ROOT}/chdb_data` (my call: a short form for the old default) |
+| `chdb://`                  | chdb under `{AAICLICK_LOCAL_ROOT}/chdb_data` (my call: a short form) |
 | `chdb:///path`             | chdb at that path                         |
 | `clickhouse://…`           | ClickHouse server                         |
 
@@ -34,9 +34,6 @@ no `none` value: the variable being absent is the switch.
 `get_ch_url()` returns `None` when unset. `is_local()` becomes "SQLite and no
 ClickHouse server", so the default install is local mode without ClickHouse:
 `local start`, one process, no auth, no chdb file.
-
-**Breaking**: a local install that relied on the default chdb must now set
-`AAICLICK_CH_URL=chdb://`. Goes in the upgrade note, the README and the tutorial.
 
 # Behavior with ClickHouse off
 
@@ -109,9 +106,6 @@ Packaging behind it:
 **User guide**: the README and the Object pages say Objects need one of the
 two extras plus `AAICLICK_CH_URL`; the orchestration pages need neither.
 
-**Breaking**: `pip install aaiclick` no longer brings chdb or the server
-driver, and `aaiclick-client[local]` is gone. Goes in the upgrade note.
-
 # Container runner with chdb
 
 Today an mp worker with chdb and `AAICLICK_RUNNER` refuses to start, and so
@@ -149,7 +143,7 @@ leaves the operator running against the one they did not mean.
 - `devDependencies` is renamed `bundled` (my call: it is a deployment choice,
   not a development aid), with `bundled.postgres.enabled` and
   `bundled.clickhouse.enabled`, each `false`. The one `devDependencies.enabled`
-  switch goes. Breaking for existing values files.
+  switch goes.
 - `env.sqlUrl` / `env.chUrl` name external servers, as today.
 - With no ClickHouse the pods get no `AAICLICK_CH_URL`, and the `ch-url` key
   of the chart's Secret or of `auth.existingSecret` is not read.
@@ -184,8 +178,10 @@ else does: CI's Helm and compose e2e runs, `package.json` scripts, and example
 projects that deploy a stack (`eurosat_scenes.sh`). An example with no Object
 bundles PostgreSQL only.
 
-The breaking changes in this spec are accepted; each is listed in an
-upgrade note on the deployment page with its one-line fix.
+Docs state only what is true after the change: no upgrade note, no
+changelog, no mention of earlier behavior. Nothing keeps backward
+compatibility: old names (`local` extra, `devDependencies`) are removed, not
+aliased.
 
 # Approaches
 
