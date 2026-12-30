@@ -130,6 +130,13 @@ open:
 - Workers refuse chdb with a container runner. A task that uses no Object
   needs only SQL, so the refusal could narrow to tasks that touch one.
 
+## Compose: Environment per Service
+
+`deploy/compose` keeps one `.env` that Compose substitutes into every
+service. Give each service its own environment (an `env_file` per service),
+so a service holds only the settings and secrets it uses. Deferred from the
+bundled-database flags, which keep the single `.env`.
+
 ## Dedicated Internal ClickHouse Connection
 
 Internal tables share the data client today, qualified with
