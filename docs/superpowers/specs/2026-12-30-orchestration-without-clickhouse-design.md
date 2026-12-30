@@ -15,38 +15,62 @@ jobs.
 
 # Setting
 
-`AAICLICK_CH_URL=none` turns ClickHouse off. No new variable: the URL already
-picks the backend, and a second switch could contradict it.
+ClickHouse is off unless `AAICLICK_CH_URL` is set. There is no default URL and
+no `none` value: the variable being absent is the switch.
 
-| Helper (`aaiclick/backend.py`) | `chdb://…` | `clickhouse://…` | `none`           |
-|--------------------------------|------------|------------------|------------------|
-| `has_clickhouse()` (new)       | True       | True             | False            |
-| `is_chdb()`                    | True       | False            | False            |
-| `is_local()`                   | if SQLite  | False            | if SQLite        |
+| `AAICLICK_CH_URL`          | Backend                                   |
+|----------------------------|-------------------------------------------|
+| unset or empty             | none: orchestration on SQL only           |
+| `chdb://`                  | chdb under `{AAICLICK_LOCAL_ROOT}/chdb_data` (my call: a short form for the old default) |
+| `chdb:///path`             | chdb at that path                         |
+| `clickhouse://…`           | ClickHouse server                         |
 
-`is_local()` becomes "SQLite and no ClickHouse server": `none` + SQLite is
-local mode (`local start`, one process, no auth); `none` + PostgreSQL is
-distributed.
+| Helper (`aaiclick/backend.py`) | unset     | `chdb://…` | `clickhouse://…` |
+|--------------------------------|-----------|------------|------------------|
+| `has_clickhouse()` (new)       | False     | True       | True             |
+| `is_chdb()`                    | False     | True       | False            |
+| `is_local()`                   | if SQLite | if SQLite  | False            |
+
+`get_ch_url()` returns `None` when unset. `is_local()` becomes "SQLite and no
+ClickHouse server", so the default install is local mode without ClickHouse:
+`local start`, one process, no auth, no chdb file.
+
+**Breaking**: a local install that relied on the default chdb must now set
+`AAICLICK_CH_URL=chdb://`. Goes in the changelog, the README and the tutorial.
 
 # Behavior with ClickHouse off
 
+With a URL set, nothing changes: the stack connects and a bad URL fails as it
+does today. With none set:
+
 - **Objects raise.** `create_ch_client()` raises `RuntimeError`: "ClickHouse
-  is off (AAICLICK_CH_URL=none): Objects are unavailable. Point
-  AAICLICK_CH_URL at chdb or a ClickHouse server." `orch_context` keeps its
-  `LazyChClient`, so the error appears on the first ClickHouse call and
-  SQL-only code never sees it. `object_context()` raises at entry.
+  is not set up: set AAICLICK_CH_URL to chdb:// or a ClickHouse server to use
+  Objects." `orch_context` keeps its `LazyChClient`, so the error appears on
+  the first ClickHouse call and SQL-only code never sees it.
+  `object_context()` raises at entry.
+- **Other entry points raise the same error**: lineage and oplog queries,
+  viewer queries, `get_chdb_data_path()`, `internal_db()`.
 - **Ids.** `SnowflakeGenerator` mints in memory, as with chdb, so the error a
   user sees is the one above, not a failed connect.
 - **Task start.** `task_scope` skips `init_oplog_tables`.
-- **Setup and migrate.** `setup` reports the ClickHouse step as skipped;
-  `migrate upgrade` runs Alembic only; `current` / `history` list no
-  ClickHouse versions.
+- **Setup and migrate.** `setup` reports the ClickHouse step as skipped ("not
+  set up") and creates no chdb directory; `migrate upgrade` runs Alembic
+  only; `current` / `history` list no ClickHouse versions.
 - **Background worker.** No startup probe; the `operation_log` deletes of
   expired-job and orphan cleanup are skipped. Table drops need no change:
   with no Objects `table_registry` is empty.
 - **Server.** An endpoint that reads an Object or lineage fails with the same
   message. REST mapping stays whatever an unhandled `RuntimeError` gives today
   (my call; a 4xx mapping is a follow-up if wanted).
+
+# What sets the URL from now on
+
+- **Tests**: the root `conftest.py` sets `AAICLICK_CH_URL=chdb://` when the
+  variable is unset, so the suite keeps its chdb default; `test-dist` already
+  sets a server URL.
+- **Examples, example projects, tutorial, `npm run e2e`**: set
+  `AAICLICK_CH_URL=chdb://` where they use Objects.
+- **Compose and the Helm chart**: already set it.
 
 # Driver as an extra
 
@@ -73,8 +97,8 @@ server now needs `[clickhouse]`. Goes in the changelog.
 
 Today an mp worker with chdb and `AAICLICK_RUNNER` refuses to start, and so
 does the kubernetes worker on chdb. Both refusals go. Instead
-`build_runner_env()` sends `AAICLICK_CH_URL=none` to the container when the
-worker runs chdb:
+`build_runner_env()` leaves `AAICLICK_CH_URL` out of the container's
+environment when the worker runs chdb:
 
 - a container task that touches no Object runs;
 - one that touches an Object fails with the message above;
@@ -87,25 +111,24 @@ because a container cannot open the SQLite file.
 
 | Approach                                   | Trade-off                                                        |
 |--------------------------------------------|------------------------------------------------------------------|
-| `AAICLICK_CH_URL=none` (picked)            | One variable; reuses `LazyChClient` and `build_runner_env`       |
+| Off unless `AAICLICK_CH_URL` is set (picked) | One variable, SQL-only by default; local chdb users set a URL  |
+| chdb default, `AAICLICK_CH_URL=none` to opt out | Nothing breaks, but the default install still starts chdb   |
 | New `AAICLICK_NO_CLICKHOUSE=1`             | Can contradict the URL; second variable to pass into containers  |
-| Detect Object use, start chdb on demand    | No clear error; a stray import silently opens chdb again         |
 
 # V-model
 
 | Layer        | Page                                         | Statement (tags)                                                                 |
 |--------------|----------------------------------------------|----------------------------------------------------------------------------------|
-| User         | `docs/user_guide/deployment.md`              | `deploy, modes, no clickhouse`: a job with no Object runs with `none`            |
+| User         | `docs/user_guide/deployment.md`              | `deploy, modes, no clickhouse`: a job with no Object runs with no `AAICLICK_CH_URL`            |
 | User         | same                                         | `deploy, modes, no clickhouse, object`: touching an Object raises, naming the variable |
-| User         | same                                         | `deploy, modes, no clickhouse, migrate`: `migrate upgrade` runs with `none`      |
+| User         | same                                         | `deploy, modes, no clickhouse, migrate`: `migrate upgrade` runs with no `AAICLICK_CH_URL`      |
 | User         | same                                         | `runner, mode, no chdb` reworded: a container task of a chdb worker runs without ClickHouse |
-| Architecture | `docs/architecture/topology.md`              | `deploy, modes, no clickhouse, local`: `none` + SQLite is local mode             |
-| Architecture | same                                         | `deploy, modes, no clickhouse, cleanup`: expired-job cleanup finishes with `none` |
+| Architecture | `docs/architecture/topology.md`              | `deploy, modes, no clickhouse, local`: no URL + SQLite is local mode             |
+| Architecture | same                                         | `deploy, modes, no clickhouse, cleanup`: expired-job cleanup finishes with no URL |
 
 Unit tests beside the modules: `has_clickhouse` / `is_local`, in-memory ids,
 `build_runner_env` on chdb.
 
 # Left to the builder
 
-Exact wording of messages and docs; whether `none` is matched
-case-insensitively (my call: exact, lowercase).
+Exact wording of messages and docs.
