@@ -130,21 +130,6 @@ open:
 - Workers refuse chdb with a container runner. A task that uses no Object
   needs only SQL, so the refusal could narrow to tasks that touch one.
 
-## Compose: Environment per Service
-
-`deploy/compose` keeps one `.env` holding every secret, which Compose
-substitutes into each service's `environment:` block. Give each service its
-own environment source instead, so a service's settings and secrets can be
-set, stored and handed over without the others'.
-
-A single `.env` stays supported as a convenience, mainly for development.
-Compose reads a service's `env_file` list in order and later files win, so
-listing the shared `.env` first and the service's own file second makes it a
-fallback that never overrides. The cost: a shared `.env` reaches every
-service whole, so it is not for deployments that split secrets.
-
-Deferred from the bundled-database flags, which keep the single `.env`.
-
 ## Dedicated Internal ClickHouse Connection
 
 Internal tables share the data client today, qualified with
