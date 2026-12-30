@@ -137,7 +137,12 @@ follow from the flag.
 | PostgreSQL | deployed in the stack, password generated, URL built | external server is used  | install fails: required |
 | ClickHouse | deployed in the stack, password generated, URL built | external server is used  | no ClickHouse           |
 
-A URL given together with its flag is an error: two sources for one database.
+A URL given together with its flag is an error.
+
+**Why:** a bundled database's URL is not a setting. The stack deploys the
+database, generates its password and builds the URL to point at it. A URL
+supplied as well names a second database, and either one winning silently
+leaves the operator running against the one they did not mean.
 
 **Helm chart**
 
