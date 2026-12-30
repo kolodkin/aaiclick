@@ -70,7 +70,8 @@ does today. With none set:
   sets a server URL.
 - **Examples, example projects, tutorial, `npm run e2e`**: set
   `AAICLICK_CH_URL=chdb://` where they use Objects.
-- **Compose and the Helm chart**: already set it.
+- **Compose and the Helm chart**: set it when ClickHouse is bundled or an
+  external URL is given — see "Bundled databases" below.
 
 # Install
 
@@ -93,8 +94,8 @@ Packaging behind it:
 - **`aaiclick`** (meta): depends on `aaiclick-client[server]` and gains
   `chdb` and `clickhouse` extras that forward to the client's.
   `meta/build.sh` pins all three.
-- **Published images** keep `aaiclick-client[all]`: compose and the chart run
-  a ClickHouse server.
+- **Published images** keep `aaiclick-client[all]`: turning ClickHouse on in
+  compose or the chart is then a settings change, not a rebuild.
 - **Task images**: the default Dockerfile (`docker_scaffold.py`), the
   `sample_job` e2e Dockerfile and "Bring your own image" install
   `aaiclick-client[clickhouse]`, so container tasks keep Objects.
@@ -125,6 +126,43 @@ environment when the worker runs chdb:
 The gate in `run_job` stays: a job with an image is refused in local mode,
 because a container cannot open the SQLite file.
 
+# Bundled databases in the chart and compose
+
+Each database either comes with the deployment or is one the operator already
+runs. One flag per database, both off by default; the URL and credentials
+follow from the flag.
+
+| Database   | Bundled flag on                                   | Flag off, URL given      | Flag off, no URL        |
+|------------|---------------------------------------------------|--------------------------|-------------------------|
+| PostgreSQL | deployed in the stack, password generated, URL built | external server is used  | install fails: required |
+| ClickHouse | deployed in the stack, password generated, URL built | external server is used  | no ClickHouse           |
+
+A URL given together with its flag is an error: two sources for one database.
+
+**Helm chart**
+
+- `devDependencies` is renamed `bundled` (my call: it is a deployment choice,
+  not a development aid), with `bundled.postgres.enabled` and
+  `bundled.clickhouse.enabled`, each `false`. The one `devDependencies.enabled`
+  switch goes. Breaking for existing values files.
+- `env.sqlUrl` / `env.chUrl` name external servers, as today.
+- With no ClickHouse the pods get no `AAICLICK_CH_URL`, and the `ch-url` key
+  of the chart's Secret or of `auth.existingSecret` is not read.
+
+**Docker Compose**
+
+- The `postgres` and `clickhouse` services move behind compose profiles of the
+  same names; `COMPOSE_PROFILES` in `.env` is empty by default.
+- `.env` carries `AAICLICK_SQL_URL` (required) and `AAICLICK_CH_URL`
+  (optional); the services read them instead of building URLs inline.
+- `sh env.init.sh --postgres --clickhouse` turns the profiles on and writes
+  the bundled URLs with generated passwords. Without a flag the operator
+  fills in the URL of an external server.
+- The quickstart in the user guide becomes
+  `sh env.init.sh --postgres --clickhouse` + `docker compose up`.
+
+CI's Helm and compose e2e runs turn both flags on.
+
 # Approaches
 
 | Approach                                   | Trade-off                                                        |
@@ -149,4 +187,5 @@ Unit tests beside the modules: `has_clickhouse` / `is_local`, in-memory ids,
 
 # Left to the builder
 
-Exact wording of messages and docs.
+Exact wording of messages and docs; how the compose worker's task-container
+URLs (`host.docker.internal`) are derived from the two `.env` URLs.
