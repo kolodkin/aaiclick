@@ -89,6 +89,17 @@ def test_env_init_refuses_a_flag_with_its_url(stack, tmp_path):
     assert not (stack / ".env").exists()
 
 
+def test_env_init_refuses_a_flag_the_template_cannot_take(stack, tmp_path):
+    template = stack / ".env.template"
+    template.write_text(template.read_text().replace("COMPOSE_PROFILES=", "COMPOSE_PROFILES=monitoring"))
+
+    result = run_init(stack, tmp_path, "--postgres")
+
+    assert result.returncode != 0
+    assert "COMPOSE_PROFILES" in result.stderr
+    assert not (stack / ".env").exists()
+
+
 def test_env_init_rejects_an_unknown_flag(stack, tmp_path):
     result = run_init(stack, tmp_path, "--mysql")
 

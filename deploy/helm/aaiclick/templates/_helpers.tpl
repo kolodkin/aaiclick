@@ -68,20 +68,21 @@ Fails the render on a database named twice, or on no PostgreSQL at all.
 
 {{/*
 The database URL env every aaiclick container reads. AAICLICK_CH_URL is set
-only when the release uses ClickHouse; with auth.existingSecret the chart
-cannot tell, so the Secret's ch-url key is read if it is there.
+only when the release uses ClickHouse. With auth.existingSecret and neither
+a bundled ClickHouse nor env.chUrl the chart cannot tell, so the Secret's
+ch-url key is read if it is there.
 */}}
 {{- define "aaiclick.dbEnv" -}}
 {{ include "aaiclick.secretEnv" (dict "root" . "name" "AAICLICK_SQL_URL" "key" "sql-url") }}
-{{- if .Values.auth.existingSecret }}
+{{- if include "aaiclick.hasClickhouse" . }}
+{{ include "aaiclick.secretEnv" (dict "root" . "name" "AAICLICK_CH_URL" "key" "ch-url") }}
+{{- else if .Values.auth.existingSecret }}
 - name: AAICLICK_CH_URL
   valueFrom:
     secretKeyRef:
       name: {{ include "aaiclick.credentialsSecret" . }}
       key: ch-url
       optional: true
-{{- else if include "aaiclick.hasClickhouse" . }}
-{{ include "aaiclick.secretEnv" (dict "root" . "name" "AAICLICK_CH_URL" "key" "ch-url") }}
 {{- end }}
 {{- end -}}
 

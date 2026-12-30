@@ -48,6 +48,15 @@ while IFS= read -r line || [ -n "$line" ]; do
     *) printf '%s\n' "$line" ;;
   esac
 done < .env.template > .env.tmp
+# A flag acts on the template's empty COMPOSE_PROFILES= and URL lines: an
+# edited or missing one would leave the database half set up.
+wrote() { grep -q "^$1" .env.tmp; }
+if [ -n "$postgres" ] && ! { wrote 'COMPOSE_PROFILES=.*postgres' && wrote AAICLICK_PG_PASSWORD=; }; then
+  echo "--postgres needs empty COMPOSE_PROFILES= and AAICLICK_SQL_URL= lines in .env.template" >&2; exit 1
+fi
+if [ -n "$clickhouse" ] && ! { wrote 'COMPOSE_PROFILES=.*clickhouse' && wrote AAICLICK_CH_PASSWORD=; }; then
+  echo "--clickhouse needs empty COMPOSE_PROFILES= and AAICLICK_CH_URL= lines in .env.template" >&2; exit 1
+fi
 mv .env.tmp .env
 echo "Wrote .env (keep it out of git)"
 grep '^AAICLICK_ADMIN_PASSWORD=' .env | sed 's/^AAICLICK_ADMIN_PASSWORD=/Admin login: admin \/ /'

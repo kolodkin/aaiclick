@@ -121,6 +121,9 @@ has "$out" "AAICLICK_CH_URL" bundledClickhouseOnly
 lacks "$out" "pg-password:" bundledClickhouseOnly
 out=$(render --set auth.existingSecret=mine -s templates/server.yaml)
 has "$out" "optional: true" existingSecretChUrl
+out=$(render --set auth.existingSecret=mine --set bundled.clickhouse.enabled=true -s templates/server.yaml)
+lacks "$out" "optional: true" existingSecretBundledClickhouse
+has "$out" "key: ch-url" existingSecretBundledClickhouse
 fails noDatabase "no PostgreSQL: set env.sqlUrl, bundled.postgres.enabled=true"
 fails postgresTwice "PostgreSQL is set twice" --set bundled.postgres.enabled=true --set env.sqlUrl=postgresql+asyncpg://u:p@db/x
 fails clickhouseTwice "ClickHouse is set twice" --set bundled.postgres.enabled=true \

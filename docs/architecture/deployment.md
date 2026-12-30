@@ -75,8 +75,9 @@ Two paths, production first:
   unless `bundled.postgres.enabled` is on or `env.sqlUrl` is set, rather than
   shipping an empty database URL. ClickHouse is optional: with neither its
   flag nor `env.chUrl`, the pods get no `AAICLICK_CH_URL`. With
-  `existingSecret` the chart cannot tell, so the Secret's `ch-url` key is
-  read when present (`optional: true`).
+  `existingSecret` alone the chart cannot tell, so the Secret's `ch-url` key
+  is read when present (`optional: true`); with a bundled ClickHouse the key
+  is required.
 
 - **`lookup` over Airflow's `pre-install` hook Secret**: Argo CD runs Helm
   hooks on every sync, so a hook regenerates either way; `lookup` also covers

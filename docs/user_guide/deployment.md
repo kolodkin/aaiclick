@@ -127,7 +127,9 @@ the same rule.
 `.env` holds only overrides: each service's `environment:` block in
 `docker-compose.yaml` lists the parameters that configure it, each as
 `${NAME:-default}`. Secrets have no default, so `up` fails naming the missing
-one. `AAICLICK_SQL_URL` defaults to the bundled `postgres` service. The compose file holds no secret and can be
+one. `AAICLICK_SQL_URL` defaults to the bundled `postgres` service. A variable
+exported in the shell that runs `docker compose` wins over `.env`, so unset
+`AAICLICK_SQL_URL` / `AAICLICK_CH_URL` there first. The compose file holds no secret and can be
 committed.
 
 `up` starts the bundled databases, a server that answers and a registered worker. <!-- req: deploy, compose, stack: docker compose up starts a server that answers and a worker that is registered --> A one-shot `migrate`
