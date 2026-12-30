@@ -16,6 +16,7 @@ from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from datetime import datetime
 from typing import cast
+from uuid import UUID
 
 import pyarrow as pa
 from sqlalchemy import delete as sql_delete
@@ -292,7 +293,7 @@ def _resolve_scope(name: str | None, scope: NamedScope | None) -> NamedScope | N
     return effective
 
 
-def _build_scoped_table(name: str, scope: NamedScope, *, job_id: int | None = None) -> str:
+def _build_scoped_table(name: str, scope: NamedScope, *, job_id: UUID | None = None) -> str:
     """Validate ``name`` and build the full CH table name for a scoped object.
 
     ``job_id`` overrides the ambient job (from ``task_scope``) for
@@ -717,7 +718,7 @@ class ObjectNotFoundError(RuntimeError):
 
 
 async def open_object(
-    name: str, scope: PersistentScope = SCOPE_JOB, *, job_id: int | None = None
+    name: str, scope: PersistentScope = SCOPE_JOB, *, job_id: UUID | None = None
 ) -> object_module.Object:
     """Open an existing persistent Object by name.
 
@@ -856,7 +857,7 @@ async def list_persistent_tables(
     return await _registered_tables(*predicates)
 
 
-async def list_job_tables(job_id: int) -> list[str]:
+async def list_job_tables(job_id: UUID) -> list[str]:
     """List CH table names registered under ``job_id``."""
     # Circular dep: see _registered_tables.
     from aaiclick.orchestration.lifecycle.db_lifecycle import TableRegistry  # noqa: PLC0415

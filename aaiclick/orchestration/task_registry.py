@@ -19,6 +19,7 @@ model_post_init), never ``Task(**row)``, or each claimed task leaks.
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from uuid import UUID
 
 _task_registry_var: ContextVar[dict | None] = ContextVar("task_registry", default=None)
 
@@ -28,7 +29,7 @@ def get_task_registry() -> dict | None:
     return _task_registry_var.get()
 
 
-def register_task(task_id: int, task) -> None:
+def register_task(task_id: UUID, task) -> None:
     """Register a task in the active registry, if one is active."""
     registry = _task_registry_var.get()
     if registry is not None:

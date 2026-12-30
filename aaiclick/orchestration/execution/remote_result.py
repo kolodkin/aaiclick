@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import sys
+from uuid import UUID
 
 from sqlmodel import select
 
@@ -31,7 +32,7 @@ REMOTE_ENTRYPOINT = ["python", "-m", "aaiclick.orchestration.execution.remote_re
 
 
 async def write_task_run_result(
-    task_id: int, run_epoch: int, success: bool, result_ref: dict | None, error: str | None
+    task_id: UUID, run_epoch: int, success: bool, result_ref: dict | None, error: str | None
 ) -> None:
     """Upsert the per-attempt result row the host reads back. Keyed by
     ``(task_id, run_epoch)`` so a re-run under a new epoch never collides."""
@@ -52,7 +53,7 @@ async def write_task_run_result(
         await session.commit()
 
 
-async def read_task_run_result(task_id: int, run_epoch: int) -> RunnerResult | None:
+async def read_task_run_result(task_id: UUID, run_epoch: int) -> RunnerResult | None:
     async with get_sql_session() as session:
         row = (
             await session.execute(
@@ -82,7 +83,7 @@ def collect_remote_result(
     return payload
 
 
-async def remote_entry_main(task_id: int, run_epoch: int) -> int:
+async def remote_entry_main(task_id: UUID, run_epoch: int) -> int:
     """Entry point invoked inside the container/Pod. Runs the task via the
     shared ``execute_task`` path and writes a ``RemoteTaskResult`` row for
     the host."""
@@ -109,7 +110,7 @@ def _remote_entry_cli() -> None:
         prog="python -m aaiclick.orchestration.execution.remote_result",
         description="Container-side entrypoint for the docker and kubernetes runners.",
     )
-    parser.add_argument("--task-id", type=int, required=True)
+    parser.add_argument("--task-id", type=UUID, required=True)
     parser.add_argument("--run-epoch", type=int, required=True)
     args = parser.parse_args()
     sys.exit(asyncio.run(remote_entry_main(args.task_id, args.run_epoch)))

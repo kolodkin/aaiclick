@@ -6,6 +6,7 @@ See docs/architecture/orchestration/orchestration.md — "Task Claiming".
 from __future__ import annotations
 
 from datetime import datetime
+from uuid import UUID
 
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,9 +28,9 @@ class PgDbHandler(DbHandler):
     @staticmethod
     async def claim_next_task(
         session: AsyncSession,
-        execution_worker_id: int,
+        execution_worker_id: UUID,
         now: datetime,
-        exclude_job_ids: list[int],
+        exclude_job_ids: list[UUID],
         allow_host_tasks: bool,
     ) -> Task | None:
         # ORM-load: Task(**row) would register the task in the worker's registry.

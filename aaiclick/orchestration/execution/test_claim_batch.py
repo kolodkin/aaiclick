@@ -4,9 +4,12 @@ tick for every in-flight run, fenced adoption, and claim release."""
 from __future__ import annotations
 
 from datetime import timedelta
+from uuid import UUID
 
 from sqlalchemy import update
 from sqlmodel import col, select
+
+from aaiclick.testing import tid
 
 from ...datetime_utils import utc_now
 from ...testing import get_task_runs
@@ -30,14 +33,14 @@ from .runner import register_run
 SIMPLE = "aaiclick.orchestration.fixtures.sample_tasks.simple_task"
 
 
-async def _task(task_id: int) -> Task:
+async def _task(task_id: UUID) -> Task:
     """``get_task`` for a task the test created: never None."""
     task = await get_task(task_id)
     assert task is not None
     return task
 
 
-async def _claimed(worker_id: int, name: str) -> Task:
+async def _claimed(worker_id: UUID, name: str) -> Task:
     await create_job(name, SIMPLE)
     task = await claim_next_task(worker_id)
     assert task is not None
@@ -48,7 +51,7 @@ def _key(task: Task) -> RunKey:
     return RunKey(task.id, task.run_epoch)
 
 
-async def _age_heartbeat(worker_id: int, seconds: float) -> None:
+async def _age_heartbeat(worker_id: UUID, seconds: float) -> None:
     async with get_sql_session() as session:
         await session.execute(
             update(ExecutionWorker)
@@ -95,13 +98,13 @@ async def test_in_flight_status_flags_cancelled_and_cleared(orch_ctx):
     await cancel_job(cancelled.job_id)
     await clear_task(cleared.id)
 
-    statuses = await in_flight_status([_key(live), _key(cancelled), _key(cleared), RunKey(999_999, 0)])
+    statuses = await in_flight_status([_key(live), _key(cancelled), _key(cleared), RunKey(tid(999_999), 0)])
 
     assert {s.task_id: s.aborted for s in statuses} == {
         live.id: False,
         cancelled.id: True,
         cleared.id: True,
-        999_999: False,
+        tid(999_999): False,
     }
 
 

@@ -18,6 +18,7 @@ from aaiclick.orchestration.background.handler import (
     roll_up_job,
     try_complete_job,
 )
+from aaiclick.testing import as_id, tid
 
 from ...datetime_utils import utc_now
 from .conftest import insert_job
@@ -35,8 +36,8 @@ async def _insert_tasks(engine, job_id, statuses):
                     ":status, :now, 0, 0)"
                 ),
                 {
-                    "id": job_id * 100 + idx,
-                    "job_id": job_id,
+                    "id": as_id(job_id * 100 + idx),
+                    "job_id": as_id(job_id),
                     "status": status,
                     "now": utc_now(),
                 },
@@ -54,9 +55,9 @@ async def _insert_task(engine, *, task_id, job_id, status, group_id=None):
                 ":status, :now, 0, 0)"
             ),
             {
-                "id": task_id,
-                "job_id": job_id,
-                "group_id": group_id,
+                "id": as_id(task_id),
+                "job_id": as_id(job_id),
+                "group_id": as_id(group_id),
                 "status": status,
                 "now": utc_now(),
             },
@@ -68,7 +69,7 @@ async def _insert_group(engine, *, group_id, job_id, name="g"):
     async with AsyncSession(engine) as session:
         await session.execute(
             text("INSERT INTO groups (id, job_id, name, created_at) VALUES (:id, :job_id, :name, :now)"),
-            {"id": group_id, "job_id": job_id, "name": name, "now": utc_now()},
+            {"id": as_id(group_id), "job_id": as_id(job_id), "name": name, "now": utc_now()},
         )
         await session.commit()
 
@@ -80,7 +81,7 @@ async def _insert_dependency(engine, *, previous_id, previous_type, next_id, nex
                 "INSERT INTO dependencies (previous_id, previous_type, next_id, next_type, created_at) "
                 "VALUES (:pid, :pt, :nid, :nt, :now)"
             ),
-            {"pid": previous_id, "pt": previous_type, "nid": next_id, "nt": next_type, "now": utc_now()},
+            {"pid": as_id(previous_id), "pt": previous_type, "nid": as_id(next_id), "nt": next_type, "now": utc_now()},
         )
         await session.commit()
 
@@ -89,7 +90,7 @@ async def _get_task(engine, task_id):
     async with AsyncSession(engine) as session:
         result = await session.execute(
             text("SELECT status, error FROM tasks WHERE id = :id"),
-            {"id": task_id},
+            {"id": as_id(task_id)},
         )
         row = result.fetchone()
         assert row is not None
@@ -100,7 +101,7 @@ async def _get_job(engine, job_id):
     async with AsyncSession(engine) as session:
         result = await session.execute(
             text("SELECT status, completed_at, error FROM jobs WHERE id = :id"),
-            {"id": job_id},
+            {"id": as_id(job_id)},
         )
         row = result.fetchone()
         assert row is not None
@@ -109,13 +110,13 @@ async def _get_job(engine, job_id):
 
 async def _run_try_complete(engine, job_id):
     async with AsyncSession(engine) as session:
-        await try_complete_job(session, job_id)
+        await try_complete_job(session, as_id(job_id))
         await session.commit()
 
 
 async def _run_roll_up(engine, job_id):
     async with AsyncSession(engine) as session:
-        await roll_up_job(session, job_id)
+        await roll_up_job(session, as_id(job_id))
         await session.commit()
 
 
@@ -207,9 +208,9 @@ async def test_roll_up_job_does_not_cascade(bg_db):
     failure-transition owners (try_complete_job), never a worker's
     success-path rollup."""
     await insert_job(bg_db, 64)
-    await _insert_task(bg_db, task_id=6401, job_id=64, status="FAILED")
-    await _insert_task(bg_db, task_id=6402, job_id=64, status="PENDING")
-    await _insert_dependency(bg_db, previous_id=6401, previous_type="task", next_id=6402, next_type="task")
+    await _insert_task(bg_db, task_id=tid(6401), job_id=tid(64), status="FAILED")
+    await _insert_task(bg_db, task_id=tid(6402), job_id=tid(64), status="PENDING")
+    await _insert_dependency(bg_db, previous_id=tid(6401), previous_type="task", next_id=tid(6402), next_type="task")
 
     await _run_roll_up(bg_db, 64)
 
@@ -222,9 +223,9 @@ async def test_roll_up_job_does_not_cascade(bg_db):
 async def test_cascade_task_to_task(bg_db):
     """A FAILED → B PENDING: B becomes UPSTREAM_FAILED, job FAILED."""
     await insert_job(bg_db, 1)
-    await _insert_task(bg_db, task_id=101, job_id=1, status="FAILED")
-    await _insert_task(bg_db, task_id=102, job_id=1, status="PENDING")
-    await _insert_dependency(bg_db, previous_id=101, previous_type="task", next_id=102, next_type="task")
+    await _insert_task(bg_db, task_id=tid(101), job_id=tid(1), status="FAILED")
+    await _insert_task(bg_db, task_id=tid(102), job_id=tid(1), status="PENDING")
+    await _insert_dependency(bg_db, previous_id=tid(101), previous_type="task", next_id=tid(102), next_type="task")
 
     await _run_try_complete(bg_db, 1)
 
@@ -239,19 +240,19 @@ async def test_cascade_task_to_task(bg_db):
 async def test_cascade_transitive_chain(bg_db):
     """A FAILED → B → C → D: a single try_complete_job pass marks B, C, D UPSTREAM_FAILED."""
     await insert_job(bg_db, 1)
-    await _insert_task(bg_db, task_id=101, job_id=1, status="FAILED")
-    await _insert_task(bg_db, task_id=102, job_id=1, status="PENDING")
-    await _insert_task(bg_db, task_id=103, job_id=1, status="PENDING")
-    await _insert_task(bg_db, task_id=104, job_id=1, status="PENDING")
-    await _insert_dependency(bg_db, previous_id=101, previous_type="task", next_id=102, next_type="task")
-    await _insert_dependency(bg_db, previous_id=102, previous_type="task", next_id=103, next_type="task")
-    await _insert_dependency(bg_db, previous_id=103, previous_type="task", next_id=104, next_type="task")
+    await _insert_task(bg_db, task_id=tid(101), job_id=tid(1), status="FAILED")
+    await _insert_task(bg_db, task_id=tid(102), job_id=tid(1), status="PENDING")
+    await _insert_task(bg_db, task_id=tid(103), job_id=tid(1), status="PENDING")
+    await _insert_task(bg_db, task_id=tid(104), job_id=tid(1), status="PENDING")
+    await _insert_dependency(bg_db, previous_id=tid(101), previous_type="task", next_id=tid(102), next_type="task")
+    await _insert_dependency(bg_db, previous_id=tid(102), previous_type="task", next_id=tid(103), next_type="task")
+    await _insert_dependency(bg_db, previous_id=tid(103), previous_type="task", next_id=tid(104), next_type="task")
 
     await _run_try_complete(bg_db, 1)
 
-    for tid in (102, 103, 104):
-        status, _ = await _get_task(bg_db, tid)
-        assert status == "UPSTREAM_FAILED", f"task {tid}"
+    for task_id in (102, 103, 104):
+        status, _ = await _get_task(bg_db, task_id)
+        assert status == "UPSTREAM_FAILED", f"task {task_id}"
     job_status, _, _ = await _get_job(bg_db, 1)
     assert job_status == "FAILED"
 
@@ -271,9 +272,9 @@ async def test_cascade_transitive_chain(bg_db):
 )
 async def test_cascade_from_upstream(bg_db, upstream_status, expected_downstream, expected_job):
     await insert_job(bg_db, 1)
-    await _insert_task(bg_db, task_id=101, job_id=1, status=upstream_status)
-    await _insert_task(bg_db, task_id=102, job_id=1, status="PENDING")
-    await _insert_dependency(bg_db, previous_id=101, previous_type="task", next_id=102, next_type="task")
+    await _insert_task(bg_db, task_id=tid(101), job_id=tid(1), status=upstream_status)
+    await _insert_task(bg_db, task_id=tid(102), job_id=tid(1), status="PENDING")
+    await _insert_dependency(bg_db, previous_id=tid(101), previous_type="task", next_id=tid(102), next_type="task")
 
     await _run_try_complete(bg_db, 1)
 
@@ -290,11 +291,11 @@ async def test_cascade_group_to_task_propagates_on_first_failure(bg_db):
     fail-fast sweep; the job stays RUNNING until the cancelled-cleanup pass
     settles it."""
     await insert_job(bg_db, 1)
-    await _insert_group(bg_db, group_id=500, job_id=1)
-    await _insert_task(bg_db, task_id=101, job_id=1, status="FAILED", group_id=500)
-    await _insert_task(bg_db, task_id=102, job_id=1, status="RUNNING", group_id=500)
-    await _insert_task(bg_db, task_id=103, job_id=1, status="PENDING")
-    await _insert_dependency(bg_db, previous_id=500, previous_type="group", next_id=103, next_type="task")
+    await _insert_group(bg_db, group_id=tid(500), job_id=tid(1))
+    await _insert_task(bg_db, task_id=tid(101), job_id=tid(1), status="FAILED", group_id=tid(500))
+    await _insert_task(bg_db, task_id=tid(102), job_id=tid(1), status="RUNNING", group_id=tid(500))
+    await _insert_task(bg_db, task_id=tid(103), job_id=tid(1), status="PENDING")
+    await _insert_dependency(bg_db, previous_id=tid(500), previous_type="group", next_id=tid(103), next_type="task")
 
     await _run_try_complete(bg_db, 1)
 
@@ -309,17 +310,17 @@ async def test_cascade_group_to_task_propagates_on_first_failure(bg_db):
 async def test_cascade_task_to_group(bg_db):
     """task→group: when prev task fails, tasks inside the dependent group are UPSTREAM_FAILED."""
     await insert_job(bg_db, 1)
-    await _insert_task(bg_db, task_id=101, job_id=1, status="FAILED")
-    await _insert_group(bg_db, group_id=600, job_id=1)
-    await _insert_task(bg_db, task_id=201, job_id=1, status="PENDING", group_id=600)
-    await _insert_task(bg_db, task_id=202, job_id=1, status="PENDING", group_id=600)
-    await _insert_dependency(bg_db, previous_id=101, previous_type="task", next_id=600, next_type="group")
+    await _insert_task(bg_db, task_id=tid(101), job_id=tid(1), status="FAILED")
+    await _insert_group(bg_db, group_id=tid(600), job_id=tid(1))
+    await _insert_task(bg_db, task_id=tid(201), job_id=tid(1), status="PENDING", group_id=tid(600))
+    await _insert_task(bg_db, task_id=tid(202), job_id=tid(1), status="PENDING", group_id=tid(600))
+    await _insert_dependency(bg_db, previous_id=tid(101), previous_type="task", next_id=tid(600), next_type="group")
 
     await _run_try_complete(bg_db, 1)
 
-    for tid in (201, 202):
-        status, _ = await _get_task(bg_db, tid)
-        assert status == "UPSTREAM_FAILED", f"task {tid}"
+    for task_id in (201, 202):
+        status, _ = await _get_task(bg_db, task_id)
+        assert status == "UPSTREAM_FAILED", f"task {task_id}"
     job_status, _, _ = await _get_job(bg_db, 1)
     assert job_status == "FAILED"
 
@@ -327,11 +328,11 @@ async def test_cascade_task_to_group(bg_db):
 async def test_cascade_group_to_group(bg_db):
     """group→group: a failure in upstream group cascades to tasks in downstream group."""
     await insert_job(bg_db, 1)
-    await _insert_group(bg_db, group_id=500, job_id=1, name="up")
-    await _insert_group(bg_db, group_id=700, job_id=1, name="down")
-    await _insert_task(bg_db, task_id=101, job_id=1, status="FAILED", group_id=500)
-    await _insert_task(bg_db, task_id=201, job_id=1, status="PENDING", group_id=700)
-    await _insert_dependency(bg_db, previous_id=500, previous_type="group", next_id=700, next_type="group")
+    await _insert_group(bg_db, group_id=tid(500), job_id=tid(1), name="up")
+    await _insert_group(bg_db, group_id=tid(700), job_id=tid(1), name="down")
+    await _insert_task(bg_db, task_id=tid(101), job_id=tid(1), status="FAILED", group_id=tid(500))
+    await _insert_task(bg_db, task_id=tid(201), job_id=tid(1), status="PENDING", group_id=tid(700))
+    await _insert_dependency(bg_db, previous_id=tid(500), previous_type="group", next_id=tid(700), next_type="group")
 
     await _run_try_complete(bg_db, 1)
 
@@ -344,9 +345,9 @@ async def test_cascade_group_to_group(bg_db):
 async def test_cascade_does_not_touch_running(bg_db):
     """Only PENDING tasks are cascaded. RUNNING is not — it was claimed before upstream failed."""
     await insert_job(bg_db, 1)
-    await _insert_task(bg_db, task_id=101, job_id=1, status="FAILED")
-    await _insert_task(bg_db, task_id=103, job_id=1, status="RUNNING")
-    await _insert_dependency(bg_db, previous_id=101, previous_type="task", next_id=103, next_type="task")
+    await _insert_task(bg_db, task_id=tid(101), job_id=tid(1), status="FAILED")
+    await _insert_task(bg_db, task_id=tid(103), job_id=tid(1), status="RUNNING")
+    await _insert_dependency(bg_db, previous_id=tid(101), previous_type="task", next_id=tid(103), next_type="task")
 
     await _run_try_complete(bg_db, 1)
 
@@ -366,9 +367,9 @@ async def test_group_sibling_abort_cancels_active_sibling(bg_db, sibling_status)
     far the sibling had progressed. The sibling is not terminal until the
     cancelled-cleanup pass drops its refs, so the job stays RUNNING."""
     await insert_job(bg_db, 1)
-    await _insert_group(bg_db, group_id=500, job_id=1)
-    await _insert_task(bg_db, task_id=101, job_id=1, status="FAILED", group_id=500)
-    await _insert_task(bg_db, task_id=102, job_id=1, status=sibling_status, group_id=500)
+    await _insert_group(bg_db, group_id=tid(500), job_id=tid(1))
+    await _insert_task(bg_db, task_id=tid(101), job_id=tid(1), status="FAILED", group_id=tid(500))
+    await _insert_task(bg_db, task_id=tid(102), job_id=tid(1), status=sibling_status, group_id=tid(500))
 
     await _run_try_complete(bg_db, 1)
 
@@ -383,9 +384,9 @@ async def test_group_sibling_abort_does_not_touch_completed_sibling(bg_db):
     """The completed-race: a sibling that already reached COMPLETED is terminal
     and must not be clobbered to CANCELLED by the abort sweep."""
     await insert_job(bg_db, 1)
-    await _insert_group(bg_db, group_id=500, job_id=1)
-    await _insert_task(bg_db, task_id=101, job_id=1, status="FAILED", group_id=500)
-    await _insert_task(bg_db, task_id=102, job_id=1, status="COMPLETED", group_id=500)
+    await _insert_group(bg_db, group_id=tid(500), job_id=tid(1))
+    await _insert_task(bg_db, task_id=tid(101), job_id=tid(1), status="FAILED", group_id=tid(500))
+    await _insert_task(bg_db, task_id=tid(102), job_id=tid(1), status="COMPLETED", group_id=tid(500))
 
     await _run_try_complete(bg_db, 1)
 
@@ -399,20 +400,20 @@ async def test_group_sibling_abort_only_aborts_the_failing_group(bg_db):
     """Abort is scoped to the group with the failure — a healthy parallel group
     keeps running."""
     await insert_job(bg_db, 1)
-    await _insert_group(bg_db, group_id=500, job_id=1, name="doomed")
-    await _insert_group(bg_db, group_id=600, job_id=1, name="healthy")
-    await _insert_task(bg_db, task_id=101, job_id=1, status="FAILED", group_id=500)
-    await _insert_task(bg_db, task_id=102, job_id=1, status="PENDING", group_id=500)
-    await _insert_task(bg_db, task_id=201, job_id=1, status="RUNNING", group_id=600)
-    await _insert_task(bg_db, task_id=202, job_id=1, status="RUNNING", group_id=600)
+    await _insert_group(bg_db, group_id=tid(500), job_id=tid(1), name="doomed")
+    await _insert_group(bg_db, group_id=tid(600), job_id=tid(1), name="healthy")
+    await _insert_task(bg_db, task_id=tid(101), job_id=tid(1), status="FAILED", group_id=tid(500))
+    await _insert_task(bg_db, task_id=tid(102), job_id=tid(1), status="PENDING", group_id=tid(500))
+    await _insert_task(bg_db, task_id=tid(201), job_id=tid(1), status="RUNNING", group_id=tid(600))
+    await _insert_task(bg_db, task_id=tid(202), job_id=tid(1), status="RUNNING", group_id=tid(600))
 
     await _run_try_complete(bg_db, 1)
 
     status_102, _ = await _get_task(bg_db, 102)
     assert status_102 == "PENDING_CANCELLED_CLEANUP"
-    for tid in (201, 202):
-        status, _ = await _get_task(bg_db, tid)
-        assert status == "RUNNING", f"task {tid}"
+    for task_id in (201, 202):
+        status, _ = await _get_task(bg_db, task_id)
+        assert status == "RUNNING", f"task {task_id}"
     # Healthy group still running → job stays RUNNING.
     job_status, _, _ = await _get_job(bg_db, 1)
     assert job_status == "RUNNING"
@@ -422,11 +423,11 @@ async def test_group_sibling_abort_cascades_downstream(bg_db):
     """A sibling cancelled by the abort sweep propagates onward: a task depending
     on the now-cancelling sibling is marked UPSTREAM_FAILED in the same pass."""
     await insert_job(bg_db, 1)
-    await _insert_group(bg_db, group_id=500, job_id=1)
-    await _insert_task(bg_db, task_id=101, job_id=1, status="FAILED", group_id=500)
-    await _insert_task(bg_db, task_id=102, job_id=1, status="PENDING", group_id=500)
-    await _insert_task(bg_db, task_id=103, job_id=1, status="PENDING")
-    await _insert_dependency(bg_db, previous_id=102, previous_type="task", next_id=103, next_type="task")
+    await _insert_group(bg_db, group_id=tid(500), job_id=tid(1))
+    await _insert_task(bg_db, task_id=tid(101), job_id=tid(1), status="FAILED", group_id=tid(500))
+    await _insert_task(bg_db, task_id=tid(102), job_id=tid(1), status="PENDING", group_id=tid(500))
+    await _insert_task(bg_db, task_id=tid(103), job_id=tid(1), status="PENDING")
+    await _insert_dependency(bg_db, previous_id=tid(102), previous_type="task", next_id=tid(103), next_type="task")
 
     await _run_try_complete(bg_db, 1)
 

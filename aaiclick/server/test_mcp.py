@@ -34,6 +34,7 @@ from aaiclick.orchestration.view_models import (
     TaskLogsView,
     TaskView,
 )
+from aaiclick.testing import tid
 from aaiclick.view_models import API_VERSION, Page
 from aaiclick.viewer.view_models import ObjectQueryResult
 
@@ -83,7 +84,7 @@ EXPECTED_TOOLS = {
 @pytest.fixture
 async def revenue_lineage(orch_ctx):
     """A persistent ``p_mcp_revenue`` table with recorded lineage."""
-    async with task_scope(task_id=1, job_id=1, run_id=100):
+    async with task_scope(task_id=tid(1), job_id=tid(1), run_id=tid(100)):
         await create_object_from_value({"id": [1, 2], "val": [10.0, 20.0]}, name="mcp_revenue", scope="global")
 
 
@@ -219,7 +220,7 @@ async def test_get_object_returns_detail(orch_ctx, mcp_client):
 # req: mcp, tools, typed
 # req: lineage, tools, graph
 async def test_lineage_graph_returns_graph(orch_ctx, mcp_client):
-    async with task_scope(task_id=1, job_id=1, run_id=100):
+    async with task_scope(task_id=tid(1), job_id=tid(1), run_id=tid(100)):
         a = await create_object_from_value([1, 2])
         b = await create_object_from_value([3])
         concat = await a.concat(b)
@@ -245,7 +246,7 @@ async def test_lineage_nodes_returns_kind_and_liveness(orch_ctx, mcp_client, rev
 
 # req: lineage, tools, nodes, dropped
 async def test_lineage_nodes_report_a_dropped_table_as_not_live(orch_ctx, mcp_client):
-    async with task_scope(task_id=1, job_id=1, run_id=100):
+    async with task_scope(task_id=tid(1), job_id=tid(1), run_id=tid(100)):
         a = await create_object_from_value([1, 2])
         b = await create_object_from_value([3])
         concat = await a.concat(b)
@@ -259,7 +260,7 @@ async def test_lineage_nodes_report_a_dropped_table_as_not_live(orch_ctx, mcp_cl
 
 # req: lineage, tools, direction
 async def test_lineage_tools_follow_direction_and_max_depth(orch_ctx, mcp_client):
-    async with task_scope(task_id=1, job_id=1, run_id=100):
+    async with task_scope(task_id=tid(1), job_id=tid(1), run_id=tid(100)):
         a = await create_object_from_value([1])
         b = await create_object_from_value([2])
         c = await create_object_from_value([3])

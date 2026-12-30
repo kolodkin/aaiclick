@@ -12,6 +12,7 @@ import asyncio
 import contextlib
 from datetime import timedelta
 from unittest.mock import AsyncMock, Mock
+from uuid import UUID
 
 import aiosqlite.core
 import pytest
@@ -188,7 +189,7 @@ async def test_local_runtime_cancelled_while_stopping_still_cancels_its_worker(m
     assert pending == []
 
 
-async def _scheduled_runs(registered_job_id: int) -> int:
+async def _scheduled_runs(registered_job_id: UUID) -> int:
     async with get_sql_session() as session:
         return (
             await session.execute(

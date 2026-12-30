@@ -18,7 +18,9 @@ import asyncio
 import json
 import logging
 from typing import NamedTuple
+from uuid import UUID
 
+from ...uuid7 import NIL_ID
 from . import cli
 
 logger = logging.getLogger(__name__)
@@ -40,7 +42,7 @@ IO_IN_CONTAINER = "io-in"
 RESYNC_DELAY = 1.0
 
 
-def pod_labels(task_id: int, job_id: int, run_epoch: int) -> dict[str, str]:
+def pod_labels(task_id: UUID, job_id: UUID, run_epoch: int) -> dict[str, str]:
     """Labels every task Pod (and its Secret) carries."""
     return {
         LABEL_MANAGED: "true",
@@ -68,8 +70,8 @@ class PodState(NamedTuple):
     """What the watch knows about one task Pod."""
 
     name: str
-    job_id: int
-    task_id: int
+    job_id: UUID
+    task_id: UUID
     run_epoch: int
     node_name: str | None
     phase: str
@@ -134,8 +136,8 @@ def parse_pod(obj: dict) -> PodState:
     )
     return PodState(
         name=meta["name"],
-        job_id=int(labels[LABEL_JOB_ID]),
-        task_id=int(labels[LABEL_TASK_ID]),
+        job_id=UUID(labels[LABEL_JOB_ID]),
+        task_id=UUID(labels[LABEL_TASK_ID]),
         run_epoch=int(labels[LABEL_RUN_EPOCH]),
         node_name=obj.get("spec", {}).get("nodeName") or None,
         phase=status.get("phase", ""),
@@ -296,7 +298,7 @@ class PodWatch:
 
 
 def _gone(name: str) -> PodState:
-    return PodState(name, 0, 0, 0, None, POD_NOT_FOUND, _NO_CONTAINER, _NO_CONTAINER, True, None)
+    return PodState(name, NIL_ID, NIL_ID, 0, None, POD_NOT_FOUND, _NO_CONTAINER, _NO_CONTAINER, True, None)
 
 
 def _tombstone(state: PodState) -> dict:

@@ -28,6 +28,7 @@ from aaiclick.oplog.query_sandbox import (
     run_select,
     sandboxed_select,
 )
+from aaiclick.testing import tid
 
 INTERMEDIATE_TABLE = "t_11111111111111111111"
 TARGET_TABLE = "t_22222222222222222222"
@@ -63,7 +64,7 @@ OUT_OF_SCOPE_TABLES: dict[str, str] = {
     # The unnamed-temp form has no factory; aaiclick/data/object/object.py builds it.
     "temp": f"t_{OUT_OF_SCOPE_ID}",
     "temp-named": make_scoped_table_name(SCOPE_TEMP_NAMED, "orders", snowid=OUT_OF_SCOPE_ID),
-    "job": make_scoped_table_name(SCOPE_JOB, "payroll", job_id=OUT_OF_SCOPE_ID),
+    "job": make_scoped_table_name(SCOPE_JOB, "payroll", job_id=tid(7)),
     "global": make_scoped_table_name(SCOPE_GLOBAL, "sales"),
 }
 

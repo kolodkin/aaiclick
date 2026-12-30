@@ -1,6 +1,7 @@
 """Tests for orchestration factory functions."""
 
 from datetime import datetime
+from uuid import UUID
 
 import pytest
 from sqlalchemy import select
@@ -28,7 +29,7 @@ from aaiclick.orchestration.runner_config import (
 
 
 @job("kwarg_named_like_job_field")
-def _job_with_colliding_kwargs(run_type: str, registered_job_id: int) -> None:
+def _job_with_colliding_kwargs(run_type: str, registered_job_id: UUID) -> None:
     pass
 
 
@@ -59,20 +60,20 @@ def bare_named_job() -> None:
 
 # req: deploy, modes, record ids
 async def test_create_task_unique_ids(orch_ctx):
-    """Test that each task gets a unique snowflake ID."""
+    """Test that each task gets a unique id."""
     task1 = create_task("mymodule.task1")
     task2 = create_task("mymodule.task2")
 
     assert task1.id != task2.id
-    assert task1.id > 0
-    assert task2.id > 0
+    assert task1.id.version == 7
+    assert task2.id.version == 7
 
 
 async def test_create_job_with_string(orch_ctx):
     """Test job creation with string callback."""
     job = await create_job("test_job", "mymodule.task1")
 
-    assert job.id > 0
+    assert job.id.version == 7
     assert job.name == "test_job"
     assert job.status == JOB_PENDING
     assert isinstance(job.created_at, datetime)
@@ -103,7 +104,7 @@ async def test_create_job_with_task(orch_ctx):
     task = create_task("mymodule.task2", {"param": "value"})
     job = await create_job("test_job_2", task)
 
-    assert job.id > 0
+    assert job.id.version == 7
     assert job.name == "test_job_2"
 
     # Verify task has job_id assigned via the public query helper
@@ -121,8 +122,8 @@ async def test_create_job_unique_ids(orch_ctx):
     job2 = await create_job("job2", "mymodule.task2")
 
     assert job1.id != job2.id
-    assert job1.id > 0
-    assert job2.id > 0
+    assert job1.id.version == 7
+    assert job2.id.version == 7
 
 
 @pytest.mark.parametrize(
@@ -193,7 +194,7 @@ def test_create_task_shell_has_no_entrypoint_and_is_named_after_command():
     assert t.name == "python"
 
 
-async def _task_entrypoints(job_id: int) -> list[str]:
+async def _task_entrypoints(job_id: UUID) -> list[str]:
     async with get_sql_session() as session:
         rows = (await session.execute(select(Task).where(Task.job_id == job_id))).scalars().all()
     return [t.entrypoint for t in rows]

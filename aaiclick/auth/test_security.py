@@ -2,6 +2,7 @@ import jwt
 import pytest
 
 from aaiclick.auth import security
+from aaiclick.testing import tid
 
 SECRET = "unit-test-secret-key-at-least-32-bytes-long"
 
@@ -31,9 +32,9 @@ def test_generate_secret_unique():
 
 
 def test_access_token_round_trip():
-    token = security.encode_access_token(user_id=42, role="admin", secret=SECRET, ttl=60)
+    token = security.encode_access_token(user_id=tid(42), role="admin", secret=SECRET, ttl=60)
     claims = security.decode_access_token(token, SECRET)
-    assert claims == security.AccessClaims(user_id=42, role="admin")
+    assert claims == security.AccessClaims(user_id=tid(42), role="admin")
 
 
 @pytest.mark.parametrize(
@@ -51,13 +52,13 @@ def test_decode_rejects_malformed_role(payload):
 
 
 def test_decode_rejects_bad_signature():
-    token = security.encode_access_token(user_id=1, role="viewer", secret=SECRET, ttl=60)
+    token = security.encode_access_token(user_id=tid(1), role="viewer", secret=SECRET, ttl=60)
     with pytest.raises(security.TokenError):
         security.decode_access_token(token, "a-different-secret-also-32-plus-bytes-long")
 
 
 def test_decode_rejects_expired():
-    token = security.encode_access_token(user_id=1, role="viewer", secret=SECRET, ttl=-1)
+    token = security.encode_access_token(user_id=tid(1), role="viewer", secret=SECRET, ttl=-1)
     with pytest.raises(security.TokenError):
         security.decode_access_token(token, SECRET)
 

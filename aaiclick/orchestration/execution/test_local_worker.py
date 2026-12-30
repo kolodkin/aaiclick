@@ -2,6 +2,7 @@
 
 import asyncio
 from unittest.mock import AsyncMock
+from uuid import UUID
 
 import pytest
 from sqlmodel import select
@@ -52,7 +53,7 @@ async def test_local_worker_no_tasks(orch_ctx):
     assert tasks_executed == 0
 
 
-async def _wait_for_status(task_id: int, status: str) -> None:
+async def _wait_for_status(task_id: UUID, status: str) -> None:
     async def reached() -> bool:
         return (task := await get_task(task_id)) is not None and task.status == status
 
@@ -65,7 +66,7 @@ async def test_local_worker_dispatch_exception_fails_task(orch_ctx):
     stranding the task RUNNING under a STOPPED worker."""
     job = await create_job("test_dispatch_raises", "aaiclick.orchestration.fixtures.sample_tasks.simple_task")
 
-    async def boom(task: Task, execution_worker_id: int):
+    async def boom(task: Task, execution_worker_id: UUID):
         raise RuntimeError("no image tag")
 
     tasks_executed = await _execution_worker_loop(
@@ -161,7 +162,7 @@ async def test_local_worker_self_stops_when_marked_stopped(orch_ctx, monkeypatch
     assert (abandoned.status, abandoned.execution_worker_id, abandoned.run_epoch) == (TASK_RUNNING, worker.id, 0)
 
 
-async def _task_row(job_id: int) -> Task:
+async def _task_row(job_id: UUID) -> Task:
     async with get_sql_session() as session:
         return (await session.execute(select(Task).where(Task.job_id == job_id))).scalar_one()
 

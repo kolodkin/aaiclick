@@ -120,7 +120,7 @@ provisioning state lives beside it, one row per tenant.
 
 | Column             | Type                | Notes                              |
 |--------------------|---------------------|------------------------------------|
-| `tenant_id`        | `BigInteger` PK, FK | 1:1 with `tenants.id`              |
+| `tenant_id`        | `Uuid` PK, FK       | 1:1 with `tenants.id`              |
 | `namespace`        | `String`, unique    | `tenant-<slug>`                    |
 | `status`           | `String`            | `Status` literal, below            |
 | `phase`            | `String`            | Current step, for progress display |

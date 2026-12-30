@@ -21,6 +21,7 @@ from aaiclick import ColumnInfo, open_object_from_url
 from aaiclick.data.object_context import get_ch_client, object_context
 from aaiclick.data.url_utils import S3_ENDPOINTS_ENV
 from aaiclick.orchestration.execution.runner import deserialize_task_params
+from aaiclick.testing import tid
 
 _NUM_ROWS = 200
 _ID_SUM = _NUM_ROWS * (_NUM_ROWS + 1) // 2
@@ -183,7 +184,7 @@ async def test_public_url_pointer_dropped_at_context_exit(web):
 # req: object, blob, public url, settings, across tasks
 async def test_public_url_survives_a_task_boundary(ctx, web):
     opened = await open_object_from_url(f"{web}/redirect.parquet", columns=["id"], ch_settings=_REDIRECTS)
-    params = await deserialize_task_params({"data": opened._serialize_ref()}, job_id=0)
+    params = await deserialize_task_params({"data": opened._serialize_ref()}, job_id=tid(0))
     rehydrated = params["data"]
     assert rehydrated.schema.ch_settings == _REDIRECTS
     assert await (await rehydrated["id"].sum()).data() == _ID_SUM

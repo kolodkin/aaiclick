@@ -6,6 +6,8 @@ See docs/architecture/auth.md — "Password Reset".
 
 from __future__ import annotations
 
+from uuid import UUID
+
 from aaiclick.auth import config, security, store
 from aaiclick.auth.view_models import PasswordResetLinkView, PasswordResetRedeem
 
@@ -13,7 +15,7 @@ from . import users
 from .errors import Unauthorized
 
 
-async def create(user_id: int) -> PasswordResetLinkView:
+async def create(user_id: UUID) -> PasswordResetLinkView:
     """Mint a one-time reset token; ``url`` is set when the public URL is known."""
     await users.get_user(user_id)
     token = security.generate_secret()

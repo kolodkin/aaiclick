@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from uuid import UUID
 
 from sqlalchemy import func as sa_func
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,7 +34,7 @@ from aaiclick.orchestration.view_models import (
     job_to_detail,
     job_to_view,
 )
-from aaiclick.snowflake import parse_snowflake_id
+from aaiclick.uuid7 import parse_id
 from aaiclick.view_models import JobListFilter, Page, RefId, RunJobRequest
 
 from .errors import Conflict, Invalid, NotFound
@@ -51,17 +52,15 @@ async def _sql_session(session: AsyncSession | None) -> AsyncIterator[AsyncSessi
 
 
 async def _resolve_job(ref: RefId, session: AsyncSession | None = None) -> Job | None:
-    """Look up a job by numeric ID or the most recent job with a matching name."""
+    """Look up a job by id or the most recent job with a matching name."""
     async with _sql_session(session) as s:
-        # An int goes through the same parser, so a number no id can hold never reaches the database.
-        id_ = parse_snowflake_id(str(ref))
+        id_ = ref if isinstance(ref, UUID) else parse_id(ref)
         if id_ is not None:
             found = (await s.execute(select(Job).where(Job.id == id_))).scalar_one_or_none()
             if found is not None:
                 return found
-        if isinstance(ref, int):
+        if isinstance(ref, UUID):
             return None
-        # Still tried for an all-digit ref: job names older than the naming rule may be numbers.
 
         return (
             await s.execute(select(Job).where(Job.name == ref).order_by(col(Job.created_at).desc()).limit(1))
@@ -69,7 +68,7 @@ async def _resolve_job(ref: RefId, session: AsyncSession | None = None) -> Job |
 
 
 async def resolve_job(ref: RefId, session: AsyncSession | None = None) -> Job:
-    """The job for ``ref``: a numeric id, or the most recent job with that name.
+    """The job for ``ref``: an id, or the most recent job with that name.
 
     Raises ``NotFound`` when no job matches.
     """
@@ -108,8 +107,8 @@ async def list_jobs(filter: JobListFilter | None = None) -> Page[JobView]:
     )
 
     job_ids = [j.id for j in page.rows]
-    totals: dict[int, int] = {}
-    completed: dict[int, int] = {}
+    totals: dict[UUID, int] = {}
+    completed: dict[UUID, int] = {}
     if job_ids:
         async with get_sql_session() as session:
             rows = (
@@ -212,7 +211,7 @@ async def get_job_timings(ref: RefId) -> JobTimingsView:
             .scalars()
             .all()
         )
-    group_members: dict[int, set[int]] = {}
+    group_members: dict[UUID, set[UUID]] = {}
     for task in tasks:
         if task.group_id is not None:
             group_members.setdefault(task.group_id, set()).add(task.id)
@@ -231,11 +230,11 @@ async def cancel_job(ref: RefId) -> JobView:
 
     Raises ``NotFound`` if the job does not exist, or ``Conflict`` if the job
     is already in a terminal state. String refs are resolved to a job id first
-    (the orchestration impl takes ``int`` only); int refs go straight to the
+    (the orchestration impl takes an id only); id refs go straight to the
     impl, which is authoritative about both not-found and terminal-state via
     typed exceptions.
     """
-    if isinstance(ref, int):
+    if isinstance(ref, UUID):
         job_id = ref
     else:
         job = await resolve_job(ref)

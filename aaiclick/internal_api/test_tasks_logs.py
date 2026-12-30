@@ -11,7 +11,7 @@ from aaiclick.orchestration.fixtures.sample_tasks import simple_task
 from aaiclick.orchestration.jobs.queries import get_tasks_for_job
 from aaiclick.orchestration.logging import flush_task_logs
 from aaiclick.orchestration.models import TASK_COMPLETED, TASK_FAILED
-from aaiclick.testing import set_task_runs
+from aaiclick.testing import set_task_runs, tid
 from aaiclick.view_models import STDERR_STREAM, STDOUT_STREAM, LogLine
 
 
@@ -37,7 +37,7 @@ async def test_logs_unavailable_when_task_never_ran(orch_ctx):
 async def test_logs_read_from_clickhouse(orch_ctx):
     job = await create_job("logs_ch", simple_task)
     task = (await get_tasks_for_job(job.id))[0]
-    run_id = 42
+    run_id = tid(42)
     await flush_task_logs(task.id, job.id, run_id, _out("line one", "line two"))
     await set_task_runs(task.id, [run_id])
 
@@ -50,7 +50,7 @@ async def test_logs_read_from_clickhouse(orch_ctx):
 async def test_logs_preserve_stream_tags(orch_ctx):
     job = await create_job("logs_streams", simple_task)
     task = (await get_tasks_for_job(job.id))[0]
-    run_id = 5
+    run_id = tid(5)
     await flush_task_logs(
         task.id,
         job.id,
@@ -78,9 +78,9 @@ async def test_logs_preserve_stream_tags(orch_ctx):
 async def test_logs_read_one_attempt(orch_ctx, attempt, expected_text, expected_attempt):
     job = await create_job("logs_attempt", simple_task)
     task = (await get_tasks_for_job(job.id))[0]
-    await flush_task_logs(task.id, job.id, 1, _out("first attempt"))
-    await flush_task_logs(task.id, job.id, 2, _out("second attempt"))
-    await set_task_runs(task.id, [1, 2], [TASK_FAILED, TASK_COMPLETED])
+    await flush_task_logs(task.id, job.id, tid(1), _out("first attempt"))
+    await flush_task_logs(task.id, job.id, tid(2), _out("second attempt"))
+    await set_task_runs(task.id, [tid(1), tid(2)], [TASK_FAILED, TASK_COMPLETED])
 
     result = await get_task_logs(task.id, attempt=attempt)
 
@@ -93,7 +93,7 @@ async def test_logs_attempts_carry_times(orch_ctx):
     """Attempts list each run's start and end even when no run wrote logs."""
     job = await create_job("logs_attempt_times", simple_task)
     task = (await get_tasks_for_job(job.id))[0]
-    await set_task_runs(task.id, [11, 12], [TASK_FAILED, TASK_COMPLETED])
+    await set_task_runs(task.id, [tid(11), tid(12)], [TASK_FAILED, TASK_COMPLETED])
 
     result = await get_task_logs(task.id)
 
@@ -114,7 +114,7 @@ async def test_logs_attempts_carry_times(orch_ctx):
 async def test_logs_unknown_attempt_raises(orch_ctx, run_ids, attempt):
     job = await create_job("logs_bad_attempt", simple_task)
     task = (await get_tasks_for_job(job.id))[0]
-    await set_task_runs(task.id, run_ids)
+    await set_task_runs(task.id, [tid(r) for r in run_ids])
 
     with pytest.raises(NotFound):
         await get_task_logs(task.id, attempt=attempt)
@@ -124,7 +124,7 @@ async def test_logs_unknown_attempt_raises(orch_ctx, run_ids, attempt):
 async def test_logs_tail_returns_last_n_in_order(orch_ctx):
     job = await create_job("logs_tail", simple_task)
     task = (await get_tasks_for_job(job.id))[0]
-    run_id = 99
+    run_id = tid(99)
     await flush_task_logs(task.id, job.id, run_id, _out("a", "b", "c", "d"))
     await set_task_runs(task.id, [run_id])
 
@@ -137,7 +137,7 @@ async def test_logs_tail_returns_last_n_in_order(orch_ctx):
 async def test_logs_unavailable_when_run_has_no_lines(orch_ctx):
     job = await create_job("logs_empty", simple_task)
     task = (await get_tasks_for_job(job.id))[0]
-    await set_task_runs(task.id, [7])
+    await set_task_runs(task.id, [tid(7)])
 
     result = await get_task_logs(task.id)
 
@@ -147,13 +147,13 @@ async def test_logs_unavailable_when_run_has_no_lines(orch_ctx):
 
 async def test_logs_not_found_raises(orch_ctx):
     with pytest.raises(NotFound):
-        await get_task_logs(999999999)
+        await get_task_logs(tid(999999999))
 
 
 async def test_logs_preserve_stream(orch_ctx):
     job = await create_job("logs_stream", simple_task)
     task = (await get_tasks_for_job(job.id))[0]
-    run_id = 71
+    run_id = tid(71)
     await flush_task_logs(
         task.id,
         job.id,
@@ -176,7 +176,7 @@ async def test_logs_preserve_stream(orch_ctx):
 async def test_logs_preserve_per_line_created_at(orch_ctx):
     job = await create_job("logs_ts", simple_task)
     task = (await get_tasks_for_job(job.id))[0]
-    run_id = 72
+    run_id = tid(72)
     early = datetime(2020, 1, 1, 0, 0, 0)
     late = datetime(2020, 1, 1, 0, 0, 5)
     await flush_task_logs(

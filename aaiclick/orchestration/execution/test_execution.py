@@ -7,11 +7,12 @@ import inspect
 from datetime import datetime
 from functools import cached_property
 from typing import Annotated, Generic, TypeVar
+from uuid import UUID
 
 import numpy as np
 import pytest
 from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, PlainValidator, SecretStr, computed_field
-from sqlalchemy import select, text
+from sqlalchemy import Uuid, select, text
 from sqlmodel import SQLModel, col
 
 from aaiclick import create_object_from_value
@@ -60,7 +61,7 @@ from aaiclick.orchestration.fixtures.dict_return_pipelines import (
 )
 from aaiclick.orchestration.jobs import get_job_result, get_task
 from aaiclick.orchestration.jobs.queries import get_tasks_for_job
-from aaiclick.orchestration.logging import ChLogSink, read_task_logs
+from aaiclick.orchestration.logging import LogSink, read_task_logs
 from aaiclick.orchestration.models import (
     JOB_COMPLETED,
     JOB_FAILED,
@@ -75,8 +76,8 @@ from aaiclick.orchestration.models import (
 from aaiclick.orchestration.orch_context import commit_tasks, get_sql_session
 from aaiclick.orchestration.result import TaskResult, task_result, tasks_list
 from aaiclick.orchestration.runner_config import ImageBuild
-from aaiclick.snowflake import get_snowflake_id
-from aaiclick.testing import get_task_runs, seed_registry_row, until
+from aaiclick.testing import get_task_runs, seed_registry_row, tid, until
+from aaiclick.uuid7 import new_id
 
 
 class _SampleModel(BaseModel):
@@ -351,12 +352,12 @@ async def test_execute_shell_task_splits_streams(orch_ctx):
 
 _DESTINATION_CASES = [
     pytest.param("both", True, True, id="both"),
-    pytest.param("clickhouse", False, True, id="clickhouse_only"),
+    pytest.param("db", False, True, id="db_only"),
     pytest.param("console", True, False, id="console_only"),
 ]
 
 
-# req: task, logs, destination, clickhouse
+# req: task, logs, destination, db
 # req: task, logs, destination, console
 # req: task, logs, destination, both
 @pytest.mark.parametrize("destination, on_console, in_task_logs", _DESTINATION_CASES)
@@ -373,7 +374,7 @@ async def test_shell_output_goes_to_task_logs_destination(
     assert ("out line" in texts) is in_task_logs
 
 
-# req: task, logs, destination, clickhouse
+# req: task, logs, destination, db
 # req: task, logs, destination, console
 # req: task, logs, destination, both
 @pytest.mark.parametrize("destination, on_console, in_task_logs", _DESTINATION_CASES)
@@ -408,7 +409,7 @@ async def test_register_run_inserts_running_rows(orch_ctx):
 async def test_register_run_missing_task_raises(orch_ctx):
     """A run row cannot be orphaned: registering against a missing task raises."""
     with pytest.raises(TaskNotFound):
-        await register_run(999999999)
+        await register_run(tid(999999999))
 
 
 # Execution tests
@@ -439,7 +440,7 @@ async def test_import_callback_invalid_format(orch_ctx):
 
 async def test_deserialize_task_params_empty(orch_ctx):
     """Test deserializing empty parameters."""
-    result = await deserialize_task_params({}, job_id=0)
+    result = await deserialize_task_params({}, job_id=tid(0))
     assert result == {}
 
 
@@ -447,7 +448,7 @@ async def test_deserialize_task_params_native_python(orch_ctx):
     """Test that native Python values are passed through unchanged."""
     kwargs = {"x": 5, "y": 10, "name": "test", "items": [1, 2, 3]}
 
-    result = await deserialize_task_params(kwargs, job_id=0)
+    result = await deserialize_task_params(kwargs, job_id=tid(0))
     assert result["x"] == 5
     assert result["y"] == 10
     assert result["name"] == "test"
@@ -489,21 +490,21 @@ async def test_resolve_plain_kwargs_rejects_other_jobs_task(orch_ctx):
     """A ref resolves only inside the consumer's job, so it cannot read another job's result."""
     src = await _completed_task(native_ref(1))
     with pytest.raises(ValueError, match="not found in job"):
-        await resolve_plain_kwargs({"x": upstream_ref(src.id)}, src.job_id + 1)
+        await resolve_plain_kwargs({"x": upstream_ref(src.id)}, new_id())
 
 
 # req: task, define, group, results
 async def test_group_results_resolve_only_within_job(orch_ctx):
-    group = Group(id=get_snowflake_id(), name="g")
+    group = Group(id=new_id(), name="g")
     src = await _completed_task(native_ref(1), group)
     kwargs = {"x": group_results_ref(group.id)}
     assert await deserialize_task_params(kwargs, src.job_id) == {"x": [1]}
-    assert await deserialize_task_params(kwargs, src.job_id + 1) == {"x": []}
+    assert await deserialize_task_params(kwargs, new_id()) == {"x": []}
 
 
 # req: task, define, group, results
 async def test_group_results_come_in_task_order(orch_ctx):
-    group = Group(id=get_snowflake_id(), name="ordered")
+    group = Group(id=new_id(), name="ordered")
     job = await create_job("group_order", "aaiclick.orchestration.fixtures.sample_tasks.simple_task")
     members = [create_task("mod.member", name=f"m{n}") for n in range(3)]
     for n, member in enumerate(members):
@@ -521,7 +522,7 @@ async def test_deserialize_task_params_rejects_unknown_type(orch_ctx):
     kwargs = {"x": {"_aaiclick_type": "banana", "value": 5}}
 
     with pytest.raises(ValueError, match="Unknown _aaiclick_type"):
-        await deserialize_task_params(kwargs, job_id=0)
+        await deserialize_task_params(kwargs, job_id=tid(0))
 
 
 # req: task, values, object
@@ -530,7 +531,7 @@ async def test_deserialize_task_params_object(orch_ctx):
     await seed_registry_row("t123")
     kwargs = {"data": {"_aaiclick_type": "object", "table": "t123"}}
 
-    result = await deserialize_task_params(kwargs, job_id=0)
+    result = await deserialize_task_params(kwargs, job_id=tid(0))
     assert "data" in result
     assert isinstance(result["data"], Object)
     assert result["data"].table == "t123"
@@ -550,7 +551,7 @@ async def test_deserialize_task_params_view(orch_ctx):
     )
     kwargs = {"data": ViewRef(table="t456", view_schema=schema).to_dict()}
 
-    result = await deserialize_task_params(kwargs, job_id=0)
+    result = await deserialize_task_params(kwargs, job_id=tid(0))
     assert "data" in result
     assert isinstance(result["data"], View)
     assert result["data"].table == "t456"
@@ -563,7 +564,7 @@ async def test_deserialize_task_params_view(orch_ctx):
 # req: task, values, none
 async def test_serialize_task_result_none(orch_ctx):
     """Test serializing None result."""
-    assert serialize_task_result(None, job_id=2) is None
+    assert serialize_task_result(None, job_id=tid(2)) is None
 
 
 # req: task, define, returns, object
@@ -722,8 +723,8 @@ async def test_run_job_tasks_single_task(orch_ctx):
 
 
 # req: task, logs, captured
-async def test_run_job_tasks_streams_logs_to_clickhouse(orch_ctx):
-    """Task stdout/stderr is readable cross-host via the CH task_logs stream."""
+async def test_run_job_tasks_streams_logs_to_task_logs(orch_ctx):
+    """Task stdout/stderr is readable cross-host via the task_logs table."""
     job = await create_job("test_job_ch_log", "aaiclick.orchestration.fixtures.sample_tasks.task_with_output")
 
     await run_job_tasks(job)
@@ -1031,7 +1032,7 @@ async def test_returned_native_kwarg_stays_literal(orch_ctx):
     """A ``native`` value is never interpreted, so an upstream-shaped dict inside it is plain data."""
     job = await _shell_job_coro("shell_native_literal", ["true"])
     parent = (await get_tasks_for_job(job.id))[0]
-    literal = upstream_ref(5)
+    literal = upstream_ref(tid(5))
     child = {
         "_aaiclick_type": "task",
         "entry_type": "shell",
@@ -1057,7 +1058,11 @@ async def test_run_job_tasks_dict_return_native_data(orch_ctx):
     [
         pytest.param(spawn_duplicate_handle, "duplicate handle 'w1'", id="duplicate"),
         pytest.param(spawn_unknown_handle, "unknown handle 'nope'", id="unknown"),
-        pytest.param(spawn_raw_task_id, "must name a sibling handle, not 1", id="raw-task-id"),
+        pytest.param(
+            spawn_raw_task_id,
+            "must name a sibling handle, not '00000000-0000-0000-0000-000000000000'",
+            id="raw-task-id",
+        ),
         pytest.param(spawn_bad_entry_type, "unknown entry_type 'banana'", id="bad-entry-type"),
         pytest.param(spawn_group_data, "data may be a plain value or a task handle", id="group-data"),
         pytest.param(spawn_wrong_handle_kind, "handle 'w1' names a task, not a group", id="wrong-kind"),
@@ -1094,7 +1099,7 @@ async def test_job_test_simple(orch_ctx):
 def test_task_result_both(orch_ctx):
     """TaskResult with both data and tasks."""
     t = create_task("mod.func")
-    g = Group(id=get_snowflake_id(), name="g1")
+    g = Group(id=new_id(), name="g1")
     r = task_result(data="result", tasks=[t, g])
     assert r.data == "result"
     assert t in r.tasks
@@ -1123,7 +1128,7 @@ async def test_returned_tasks_keep_explicit_dependency(orch_ctx):
 # register_returned_tasks tests
 
 
-async def _is_ready(task_id: int) -> bool:
+async def _is_ready(task_id: UUID) -> bool:
     """Whether the scheduler's dependency check lets ``task_id`` be claimed."""
     async with get_sql_session() as session:
         row = await session.execute(
@@ -1138,7 +1143,7 @@ async def test_hold_covers_members_added_to_a_successor_group_later(orch_ctx):
     """parent >> G with G empty at registration: a member added afterwards still waits for the data task."""
     job = await create_job("hold_late_member", "mod.func")
     parent = create_task("mod.parent")
-    group = Group(id=get_snowflake_id(), name="later")
+    group = Group(id=new_id(), name="later")
     parent >> group
     await commit_tasks([parent, group], job_id=job.id)
 
@@ -1187,7 +1192,7 @@ async def test_register_returned_tasks_pins_child_input_tables(orch_ctx):
     )
 
     async with get_sql_session() as session:
-        rows = await session.execute(text("SELECT table_name, task_id FROM table_pin_refs"))
+        rows = await session.execute(text("SELECT table_name, task_id FROM table_pin_refs").columns(task_id=Uuid))
         assert {tuple(r) for r in rows} == {("t_source", child.id), ("t_view", child.id)}
 
 
@@ -1244,7 +1249,9 @@ async def test_register_returned_tasks_task_result_with_data(orch_ctx):
 )
 async def test_register_returned_tasks_passes_data_through(orch_ctx, value):
     """Returns holding no Task/Group register nothing and come back unchanged."""
-    assert await register_returned_tasks(value, parent_task_id=1, job_id=1, parent_entry_type="module") == value
+    assert (
+        await register_returned_tasks(value, parent_task_id=tid(1), job_id=tid(1), parent_entry_type="module") == value
+    )
 
 
 @pytest.mark.parametrize(
@@ -1291,7 +1298,7 @@ async def test_register_returned_tasks_rejects_nesting(orch_ctx, build_payload):
     payload = build_payload(create_task("mod.child0"), create_task("mod.child1"))
 
     with pytest.raises(TypeError, match="nested"):
-        await register_returned_tasks(payload, parent_task_id=1, job_id=1, parent_entry_type="module")
+        await register_returned_tasks(payload, parent_task_id=tid(1), job_id=tid(1), parent_entry_type="module")
 
 
 # req: task, define, children, no mixed list
@@ -1401,7 +1408,7 @@ async def test_dict_object_explode_works_after_handoff(orch_ctx):
 async def test_pump_stream_keeps_a_multibyte_char_split_across_reads():
     stream = asyncio.StreamReader()
     stream.feed_data("é\n".encode()[:1])
-    sink = ChLogSink()
+    sink = LogSink()
     pump = asyncio.create_task(_pump_stream(stream, sink, STDOUT_STREAM))
     await asyncio.sleep(0)
     stream.feed_data("é\n".encode()[1:])

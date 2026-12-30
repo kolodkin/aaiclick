@@ -7,6 +7,8 @@ mint for itself — the same rule as invites and token management.
 
 from __future__ import annotations
 
+from uuid import UUID
+
 from fastapi import APIRouter, Depends
 
 from aaiclick.auth.view_models import (
@@ -44,42 +46,42 @@ async def create_user(request: CreateUserRequest) -> UserView:
 
 
 @router.get("/{user_id}", response_model=UserView, responses=problem_responses(404))
-async def get_user(user_id: int) -> UserView:
+async def get_user(user_id: UUID) -> UserView:
     return await users_api.get_user(user_id)
 
 
 @router.put("/{user_id}/email", response_model=UserView, responses=problem_responses(404))
-async def set_email(user_id: int, request: SetEmailRequest) -> UserView:
+async def set_email(user_id: UUID, request: SetEmailRequest) -> UserView:
     return await users_api.set_email(user_id, request.email)
 
 
 @router.put("/{user_id}/role", response_model=UserView, responses=problem_responses(404))
-async def set_role(user_id: int, request: SetRoleRequest) -> UserView:
+async def set_role(user_id: UUID, request: SetRoleRequest) -> UserView:
     return await users_api.set_role(user_id, request.role)
 
 
 @router.put("/{user_id}/password", response_model=UserView, responses=problem_responses(404))
-async def set_password(user_id: int, request: SetPasswordRequest) -> UserView:
+async def set_password(user_id: UUID, request: SetPasswordRequest) -> UserView:
     return await users_api.set_password(user_id, request.password)
 
 
 @router.post("/{user_id}/disable", response_model=UserView, responses=problem_responses(404))
-async def disable_user(user_id: int) -> UserView:
+async def disable_user(user_id: UUID) -> UserView:
     return await users_api.disable_user(user_id, True)
 
 
 @router.post("/{user_id}/enable", response_model=UserView, responses=problem_responses(404))
-async def enable_user(user_id: int) -> UserView:
+async def enable_user(user_id: UUID) -> UserView:
     return await users_api.disable_user(user_id, False)
 
 
 @router.post("/{user_id}/mfa/reset", response_model=UserView, responses=problem_responses(404))
-async def reset_mfa(user_id: int) -> UserView:
+async def reset_mfa(user_id: UUID) -> UserView:
     """Lost-authenticator recovery — there are no recovery codes."""
     return await users_api.reset_mfa(user_id)
 
 
 @router.post("/{user_id}/password-reset", response_model=PasswordResetLinkView, responses=problem_responses(404))
-async def create_password_reset(user_id: int) -> PasswordResetLinkView:
+async def create_password_reset(user_id: UUID) -> PasswordResetLinkView:
     """Mint a one-time reset link to hand to the user out of band."""
     return await reset_api.create(user_id)

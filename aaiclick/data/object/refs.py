@@ -69,11 +69,13 @@ from __future__ import annotations
 
 import json
 from collections import deque
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
+from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_serializer
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, PlainSerializer, model_serializer
 
 from aaiclick.data.models import ViewSchema
+from aaiclick.uuid7 import parse_id
 
 # --- Key names ---------------------------------------------------------
 
@@ -131,18 +133,44 @@ class _FrozenRef(BaseModel):
         return self.model_dump(by_alias=True)
 
 
+def _id_or_handle(value: object) -> object:
+    """A string spelling an id becomes the id; any other string is a handle."""
+    if isinstance(value, str):
+        return parse_id(value) or value
+    return value
+
+
+def stored_id(ref: dict[str, Any], key: str) -> UUID:
+    """The committed id a stored ref carries under ``key``.
+
+    Raises:
+        ValueError: when it holds a handle or anything else that is not an id.
+    """
+    value = ref.get(key)
+    found = value if isinstance(value, UUID) else parse_id(value) if isinstance(value, str) else None
+    if found is None:
+        raise ValueError(f"{key} {value!r} is not an id")
+    return found
+
+
+# A committed id or a handle. Refs live in JSON columns, so an id is a string
+# on the wire and a ``UUID`` in Python.
+RefTarget = Annotated[UUID | str, BeforeValidator(_id_or_handle), PlainSerializer(str, return_type=str)]
+WireId = Annotated[UUID, PlainSerializer(str, return_type=str)]
+
+
 class UpstreamRef(_FrozenRef):
     """Reference to an upstream task's result."""
 
     aaiclick_type: Literal["upstream"] = Field(default=UPSTREAM, alias=AAICLICK_TYPE)
-    task_id: int | str
+    task_id: RefTarget
 
 
 class GroupResultsRef(_FrozenRef):
     """Reference to the aggregated results of a Group's tasks."""
 
     aaiclick_type: Literal["group_results"] = Field(default=GROUP_RESULTS, alias=AAICLICK_TYPE)
-    group_id: int | str
+    group_id: RefTarget
 
 
 class CallableRef(_FrozenRef):
@@ -176,7 +204,7 @@ class ObjectRef(_FrozenRef):
     aaiclick_type: Literal["object"] = Field(default=OBJECT, alias=AAICLICK_TYPE)
     table: str
     persistent: bool | None = None
-    job_id: int | None = None
+    job_id: WireId | None = None
 
     @model_serializer(mode="wrap")
     def _to_wire(self, handler) -> dict[str, Any]:
@@ -194,7 +222,7 @@ class ViewRef(_FrozenRef):
     table: str
     view_schema: ViewSchema
     persistent: bool | None = None
-    job_id: int | None = None
+    job_id: WireId | None = None
 
     @model_serializer(mode="wrap")
     def _to_wire(self, handler) -> dict[str, Any]:
@@ -204,12 +232,12 @@ class ViewRef(_FrozenRef):
 # --- Constructors (thin wrappers around the models) -------------------
 
 
-def upstream_ref(task_id: int | str) -> dict[str, Any]:
+def upstream_ref(task_id: UUID | str) -> dict[str, Any]:
     """Build an upstream task reference dict."""
     return UpstreamRef(task_id=task_id).to_dict()
 
 
-def group_results_ref(group_id: int | str) -> dict[str, Any]:
+def group_results_ref(group_id: UUID | str) -> dict[str, Any]:
     """Build a group-results reference dict."""
     return GroupResultsRef(group_id=group_id).to_dict()
 

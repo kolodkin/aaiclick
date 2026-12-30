@@ -17,6 +17,7 @@ from aaiclick.auth.models import ROLE_ADMIN, ROLE_VIEWER, SCOPE_READ
 from aaiclick.auth.view_models import CreateApiTokenRequest, CreateUserRequest
 from aaiclick.internal_api import api_tokens, users
 from aaiclick.internal_api.errors import Forbidden, Unauthorized
+from aaiclick.testing import tid
 from aaiclick.view_models import Problem, ProblemCode
 
 from . import auth
@@ -133,7 +134,7 @@ async def test_unknown_api_token_unauthorized(enabled, orch_ctx):
     ],
 )
 def test_check_scope_admits_down_the_ladder(held, required):
-    principal = auth.Principal(user_id=1, role="admin", scope=held, kind="token")
+    principal = auth.Principal(user_id=tid(1), role="admin", scope=held, kind="token")
     auth.check_scope(principal, required)
 
 
@@ -146,7 +147,7 @@ def test_check_scope_admits_down_the_ladder(held, required):
     ],
 )
 def test_check_scope_forbids_up_the_ladder(held, required):
-    principal = auth.Principal(user_id=1, role="admin", scope=held, kind="token")
+    principal = auth.Principal(user_id=tid(1), role="admin", scope=held, kind="token")
     with pytest.raises(Forbidden):
         auth.check_scope(principal, required)
 
@@ -154,7 +155,7 @@ def test_check_scope_forbids_up_the_ladder(held, required):
 # req: auth, role, scope
 def test_unscoped_principal_is_bounded_by_role_alone():
     """A session carries no scope; its role sets the ceiling."""
-    auth.check_scope(auth.Principal(user_id=1, role="admin", kind="session"), "admin")
+    auth.check_scope(auth.Principal(user_id=tid(1), role="admin", kind="session"), "admin")
 
 
 # --- principal_to_scope --------------------------------------------------
@@ -164,14 +165,14 @@ def test_unscoped_principal_is_bounded_by_role_alone():
 @pytest.mark.parametrize(
     ("principal", "expected"),
     [
-        pytest.param(auth.Principal(user_id=5, role="viewer"), "read", id="viewer-session-reads"),
-        pytest.param(auth.Principal(user_id=5, role="member"), "write", id="member-session-writes"),
-        pytest.param(auth.Principal(user_id=5, role="admin"), "admin", id="admin-session-admins"),
+        pytest.param(auth.Principal(user_id=tid(5), role="viewer"), "read", id="viewer-session-reads"),
+        pytest.param(auth.Principal(user_id=tid(5), role="member"), "write", id="member-session-writes"),
+        pytest.param(auth.Principal(user_id=tid(5), role="admin"), "admin", id="admin-session-admins"),
         pytest.param(
-            auth.Principal(user_id=5, role="admin", scope="read", kind="token"), "read", id="token-below-role"
+            auth.Principal(user_id=tid(5), role="admin", scope="read", kind="token"), "read", id="token-below-role"
         ),
         pytest.param(
-            auth.Principal(user_id=5, role="viewer", scope="admin", kind="token"),
+            auth.Principal(user_id=tid(5), role="viewer", scope="admin", kind="token"),
             "read",
             id="token-capped-by-demoted-owner",
         ),
@@ -184,8 +185,8 @@ def test_principal_to_scope(principal, expected):
 
 def test_check_scope_forbids_too_little():
     with pytest.raises(Forbidden):
-        auth.check_scope(auth.Principal(user_id=5, role="member"), "admin")
-    auth.check_scope(auth.Principal(user_id=5, role="member"), "write")
+        auth.check_scope(auth.Principal(user_id=tid(5), role="member"), "admin")
+    auth.check_scope(auth.Principal(user_id=tid(5), role="member"), "write")
 
 
 # --- PrincipalAuthMiddleware ---------------------------------------------
@@ -206,7 +207,7 @@ async def test_mcp_mount_admits_an_api_token_and_stores_it(orch_ctx, enabled):
 async def test_mcp_mount_refuses_a_session_jwt(enabled):
     """MCP is the machine door; a session JWT belongs on REST."""
     async with mcp_http() as client:
-        res = await mcp_rpc(client, "tools/list", headers=bearer(2, role=ROLE_ADMIN))
+        res = await mcp_rpc(client, "tools/list", headers=bearer(tid(2), role=ROLE_ADMIN))
 
     assert res.status_code == 401
 

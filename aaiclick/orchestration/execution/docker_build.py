@@ -30,6 +30,7 @@ import tempfile
 import urllib.error
 import urllib.request
 from pathlib import Path
+from uuid import UUID
 
 from ...ghcr import base_image
 from ..docker_config import add_host_flags, compute_image_tag, get_buildkit_addr, get_registry, get_registry_insecure
@@ -313,7 +314,7 @@ def _resolve_dockerfile(source: ImageBuild, context_dir: Path) -> Path:
     return dockerfile
 
 
-async def resolve_launch_image(image_source: ImageSourceT | None, *, task_id: int) -> str:
+async def resolve_launch_image(image_source: ImageSourceT | None, *, task_id: UUID) -> str:
     """Resolve the image tag a container actually launches with.
 
     The tag is derived from the source (prebuilt tag verbatim, computed

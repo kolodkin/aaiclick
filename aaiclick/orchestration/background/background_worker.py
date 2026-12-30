@@ -28,10 +28,11 @@ import logging
 import os
 from datetime import datetime, timedelta
 from typing import NamedTuple, cast
+from uuid import UUID
 
 from croniter import croniter
+from sqlalchemy import Uuid, text, update
 from sqlalchemy import select as sa_select
-from sqlalchemy import text, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
@@ -102,7 +103,7 @@ class SandboxOutcome(NamedTuple):
     """Jobs created for one sandbox file, in ``job_names`` order, and the
     first failure (``None`` when all ran)."""
 
-    job_ids: list[int]
+    job_ids: list[UUID]
     error: str | None
 
 
@@ -169,7 +170,7 @@ class BackgroundWorker:
         A task scheduled for retry keeps its pins: they hold its input tables
         for the next attempt.
         """
-        run_ids_to_clean = [str(t.run_id) for t in tasks if t.run_id is not None]
+        run_ids_to_clean = [t.run_id for t in tasks if t.run_id is not None]
         if run_ids_to_clean:
             await self._handler.clean_task_runs(session, run_ids_to_clean)
         for t in pin_tasks:
@@ -191,7 +192,7 @@ class BackgroundWorker:
             await self._clean_task_refs(session, tasks, exhausted)
 
             # Transition each task and collect jobs that need completion check
-            failed_job_ids: set[int] = set()
+            failed_job_ids: set[UUID] = set()
             for task in tasks:
                 if task.has_retries:
                     retry_after = utc_now() + timedelta(
@@ -310,7 +311,7 @@ class BackgroundWorker:
             result = await session.execute(
                 text(
                     "SELECT id FROM jobs WHERE status IN (:completed, :failed, :cancelled) AND completed_at < :cutoff"
-                ),
+                ).columns(id=Uuid),
                 {
                     "completed": JOB_COMPLETED,
                     "failed": JOB_FAILED,
@@ -330,7 +331,7 @@ class BackgroundWorker:
         # 2. Clean up orphaned resources (no job association)
         await self._cleanup_orphaned_resources(ttl_days)
 
-    async def _delete_job_data(self, job_id: int) -> None:
+    async def _delete_job_data(self, job_id: UUID) -> None:
         """Delete all CH and SQL data for a single job.
 
         User-managed ``p_*`` tables are exempt from the CH drop list: they
@@ -359,22 +360,23 @@ class BackgroundWorker:
                 await session.commit()
                 raise RuntimeError(f"{len(table_names) - len(dropped_tables)} table(s) of job {job_id} not dropped yet")
 
-            # 3. Purge CH log rows. A failure propagates: _cleanup_expired_jobs
-            #    logs it and retries the whole (idempotent) deletion next cycle
-            #    rather than committing the SQL deletes over orphaned CH rows.
-            #    mutations_sync=2 waits for the mutation on every replica, so a
-            #    failure raises here, not later in system.mutations.
-            for log_table in ("operation_log", "task_logs"):
-                await get_ch_client().command(
-                    f"ALTER TABLE {internal_table(log_table)} DELETE WHERE job_id = {job_id}",
-                    settings={"mutations_sync": 2},
-                )
+            # 3. Purge the job's operation_log rows. A failure propagates:
+            #    _cleanup_expired_jobs logs it and retries the whole (idempotent)
+            #    deletion next cycle rather than committing the SQL deletes over
+            #    orphaned CH rows. mutations_sync=2 waits for the mutation on
+            #    every replica, so a failure raises here, not later in
+            #    system.mutations.
+            await get_ch_client().command(
+                f"ALTER TABLE {internal_table('operation_log')} DELETE WHERE job_id = '{job_id}'",
+                settings={"mutations_sync": 2},
+            )
 
             # 4. Delete SQL metadata (registry rows for the exempt p_* tables too)
             await session.execute(
                 text("DELETE FROM table_registry WHERE job_id = :job_id"),
                 {"job_id": job_id},
             )
+            await session.execute(text("DELETE FROM task_logs WHERE job_id = :job_id"), {"job_id": job_id})
             # Delete dependencies touching this job's tasks and groups, one
             # indexed end per statement (an OR of two subqueries scans the table).
             job_tasks = "SELECT id FROM tasks WHERE job_id = :job_id"
@@ -458,7 +460,7 @@ class BackgroundWorker:
                 text(
                     "UPDATE execution_workers SET status = 'STOPPED' "
                     "WHERE status IN ('ACTIVE', 'STOPPING') AND last_heartbeat < :cutoff RETURNING id"
-                ),
+                ).columns(id=Uuid),
                 {"cutoff": cutoff},
             )
             dead_execution_worker_ids = [row[0] for row in result.fetchall()]
@@ -494,7 +496,7 @@ class BackgroundWorker:
                     "SELECT id, name, entrypoint, schedule, next_run_at "
                     "FROM registered_jobs "
                     "WHERE enabled = :enabled AND next_run_at <= :now"
-                ),
+                ).columns(id=Uuid),
                 {"enabled": True, "now": now},
             )
             due_jobs = result.fetchall()
@@ -596,7 +598,7 @@ class BackgroundWorker:
                         update(SandboxFile)
                         .where(col(SandboxFile.id) == row.id)
                         .values(
-                            job_ids=outcome.job_ids,
+                            job_ids=[str(job_id) for job_id in outcome.job_ids],
                             error=outcome.error,
                             status=SANDBOX_FAILED if outcome.error is not None else SANDBOX_SUBMITTED,
                             updated_at=utc_now(),
@@ -609,7 +611,7 @@ class BackgroundWorker:
     ) -> SandboxOutcome:
         """``run_job`` per job name, inside the caller's ``orch_context``."""
         parts = module_parts(path)
-        job_ids: list[int] = []
+        job_ids: list[UUID] = []
         for job_name in job_names:
             try:
                 job = await run_job(

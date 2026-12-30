@@ -6,6 +6,8 @@ from unittest.mock import ANY, AsyncMock
 
 import pytest
 
+from aaiclick.testing import tid
+
 from ..kubernetes_config import ENV_NAMESPACE, KubernetesConfig
 from ..models import Task
 from ..runner_config import ImageBuild, ImagePrebuilt, dump_image_source
@@ -18,7 +20,7 @@ BUILD_A = dump_image_source(ImageBuild(git_remote="https://example.com/r.git", g
 PREBUILT = dump_image_source(ImagePrebuilt(image_tag="ghcr.io/x/y:1"))
 
 
-def _task(entrypoint="user.module.entry", task_id=42, job_id=1, image_source=None) -> Task:
+def _task(entrypoint="user.module.entry", task_id=tid(42), job_id=tid(1), image_source=None) -> Task:
     return Task(id=task_id, job_id=job_id, entrypoint=entrypoint, name="test", image_source=image_source)
 
 
@@ -48,7 +50,7 @@ class _FakeSession:
 async def test_jvm_without_container_runner_fails_instead_of_python_child():
     task = _task(entrypoint="com.example.Pipeline", image_source=None)
     task.entry_type = "jvm"
-    success, result_ref, error = await dispatch.dispatch_execute(task, execution_worker_id=1)
+    success, result_ref, error = await dispatch.dispatch_execute(task, execution_worker_id=tid(1))
     assert success is False
     assert result_ref is None
     assert "jvm" in (error or "")
@@ -97,15 +99,15 @@ async def test_dispatch_shell_on_docker_uses_the_shell_vehicle(monkeypatch):
     """Container shell tasks run host-side (the file plane is multi-step), under
     a host-registered log run; only the subprocess runner uses the mp child."""
     monkeypatch.setattr(dispatch, "resolve_dispatch", AsyncMock(return_value=JobDispatch(RUNNER_DOCKER, None, "shell")))
-    monkeypatch.setattr(dispatch, "register_host_log_run", AsyncMock(return_value=99))
+    monkeypatch.setattr(dispatch, "register_host_log_run", AsyncMock(return_value=tid(99)))
     vehicle = AsyncMock(return_value=(True, None, None))
     monkeypatch.setitem(dispatch._SHELL_RUNNERS, RUNNER_DOCKER, vehicle)
     child = AsyncMock()
     monkeypatch.setattr(dispatch, "_run_task_in_child", child)
 
-    assert await dispatch.dispatch_execute(_task(), execution_worker_id=1) == (True, None, None)
+    assert await dispatch.dispatch_execute(_task(), execution_worker_id=tid(1)) == (True, None, None)
 
-    vehicle.assert_awaited_once_with(ANY, 1, ANY, 99)
+    vehicle.assert_awaited_once_with(ANY, tid(1), ANY, tid(99))
     child.assert_not_awaited()
 
 
@@ -124,10 +126,10 @@ async def testresolve_dispatch_jvm_command_is_the_class_name(monkeypatch):
 async def test_dispatch_jvm_uses_shell_vehicle(monkeypatch):
     resolved = JobDispatch(RUNNER_DOCKER, None, "jvm", ["com.example.Pipeline"], image_source=PREBUILT)
     monkeypatch.setattr(dispatch, "resolve_dispatch", AsyncMock(return_value=resolved))
-    monkeypatch.setattr(dispatch, "register_host_log_run", AsyncMock(return_value=99))
+    monkeypatch.setattr(dispatch, "register_host_log_run", AsyncMock(return_value=tid(99)))
     vehicle = AsyncMock(return_value=(True, None, None))
     monkeypatch.setitem(dispatch._SHELL_RUNNERS, RUNNER_DOCKER, vehicle)
 
-    assert await dispatch.dispatch_execute(_task(), execution_worker_id=1) == (True, None, None)
+    assert await dispatch.dispatch_execute(_task(), execution_worker_id=tid(1)) == (True, None, None)
 
-    vehicle.assert_awaited_once_with(ANY, 1, resolved, 99)
+    vehicle.assert_awaited_once_with(ANY, tid(1), resolved, tid(99))

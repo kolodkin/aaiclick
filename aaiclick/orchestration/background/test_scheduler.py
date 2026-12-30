@@ -2,6 +2,7 @@
 
 import json
 from datetime import datetime, timedelta
+from uuid import UUID
 
 import pytest
 from sqlalchemy import text
@@ -10,6 +11,7 @@ from aaiclick.orchestration.background.background_worker import BackgroundWorker
 from aaiclick.orchestration.models import PRESERVATION_FULL
 from aaiclick.orchestration.orch_context import get_sql_session
 from aaiclick.orchestration.registered_jobs import register_job
+from aaiclick.testing import as_id
 
 from ...datetime_utils import utc_now
 
@@ -54,14 +56,14 @@ async def test_check_schedules_creates_job(orch_ctx):
     job_id, name, run_type, registered_job_id, preservation_mode = jobs[0]
     assert name == "sched_test"
     assert run_type == "SCHEDULED"
-    assert registered_job_id == reg.id
+    assert UUID(str(registered_job_id)) == reg.id
     assert preservation_mode == PRESERVATION_FULL
 
     # Verify entry Task was created
     async with get_sql_session() as session:
         result = await session.execute(
             text("SELECT entrypoint, name, kwargs FROM tasks WHERE job_id = :job_id"),
-            {"job_id": job_id},
+            {"job_id": as_id(job_id)},
         )
         tasks = result.fetchall()
 

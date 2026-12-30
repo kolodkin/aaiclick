@@ -1,5 +1,7 @@
 """Tests for job query functions."""
 
+from aaiclick.testing import tid
+
 from ..factories import create_job
 from ..models import JOB_COMPLETED, JOB_PENDING
 from .queries import count_jobs, get_job, list_jobs
@@ -19,7 +21,7 @@ async def test_get_job(orch_ctx):
 
 async def test_get_job_not_found(orch_ctx):
     """Test get_job returns None for non-existent ID."""
-    result = await get_job(999999999)
+    result = await get_job(tid(999999999))
     assert result is None
 
 

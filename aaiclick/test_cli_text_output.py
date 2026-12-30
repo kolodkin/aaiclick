@@ -1,6 +1,7 @@
 """Default (text) output of the read-only CLI verbs, over one seeded state."""
 
 import json
+from uuid import UUID
 
 import pytest
 
@@ -13,7 +14,7 @@ _ENTRYPOINT = "aaiclick.orchestration.fixtures.sample_tasks.simple_task"
 
 
 @pytest.fixture(scope="module")
-async def seeded(orch_shared_ctx, tmp_path_factory) -> dict[str, int]:
+async def seeded(orch_shared_ctx, tmp_path_factory) -> dict[str, UUID]:
     """A pending job, a scheduled registration, a user with a token, a global
     object and a dashboard over it."""
     job = await run_job("cli_out", _ENTRYPOINT, kwargs={"x": 1})

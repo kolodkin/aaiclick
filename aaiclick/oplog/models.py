@@ -1,6 +1,6 @@
 """
 aaiclick.oplog.models - startup entry point for the internal ClickHouse
-schema (``operation_log``, ``task_logs``), driven by the migration runner
+schema (``operation_log``), driven by the migration runner
 in ``aaiclick.oplog.migrate``. DDL lives in ``aaiclick/oplog/migrations/``.
 
 See docs/architecture/data_model.md — "operation_log (ClickHouse)".
@@ -16,7 +16,7 @@ from aaiclick.data.sql_utils import quote_sql_literal
 
 from .migrate import ch_pending, ch_upgrade
 
-INTERNAL_TABLES = ("operation_log", "task_logs")
+INTERNAL_TABLES = ("operation_log",)
 
 
 @lru_cache(maxsize=1)

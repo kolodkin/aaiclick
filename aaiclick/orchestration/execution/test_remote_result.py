@@ -9,6 +9,8 @@ container. See the chdb single-session constraint in
 
 from __future__ import annotations
 
+from uuid import UUID
+
 import pytest
 from sqlmodel import select
 
@@ -20,7 +22,7 @@ from .execution_worker import RunnerResult
 from .remote_result import collect_remote_result, remote_entry_main
 
 
-async def _single_task(job_id: int) -> Task:
+async def _single_task(job_id: UUID) -> Task:
     async with get_sql_session() as session:
         return (await session.execute(select(Task).where(Task.job_id == job_id))).scalar_one()
 

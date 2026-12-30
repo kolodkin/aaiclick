@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from uuid import UUID
+
 import pytest
 from sqlmodel import col, update
 
@@ -10,6 +12,7 @@ from aaiclick.orchestration.jobs.queries import get_tasks_for_job
 from aaiclick.orchestration.models import TASK_COMPLETED, Task
 from aaiclick.orchestration.orch_context import get_sql_session
 from aaiclick.orchestration.view_models import ClearTaskView, TaskDetail
+from aaiclick.testing import tid
 from aaiclick.view_models import TaskListFilter
 
 from . import errors, tasks
@@ -32,7 +35,7 @@ async def test_get_task_returns_detail(orch_ctx):
 
 async def test_get_task_not_found_raises(orch_ctx):
     with pytest.raises(errors.NotFound):
-        await tasks.get_task(999_999_999)
+        await tasks.get_task(tid(999_999_999))
 
 
 # req: task, clear, downstream
@@ -49,10 +52,10 @@ async def test_clear_task_returns_view(orch_ctx):
 
 async def test_clear_task_not_found_raises(orch_ctx):
     with pytest.raises(errors.NotFound):
-        await tasks.clear_task(999_999_999)
+        await tasks.clear_task(tid(999_999_999))
 
 
-async def _two_jobs() -> tuple[list[int], int]:
+async def _two_jobs() -> tuple[list[UUID], UUID]:
     first = await create_job("list_tasks_a", _SAMPLE_TASK)
     second = await create_job("list_tasks_b", _FAILING_TASK)
     first_task = (await get_tasks_for_job(first.id))[0]

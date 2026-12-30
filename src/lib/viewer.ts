@@ -15,7 +15,7 @@ export function jobOfScope(scope: string): string | null {
   return scope.startsWith("job:") ? scope.slice(4) : null;
 }
 
-// Last 6 digits of a job or task snowflake — enough to tell reruns apart.
+// Last 6 characters of a job or task id — enough to tell reruns apart.
 export function shortId(id: string): string {
   return id.slice(-6);
 }

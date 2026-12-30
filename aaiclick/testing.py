@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple, TypeVar, overload
 from unittest.mock import patch
+from uuid import UUID
 
 import clickhouse_connect
 import psycopg2
@@ -57,7 +58,7 @@ from aaiclick.orchestration.migrate import get_alembic_config
 from aaiclick.orchestration.models import TASK_COMPLETED, TASK_RUNNING, JobStatus, SQLModel, Task, TaskRun, TaskStatus
 from aaiclick.orchestration.orch_context import get_sql_session, orch_context, task_scope
 from aaiclick.orchestration.view_models import JobStatsView, TaskStatsView
-from aaiclick.snowflake import get_snowflake_id
+from aaiclick.uuid7 import new_id
 
 from .datetime_utils import utc_now
 
@@ -283,7 +284,7 @@ async def seed_registry_row(table: str, *, fieldtype: str = FIELDTYPE_ARRAY) -> 
         await sess.commit()
 
 
-async def set_task_image_source(job_id: int, image_source: dict) -> None:
+async def set_task_image_source(job_id: UUID, image_source: dict) -> None:
     """Stamp ``image_source`` onto a single-task job's task, as a container
     submission would, so in-process executors can be exercised against it."""
     async with get_sql_session() as session:
@@ -307,7 +308,7 @@ async def run_cli(*argv: str) -> None:
 def make_job_stats(job_status: JobStatus, tasks: list[TaskStatsView]) -> JobStatsView:
     """A ``JobStatsView`` whose ``status_counts`` and ``total_tasks`` match ``tasks``."""
     return JobStatsView(
-        job_id=1,
+        job_id=tid(1),
         job_name="j",
         job_status=job_status,
         total_tasks=len(tasks),
@@ -543,7 +544,7 @@ async def orch_ctx(orch_module_ctx):
 async def synthetic_task_scope() -> AsyncIterator[None]:
     """A task_scope with no real task behind it, so ``create_object`` can register
     objects outside a job (see ``orch_ctx``)."""
-    synthetic_id = get_snowflake_id()
+    synthetic_id = new_id()
     async with task_scope(task_id=synthetic_id, job_id=synthetic_id, run_id=synthetic_id):
         yield
 
@@ -670,7 +671,7 @@ def sandbox_remote() -> str:
     return daemon.url("sandbox.git")
 
 
-async def set_task_runs(task_id: int, run_ids: list[int], run_statuses: list[TaskStatus] | None = None) -> None:
+async def set_task_runs(task_id: UUID, run_ids: list[UUID], run_statuses: list[TaskStatus] | None = None) -> None:
     """Record ``run_ids`` as the task's attempts (each ``COMPLETED`` unless
     ``run_statuses`` says otherwise) — for log tests that flush ``task_logs``
     rows by hand instead of running the task."""
@@ -682,10 +683,22 @@ async def set_task_runs(task_id: int, run_ids: list[int], run_statuses: list[Tas
         await session.commit()
 
 
-async def get_task_runs(task_id: int) -> list[TaskRun]:
+async def get_task_runs(task_id: UUID) -> list[TaskRun]:
     """The task's attempts, oldest first."""
     async with get_sql_session() as session:
         rows = await session.execute(
             select(TaskRun).where(col(TaskRun.task_id) == task_id).order_by(col(TaskRun.run_id))
         )
         return list(rows.scalars().all())
+
+
+def tid(n: int) -> UUID:
+    """A fixed id for the small integer ``n``, increasing with ``n``: readable ids for tests."""
+    return UUID(int=(0x7 << 76) | (0b10 << 62) | n)
+
+
+def as_id(value: UUID | int | str | None) -> UUID | str | None:
+    """``value`` as an id: a small integer, or a string of digits, becomes ``tid(value)``. For raw-SQL test helpers."""
+    if isinstance(value, str) and value.isdigit():
+        return tid(int(value))
+    return tid(value) if isinstance(value, int) else value

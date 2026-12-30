@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
@@ -56,8 +57,8 @@ class OplogNode(BaseModel):
     operation: str
     kwargs: dict[str, str]
     sql_template: str | None = None
-    task_id: int | None = None
-    job_id: int | None = None
+    task_id: UUID | None = None
+    job_id: UUID | None = None
 
 
 class OplogEdge(BaseModel):
@@ -76,8 +77,8 @@ class GraphNode(BaseModel):
     kind: NodeKind
     operation: str | None = None
     live: bool
-    task_id: int | None = None
-    job_id: int | None = None
+    task_id: UUID | None = None
+    job_id: UUID | None = None
 
 
 _TABLE_PREFIXES = (GLOBAL_PREFIX, JOB_PREFIX, TEMP_PREFIX)

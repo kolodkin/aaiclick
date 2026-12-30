@@ -19,6 +19,7 @@ import multiprocessing
 import queue
 from multiprocessing.process import BaseProcess
 from typing import NamedTuple
+from uuid import UUID
 
 from sqlmodel import select
 
@@ -60,8 +61,8 @@ _mp_ctx = multiprocessing.get_context("spawn")
 
 
 def _child_process_target(
-    task_id: int,
-    job_id: int,
+    task_id: UUID,
+    job_id: UUID,
     result_queue: multiprocessing.Queue,
     shell_spec: ShellSpec | None = None,
 ) -> None:
@@ -79,8 +80,8 @@ def _child_process_target(
 
 
 async def _child_run_task(
-    task_id: int,
-    job_id: int,
+    task_id: UUID,
+    job_id: UUID,
     result_queue: multiprocessing.Queue,
     shell_spec: ShellSpec | None = None,
 ) -> None:
@@ -147,7 +148,7 @@ class _MpVehicle(TaskVehicle["_ChildHandle", "RunnerResult"]):
     def __init__(self, shell_spec: ShellSpec | None = None) -> None:
         self._shell_spec = shell_spec
 
-    async def launch(self, task: Task, execution_worker_id: int) -> _ChildHandle:
+    async def launch(self, task: Task, execution_worker_id: UUID) -> _ChildHandle:
         result_queue = _mp_ctx.Queue()
         proc = _mp_ctx.Process(
             target=_child_process_target,
@@ -180,7 +181,7 @@ class _MpVehicle(TaskVehicle["_ChildHandle", "RunnerResult"]):
 
 async def _run_task_in_child(
     task: Task,
-    execution_worker_id: int,
+    execution_worker_id: UUID,
     shell_spec: ShellSpec | None = None,
 ) -> tuple[bool, dict | None, str | None]:
     """ExecuteFn for the multiprocessing worker.
@@ -255,7 +256,7 @@ async def _poll_child(
 
 
 async def mp_worker_main_loop(
-    execution_worker_id: int | None = None,
+    execution_worker_id: UUID | None = None,
     max_tasks: int | None = None,
     install_signal_handlers: bool = True,
     max_empty_polls: int | None = None,
@@ -264,9 +265,8 @@ async def mp_worker_main_loop(
 
     Must be called inside an active orch_context(). The main process only
     needs SQL for claiming and status updates, so any ClickHouse call through
-    the shared client raises. Container task logs are the exception: with a
-    ClickHouse server their flusher opens its own client, but under chdb it
-    would use the shared one, so chdb cannot be combined with a runner here.
+    the shared client raises. A container cannot open the worker's embedded
+    chdb files, so chdb cannot be combined with a runner here.
     Heartbeats continue while the child is running.
 
     Task timeout is read from AAICLICK_TASK_TIMEOUT env var (seconds).
@@ -287,7 +287,7 @@ async def mp_worker_main_loop(
         Number of tasks successfully executed.
     """
     validate_worker_runner()
-    # shortcut: bans chdb with a runner; flush container logs from the child to lift it.
+    # A container has no access to this host's embedded chdb data directory.
     if is_chdb() and get_worker_runner() is not None:
         raise ValueError("the mp worker cannot combine chdb with AAICLICK_RUNNER; use a ClickHouse server")
     # Delayed import: dispatch imports this module at top level.

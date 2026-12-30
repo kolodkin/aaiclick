@@ -7,11 +7,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import secrets
 import weakref
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from datetime import UTC, datetime
 from typing import NamedTuple
+from uuid import UUID
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -25,7 +27,6 @@ from aaiclick.data.object_context.object_context import _engine_var, _objects_va
 from aaiclick.locks import lookup_advisory_id
 from aaiclick.oplog.models import get_column_types, init_oplog_tables
 
-from ..snowflake import get_snowflake_id
 from .dependency_graph import successor_task_ids
 from .env import get_db_url
 from .events import register_session_hooks
@@ -69,14 +70,14 @@ class OrchLifecycleHandler(LifecycleHandler):
     Args:
         task_id: Task ID used as context_id for grouping this handler's refs.
         job_id: Job ID used as context_id for pin operations.
-        run_id: Per-attempt snowflake ID for oplog isolation across retries.
+        run_id: Per-attempt id for oplog isolation across retries.
     """
 
     def __init__(
         self,
-        task_id: int,
-        job_id: int,
-        run_id: int,
+        task_id: UUID,
+        job_id: UUID,
+        run_id: UUID,
     ):
         self._task_id = task_id
         self._job_id = job_id
@@ -217,7 +218,7 @@ class OrchLifecycleHandler(LifecycleHandler):
             )
         )
 
-    def current_job_id(self) -> int | None:
+    def current_job_id(self) -> UUID | None:
         return self._job_id
 
     # -- Internal --
@@ -238,9 +239,8 @@ class OrchLifecycleHandler(LifecycleHandler):
                         p.operation,
                         p.kwargs,
                         p.sql,
-                        p.task_id,
-                        p.job_id,
-                        p.run_id,
+                        # As text: the embedded client's Arrow path takes no UUID objects.
+                        *(None if i is None else str(i) for i in (p.task_id, p.job_id, p.run_id)),
                         now,
                     ]
                 ],
@@ -302,7 +302,7 @@ class OrchLifecycleHandler(LifecycleHandler):
                 logger.error("Lifecycle %s for %s failed; continuing", msg.op.name, msg.table_name, exc_info=True)
 
     async def _process_message(self, msg: DBLifecycleMessage) -> None:
-        run_id = str(self._run_id)
+        run_id = self._run_id
         # -- Table lifecycle (junction table, no inline drops) --
         if msg.op in (DBLifecycleOp.INCREF, DBLifecycleOp.DECREF, DBLifecycleOp.PIN, DBLifecycleOp.RELEASE_PINS):
             async with get_sql_session() as session:
@@ -311,7 +311,7 @@ class OrchLifecycleHandler(LifecycleHandler):
                     # distributed mode, so concurrent INCREFs on the same
                     # table_name serialize and agree on one advisory_id.
                     existing = await lookup_advisory_id(session, msg.table_name)
-                    advisory_id = existing if existing is not None else get_snowflake_id()
+                    advisory_id = existing if existing is not None else secrets.randbits(63)
 
                     # Register table in context refs (idempotent)
                     await session.execute(
@@ -460,9 +460,9 @@ async def orch_context() -> AsyncIterator[None]:
 
 @asynccontextmanager
 async def task_scope(
-    task_id: int,
-    job_id: int,
-    run_id: int,
+    task_id: UUID,
+    job_id: UUID,
+    run_id: UUID,
 ) -> AsyncIterator[None]:
     """Per-task context nested inside orch_context.
 
@@ -477,7 +477,7 @@ async def task_scope(
     Args:
         task_id: ID of the current task (used as context_id for lifecycle refs and oplog).
         job_id: ID of the job (for pin/claim lifecycle ownership).
-        run_id: Per-attempt snowflake ID for oplog isolation across retries.
+        run_id: Per-attempt id for oplog isolation across retries.
     """
     # Before lifecycle.start(): a setup failure must not orphan its loop.
     await init_oplog_tables(get_ch_client())
@@ -579,7 +579,7 @@ def _current_parent() -> _Parent:
 
 async def commit_tasks(
     items: TasksType,
-    job_id: int,
+    job_id: UUID,
     extra_dependencies: list[Dependency] | None = None,
     job: Job | None = None,
 ) -> TasksType:

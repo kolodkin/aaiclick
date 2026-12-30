@@ -12,6 +12,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+from uuid import UUID
 
 from ..models import Task
 from ..runner_config import ENTRY_MODULE, EntryType
@@ -21,13 +22,13 @@ from ..runner_config import ENTRY_MODULE, EntryType
 class TaskInfo:
     """Metadata about the currently executing task."""
 
-    task_id: int
-    job_id: int
+    task_id: UUID
+    job_id: UUID
     # The executing task's own image_source, carried so commit_tasks can stamp
     # inheritance onto dynamic children without re-fetching the task row.
     image_source: dict | None = None
     # The executing task's group: map()/reduce() expanders nest their parts in it.
-    group_id: int | None = None
+    group_id: UUID | None = None
     # The executing task's entry type: image inheritance depends on it (a JVM
     # image has no Python, a Python image no JVM).
     entry_type: EntryType = ENTRY_MODULE

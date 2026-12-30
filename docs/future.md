@@ -116,6 +116,20 @@ or neither.
 **When to revisit**: when re-running a single task of a finished job,
 without re-running its upstream, becomes a supported workflow.
 
+## Orchestration Without ClickHouse
+
+Two layers: orchestration on SQL alone as the base, ClickHouse and the Object
+interface as an add-on. Task logs are already in SQL, and ids are minted in
+Python (`aaiclick/uuid7.py`), so no row needs ClickHouse to get its id. Still
+open:
+
+- A "no ClickHouse" setting under which touching an Object raises a clear
+  error instead of starting chdb.
+- Startup, table cleanup and the oplog migration runner skip ClickHouse there.
+- `clickhouse-connect` moves from a hard dependency to an extra, as `chdb` is.
+- Workers refuse chdb with a container runner. A task that uses no Object
+  needs only SQL, so the refusal could narrow to tasks that touch one.
+
 ## Dedicated Internal ClickHouse Connection
 
 Internal tables share the data client today, qualified with

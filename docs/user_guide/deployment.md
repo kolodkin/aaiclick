@@ -21,7 +21,7 @@ Compose and Kubernetes are the distributed modes:
 - Every component reads `AAICLICK_CH_URL` and `AAICLICK_SQL_URL` for shared
   servers; the worker's `AAICLICK_RUNNER` (`docker` or `kubernetes`) decides
   where a task runs — see [Orchestration — Runner modes](orchestration/runners.md#runner-modes).
-- Internal tables (task logs, oplog, migrations) live in `<db>_internal`
+- Internal tables (oplog, migrations) live in `<db>_internal`
   beside the `AAICLICK_CH_URL` database. <!-- req: deploy, modes, internal database: internal tables are kept in a second database named after the first --> The user running
   `aaiclick migrate upgrade` needs `CREATE DATABASE`; every component's user
   needs read/write on `<db>_internal.*`.

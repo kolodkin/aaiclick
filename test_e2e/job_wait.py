@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from datetime import timedelta
+from uuid import UUID
 
 from sqlmodel import col, select
 
@@ -60,7 +61,7 @@ async def run_worker_until_done(job_name: str) -> Job:
     return job
 
 
-def start_worker_loop(max_tasks: int = 10, execution_worker_id: int | None = None) -> asyncio.Task:
+def start_worker_loop(max_tasks: int = 10, execution_worker_id: UUID | None = None) -> asyncio.Task:
     """The worker loop a real ``execution-worker start`` would run for this
     runner: the concurrent reconciler on kubernetes, the mp loop otherwise.
     ``execution_worker_id`` lets a test stop the loop with
@@ -92,7 +93,7 @@ async def run_worker_until_all_done(*job_names: str, max_tasks: int = 10) -> lis
         await stop_worker_loop(worker_task, worker.id)
 
 
-async def stop_worker_loop(worker_task: asyncio.Task, execution_worker_id: int, timeout: float = 120.0) -> None:
+async def stop_worker_loop(worker_task: asyncio.Task, execution_worker_id: UUID, timeout: float = 120.0) -> None:
     """Stop a worker loop as ``execution-worker stop`` does: a cancel could
     land inside one of its DB writes. A loop still busy after ``timeout``
     (a stuck task behind a failed wait) is cancelled after all."""

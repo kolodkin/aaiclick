@@ -183,7 +183,7 @@ def test_stale_local_db_lists_columns_added_since(local_db):
     _older_sqlite_db(local_db)
 
     reason = setup.stale_local_db_reason()
-    assert reason is not None and "is missing 1 item(s) added since: jobs.error." in reason
+    assert reason is not None and "differs from the current schema in 1 item(s): jobs.error." in reason
 
 
 def test_stale_local_db_empty_for_current_schema(local_db):
@@ -206,7 +206,20 @@ def test_stale_local_db_sees_a_dropped_index(local_db):
     engine.dispose()
 
     reason = setup.stale_local_db_reason()
-    assert reason is not None and "is missing 1 item(s) added since: jobs.ix_jobs_status (index)." in reason
+    assert reason is not None and "differs from the current schema in 1 item(s): jobs.ix_jobs_status (index)." in reason
+
+
+def test_stale_local_db_sees_a_column_of_another_type(local_db):
+    """A column that kept its name but not its type, as an id column does when
+    the id type changes, makes the database stale."""
+    engine = _current_sqlite_db(local_db)
+    with engine.begin() as conn:
+        conn.execute(sa_text("ALTER TABLE jobs DROP COLUMN error"))
+        conn.execute(sa_text("ALTER TABLE jobs ADD COLUMN error BIGINT"))
+    engine.dispose()
+
+    reason = setup.stale_local_db_reason()
+    assert reason is not None and "jobs.error (type)" in reason
 
 
 def test_missing_local_tables_is_separate_from_shape_drift(local_db):

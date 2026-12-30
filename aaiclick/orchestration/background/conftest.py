@@ -8,10 +8,12 @@ as the active ``orch_context`` engine for the ``BackgroundWorker`` built by
 from __future__ import annotations
 
 import os
+import secrets
 import shutil
 import tempfile
 from datetime import timedelta
 from unittest.mock import AsyncMock
+from uuid import UUID
 
 import pytest
 from sqlalchemy import create_engine, text
@@ -22,7 +24,7 @@ from aaiclick.orchestration.background.background_worker import BackgroundWorker
 from aaiclick.orchestration.background.sqlite_handler import SqliteBackgroundHandler
 from aaiclick.orchestration.models import SQLModel
 from aaiclick.orchestration.sql_context import _sql_engine_var, create_sql_engine
-from aaiclick.snowflake import get_snowflake_id
+from aaiclick.testing import as_id, tid
 
 from ...datetime_utils import utc_now
 
@@ -79,12 +81,12 @@ async def insert_job(engine, job_id, *, status="RUNNING", preservation_mode="NON
                 "INSERT INTO jobs (id, name, status, run_type, preservation_mode, created_at) "
                 "VALUES (:id, 'test_job', :status, 'MANUAL', :mode, :now)"
             ),
-            {"id": job_id, "status": status, "mode": preservation_mode, "now": utc_now()},
+            {"id": as_id(job_id), "status": status, "mode": preservation_mode, "now": utc_now()},
         )
         await session.commit()
 
 
-WORKER_ID = 999
+WORKER_ID = tid(999)
 
 
 async def insert_task(
@@ -110,14 +112,14 @@ async def insert_task(
                 ":now, :max_retries, :attempt, :error, :execution_worker_id, :claim_expires_at)"
             ),
             {
-                "id": task_id,
-                "job_id": job_id,
+                "id": as_id(task_id),
+                "job_id": as_id(job_id),
                 "status": status,
                 "now": now,
                 "max_retries": max_retries,
                 "attempt": attempt,
                 "error": error,
-                "execution_worker_id": execution_worker_id,
+                "execution_worker_id": as_id(execution_worker_id),
                 "claim_expires_at": None if claim_expired_by is None else now - claim_expired_by,
             },
         )
@@ -130,7 +132,7 @@ async def insert_task_run(engine, run_id, task_id, *, status="COMPLETED"):
             text(
                 "INSERT INTO task_runs (run_id, task_id, status, started_at) VALUES (:run_id, :task_id, :status, :now)"
             ),
-            {"run_id": run_id, "task_id": task_id, "status": status, "now": utc_now()},
+            {"run_id": as_id(run_id), "task_id": as_id(task_id), "status": status, "now": utc_now()},
         )
         await session.commit()
 
@@ -138,7 +140,7 @@ async def insert_task_run(engine, run_id, task_id, *, status="COMPLETED"):
 async def task_run_statuses(engine, task_id) -> list[str]:
     async with AsyncSession(engine) as session:
         result = await session.execute(
-            text("SELECT status FROM task_runs WHERE task_id = :task_id ORDER BY run_id"), {"task_id": task_id}
+            text("SELECT status FROM task_runs WHERE task_id = :task_id ORDER BY run_id"), {"task_id": as_id(task_id)}
         )
         return [row[0] for row in result.fetchall()]
 
@@ -152,7 +154,7 @@ async def insert_worker(engine, worker_id, *, stale_by=timedelta(0)):
                 "tasks_completed, tasks_failed) "
                 "VALUES (:id, 'host', 1, 'ACTIVE', :now, :now, :heartbeat, 0, 0)"
             ),
-            {"id": worker_id, "now": utc_now(), "heartbeat": utc_now() - stale_by},
+            {"id": as_id(worker_id), "now": utc_now(), "heartbeat": utc_now() - stale_by},
         )
         await session.commit()
 
@@ -160,11 +162,11 @@ async def insert_worker(engine, worker_id, *, stale_by=timedelta(0)):
 async def insert_context_ref(engine, table_name, context_id, advisory_id=None):
     # Auto-mint so separate tables never silently share a lock key in tests.
     if advisory_id is None:
-        advisory_id = get_snowflake_id()
+        advisory_id = secrets.randbits(63)
     async with AsyncSession(engine) as session:
         await session.execute(
             text("INSERT INTO table_context_refs (table_name, context_id, advisory_id) VALUES (:t, :c, :a)"),
-            {"t": table_name, "c": context_id, "a": advisory_id},
+            {"t": table_name, "c": as_id(context_id), "a": advisory_id},
         )
         await session.commit()
 
@@ -173,7 +175,7 @@ async def insert_pin_ref(engine, table_name, task_id):
     async with AsyncSession(engine) as session:
         await session.execute(
             text("INSERT INTO table_pin_refs (table_name, task_id) VALUES (:t, :tid)"),
-            {"t": table_name, "tid": task_id},
+            {"t": table_name, "tid": as_id(task_id)},
         )
         await session.commit()
 
@@ -182,7 +184,7 @@ async def insert_run_ref(engine, table_name, run_id):
     async with AsyncSession(engine) as session:
         await session.execute(
             text("INSERT INTO table_run_refs (table_name, run_id) VALUES (:t, :r)"),
-            {"t": table_name, "r": run_id},
+            {"t": table_name, "r": as_id(run_id)},
         )
         await session.commit()
 
@@ -196,9 +198,9 @@ async def insert_table_registry(engine, table_name, job_id=None, task_id=None, r
             ),
             {
                 "tn": table_name,
-                "jid": job_id,
-                "tid": task_id,
-                "rid": run_id,
+                "jid": as_id(job_id),
+                "tid": as_id(task_id),
+                "rid": as_id(run_id),
                 "now": utc_now(),
                 "sd": schema_doc,
             },
@@ -212,4 +214,4 @@ async def get_run_refs(engine, table_name):
             text("SELECT run_id FROM table_run_refs WHERE table_name = :t"),
             {"t": table_name},
         )
-        return {row[0] for row in result.fetchall()}
+        return {UUID(str(row[0])) for row in result.fetchall()}

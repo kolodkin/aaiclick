@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from typing import NamedTuple
+from uuid import UUID
 
 from .models import (
     DEPENDENCY_GROUP,
@@ -37,27 +38,27 @@ _WHITE, _GREY, _BLACK = 0, 1, 2
 class DependencyRow(NamedTuple):
     """A ``Dependency`` row reduced to plain ids and kinds."""
 
-    previous_id: int
+    previous_id: UUID
     previous_type: DependencyType
-    next_id: int
+    next_id: UUID
     next_type: DependencyType
 
 
 class GraphEdge(NamedTuple):
     """A resolved task-to-task edge."""
 
-    source_id: int
-    target_id: int
+    source_id: UUID
+    target_id: UUID
 
 
 def group_member_tasks(
-    group_id: int,
-    group_members: Mapping[int, set[int]],
-    group_children: Mapping[int, set[int]],
-) -> set[int]:
+    group_id: UUID,
+    group_members: Mapping[UUID, set[UUID]],
+    group_children: Mapping[UUID, set[UUID]],
+) -> set[UUID]:
     """Task ids belonging to ``group_id``, descending through nested groups."""
-    seen: set[int] = set()
-    tasks: set[int] = set()
+    seen: set[UUID] = set()
+    tasks: set[UUID] = set()
     stack = [group_id]
     while stack:
         current = stack.pop()
@@ -88,7 +89,7 @@ def rollup_status(statuses: Iterable[TaskStatus]) -> TaskStatus:
     return TASK_PENDING
 
 
-def _member_edges(dep: DependencyRow, group_members: Mapping[int, set[int]]) -> set[GraphEdge]:
+def _member_edges(dep: DependencyRow, group_members: Mapping[UUID, set[UUID]]) -> set[GraphEdge]:
     """``dep`` rewritten onto task ids, a group standing for its direct members.
 
     ``A >> G`` becomes A → every member of G, ``G >> B`` every member → B.
@@ -108,11 +109,11 @@ def drop_cycle_edges(edges: Sequence[GraphEdge]) -> tuple[list[GraphEdge], int]:
     chain longer than Python's recursion limit is a legitimate job shape.
     """
     ordered = sorted(edges)
-    adjacency: dict[int, list[int]] = {}
+    adjacency: dict[UUID, list[UUID]] = {}
     for edge in ordered:
         adjacency.setdefault(edge.source_id, []).append(edge.target_id)
 
-    color: dict[int, int] = {}
+    color: dict[UUID, int] = {}
     dropped: set[GraphEdge] = set()
     nodes = sorted({e.source_id for e in ordered} | {e.target_id for e in ordered})
 
@@ -120,7 +121,7 @@ def drop_cycle_edges(edges: Sequence[GraphEdge]) -> tuple[list[GraphEdge], int]:
         if color.get(root, _WHITE) != _WHITE:
             continue
         color[root] = _GREY
-        stack: list[tuple[int, Iterator[int]]] = [(root, iter(adjacency.get(root, ())))]
+        stack: list[tuple[UUID, Iterator[UUID]]] = [(root, iter(adjacency.get(root, ())))]
         while stack:
             node, remaining = stack[-1]
             nxt = next(remaining, None)
@@ -148,7 +149,7 @@ class GraphEdges(NamedTuple):
 
 def build_graph_edges(
     dependencies: Sequence[DependencyRow],
-    group_members: Mapping[int, set[int]],
+    group_members: Mapping[UUID, set[UUID]],
 ) -> GraphEdges:
     """Expand group dependencies for layout and drop any cycles.
 
@@ -164,10 +165,10 @@ def build_graph_edges(
 
 def upstream_task_ids(
     dependencies: Sequence[DependencyRow],
-    group_members: Mapping[int, set[int]],
-) -> dict[int, set[int]]:
+    group_members: Mapping[UUID, set[UUID]],
+) -> dict[UUID, set[UUID]]:
     """Task id → ids of the tasks it waits on, groups expanded to direct members."""
-    upstream: dict[int, set[int]] = {}
+    upstream: dict[UUID, set[UUID]] = {}
     for edge in build_graph_edges(dependencies, group_members).layout:
         upstream.setdefault(edge.target_id, set()).add(edge.source_id)
     return upstream

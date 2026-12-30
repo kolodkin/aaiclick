@@ -9,6 +9,7 @@ from aaiclick.data.object.refs import callable_ref, group_results_ref, native_re
 from aaiclick.orchestration.factories import create_job, create_task
 from aaiclick.orchestration.models import Job, Task
 from aaiclick.orchestration.orch_context import commit_tasks, get_sql_session
+from aaiclick.testing import tid
 
 from . import errors, task_values
 
@@ -27,7 +28,7 @@ async def _pipeline() -> tuple[Job, Task, Task]:
             "df": upstream_ref(load.id),
             "rules": {"_aaiclick_type": "pydantic", "type": "m.Rules", "data": {"dedupe": True}},
             "fmt": callable_ref("m.f"),
-            "parts": group_results_ref(7),
+            "parts": group_results_ref(tid(7)),
             "odd": {"_aaiclick_type": "mystery"},
             "ext": {"_aaiclick_type": "object", "table": "p_shared", "persistent": True},
         },
@@ -39,10 +40,10 @@ async def _pipeline() -> tuple[Job, Task, Task]:
     async with get_sql_session() as session:
         for row in (await session.execute(select(Task).where(Task.job_id == job.id))).scalars():
             if row.name == "load":
-                row.result = {"_aaiclick_type": "object", "table": f"j_{job.id}_orders", "persistent": True}
+                row.result = {"_aaiclick_type": "object", "table": f"j_{job.id.hex}_orders", "persistent": True}
             elif row.name == "clean":
                 row.result = native_ref({"dropped": 12})
-                row.kwargs = {**row.kwargs, "v": {"_aaiclick_type": "view", "table": f"j_{job.id}_orders"}}
+                row.kwargs = {**row.kwargs, "v": {"_aaiclick_type": "view", "table": f"j_{job.id.hex}_orders"}}
             session.add(row)
         await session.commit()
     return job, load, clean
@@ -66,7 +67,7 @@ async def test_list_task_values_kinds_refs_and_targets():
         # an unknown _aaiclick_type lists under its raw type
         (f"{clean.id}.odd", "clean.odd", "ref", "in", "mystery", "mystery", None),
         # no member count when none is found: nested groups and handles are not resolved
-        (f"{clean.id}.parts", "clean.parts", "ref", "in", "group", "group 7 results", None),
+        (f"{clean.id}.parts", "clean.parts", "ref", "in", "group", f"group {tid(7)} results", None),
         # an upstream task with no result yet has nothing to open
         (f"{clean.id}.pending", "clean.pending", "ref", "in", "task", "idle.result", None),
         (f"{clean.id}.rules", "clean.rules", "value", "in", None, 'm.Rules {"dedupe": true}', None),

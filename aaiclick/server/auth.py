@@ -20,6 +20,7 @@ import logging
 import re
 from collections.abc import Awaitable, Callable
 from typing import Literal, NamedTuple
+from uuid import UUID
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -58,7 +59,7 @@ AuthKind = Literal["none", "session", "token"]
 
 
 class Principal(NamedTuple):
-    user_id: int | None
+    user_id: UUID | None
     role: Role
     """The user's installation-wide role — from the access JWT, or read live for an API token."""
     scope: ScopeLevel | None = None
@@ -148,7 +149,7 @@ async def require_session(principal: Principal = Depends(require_principal)) -> 
     return principal
 
 
-async def require_user_id(principal: Principal = Depends(require_session)) -> int:
+async def require_user_id(principal: Principal = Depends(require_session)) -> UUID:
     """The current user's id — account surfaces need a real user row, which
     local mode's synthetic admin does not have (``422``)."""
     if principal.user_id is None:

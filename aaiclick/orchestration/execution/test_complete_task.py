@@ -1,10 +1,12 @@
 """Tests for complete_task_and_roll_up() — a task's completion and its job rollup in one commit."""
 
 import asyncio
+from uuid import UUID
 
 import pytest
 
 from aaiclick.backend import is_postgres
+from aaiclick.testing import tid
 
 from ..factories import create_job, create_task
 from ..jobs import get_job, get_task, get_tasks_for_job
@@ -15,7 +17,7 @@ from .claiming import cancel_job, clear_task, complete_task_and_roll_up, update_
 EP = "aaiclick.orchestration.fixtures.sample_tasks.simple_task"
 
 
-async def _running_job(name: str, n_tasks: int) -> tuple[int, list[int]]:
+async def _running_job(name: str, n_tasks: int) -> tuple[UUID, list[UUID]]:
     """A job whose ``n_tasks`` tasks are all RUNNING at ``run_epoch`` 0."""
     job = await create_job(name, EP)
     await commit_tasks([create_task(EP) for _ in range(n_tasks - 1)], job_id=job.id)
@@ -25,13 +27,13 @@ async def _running_job(name: str, n_tasks: int) -> tuple[int, list[int]]:
     return job.id, task_ids
 
 
-async def _task(task_id: int) -> Task:
+async def _task(task_id: UUID) -> Task:
     task = await get_task(task_id)
     assert task is not None
     return task
 
 
-async def _job_status(job_id: int) -> str:
+async def _job_status(job_id: UUID) -> str:
     job = await get_job(job_id)
     assert job is not None
     return job.status
@@ -73,7 +75,7 @@ async def test_cancelled_completion_is_refused(orch_ctx):
 
 
 async def test_missing_task_is_refused(orch_ctx):
-    assert await complete_task_and_roll_up(999999999, 999999999, None, expected_epoch=0) is False
+    assert await complete_task_and_roll_up(tid(999999999), tid(999999999), None, expected_epoch=0) is False
 
 
 @pytest.mark.skipif(not is_postgres(), reason="Postgres backend only: SQLite serializes writers")

@@ -32,7 +32,7 @@ from aaiclick.data.view_models import ColumnSchema
 from aaiclick.datetime_utils import utc_now
 from aaiclick.oplog.query_sandbox import READONLY_SETTINGS, SandboxError, validate_scope
 from aaiclick.orchestration.sql_context import get_sql_session
-from aaiclick.snowflake import get_snowflake_id
+from aaiclick.uuid7 import new_id
 from aaiclick.view_models import Deleted, Page
 from aaiclick.viewer.models import DashboardRow
 from aaiclick.viewer.scope import parse_scope
@@ -270,7 +270,7 @@ async def save_dashboard(dashboard: DashboardIn) -> Dashboard:
         row = await _find_dashboard(session, dashboard.name)
         if row is None:
             row = DashboardRow(
-                id=get_snowflake_id(),
+                id=new_id(),
                 name=dashboard.name,
                 scope="",
                 html="",

@@ -14,7 +14,7 @@ from sqlmodel import select, update
 from ..backend import is_local
 from ..datetime_utils import utc_now
 from ..names import VALID_JOB_NAME_RE, name_error
-from ..snowflake import get_snowflake_id
+from ..uuid7 import new_id
 from .docker_config import requested_image_kind, resolve_image_source
 from .factories import create_container_job, create_job, create_task
 from .models import RUN_MANUAL, Job, PreservationMode, RegisteredJob, RunType
@@ -103,7 +103,7 @@ def _build_registered_job(
 ) -> RegisteredJob:
     """Build an uncommitted RegisteredJob row with computed next_run_at."""
     return RegisteredJob(
-        id=get_snowflake_id(),
+        id=new_id(),
         name=name,
         entrypoint=entrypoint,
         enabled=enabled,

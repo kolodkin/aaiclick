@@ -7,8 +7,9 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import ClassVar, Literal
+from uuid import UUID
 
-from sqlalchemy import BigInteger, Boolean, Column, ForeignKey, Integer, String
+from sqlalchemy import BigInteger, Boolean, Column, ForeignKey, Integer, String, Uuid
 from sqlmodel import Field, SQLModel
 
 from ..datetime_utils import utc_field, utc_now
@@ -50,7 +51,7 @@ there is a single ordered ladder to gate on rather than two.
 class User(SQLModel, table=True):
     __tablename__: ClassVar[str] = "users"
 
-    id: int = Field(sa_column=Column(BigInteger, primary_key=True))
+    id: UUID = Field(sa_column=Column(Uuid, primary_key=True))
     username: str = Field(sa_column=Column(String, nullable=False, unique=True, index=True))
     password_hash: str | None = Field(sa_column=Column(String, nullable=True), default=None)
     """``None`` for a user created without one — they can only sign in after a reset."""
@@ -72,8 +73,8 @@ class User(SQLModel, table=True):
 class RefreshToken(SQLModel, table=True):
     __tablename__: ClassVar[str] = "refresh_tokens"
 
-    id: int = Field(sa_column=Column(BigInteger, primary_key=True))
-    user_id: int = Field(sa_column=Column(BigInteger, ForeignKey("users.id"), nullable=False, index=True))
+    id: UUID = Field(sa_column=Column(Uuid, primary_key=True))
+    user_id: UUID = Field(sa_column=Column(Uuid, ForeignKey("users.id"), nullable=False, index=True))
     token_hash: str = Field(sa_column=Column(String, nullable=False, unique=True, index=True))
     expires_at: datetime = utc_field()
     rotated_at: datetime | None = utc_field(default=None)
@@ -85,8 +86,8 @@ class ApiToken(SQLModel, table=True):
 
     __tablename__: ClassVar[str] = "api_tokens"
 
-    id: int = Field(sa_column=Column(BigInteger, primary_key=True))
-    user_id: int = Field(sa_column=Column(BigInteger, ForeignKey("users.id"), nullable=False, index=True))
+    id: UUID = Field(sa_column=Column(Uuid, primary_key=True))
+    user_id: UUID = Field(sa_column=Column(Uuid, ForeignKey("users.id"), nullable=False, index=True))
     name: str = Field(sa_column=Column(String, nullable=False))
     prefix: str = Field(sa_column=Column(String, nullable=False))
     """Leading characters of the secret, so a user can tell tokens apart in a list."""
@@ -101,8 +102,8 @@ class ApiToken(SQLModel, table=True):
 class PasswordResetToken(SQLModel, table=True):
     __tablename__: ClassVar[str] = "password_reset_tokens"
 
-    id: int = Field(sa_column=Column(BigInteger, primary_key=True))
-    user_id: int = Field(sa_column=Column(BigInteger, ForeignKey("users.id"), nullable=False, index=True))
+    id: UUID = Field(sa_column=Column(Uuid, primary_key=True))
+    user_id: UUID = Field(sa_column=Column(Uuid, ForeignKey("users.id"), nullable=False, index=True))
     token_hash: str = Field(sa_column=Column(String, nullable=False, unique=True, index=True))
     expires_at: datetime = utc_field()
     consumed_at: datetime | None = utc_field(default=None)

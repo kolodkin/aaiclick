@@ -11,7 +11,7 @@ schemas.
 
 - **Access**: each tool needs `read`, `write` or `admin`; `tools/list` shows
   only what the caller's token allows. A refused call is a tool error.
-- **References**: `ref` takes a numeric ID or a name; a job name means its latest run.
+- **References**: `ref` takes an ID or a name; a job name means its latest run.
 - **Pages**: `list_*` tools return `items`, `total`, `next_cursor`. Pass
   `next_cursor` back as `filter.cursor` for the next page.
 

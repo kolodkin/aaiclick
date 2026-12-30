@@ -12,6 +12,7 @@ affinity rules.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from uuid import UUID
 
 from sqlmodel import select
 
@@ -59,19 +60,19 @@ async def resolve_dispatch(task: Task) -> JobDispatch:
 # Image-based runners need the dispatch snapshot and the host-registered log
 # run_id; subprocess is the default and needs neither, so it stays off the
 # registry rather than carry unused args.
-_IMAGE_RUNNERS: dict[WorkerRunner, Callable[[Task, int, JobDispatch, int | None], Awaitable[ExecuteResult]]] = {
+_IMAGE_RUNNERS: dict[WorkerRunner, Callable[[Task, UUID, JobDispatch, UUID | None], Awaitable[ExecuteResult]]] = {
     RUNNER_DOCKER: _run_task_in_container,
 }
 
 
-_SHELL_RUNNERS: dict[WorkerRunner, Callable[[Task, int, JobDispatch, int | None], Awaitable[ExecuteResult]]] = {
+_SHELL_RUNNERS: dict[WorkerRunner, Callable[[Task, UUID, JobDispatch, UUID | None], Awaitable[ExecuteResult]]] = {
     RUNNER_DOCKER: _run_shell_in_container,
 }
 """Shell/jvm tasks on the file data plane run host-side: the launch is a
 multi-step create/cp/start sequence, not one argv for the mp child."""
 
 
-async def dispatch_execute(task: Task, execution_worker_id: int) -> ExecuteResult:
+async def dispatch_execute(task: Task, execution_worker_id: UUID) -> ExecuteResult:
     """ExecuteFn that picks the runner per task. Kubernetes Pods are not
     dispatched here: ``k8s_worker_loop`` drives them through the shared watch
     and only hands host tasks to this function."""

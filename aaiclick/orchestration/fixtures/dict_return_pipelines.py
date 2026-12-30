@@ -6,8 +6,11 @@ Module-level so a worker can import every child by entrypoint.
 
 from aaiclick.data.object.refs import group_results_ref, native_ref, upstream_ref
 from aaiclick.orchestration.decorators import task
+from aaiclick.uuid7 import NIL_ID
 
 _MODULE = "aaiclick.orchestration.fixtures.dict_return_pipelines"
+# A committed id where a sibling handle belongs: must be refused.
+RAW_TASK_ID = NIL_ID
 
 
 def _task_dict(handle: str, entrypoint: str, kwargs: dict) -> dict:
@@ -75,7 +78,7 @@ async def spawn_raw_task_id() -> dict:
     return {
         "_aaiclick_type": "task_result",
         "data": None,
-        "tasks": [_task_dict("fin", "total", {"parts": [upstream_ref(1)]})],
+        "tasks": [_task_dict("fin", "total", {"parts": [upstream_ref(RAW_TASK_ID)]})],
     }
 
 

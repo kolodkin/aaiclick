@@ -10,6 +10,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from aaiclick.testing import tid
+
 from . import pod_watch
 from .pod_watch import POD_NOT_FOUND, PodWatch, decode_stream, parse_pod, pod_labels
 
@@ -33,13 +35,13 @@ def _pod(
     spec: dict = {"containers": [{"name": "task"}]}
     if node:
         spec["nodeName"] = node
-    return {"metadata": {"name": name, "labels": pod_labels(7, 3, 2)}, "spec": spec, "status": status}
+    return {"metadata": {"name": name, "labels": pod_labels(tid(7), tid(3), 2)}, "spec": spec, "status": status}
 
 
 def test_parse_unscheduled_pod():
     unschedulable = [{"type": "PodScheduled", "status": "False", "reason": "Unschedulable", "message": "0/3 nodes"}]
     state = parse_pod(_pod(node=None, phase="Pending", task={}, conditions=unschedulable))
-    assert (state.task_id, state.job_id, state.run_epoch) == (7, 3, 2)
+    assert (state.task_id, state.job_id, state.run_epoch) == (tid(7), tid(3), 2)
     assert state.unscheduled and not state.running and not state.done
     assert "0/3 nodes" in state.not_started_reason()
 

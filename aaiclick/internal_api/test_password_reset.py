@@ -3,6 +3,7 @@ import pytest
 from aaiclick.auth.view_models import CreateUserRequest, LoginRequest, PasswordResetRedeem, RefreshRequest
 from aaiclick.internal_api import auth, password_reset, users
 from aaiclick.internal_api.errors import NotFound, Unauthorized
+from aaiclick.testing import tid
 
 SECRET = "internal-api-reset-test-secret-key-32-plus-bytes"
 
@@ -34,7 +35,7 @@ async def test_link_without_public_url_and_unknown_user(orch_ctx, monkeypatch):
     view = await users.create_user(CreateUserRequest(username="bob", password="pw"))
     assert (await password_reset.create(view.id)).url is None
     with pytest.raises(NotFound):
-        await password_reset.create(12345)
+        await password_reset.create(tid(12345))
 
 
 # req: auth, reset, public

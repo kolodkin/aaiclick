@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from uuid import UUID
 
 import httpx
 import pytest
@@ -10,6 +11,7 @@ from aaiclick.auth import config, security
 from aaiclick.auth.models import ROLE_ADMIN, ROLE_VIEWER, Role, ScopeLevel
 from aaiclick.auth.view_models import CreateApiTokenRequest, CreateUserRequest
 from aaiclick.internal_api import api_tokens, users
+from aaiclick.testing import tid
 
 from .app import API_PREFIX, app
 from .auth import PrincipalAuthMiddleware
@@ -27,7 +29,7 @@ def enabled(monkeypatch):
     monkeypatch.setenv("AAICLICK_JWT_SECRET", TEST_JWT_SECRET)
 
 
-def bearer(user_id: int, *, role: Role = ROLE_VIEWER) -> dict[str, str]:
+def bearer(user_id: UUID, *, role: Role = ROLE_VIEWER) -> dict[str, str]:
     """An ``Authorization`` header for a freshly minted access JWT."""
     token = security.encode_access_token(user_id=user_id, role=role, secret=TEST_JWT_SECRET, ttl=60)
     return {"Authorization": f"Bearer {token}"}
@@ -51,7 +53,7 @@ def _admin_headers() -> dict[str, str]:
     """
     if not config.auth_enabled():
         return {}
-    token = security.encode_access_token(user_id=1, role=ROLE_ADMIN, secret=config.require_jwt_secret(), ttl=3600)
+    token = security.encode_access_token(user_id=tid(1), role=ROLE_ADMIN, secret=config.require_jwt_secret(), ttl=3600)
     return {"Authorization": f"Bearer {token}"}
 
 

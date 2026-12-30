@@ -2,8 +2,8 @@
 
 See docs/architecture/orchestration/orchestration.md — "Task Logs".
 
-Task stdout/stderr is captured to ClickHouse ``task_logs`` and/or the console
-(:func:`task_logs_destination`), streamed to ClickHouse every
+Task stdout/stderr is captured to the SQL ``task_logs`` table and/or the console
+(:func:`task_logs_destination`), streamed to the table every
 ``LOG_FLUSH_INTERVAL`` seconds through :func:`stream_to_task_logs`. Module tasks feed it from inside the task process
 (:func:`capture_task_output`); shell tasks and ``jvm`` containers are fed by the
 host (``execution.runner``'s ``execute_shell_task`` / ``follow_vehicle_output``).
@@ -17,31 +17,32 @@ import os
 import sys
 import traceback
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Literal, cast, get_args
+from uuid import UUID
+
+from sqlalchemy import insert
+from sqlmodel import col, select
 
 from aaiclick.async_wait import wait_or_timeout
-from aaiclick.backend import internal_table, is_chdb, is_local
-from aaiclick.data.object_context import ChClient, get_ch_client
-from aaiclick.data.object_context.ch_client import create_ch_client
 from aaiclick.log_models import MAX_TASK_LOG_LINES, STDERR_STREAM, STDOUT_STREAM, LogLine, LogStream
-from aaiclick.oplog.models import get_column_types, init_oplog_tables
+
+from .models import TaskLog
+from .sql_context import get_sql_session
 
 logger = logging.getLogger(__name__)
 
-_TASK_LOG_COLS = ["task_id", "job_id", "run_id", "seq", "stream", "line", "created_at"]
-
 
 TASK_LOGS_BOTH = "both"
-TASK_LOGS_CLICKHOUSE = "clickhouse"
+TASK_LOGS_DB = "db"
 TASK_LOGS_CONSOLE = "console"
-TaskLogsDestination = Literal["both", "clickhouse", "console"]
+TaskLogsDestination = Literal["both", "db", "console"]
 
 
 def task_logs_destination() -> TaskLogsDestination:
     """Where captured task output goes, from ``AAICLICK_TASK_LOGS``:
-    ``"both"`` (the default), ``"clickhouse"`` (``task_logs`` only — what the
+    ``"both"`` (the default), ``"db"`` (``task_logs`` only — what the
     UI log panel reads) or ``"console"`` (the process's stdout/stderr only)."""
     value = os.environ.get("AAICLICK_TASK_LOGS") or TASK_LOGS_BOTH
     allowed = get_args(TaskLogsDestination)
@@ -50,13 +51,13 @@ def task_logs_destination() -> TaskLogsDestination:
     return cast(TaskLogsDestination, value)
 
 
-# How often a running task's captured output is drained to CH task_logs.
+# How often a running task's captured output is drained to task_logs.
 # Matches the UI poll interval — flushing faster buys nothing.
 LOG_FLUSH_INTERVAL = 2.0
 
 
-class ChLogSink:
-    """Split captured stdout / stderr into lines, buffered for a CH batch
+class LogSink:
+    """Split captured stdout / stderr into lines, buffered for a batch
     write (``keep``) and/or echoed to the console (``console``, each line
     prefixed with ``prefix``).
 
@@ -105,29 +106,20 @@ class ChLogSink:
 
 
 class _SinkFlusher:
-    """Incrementally write a sink's completed lines to CH ``task_logs``.
+    """Incrementally write a sink's completed lines to ``task_logs``.
 
-    Tracks the running ``seq`` offset so successive flushes keep ``seq``
-    strictly increasing per ``run_id``. ``run`` loops until ``request_stop``;
-    the owner signals stop, awaits ``run`` so an in-flight flush completes
-    (cancelling mid-write would lose the drained-but-unwritten batch), then
-    calls ``flush_final`` for the tail. Reads ``LOG_FLUSH_INTERVAL`` through
-    the module on every tick so tests can monkeypatch it.
-
-    Client choice per backend: chdb calls are sync on the event loop, so the
-    flusher shares the task's client — the two can never interleave. A remote
-    clickhouse-connect ``AsyncClient`` autogenerates a server ``session_id``
-    that rejects concurrent queries, so there the flusher lazily opens its
-    own client (closed by ``flush_final``) instead of racing the task body's.
+    ``run`` loops until ``request_stop``; the owner signals stop, awaits
+    ``run`` so an in-flight flush completes (cancelling mid-write would lose
+    the drained-but-unwritten batch), then calls ``flush_final`` for the tail.
+    Reads ``LOG_FLUSH_INTERVAL`` through the module on every tick so tests can
+    monkeypatch it.
     """
 
-    def __init__(self, sink: ChLogSink, task_id: int, job_id: int, run_id: int) -> None:
+    def __init__(self, sink: LogSink, task_id: UUID, job_id: UUID, run_id: UUID) -> None:
         self._sink = sink
         self._task_id = task_id
         self._job_id = job_id
         self._run_id = run_id
-        self._offset = 0
-        self._own_client: ChClient | None = None
         self._stop = asyncio.Event()
 
     def request_stop(self) -> None:
@@ -135,39 +127,11 @@ class _SinkFlusher:
         this drains gracefully instead of dropping an in-flight flush."""
         self._stop.set()
 
-    async def _client(self) -> ChClient:
-        if is_chdb():
-            return get_ch_client()
-        if self._own_client is None:
-            self._own_client = await create_ch_client()
-        return self._own_client
-
-    async def _write(self, lines: list[LogLine]) -> None:
-        if not lines:
-            return
-        try:
-            ch_client = await self._client()
-        except Exception:  # same best-effort contract as flush_task_logs
-            logger.error(
-                "Failed to open CH client for task %s run %s log flush", self._task_id, self._run_id, exc_info=True
-            )
-            return
-        await flush_task_logs(
-            self._task_id, self._job_id, self._run_id, lines, seq_offset=self._offset, ch_client=ch_client
-        )
-        self._offset += len(lines)
-
     async def flush_pending(self) -> None:
-        await self._write(self._sink.drain())
+        await flush_task_logs(self._task_id, self._job_id, self._run_id, self._sink.drain())
 
     async def flush_final(self) -> None:
-        try:
-            await self._write(self._sink.finalize())
-        finally:
-            if self._own_client is not None:
-                with suppress(Exception):
-                    await self._own_client.close()
-                self._own_client = None
+        await flush_task_logs(self._task_id, self._job_id, self._run_id, self._sink.finalize())
 
     async def run(self) -> None:
         while not await wait_or_timeout(self._stop, LOG_FLUSH_INTERVAL):
@@ -180,7 +144,7 @@ class _SinkWriter:
     ``source`` tags the sink rows with the stream this writer fronts so the
     captured lines carry their origin."""
 
-    def __init__(self, sink: ChLogSink, source: LogStream):
+    def __init__(self, sink: LogSink, source: LogStream):
         self._sink = sink
         self._source = source
 
@@ -192,118 +156,81 @@ class _SinkWriter:
         pass
 
 
-async def flush_task_logs(
-    task_id: int,
-    job_id: int,
-    run_id: int,
-    lines: list[LogLine],
-    seq_offset: int = 0,
-    ch_client: ChClient | None = None,
-) -> None:
-    """Best-effort batch insert of captured log lines into CH ``task_logs``.
+async def flush_task_logs(task_id: UUID, job_id: UUID, run_id: UUID, lines: list[LogLine]) -> None:
+    """Best-effort batch insert of captured log lines into ``task_logs``.
 
-    ``seq_offset`` is the number of lines already written for this run —
-    incremental flushes pass a running offset so ``seq`` stays strictly
-    increasing per ``run_id``. ``ch_client`` overrides the context client
-    (:class:`_SinkFlusher` passes its own in remote mode). A failed write must
-    not fail the task, so errors are logged and swallowed — same contract as
-    oplog row writes.
+    The database assigns row ids in insert order, so a later flush of the same
+    run, from this follower or another, sorts after the lines already stored.
+    NUL characters are dropped: PostgreSQL ``TEXT`` rejects them, which would
+    lose the whole batch. A failed write must not fail the task, so errors are
+    logged and swallowed.
     """
     if not lines:
         return
-    rows = [
-        [task_id, job_id, run_id, seq_offset + i, line.stream, line.text, line.created_at]
-        for i, line in enumerate(lines)
-    ]
     try:
-        if ch_client is None:
-            ch_client = get_ch_client()
-        column_types = await get_column_types(ch_client, "task_logs")
-        await ch_client.insert(
-            internal_table("task_logs"),
-            rows,
-            column_names=_TASK_LOG_COLS,
-            column_type_names=[column_types[c] for c in _TASK_LOG_COLS],
-        )
+        rows = [
+            {
+                "task_id": task_id,
+                "job_id": job_id,
+                "run_id": run_id,
+                "stream": line.stream,
+                "line": line.text.replace("\x00", ""),
+                "created_at": line.created_at,
+            }
+            for line in lines
+        ]
+        async with get_sql_session() as session:
+            await session.execute(insert(TaskLog), rows)
+            await session.commit()
     except Exception:
         logger.error("Failed to write task_logs for task %s run %s", task_id, run_id, exc_info=True)
 
 
-async def read_task_logs(task_id: int, run_id: int, tail: int = MAX_TASK_LOG_LINES) -> list[LogLine]:
+async def read_task_logs(task_id: UUID, run_id: UUID, tail: int = MAX_TASK_LOG_LINES) -> list[LogLine]:
     """Return the last ``tail`` (at most ``MAX_TASK_LOG_LINES``) captured log lines
-    of one task attempt from CH ``task_logs``.
+    of one task attempt from ``task_logs``.
 
     Each line carries its ``stream`` and emit time. Lines come back in
-    emission order, fetched with a ``seq``-descending ``LIMIT``.
+    emission order, fetched with an ``id``-descending ``LIMIT``.
     """
-    result = await get_ch_client().query(
-        f"SELECT stream, line, created_at FROM {internal_table('task_logs')} "
-        "WHERE task_id = {task_id:UInt64} AND run_id = {run_id:UInt64} "
-        "ORDER BY seq DESC LIMIT {tail:UInt64}",
-        parameters={"task_id": task_id, "run_id": run_id, "tail": min(tail, MAX_TASK_LOG_LINES)},
-    )
-    rows = reversed(result.result_rows)
-    return [LogLine(stream=row[0], text=row[1], created_at=row[2]) for row in rows]
+    async with get_sql_session() as session:
+        result = await session.execute(
+            select(TaskLog)
+            .where(col(TaskLog.run_id) == run_id, col(TaskLog.task_id) == task_id)
+            .order_by(col(TaskLog.id).desc())
+            .limit(min(tail, MAX_TASK_LOG_LINES))
+        )
+        rows = list(result.scalars())
+    return [LogLine(stream=row.stream, text=row.line, created_at=row.created_at) for row in reversed(rows)]
 
 
-async def last_task_log_time(task_id: int, run_id: int) -> datetime | None:
+async def last_task_log_time(task_id: UUID, run_id: UUID) -> datetime | None:
     """Emit time of the newest stored line of one attempt, or None when it has
     none. A worker resuming a log follower after adopting a Pod starts from
-    here. Opens its own client off chdb (the worker parent must not share the
-    task client), closed before returning."""
-    client = get_ch_client() if is_chdb() else await create_ch_client()
-    try:
-        result = await client.query(
-            f"SELECT created_at FROM {internal_table('task_logs')} "
-            "WHERE task_id = {task_id:UInt64} AND run_id = {run_id:UInt64} "
-            "ORDER BY seq DESC LIMIT 1",
-            parameters={"task_id": task_id, "run_id": run_id},
-        )
-    finally:
-        if not is_chdb():
-            await client.close()
-    rows = result.result_rows
-    if not rows:
-        return None
-    newest: datetime = rows[0][0]
-    return newest if newest.tzinfo else newest.replace(tzinfo=UTC)
-
-
-async def _ensure_task_logs_table(task_id: int, run_id: int) -> None:
-    """Bring the local CH schema up before streaming: a run that fails before
-    ``task_scope`` (an import error, a shell or jvm task on a fresh DB) has not
-    run its ``init_oplog_tables`` yet.
-
-    Distributed mode never writes the schema (the operator migrates), so it
-    is skipped."""
-    if not is_local():
-        return
-    try:
-        await init_oplog_tables(get_ch_client())
-    except Exception:
-        logger.error("Failed to ensure task_logs for task %s run %s", task_id, run_id, exc_info=True)
+    here."""
+    lines = await read_task_logs(task_id, run_id, tail=1)
+    return lines[0].created_at.replace(tzinfo=UTC) if lines else None
 
 
 @asynccontextmanager
 async def stream_to_task_logs(
-    task_id: int, job_id: int, run_id: int | None, *, console_prefix: str = ""
-) -> AsyncIterator[ChLogSink]:
+    task_id: UUID, job_id: UUID, run_id: UUID | None, *, console_prefix: str = ""
+) -> AsyncIterator[LogSink]:
     """Yield the sink every capture path feeds, routed per
-    :func:`task_logs_destination`. Lines bound for CH ``task_logs`` are flushed
+    :func:`task_logs_destination`. Lines bound for ``task_logs`` are flushed
     every ``LOG_FLUSH_INTERVAL`` seconds and finally on exit, so long-running
     tasks are tailed live; ``run_id=None`` (no run to key them by) sends to the
     console only. Console lines carry ``console_prefix``."""
     destination = task_logs_destination()
-    console = destination != TASK_LOGS_CLICKHOUSE
+    console = destination != TASK_LOGS_DB
     if run_id is None or destination == TASK_LOGS_CONSOLE:
-        sink = ChLogSink(keep=False, console=console, prefix=console_prefix)
+        sink = LogSink(keep=False, console=console, prefix=console_prefix)
         try:
             yield sink
         finally:
             sink.finalize()
         return
-    await _ensure_task_logs_table(task_id, run_id)
-    sink = ChLogSink(console=console, prefix=console_prefix)
+    sink = LogSink(console=console, prefix=console_prefix)
     flusher = _SinkFlusher(sink, task_id, job_id, run_id)
     flusher_task = asyncio.create_task(flusher.run())
     try:
@@ -315,7 +242,7 @@ async def stream_to_task_logs(
 
 
 @asynccontextmanager
-async def capture_task_output(task_id: int, job_id: int, run_id: int):
+async def capture_task_output(task_id: UUID, job_id: UUID, run_id: UUID):
     """
     Context manager to capture stdout and stderr for one task run.
 
@@ -327,7 +254,7 @@ async def capture_task_output(task_id: int, job_id: int, run_id: int):
     Args:
         task_id: Task ID the captured rows are keyed by.
         job_id: Job ID recorded on each row.
-        run_id: Per-attempt snowflake ID — each retry keeps its own log stream.
+        run_id: Per-attempt id — each retry keeps its own log stream.
     """
     original_stdout = sys.stdout
     original_stderr = sys.stderr

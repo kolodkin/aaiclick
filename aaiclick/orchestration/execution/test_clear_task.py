@@ -1,11 +1,15 @@
 """Tests for clear_task() — reset a task and its downstream to PENDING."""
 
+from uuid import UUID
+
 import pytest
 from sqlmodel import select
 
+from aaiclick.testing import tid
+
 from ...datetime_utils import utc_now
-from ...snowflake import get_snowflake_id
 from ...testing import get_task_runs, set_task_runs
+from ...uuid7 import new_id
 from ..factories import create_job, create_task
 from ..lifecycle.db_lifecycle import TableRunRef
 from ..models import (
@@ -37,7 +41,7 @@ from .execution_worker import _set_pending_failure_cleanup, register_execution_w
 EP = "aaiclick.orchestration.fixtures.sample_tasks.simple_task"
 
 
-def _task(job_id: int, *, status: TaskStatus = TASK_COMPLETED, group_id: int | None = None) -> Task:
+def _task(job_id: UUID, *, status: TaskStatus = TASK_COMPLETED, group_id: UUID | None = None) -> Task:
     """Build (uncommitted) a Task with a given status and optional group."""
     t = create_task(EP)
     t.job_id = job_id
@@ -52,17 +56,17 @@ async def _insert(*objs) -> None:
         await session.commit()
 
 
-async def _status(task_id: int) -> str:
+async def _status(task_id: UUID) -> str:
     async with get_sql_session() as session:
         return (await session.execute(select(Task.status).where(Task.id == task_id))).scalar_one()
 
 
-async def _get(task_id: int) -> Task:
+async def _get(task_id: UUID) -> Task:
     async with get_sql_session() as session:
         return (await session.execute(select(Task).where(Task.id == task_id))).scalar_one()
 
 
-def _dep(prev_id: int, prev_type: str, next_id: int, next_type: str) -> Dependency:
+def _dep(prev_id: UUID, prev_type: str, next_id: UUID, next_type: str) -> Dependency:
     return Dependency(previous_id=prev_id, previous_type=prev_type, next_id=next_id, next_type=next_type)
 
 
@@ -98,8 +102,8 @@ async def test_clear_resets_transitive_chain(orch_ctx):
     cleared, _ = await clear_task(a.id)
 
     assert set(cleared) == {a.id, b.id, c.id}
-    for tid in (a.id, b.id, c.id):
-        assert await _status(tid) == TASK_PENDING
+    for task_id in (a.id, b.id, c.id):
+        assert await _status(task_id) == TASK_PENDING
     assert await _status(unrelated.id) == TASK_COMPLETED
 
 
@@ -127,7 +131,7 @@ async def test_clear_leaves_upstream_untouched(orch_ctx):
 async def test_clear_grouped_task_resets_group_consumers(orch_ctx):
     """Clearing one task in a group resets the group's consumers, not siblings."""
     job = await create_job("clear_group_consumer", EP)
-    g_id = get_snowflake_id()
+    g_id = new_id()
     x = _task(job.id, status=TASK_COMPLETED, group_id=g_id)
     sibling = _task(job.id, status=TASK_COMPLETED, group_id=g_id)
     consumer = _task(job.id, status=TASK_COMPLETED)
@@ -150,7 +154,7 @@ async def test_clear_grouped_task_resets_group_consumers(orch_ctx):
 async def test_clear_task_to_group_resets_group_members(orch_ctx):
     """Clearing a task whose downstream is a group resets the group's members."""
     job = await create_job("clear_task_to_group", EP)
-    g_id = get_snowflake_id()
+    g_id = new_id()
     x = _task(job.id, status=TASK_COMPLETED)
     m1 = _task(job.id, status=TASK_COMPLETED, group_id=g_id)
     m2 = _task(job.id, status=TASK_COMPLETED, group_id=g_id)
@@ -165,8 +169,8 @@ async def test_clear_task_to_group_resets_group_members(orch_ctx):
     cleared, _ = await clear_task(x.id)
 
     assert set(cleared) == {x.id, m1.id, m2.id}
-    for tid in (x.id, m1.id, m2.id):
-        assert await _status(tid) == TASK_PENDING
+    for task_id in (x.id, m1.id, m2.id):
+        assert await _status(task_id) == TASK_PENDING
 
 
 # req: task, clear, job reactivated
@@ -218,14 +222,16 @@ async def test_clear_drops_last_run_refs(orch_ctx):
     """A cleared run may be killed before it drops its run_refs; clear_task drops them."""
     job = await create_job("clear_run_refs", EP)
     t = _task(job.id, status=TASK_RUNNING)
-    await _insert(t, TableRunRef(table_name="t_old", run_id="111"), TableRunRef(table_name="t_live", run_id="222"))
-    await set_task_runs(t.id, [111, 222])
+    await _insert(
+        t, TableRunRef(table_name="t_old", run_id=tid(111)), TableRunRef(table_name="t_live", run_id=tid(222))
+    )
+    await set_task_runs(t.id, [tid(111), tid(222)])
 
     await clear_task(t.id)
 
     async with get_sql_session() as session:
         rows = (await session.execute(select(TableRunRef.run_id))).scalars().all()
-    assert rows == ["111"]
+    assert rows == [tid(111)]
 
 
 async def test_clear_closes_running_run_as_cancelled(orch_ctx):
@@ -234,7 +240,7 @@ async def test_clear_closes_running_run_as_cancelled(orch_ctx):
     job = await create_job("clear_closes_run", EP)
     t = _task(job.id, status=TASK_RUNNING)
     await _insert(t)
-    await set_task_runs(t.id, [111, 222], [TASK_FAILED, TASK_RUNNING])
+    await set_task_runs(t.id, [tid(111), tid(222)], [TASK_FAILED, TASK_RUNNING])
 
     await clear_task(t.id)
 
@@ -245,8 +251,8 @@ async def test_clear_closes_running_run_as_cancelled(orch_ctx):
 
 async def test_clear_nonexistent_task_raises(orch_ctx):
     """Clearing a missing task raises TaskNotFound."""
-    with pytest.raises(TaskNotFound, match="999999999"):
-        await clear_task(999999999)
+    with pytest.raises(TaskNotFound, match="not found"):
+        await clear_task(tid(999999999))
 
 
 # req: task, clear, late writes
@@ -271,7 +277,7 @@ async def test_clear_fences_stale_failure_cleanup(orch_ctx):
     job = await create_job("fence_cleanup", EP)
     t = _task(job.id, status=TASK_RUNNING)
     await _insert(t)
-    await set_task_runs(t.id, [111], [TASK_RUNNING])
+    await set_task_runs(t.id, [tid(111)], [TASK_RUNNING])
 
     await clear_task(t.id)  # run_epoch 0 -> 1
 
@@ -300,4 +306,4 @@ async def test_check_run_aborted(orch_ctx):
     await update_task_status(t.id, TASK_CANCELLED, expected_epoch=1)
     assert await check_run_aborted(t.id, 1) is True
 
-    assert await check_run_aborted(999999999, 0) is False
+    assert await check_run_aborted(tid(999999999), 0) is False

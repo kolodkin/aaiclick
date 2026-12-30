@@ -6,8 +6,9 @@ See docs/architecture/data_model.md — "Status Enums"; docs/architecture/orches
 from collections.abc import Collection
 from datetime import datetime
 from typing import NamedTuple, cast
+from uuid import UUID
 
-from sqlalchemy import and_, exists, func, or_, text, update
+from sqlalchemy import and_, delete, exists, or_, text, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
@@ -15,6 +16,7 @@ from sqlmodel import col, select
 from ...datetime_utils import utc_now
 from ..background.handler import cancelling_transition, roll_up_job
 from ..dependency_graph import successor_task_ids
+from ..lifecycle.db_lifecycle import TableRunRef
 from ..models import (
     ADOPT_AFTER,
     CANCELLING_TASK_STATUSES,
@@ -53,7 +55,7 @@ class TaskNotFound(ValueError):
 
 
 async def claim_next_task(
-    execution_worker_id: int, *, exclude_job_ids: Collection[int] = (), allow_host_tasks: bool = True
+    execution_worker_id: UUID, *, exclude_job_ids: Collection[UUID] = (), allow_host_tasks: bool = True
 ) -> Task | None:
     """
     Atomically claim the next available task for a worker.
@@ -87,7 +89,7 @@ async def claim_next_task(
         return task
 
 
-async def renew_claim(task_id: int, execution_worker_id: int, expected_epoch: int) -> bool:
+async def renew_claim(task_id: UUID, execution_worker_id: UUID, expected_epoch: int) -> bool:
     """Push the task's ``claim_expires_at`` out by ``WORKER_TIMEOUT``.
 
     Ownership is ``execution_worker_id`` plus ``run_epoch``, nothing else: a
@@ -115,14 +117,14 @@ async def renew_claim(task_id: int, execution_worker_id: int, expected_epoch: in
 class RunKey(NamedTuple):
     """A worker's in-flight run: the task and the epoch it was claimed at."""
 
-    task_id: int
+    task_id: UUID
     run_epoch: int
 
 
 class InFlightStatus(NamedTuple):
     """One row of :func:`in_flight_status`."""
 
-    task_id: int
+    task_id: UUID
     aborted: bool
     run_started_at: datetime | None
     """``started_at`` of the attempt's ``RUNNING`` ``task_runs`` row; None until it exists."""
@@ -132,7 +134,7 @@ def _runs_match(runs: Collection[RunKey]):
     return or_(*(and_(col(Task.id) == r.task_id, col(Task.run_epoch) == r.run_epoch) for r in runs))
 
 
-async def renew_claims(execution_worker_id: int, runs: Collection[RunKey]) -> set[int]:
+async def renew_claims(execution_worker_id: UUID, runs: Collection[RunKey]) -> set[UUID]:
     """Push ``claim_expires_at`` out by ``WORKER_TIMEOUT`` for every run this
     worker still owns; one UPDATE. Returns the task ids renewed — a missing id
     is a run the worker no longer owns (cleared, reaped, or adopted)."""
@@ -172,7 +174,7 @@ async def in_flight_status(runs: Collection[RunKey]) -> list[InFlightStatus]:
     return [found.get(task_id, InFlightStatus(task_id, False, None)) for task_id in expected]
 
 
-async def adopt_run(run: RunKey, previous_owner: int, execution_worker_id: int) -> bool:
+async def adopt_run(run: RunKey, previous_owner: UUID | None, execution_worker_id: UUID) -> bool:
     """Take over a ``RUNNING`` run from a worker that is ``STOPPED`` or has not
     heartbeated for ``ADOPT_AFTER``. Fenced on the previous owner and the
     epoch, so two adopters cannot both win; the claim is renewed on success."""
@@ -204,7 +206,7 @@ async def adopt_run(run: RunKey, previous_owner: int, execution_worker_id: int) 
         return result.rowcount == 1
 
 
-async def owner_adoptable(execution_worker_id: int | None) -> bool:
+async def owner_adoptable(execution_worker_id: UUID | None) -> bool:
     """Whether a run's owner has let go of it: no owner, ``STOPPED``, or silent
     for ``ADOPT_AFTER`` (the predicate :func:`adopt_run` fences on)."""
     if execution_worker_id is None:
@@ -258,7 +260,7 @@ async def release_claim(run: RunKey, *, retry_after: datetime | None = None) -> 
 
 
 async def update_task_status(
-    task_id: int,
+    task_id: UUID,
     status: TaskStatus,
     error: str | None = None,
     result: dict | None = None,
@@ -322,7 +324,7 @@ def _apply_task_status(task: Task, status: TaskStatus, error: str | None, result
             task.result = result
 
 
-async def complete_task_and_roll_up(task_id: int, job_id: int, result: dict | None, expected_epoch: int) -> bool:
+async def complete_task_and_roll_up(task_id: UUID, job_id: UUID, result: dict | None, expected_epoch: int) -> bool:
     """Mark a task COMPLETED and roll its job up in one transaction — the worker's success path.
 
     One commit means one change signal and no crash window between the two.
@@ -355,7 +357,7 @@ async def complete_task_and_roll_up(task_id: int, job_id: int, result: dict | No
         return True
 
 
-async def update_job_status(job_id: int, status: JobStatus, error: str | None = None) -> bool:
+async def update_job_status(job_id: UUID, status: JobStatus, error: str | None = None) -> bool:
     """
     Update a job's status.
 
@@ -386,7 +388,7 @@ async def update_job_status(job_id: int, status: JobStatus, error: str | None = 
         return True
 
 
-async def cancel_job(job_id: int) -> Job:
+async def cancel_job(job_id: UUID) -> Job:
     """
     Cancel a job and all its non-terminal tasks.
 
@@ -439,7 +441,7 @@ async def cancel_job(job_id: int) -> Job:
         return job
 
 
-async def release_cancelled_run(task_id: int, expected_epoch: int | None = None) -> bool:
+async def release_cancelled_run(task_id: UUID, expected_epoch: int | None = None) -> bool:
     """Record that a worker's run of a cancelled task has ended.
 
     ``execution_worker_id`` is the worker's ownership, held from claim until it
@@ -466,7 +468,7 @@ async def release_cancelled_run(task_id: int, expected_epoch: int | None = None)
         return True
 
 
-async def check_run_aborted(task_id: int, expected_epoch: int) -> bool:
+async def check_run_aborted(task_id: UUID, expected_epoch: int) -> bool:
     """Return True when a worker's current run should abort.
 
     A run is aborted when its task was cancelled (``cancel_job``) or cleared
@@ -483,14 +485,14 @@ async def check_run_aborted(task_id: int, expected_epoch: int) -> bool:
     return status in CANCELLING_TASK_STATUSES or run_epoch != expected_epoch
 
 
-async def _downstream_task_ids(session: AsyncSession, task_id: int) -> set[int]:
+async def _downstream_task_ids(session: AsyncSession, task_id: UUID) -> set[UUID]:
     """Return every task id transitively downstream of ``task_id`` (excluding it).
 
     Iterates ``successor_task_ids`` to a fixpoint. A grouped task pulls in the
     group's *consumers* — the group is no longer fully complete — but never its
     parallel siblings, which are not downstream.
     """
-    downstream: set[int] = set()
+    downstream: set[UUID] = set()
     frontier = {task_id}
     while frontier:
         frontier = await successor_task_ids(session, frontier) - downstream - {task_id}
@@ -498,7 +500,7 @@ async def _downstream_task_ids(session: AsyncSession, task_id: int) -> set[int]:
     return downstream
 
 
-async def clear_task(task_id: int) -> tuple[list[int], Job]:
+async def clear_task(task_id: UUID) -> tuple[list[UUID], Job]:
     """Reset a task and all its transitive downstream tasks to PENDING.
 
     Mirrors Airflow's "clear task": the target task and every task that
@@ -533,17 +535,15 @@ async def clear_task(task_id: int) -> tuple[list[int], Job]:
 
         for batch in batched(affected):
             # A cleared run may be killed before it drops its own run_refs; no cleanup pass sees a PENDING task.
-            latest = (
-                await session.execute(
-                    select(func.max(TaskRun.run_id))
-                    .where(col(TaskRun.task_id).in_(batch))
-                    .group_by(col(TaskRun.task_id))
-                )
-            ).scalars()
-            last_runs = [str(r) for r in latest]
+            runs = await session.execute(
+                select(TaskRun.task_id, TaskRun.run_id)
+                .where(col(TaskRun.task_id).in_(batch))
+                .order_by(col(TaskRun.run_id))
+            )
+            # Ordered by run_id, so each task's last entry wins.
+            last_runs = list({r.task_id: r.run_id for r in runs}.values())
             if last_runs:
-                rph, rparams = in_clause(last_runs, "rid")
-                await session.execute(text(f"DELETE FROM table_run_refs WHERE run_id IN ({rph})"), rparams)
+                await session.execute(delete(TableRunRef).where(col(TableRunRef.run_id).in_(last_runs)))
 
             # Close the cleared in-flight run so it neither reads as running forever nor absorbs the next outcome.
             await session.execute(

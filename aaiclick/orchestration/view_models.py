@@ -13,11 +13,12 @@ from collections import Counter
 from collections.abc import Mapping
 from datetime import datetime
 from typing import Any, Literal
+from uuid import UUID
 
 from pydantic import Field
 
 from ..api_model import ApiModel
-from ..log_models import LogLine, SnowflakeId
+from ..log_models import LogLine
 from .graph import DependencyRow, build_graph_edges, group_member_tasks, rollup_status
 from .models import (
     DEPENDENCY_GROUP,
@@ -42,12 +43,12 @@ from .models import (
 class JobView(ApiModel):
     """Compact job representation used by list endpoints."""
 
-    id: SnowflakeId
+    id: UUID
     name: str
     status: JobStatus
     run_type: RunType
     preservation_mode: PreservationMode
-    registered_job_id: SnowflakeId | None = None
+    registered_job_id: UUID | None = None
     created_at: datetime
     started_at: datetime | None = None
     completed_at: datetime | None = None
@@ -59,8 +60,8 @@ class JobView(ApiModel):
 class TaskView(ApiModel):
     """Compact task representation used by list endpoints and ``JobDetail``."""
 
-    id: SnowflakeId
-    job_id: SnowflakeId
+    id: UUID
+    job_id: UUID
     entrypoint: str
     name: str
     status: TaskStatus
@@ -83,7 +84,7 @@ class TaskDetail(TaskView):
 
     kwargs: dict[str, Any] = Field(default_factory=dict)
     result: dict[str, Any] | None = None
-    execution_worker_id: SnowflakeId | None = None
+    execution_worker_id: UUID | None = None
     max_retries: int = 0
     # Runs registered so far (``task_runs`` rows), not ``attempt``: a cleared
     # task is ``PENDING`` with ``attempt = 0`` yet still has logs to show.
@@ -128,10 +129,10 @@ class GraphNodeView(ApiModel):
     member tasks. A group's ``status`` and timing are rolled up from every task
     beneath it; its ``entrypoint`` is empty and ``attempt`` is ``0``."""
 
-    id: SnowflakeId
+    id: UUID
     kind: GraphNodeKind
     name: str
-    parent_group_id: SnowflakeId | None = None
+    parent_group_id: UUID | None = None
     status: TaskStatus
     entrypoint: str
     attempt: int
@@ -157,8 +158,8 @@ class GraphEdgeView(ApiModel):
     build connected, so the rest can be collapsed.
     """
 
-    source_id: SnowflakeId
-    target_id: SnowflakeId
+    source_id: UUID
+    target_id: UUID
     kind: GraphEdgeKind = GRAPH_EDGE_DEPENDENCY
     attaches_build: bool = False
 
@@ -168,14 +169,14 @@ class LayoutEdgeView(ApiModel):
     attach an edge to a container, so a group edge is expanded onto the
     group's direct member tasks here."""
 
-    source_id: SnowflakeId
-    target_id: SnowflakeId
+    source_id: UUID
+    target_id: UUID
 
 
 class JobGraphView(ApiModel):
     """Job dependency graph served by ``GET /jobs/{ref}/graph``."""
 
-    job_id: SnowflakeId
+    job_id: UUID
     nodes: list[GraphNodeView] = Field(default_factory=list)
     edges: list[GraphEdgeView] = Field(default_factory=list)
     layout_edges: list[LayoutEdgeView] = Field(default_factory=list)
@@ -185,7 +186,7 @@ class JobGraphView(ApiModel):
 class TaskTimingView(ApiModel):
     """One task's timeline: when it became ready and each attempt's span."""
 
-    id: SnowflakeId
+    id: UUID
     name: str
     status: TaskStatus
     created_at: datetime
@@ -197,7 +198,7 @@ class TaskTimingView(ApiModel):
 class JobTimingsView(ApiModel):
     """Per-task timelines served by ``GET /jobs/{ref}/timings``."""
 
-    job_id: SnowflakeId
+    job_id: UUID
     tasks: list[TaskTimingView] = Field(default_factory=list)
 
 
@@ -206,13 +207,13 @@ class ClearTaskView(ApiModel):
     full set of tasks that were reset to ``PENDING`` (target + downstream)."""
 
     job: JobView
-    cleared_task_ids: list[SnowflakeId] = Field(default_factory=list)
+    cleared_task_ids: list[UUID] = Field(default_factory=list)
 
 
 class TaskStatsView(ApiModel):
     """Per-task execution stats exposed inside ``JobStatsView``."""
 
-    id: SnowflakeId
+    id: UUID
     entrypoint: str
     status: TaskStatus
     queue_time_ms: int | None = None
@@ -223,7 +224,7 @@ class TaskStatsView(ApiModel):
 class JobStatsView(ApiModel):
     """Execution stats for a job and all its tasks."""
 
-    job_id: SnowflakeId
+    job_id: UUID
     job_name: str
     job_status: JobStatus
     total_tasks: int
@@ -236,7 +237,7 @@ class JobStatsView(ApiModel):
 class ExecutionWorkerView(ApiModel):
     """ExecutionWorker representation used by ``GET /execution-workers``."""
 
-    id: SnowflakeId
+    id: UUID
     hostname: str
     pid: int
     status: ExecutionWorkerStatus
@@ -249,7 +250,7 @@ class ExecutionWorkerView(ApiModel):
 class RegisteredJobView(ApiModel):
     """Registered job representation used by ``GET /registered-jobs``."""
 
-    id: SnowflakeId
+    id: UUID
     name: str
     entrypoint: str
     enabled: bool
@@ -270,12 +271,12 @@ class RegisteredJobView(ApiModel):
 class SandboxFileView(ApiModel):
     """A sandbox submission as listed by ``GET /sandbox``."""
 
-    id: SnowflakeId
+    id: UUID
     name: str
     path: str
     git_sha: str
     job_names: list[str]
-    job_ids: list[SnowflakeId] | None = None
+    job_ids: list[UUID] | None = None
     status: SandboxStatus
     error: str | None = None
     submitted_by: str | None
@@ -409,12 +410,12 @@ def build_job_graph_view(
     dependencies: list[Dependency],
 ) -> JobGraphView:
     """Resolve the job's DAG into nodes, drawn edges, and layout edges."""
-    group_members: dict[int, set[int]] = {g.id: set() for g in groups}
+    group_members: dict[UUID, set[UUID]] = {g.id: set() for g in groups}
     for task in tasks:
         if task.group_id is not None:
             group_members.setdefault(task.group_id, set()).add(task.id)
 
-    group_children: dict[int, set[int]] = {g.id: set() for g in groups}
+    group_children: dict[UUID, set[UUID]] = {g.id: set() for g in groups}
     for group in groups:
         if group.parent_group_id is not None:
             group_children.setdefault(group.parent_group_id, set()).add(group.id)
@@ -461,7 +462,7 @@ def build_job_graph_view(
     )
 
 
-def _ready_at(task: Task, upstream: set[int], tasks_by_id: Mapping[int, Task]) -> datetime | None:
+def _ready_at(task: Task, upstream: set[UUID], tasks_by_id: Mapping[UUID, Task]) -> datetime | None:
     # A dependency on a task removed by retention counts as met, as in the scheduler's join.
     present = [tasks_by_id[i] for i in upstream if i in tasks_by_id]
     if not present:
@@ -476,11 +477,11 @@ def build_job_timings_view(
     job: Job,
     tasks: list[Task],
     runs: list[TaskRun],
-    upstream: Mapping[int, set[int]],
+    upstream: Mapping[UUID, set[UUID]],
 ) -> JobTimingsView:
     """Assemble each task's ready time and attempts (``runs`` ordered by ``run_id``)."""
     tasks_by_id = {t.id: t for t in tasks}
-    attempts: dict[int, list[TaskAttemptView]] = {}
+    attempts: dict[UUID, list[TaskAttemptView]] = {}
     for run in runs:
         mine = attempts.setdefault(run.task_id, [])
         mine.append(
@@ -504,7 +505,7 @@ def build_job_timings_view(
     )
 
 
-def clear_to_view(job: Job, cleared_task_ids: list[int]) -> ClearTaskView:
+def clear_to_view(job: Job, cleared_task_ids: list[UUID]) -> ClearTaskView:
     return ClearTaskView(job=job_to_view(job), cleared_task_ids=cleared_task_ids)
 
 
@@ -548,7 +549,7 @@ def sandbox_file_to_view(row: SandboxFile, username: str | None) -> SandboxFileV
         path=row.path,
         git_sha=row.git_sha,
         job_names=row.job_names,
-        job_ids=row.job_ids,
+        job_ids=[UUID(job_id) for job_id in row.job_ids] if row.job_ids is not None else None,
         status=row.status,
         error=row.error,
         submitted_by=username,

@@ -4,21 +4,34 @@ aaiclick.orchestration.models - Data models for orchestration backend.
 See docs/architecture/data_model.md — "DB Models"; docs/architecture/orchestration/orchestration.md — "Registered Jobs".
 
 This module defines SQLModel models for jobs, tasks, execution workers, groups, and dependencies.
-All IDs are snowflake IDs (64-bit integers) generated using aaiclick.snowflake.
+Ids are UUIDv7 values minted by ``aaiclick.uuid7``.
 """
 
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any, ClassVar, Literal, Union, cast
+from uuid import UUID
 
-from sqlalchemy import BigInteger, Boolean, ForeignKey, Index, String, UniqueConstraint, func, update
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+    update,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped
 from sqlmodel import JSON, Column, Field, Relationship, SQLModel, col, select
 
 from ..auth.models import User
 from ..datetime_utils import utc_field, utc_now
-from ..snowflake import get_snowflake_id
+from ..log_models import LogStream
+from ..uuid7 import NIL_ID, new_id
 from .runner_config import ENTRY_MODULE, EntryType
 from .task_registry import register_task
 
@@ -142,7 +155,7 @@ class RegisteredJob(SQLModel, table=True):
     __tablename__: ClassVar[str] = "registered_jobs"
     __table_args__ = (UniqueConstraint("name"),)
 
-    id: int = Field(sa_column=Column(BigInteger, primary_key=True))
+    id: UUID = Field(sa_column=Column(Uuid, primary_key=True))
     name: str = Field(index=True)
     entrypoint: str = Field()
     enabled: bool = Field(sa_column=Column(Boolean, nullable=False, server_default="1"), default=True)
@@ -177,13 +190,13 @@ class SandboxFile(SQLModel, table=True):
 
     __tablename__: ClassVar[str] = "sandbox_files"
 
-    id: int = Field(default_factory=get_snowflake_id, sa_column=Column(BigInteger, primary_key=True))
+    id: UUID = Field(default_factory=new_id, sa_column=Column(Uuid, primary_key=True))
     name: str = Field()
     path: str = Field(sa_column=Column(String, nullable=False, unique=True))
     git_remote: str = Field()
     git_sha: str = Field()
     job_names: list[str] = Field(sa_column=Column(JSON, nullable=False))
-    job_ids: list[int] | None = Field(default=None, sa_column=Column(JSON, nullable=True))
+    job_ids: list[str] | None = Field(default=None, sa_column=Column(JSON, nullable=True))
     status: SandboxStatus = Field(
         default=SANDBOX_PENDING,
         sa_column=Column(String, nullable=False, server_default=SANDBOX_PENDING, index=True),
@@ -193,7 +206,7 @@ class SandboxFile(SQLModel, table=True):
     # names the model, not the table, so ``users`` is always in the metadata
     # a ``create_all`` sees — a process that only imports orchestration (the
     # web e2e seed, the background worker) would otherwise fail to resolve it.
-    submitted_by: int | None = Field(default=None, sa_column=Column(BigInteger, ForeignKey(User.id), nullable=True))
+    submitted_by: UUID | None = Field(default=None, sa_column=Column(Uuid, ForeignKey(User.id), nullable=True))
     created_at: datetime = utc_field(default_factory=utc_now)
     updated_at: datetime = utc_field(default_factory=utc_now)
 
@@ -202,12 +215,12 @@ class Job(SQLModel, table=True):
     """
     Job model - represents a workflow execution.
 
-    Each job has a unique snowflake ID and tracks overall workflow status.
+    Each job has a unique id and tracks overall workflow status.
     """
 
     __tablename__: ClassVar[str] = "jobs"
 
-    id: int = Field(sa_column=Column(BigInteger, primary_key=True))
+    id: UUID = Field(sa_column=Column(Uuid, primary_key=True))
     name: str = Field(index=True)
     status: JobStatus = Field(
         default=JOB_PENDING,
@@ -216,9 +229,9 @@ class Job(SQLModel, table=True):
     run_type: RunType = Field(
         sa_column=Column(String, nullable=False),
     )
-    registered_job_id: int | None = Field(
+    registered_job_id: UUID | None = Field(
         default=None,
-        sa_column=Column(BigInteger, ForeignKey("registered_jobs.id"), nullable=True, index=True),
+        sa_column=Column(Uuid, ForeignKey("registered_jobs.id"), nullable=True, index=True),
     )
     preservation_mode: PreservationMode = Field(
         default=PRESERVATION_NONE,
@@ -256,7 +269,7 @@ class ExecutionWorker(SQLModel, table=True):
 
     __tablename__: ClassVar[str] = "execution_workers"
 
-    id: int = Field(sa_column=Column(BigInteger, primary_key=True))
+    id: UUID = Field(sa_column=Column(Uuid, primary_key=True))
     hostname: str = Field(index=True)
     pid: int = Field()
     status: ExecutionWorkerStatus = Field(
@@ -284,11 +297,11 @@ class Dependency(SQLModel, table=True):
     __tablename__: ClassVar[str] = "dependencies"
 
     # Entity that must complete first
-    previous_id: int = Field(sa_column=Column(BigInteger, primary_key=True, index=True))
+    previous_id: UUID = Field(sa_column=Column(Uuid, primary_key=True, index=True))
     previous_type: DependencyType = Field(sa_column=Column(String, primary_key=True))
 
     # Entity that waits (executes after previous completes)
-    next_id: int = Field(sa_column=Column(BigInteger, primary_key=True, index=True))
+    next_id: UUID = Field(sa_column=Column(Uuid, primary_key=True, index=True))
     next_type: DependencyType = Field(sa_column=Column(String, primary_key=True))
 
     created_at: datetime = utc_field(default_factory=utc_now)
@@ -309,7 +322,7 @@ class _DependencyOps:
     def _node(self) -> Union["Task", "Group"]:
         return cast(Union["Task", "Group"], self)
 
-    def link_previous(self, previous_id: int, previous_type: DependencyType) -> None:
+    def link_previous(self, previous_id: UUID, previous_type: DependencyType) -> None:
         """Append a Dependency on ``(previous_id, previous_type)`` unless one exists.
 
         ``dependencies`` has a composite primary key, so every edge onto an in-memory
@@ -396,10 +409,10 @@ class Group(_DependencyOps, SQLModel, table=True):
     __tablename__: ClassVar[str] = "groups"
     _dep_next_type: ClassVar[DependencyType] = DEPENDENCY_GROUP
 
-    id: int = Field(default_factory=get_snowflake_id, sa_column=Column(BigInteger, primary_key=True))
-    job_id: int = Field(default=0, sa_column=Column(BigInteger, ForeignKey("jobs.id"), index=True))
-    parent_group_id: int | None = Field(
-        default=None, sa_column=Column(BigInteger, ForeignKey("groups.id"), index=True, nullable=True)
+    id: UUID = Field(default_factory=new_id, sa_column=Column(Uuid, primary_key=True))
+    job_id: UUID = Field(default=NIL_ID, sa_column=Column(Uuid, ForeignKey("jobs.id"), index=True))
+    parent_group_id: UUID | None = Field(
+        default=None, sa_column=Column(Uuid, ForeignKey("groups.id"), index=True, nullable=True)
     )
     name: str = Field()
     created_at: datetime = utc_field(default_factory=utc_now)
@@ -445,10 +458,10 @@ class Task(_DependencyOps, SQLModel, table=True):
     # task transition.
     __table_args__ = (Index("ix_tasks_job_id_status", "job_id", "status"),)
 
-    id: int = Field(sa_column=Column(BigInteger, primary_key=True))
-    job_id: int = Field(default=0, sa_column=Column(BigInteger, ForeignKey("jobs.id"), index=True))
-    group_id: int | None = Field(
-        default=None, sa_column=Column(BigInteger, ForeignKey("groups.id"), index=True, nullable=True)
+    id: UUID = Field(sa_column=Column(Uuid, primary_key=True))
+    job_id: UUID = Field(default=NIL_ID, sa_column=Column(Uuid, ForeignKey("jobs.id"), index=True))
+    group_id: UUID | None = Field(
+        default=None, sa_column=Column(Uuid, ForeignKey("groups.id"), index=True, nullable=True)
     )
     entrypoint: str = Field()
     name: str = Field()
@@ -475,8 +488,8 @@ class Task(_DependencyOps, SQLModel, table=True):
     claim_expires_at: datetime | None = utc_field(default=None)
     started_at: datetime | None = utc_field(default=None)
     completed_at: datetime | None = utc_field(default=None)
-    execution_worker_id: int | None = Field(
-        default=None, sa_column=Column(BigInteger, ForeignKey("execution_workers.id"), index=True, nullable=True)
+    execution_worker_id: UUID | None = Field(
+        default=None, sa_column=Column(Uuid, ForeignKey("execution_workers.id"), index=True, nullable=True)
     )
     result: dict[str, Any] | None = Field(default=None, sa_column=Column(JSON, nullable=True))
     error: str | None = Field(default=None)
@@ -518,8 +531,8 @@ class RemoteTaskResult(SQLModel, table=True):
 
     __tablename__: ClassVar[str] = "remote_task_results"
 
-    task_id: int = Field(
-        sa_column=Column(BigInteger, ForeignKey("tasks.id"), primary_key=True),
+    task_id: UUID = Field(
+        sa_column=Column(Uuid, ForeignKey("tasks.id"), primary_key=True),
     )
     run_epoch: int = Field(sa_column=Column(BigInteger, primary_key=True))
     success: bool = Field(sa_column=Column(Boolean, nullable=False))
@@ -531,27 +544,56 @@ class RemoteTaskResult(SQLModel, table=True):
 class TaskRun(SQLModel, table=True):
     """One attempt of a task. The in-flight attempt is the task's latest row
     while its status is ``RUNNING``; attempt N is the Nth row ordered by
-    ``run_id``. ClickHouse ``task_logs`` rows key on ``run_id``.
+    ``run_id``. ``task_logs`` rows key on ``run_id``.
     """
 
     __tablename__: ClassVar[str] = "task_runs"
 
-    run_id: int = Field(sa_column=Column(BigInteger, primary_key=True))
-    task_id: int = Field(
-        sa_column=Column(BigInteger, ForeignKey("tasks.id", ondelete="CASCADE"), index=True, nullable=False)
+    run_id: UUID = Field(sa_column=Column(Uuid, primary_key=True))
+    task_id: UUID = Field(
+        sa_column=Column(Uuid, ForeignKey("tasks.id", ondelete="CASCADE"), index=True, nullable=False)
     )
     status: TaskStatus = Field(sa_column=Column(String, nullable=False))
     started_at: datetime = utc_field(default_factory=utc_now)
     completed_at: datetime | None = utc_field(default=None)
 
 
-async def end_run(session: AsyncSession, task_id: int, status: TaskStatus) -> None:
+class TaskLog(SQLModel, table=True):
+    """One captured output line of a task run. Rows carry no foreign keys: a
+    log write is best-effort and must not fail on a row a concurrent cleanup
+    removed. The database assigns ``id`` on insert, so it orders the lines of a
+    run across writers.
+    """
+
+    __tablename__: ClassVar[str] = "task_logs"
+    __table_args__ = (Index("ix_task_logs_run_id_id", "run_id", "id"),)
+
+    id: int | None = Field(
+        default=None,
+        # SQLite autoincrements only an INTEGER primary key.
+        sa_column=Column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True),
+    )
+    run_id: UUID = Field(sa_column=Column(Uuid, nullable=False))
+    task_id: UUID = Field(sa_column=Column(Uuid, nullable=False))
+    job_id: UUID = Field(sa_column=Column(Uuid, nullable=False, index=True))
+    stream: LogStream = Field(sa_column=Column(String, nullable=False))
+    line: str = Field(sa_column=Column(Text, nullable=False))
+    created_at: datetime = utc_field(default_factory=utc_now)
+
+
+async def end_run(session: AsyncSession, task_id: UUID, status: TaskStatus) -> None:
     """Stamp ``status`` and ``completed_at`` on the task's in-flight run: its
     latest row, while still ``RUNNING``. A finished run keeps how it ended, so
     a second ender affects no row. Callers issue this only after their
     task-level write landed, in the same transaction.
     """
-    latest = select(func.max(TaskRun.run_id)).where(col(TaskRun.task_id) == task_id).scalar_subquery()
+    latest = (
+        select(TaskRun.run_id)
+        .where(col(TaskRun.task_id) == task_id)
+        .order_by(col(TaskRun.run_id).desc())
+        .limit(1)
+        .scalar_subquery()
+    )
     await session.execute(
         update(TaskRun)
         .where(col(TaskRun.run_id) == latest, col(TaskRun.status) == TASK_RUNNING)

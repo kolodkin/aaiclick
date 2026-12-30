@@ -119,13 +119,12 @@ drops task rows before objects.
 
 A task row is addressed by task id, since task names repeat within a job:
 `<task_id>.<kwarg>` for an input, `<task_id>` for a result. Its `label` is
-`<task_name>.<kwarg>` / `<task_name>.result`. Object names cannot start with
-a digit, so an address never collides with one.
+`<task_name>.<kwarg>` / `<task_name>.result`. An id has dashes, which no object
+name can, so an address never collides with one.
 
 `query_object` accepts an address in `object` under a job scope and runs no
 SQL: it returns the stored JSON as text in one `value` cell, <!-- req: viewer, query, task value: a task value is read as JSON text, only within its own job --> in the kernel's
-`{meta, data}` shape — text, because a browser would round the 64-bit ids
-inside a ref. `native` is unwrapped; `pydantic` and refs come back as
+`{meta, data}` shape — text, so a value reaches the page exactly as stored. `native` is unwrapped; `pydantic` and refs come back as
 stored. `where`, `fields` and `order_by` are rejected, <!-- req: viewer, query, task value, no filter: a task value takes no filter, columns or order --> and a value over
 1 MiB is replaced by `{"truncated": true, "bytes": <n>}`. <!-- req: viewer, query, task value, too big: a value over 1 MiB is replaced by its size -->
 

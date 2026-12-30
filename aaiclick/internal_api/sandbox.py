@@ -8,6 +8,8 @@ session via the contextvar getter. Returns pydantic view models.
 
 from __future__ import annotations
 
+from uuid import UUID
+
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
@@ -96,10 +98,10 @@ async def _views(session: AsyncSession, rows: list[SandboxFile]) -> list[Sandbox
     """``rows`` as views, each with its submitter's username (``None`` for
     local mode's synthetic admin)."""
     ids = {r.submitted_by for r in rows if r.submitted_by is not None}
-    names: dict[int, str] = {}
+    names: dict[UUID, str] = {}
     if ids:
         result = await session.execute(select(User.id, User.username).where(col(User.id).in_(ids)))
-        names = {int(user_id): str(name) for user_id, name in result.all()}  # noqa: C416 - typed narrowing
+        names = {user_id: str(name) for user_id, name in result.all()}
     return [sandbox_file_to_view(r, names.get(r.submitted_by) if r.submitted_by is not None else None) for r in rows]
 
 
@@ -117,7 +119,7 @@ async def list_sandbox_files(filter: SandboxFileFilter | None = None) -> Page[Sa
     return Page[SandboxFileView](items=items, total=page.total)
 
 
-async def get_sandbox_file(file_id: int) -> SandboxFileDetailView:
+async def get_sandbox_file(file_id: UUID) -> SandboxFileDetailView:
     """One submission plus its committed source, read from the remote the
     row was committed to — not necessarily today's ``AAICLICK_SANDBOX``."""
     async with get_sql_session() as session:

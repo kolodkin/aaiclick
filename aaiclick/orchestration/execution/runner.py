@@ -17,9 +17,10 @@ from collections.abc import Callable
 from contextlib import suppress
 from pathlib import Path
 from typing import Any, NamedTuple
+from uuid import UUID
 
 from pydantic import BaseModel
-from sqlalchemy import func, text
+from sqlalchemy import Uuid, func, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
@@ -53,6 +54,7 @@ from aaiclick.data.object.refs import (
     native_ref,
     pydantic_ref,
     ref_kind,
+    stored_id,
     upstream_ref,
 )
 from aaiclick.data.object_context import (
@@ -61,7 +63,7 @@ from aaiclick.data.object_context import (
 )
 from aaiclick.data.object_context.lifecycle import read_table_schema
 from aaiclick.log_models import STDERR_STREAM, STDOUT_STREAM, LogStream
-from aaiclick.snowflake import get_snowflake_id
+from aaiclick.uuid7 import new_id, parse_id
 
 from ...datetime_utils import utc_now
 from ..cache import bind_caches, subprocess_cache_env
@@ -69,7 +71,7 @@ from ..decorators import JobFactory, TaskFactory
 from ..dependency_graph import successor_edges
 from ..docker_config import check_child_build_remote
 from ..factories import create_task
-from ..logging import ChLogSink, capture_task_output, stream_to_task_logs
+from ..logging import LogSink, capture_task_output, stream_to_task_logs
 from ..models import (
     DEPENDENCY_TASK,
     JOB_COMPLETED,
@@ -152,7 +154,7 @@ def _import_class(type_path: str) -> type:
     return getattr(module, class_name)
 
 
-async def _resolve_upstream_ref(ref: dict, session: AsyncSession, job_id: int) -> Any:
+async def _resolve_upstream_ref(ref: dict, session: AsyncSession, job_id: UUID) -> Any:
     """Resolve an upstream task reference to its result.
 
     Args:
@@ -166,7 +168,7 @@ async def _resolve_upstream_ref(ref: dict, session: AsyncSession, job_id: int) -
     Raises:
         ValueError: If upstream task not found or not completed
     """
-    task_id = ref[TASK_ID]
+    task_id = stored_id(ref, TASK_ID)
     db_result = await session.execute(select(Task.result, Task.status).where(Task.id == task_id, Task.job_id == job_id))
     row = db_result.one_or_none()
 
@@ -183,7 +185,7 @@ async def _resolve_upstream_ref(ref: dict, session: AsyncSession, job_id: int) -
     return result
 
 
-async def _deserialize_value(value: Any, session: AsyncSession, job_id: int) -> Any:
+async def _deserialize_value(value: Any, session: AsyncSession, job_id: UUID) -> Any:
     """Recursively deserialize a value from JSON format.
 
     Dispatches on :func:`~aaiclick.data.object.refs.ref_kind`: upstream refs
@@ -212,7 +214,7 @@ async def _deserialize_value(value: Any, session: AsyncSession, job_id: int) -> 
 
     # A Group passed as a kwarg: the members' results, in task order
     if kind == GROUP_RESULTS:
-        group_id = value["group_id"]
+        group_id = stored_id(value, GROUP_ID)
         result = await session.execute(
             select(Task.result)
             .where(
@@ -260,7 +262,7 @@ async def _deserialize_value(value: Any, session: AsyncSession, job_id: int) -> 
     return {k: await _deserialize_value(v, session, job_id) for k, v in value.items()}
 
 
-async def deserialize_task_params(serialized_params: dict, job_id: int) -> dict:
+async def deserialize_task_params(serialized_params: dict, job_id: UUID) -> dict:
     """
     Deserialize task parameters from JSON format.
 
@@ -287,7 +289,7 @@ async def deserialize_task_params(serialized_params: dict, job_id: int) -> dict:
         return {k: await _deserialize_value(v, session, job_id) for k, v in serialized_params.items()}
 
 
-async def _resolve_plain_value(name: str, value: Any, session: AsyncSession, job_id: int) -> Any:
+async def _resolve_plain_value(name: str, value: Any, session: AsyncSession, job_id: UUID) -> Any:
     if isinstance(value, list):
         return [await _resolve_plain_value(name, v, session, job_id) for v in value]
     kind = ref_kind(value)
@@ -316,7 +318,7 @@ async def stage_in_json(task: Task) -> Path:
     return io_dir
 
 
-async def resolve_plain_kwargs(kwargs: dict, job_id: int) -> dict:
+async def resolve_plain_kwargs(kwargs: dict, job_id: UUID) -> dict:
     """Resolve a shell/jvm task's kwargs into the plain JSON ``in.json`` carries.
 
     ``upstream`` refs become the producer's stored value (recursively) and
@@ -331,17 +333,17 @@ async def resolve_plain_kwargs(kwargs: dict, job_id: int) -> dict:
         return {k: await _resolve_plain_value(k, v, session, job_id) for k, v in kwargs.items()}
 
 
-async def register_run(task_id: int) -> int:
-    """Mint a per-attempt snowflake run_id and open the attempt as a
+async def register_run(task_id: UUID) -> UUID:
+    """Mint a per-attempt run_id and open the attempt as a
     ``RUNNING`` ``task_runs`` row.
 
     Shared by ``execute_task`` (module tasks, in the task process) and the
     shell vehicles (host side), so every attempt — module or shell — keys its
-    ClickHouse ``task_logs`` rows by a registered run_id.
+    ``task_logs`` rows by a registered run_id.
 
     Raises ``TaskNotFound`` for an unknown task: a run row is never orphaned.
     """
-    run_id = get_snowflake_id()
+    run_id = new_id()
     async with get_sql_session() as session:
         if await session.get(Task, task_id) is None:
             raise TaskNotFound(f"Task {task_id} not found")
@@ -354,8 +356,8 @@ async def execute_task(task: Task, shell_spec: ShellSpec | None = None) -> Any:
     """
     Execute a single task inside orch_context.
 
-    Registers a per-attempt run_id (snowflake) as a ``task_runs`` row; the
-    attempt's output streams to CH ``task_logs`` under that run_id.
+    Registers a per-attempt run_id as a ``task_runs`` row; the
+    attempt's output streams to ``task_logs`` under that run_id.
 
     Returns:
         The task result. The caller closes the run with its final status.
@@ -447,7 +449,7 @@ class ShellSpec(NamedTuple):
     env: dict[str, str] | None
 
 
-async def _pump_stream(stream: asyncio.StreamReader, sink: ChLogSink, source: LogStream) -> None:
+async def _pump_stream(stream: asyncio.StreamReader, sink: LogSink, source: LogStream) -> None:
     """Feed one output pipe into the sink until EOF.
 
     Decodes incrementally so a multibyte character split across reads stays intact.
@@ -463,9 +465,9 @@ async def _pump_stream(stream: asyncio.StreamReader, sink: ChLogSink, source: Lo
 
 async def pump_process_output(
     proc: asyncio.subprocess.Process,
-    task_id: int,
-    job_id: int,
-    run_id: int | None,
+    task_id: UUID,
+    job_id: UUID,
+    run_id: UUID | None,
     *,
     record_exit: bool = False,
     console_prefix: str = "",
@@ -518,7 +520,7 @@ async def finish_shell_result(task: Task, out_value: Any) -> Any:
 
 
 async def execute_shell_task(task: Task, spec: ShellSpec | None = None) -> Any:
-    """Run a shell task's argv, streaming its output to CH ``task_logs``.
+    """Run a shell task's argv, streaming its output to ``task_logs``.
 
     One code path for every in-process shell run: the in-process worker and
     ``job_test`` call it directly (``spec=None`` → the task's own argv), and
@@ -547,7 +549,7 @@ async def execute_shell_task(task: Task, spec: ShellSpec | None = None) -> Any:
         shutil.rmtree(io_dir, ignore_errors=True)
 
 
-async def get_run_count(task_id: int) -> int:
+async def get_run_count(task_id: UUID) -> int:
     """How many attempts the task has registered (``task_runs`` rows)."""
     async with get_sql_session() as session:
         return (
@@ -555,7 +557,7 @@ async def get_run_count(task_id: int) -> int:
         ).scalar_one()
 
 
-async def register_host_log_run(task: Task, entry_type: EntryType) -> int | None:
+async def register_host_log_run(task: Task, entry_type: EntryType) -> UUID | None:
     """Register an image task's attempt on the host; return its run_id, or
     None for ``module``.
 
@@ -569,7 +571,7 @@ async def register_host_log_run(task: Task, entry_type: EntryType) -> int | None
     return await register_run(task.id)
 
 
-async def follow_vehicle_output(argv: list[str], task_id: int, job_id: int, run_id: int | None) -> None:
+async def follow_vehicle_output(argv: list[str], task_id: UUID, job_id: UUID, run_id: UUID | None) -> None:
     """Stream a container's output from the host to the task-log destinations,
     console lines prefixed ``[task N]``.
 
@@ -643,7 +645,7 @@ async def _materialize_lazies(value: Any) -> Any:
     return value
 
 
-def serialize_task_result(result: Any, job_id: int) -> dict | None:
+def serialize_task_result(result: Any, job_id: UUID) -> dict | None:
     """
     Serialize a task result to JSON-storable format.
 
@@ -664,7 +666,7 @@ def serialize_task_result(result: Any, job_id: int) -> dict | None:
 
     if isinstance(result, Object):
         ref = result._serialize_ref()
-        ref["job_id"] = job_id
+        ref["job_id"] = str(job_id)
         return ref
 
     if isinstance(result, BaseModel):
@@ -755,7 +757,7 @@ def _build_dag_from_dicts(items: list[dict], parent_entry_type: EntryType) -> tu
         fields = {k: v for k, v in spec.items() if k != AAICLICK_TYPE}
         handle = fields.pop(HANDLE, None)
         if spec[AAICLICK_TYPE] == GROUP:
-            group = Group(id=get_snowflake_id(), name=fields.get("name", "group"))
+            group = Group(id=new_id(), name=fields.get("name", "group"))
             claim(handle, group)
             for member in fields.get(TASKS, []):
                 if ref_kind(member) != TASK:
@@ -792,7 +794,8 @@ def _handle_ref(value: Any) -> tuple[str, str] | None:
     if kind is None or kind not in _HANDLE_KEYS:
         return None
     handle = value.get(_HANDLE_KEYS[kind])
-    if not isinstance(handle, str):
+    # In JSON an id is a string too, so a handle is any string that does not spell one.
+    if not isinstance(handle, str) or parse_id(handle) is not None:
         raise ValueError(f"a returned {kind} ref must name a sibling handle, not {handle!r}")
     return kind, handle
 
@@ -825,7 +828,7 @@ def _swap_handles(value: Any, handles: Handles, resolved: list[Task | Group]) ->
         kind, handle = ref
         node = _handle_node(handles, handle, kind)
         resolved.append(node)
-        return {**value, _HANDLE_KEYS[kind]: node.id}
+        return {**value, _HANDLE_KEYS[kind]: str(node.id)}
     return {k: _swap_handles(v, handles, resolved) for k, v in value.items()}
 
 
@@ -852,7 +855,7 @@ def _wire_dag_dicts(specs: list[dict], nodes: list[Task | Group], handles: Handl
         walk(spec, node)
 
 
-async def _hold_dependencies(data_task: Task, parent_task_id: int) -> list[Dependency]:
+async def _hold_dependencies(data_task: Task, parent_task_id: UUID) -> list[Dependency]:
     """Copy every edge leaving the parent (or its group) onto ``data_task``.
 
     The parent's result is not ready until ``data_task`` completes. A group
@@ -898,7 +901,7 @@ def _register_dict_dag(specs: list, data: Any, parent_entry_type: EntryType) -> 
     return _tasks_from(nodes), _dict_result_data(data, handles)
 
 
-async def register_returned_tasks(result: Any, parent_task_id: int, job_id: int, parent_entry_type: EntryType) -> Any:
+async def register_returned_tasks(result: Any, parent_task_id: UUID, job_id: UUID, parent_entry_type: EntryType) -> Any:
     """Register dynamic child tasks returned from a task function.
 
     Handles these return shapes:
@@ -1066,7 +1069,7 @@ async def run_job_tasks(job: Job) -> None:
         async with get_sql_session() as session:
             # Fetch next ready task (dependency-aware)
             result = await session.execute(
-                text(_READY_TASK_SQL),
+                text(_READY_TASK_SQL).columns(id=Uuid),
                 {
                     "job_id": job.id,
                     "pending_status": TASK_PENDING,

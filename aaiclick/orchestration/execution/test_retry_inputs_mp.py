@@ -5,6 +5,8 @@ Between attempts the run sweeps unreferenced tables, so only the failed
 attempt's pins keep the producer's table alive for the retry.
 """
 
+from uuid import UUID
+
 import pytest
 from sqlalchemy import text
 from sqlmodel import select
@@ -20,7 +22,7 @@ from ..orch_context import get_sql_session
 from .mp_worker import mp_worker_main_loop
 
 
-async def _job(job_id: int) -> Job:
+async def _job(job_id: UUID) -> Job:
     async with get_sql_session() as session:
         return (await session.execute(select(Job).where(Job.id == job_id))).scalar_one()
 

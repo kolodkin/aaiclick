@@ -8,7 +8,7 @@ each INSERT's rows from interleaving with another worker's. In local mode
 (chdb + SQLite) it is a no-op — chdb's single-process constraint already
 prevents the race.
 
-The ``advisory_id`` is the 64-bit Snowflake stored on
+The ``advisory_id`` is the random 63-bit number stored on
 ``table_context_refs.advisory_id`` and minted once per table_name by
 ``OrchLifecycleHandler``'s INCREF handler. ``load_advisory_id(table_name)``
 looks it up from SQL (cached per-process by table_name).
@@ -16,20 +16,20 @@ looks it up from SQL (cached per-process by table_name).
 
 from __future__ import annotations
 
+import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from sqlalchemy import text
 
 from .backend import is_distributed
-from .snowflake import get_snowflake_id
+from .uuid7 import NIL_ID
 
 # Sentinel context_id for "lock-only" registrations of persistent tables
 # (p_*) that bypass the regular incref/decref lifecycle. Real context IDs
-# are positive Snowflake values; a negative value cannot be produced by
-# any legitimate code path. The background cleanup query already excludes
+# are minted UUIDv7 values, which the nil id never equals. The background cleanup query already excludes
 # p_* tables, so this row is inert.
-_LOCK_ONLY_CONTEXT_ID = -1
+_LOCK_ONLY_CONTEXT_ID = NIL_ID
 
 # Per-process cache: table_name -> advisory_id. Safe because advisory_id
 # never changes for a table's lifetime; entries become stale only after the
@@ -90,7 +90,7 @@ async def load_advisory_id(table_name: str) -> int | None:
         if existing is not None:
             advisory_id = existing
         else:
-            advisory_id = get_snowflake_id()
+            advisory_id = secrets.randbits(63)
             await session.execute(
                 text(
                     "INSERT INTO table_context_refs "

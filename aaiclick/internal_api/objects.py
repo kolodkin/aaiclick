@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import String, and_, case, cast, func, or_
+from sqlalchemy import and_, case, func, or_
 from sqlmodel import col, select
 
 from aaiclick.data.object import Object
@@ -29,7 +29,7 @@ from aaiclick.data.object_context import (
     get_ch_client,
     open_object,
 )
-from aaiclick.data.scope import GLOBAL_PREFIX, JOB_PREFIX, SCOPE_GLOBAL, SCOPE_JOB, scope_of
+from aaiclick.data.scope import GLOBAL_PREFIX, JOB_ID_LEN, JOB_PREFIX, SCOPE_GLOBAL, SCOPE_JOB, scope_of
 from aaiclick.data.view_models import (
     OBJECT_KIND_ALL,
     OBJECT_KIND_OBJECT,
@@ -113,7 +113,7 @@ async def list_objects(filter: ObjectFilter | None = None) -> Page[ObjectView]:
     name_col = case(
         (
             table_col.startswith(JOB_PREFIX, autoescape=True),
-            func.substr(table_col, func.length(cast(job_id_col, String)) + len(JOB_PREFIX) + 2),
+            func.substr(table_col, len(JOB_PREFIX) + JOB_ID_LEN + 2),
         ),
         else_=func.substr(table_col, len(GLOBAL_PREFIX) + 1),
     )

@@ -12,6 +12,7 @@ from sqlmodel import col
 from aaiclick.backend import is_postgres
 from aaiclick.testing import until
 
+from ...uuid7 import NIL_ID
 from ..background.handler import COMPLETE_JOB_SQL
 from ..execution.claiming import cancel_job, complete_task_and_roll_up, update_task_status
 from ..execution.execution_worker import register_execution_worker
@@ -310,7 +311,9 @@ async def test_write_matching_no_row_publishes_nothing(orch_ctx, live_bus):
     """An idle worker's claim poll commits a watched write that changes nothing; it must not signal."""
     async with recording(live_bus) as signals:
         async with get_sql_session() as session:
-            await session.execute(text("UPDATE tasks SET status = :status WHERE id = -1"), {"status": TASK_RUNNING})
+            await session.execute(
+                text("UPDATE tasks SET status = :status WHERE id = :id"), {"status": TASK_RUNNING, "id": NIL_ID}
+            )
             await session.commit()
     assert signals == []
 

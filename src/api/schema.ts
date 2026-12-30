@@ -902,7 +902,10 @@ export interface components {
             created_at: string;
             /** Expires At */
             expires_at: string | null;
-            /** Id */
+            /**
+             * Id
+             * Format: uuid
+             */
             id: string;
             /** Last Used At */
             last_used_at: string | null;
@@ -932,7 +935,10 @@ export interface components {
             created_at: string;
             /** Expires At */
             expires_at: string | null;
-            /** Id */
+            /**
+             * Id
+             * Format: uuid
+             */
             id: string;
             /** Last Used At */
             last_used_at: string | null;
@@ -963,7 +969,10 @@ export interface components {
             client_ip: string | null;
             /** Duration Ms */
             duration_ms: number;
-            /** Id */
+            /**
+             * Id
+             * Format: uuid
+             */
             id: string;
             /** Method */
             method: string;
@@ -1209,7 +1218,10 @@ export interface components {
         ExecutionWorkerView: {
             /** Hostname */
             hostname: string;
-            /** Id */
+            /**
+             * Id
+             * Format: uuid
+             */
             id: string;
             /**
              * Last Heartbeat
@@ -1256,9 +1268,15 @@ export interface components {
              * @enum {string}
              */
             kind: "dependency" | "build";
-            /** Source Id */
+            /**
+             * Source Id
+             * Format: uuid
+             */
             source_id: string;
-            /** Target Id */
+            /**
+             * Target Id
+             * Format: uuid
+             */
             target_id: string;
         };
         /**
@@ -1276,7 +1294,10 @@ export interface components {
             entrypoint: string;
             /** Error */
             error: string | null;
-            /** Id */
+            /**
+             * Id
+             * Format: uuid
+             */
             id: string;
             /**
              * Is Image Build
@@ -1350,7 +1371,10 @@ export interface components {
             duration_ms: number | null;
             /** Error */
             error: string | null;
-            /** Id */
+            /**
+             * Id
+             * Format: uuid
+             */
             id: string;
             /** Name */
             name: string;
@@ -1393,7 +1417,10 @@ export interface components {
             dropped_cycle_edges: number;
             /** Edges */
             edges: components["schemas"]["GraphEdgeView"][];
-            /** Job Id */
+            /**
+             * Job Id
+             * Format: uuid
+             */
             job_id: string;
             /** Layout Edges */
             layout_edges: components["schemas"]["LayoutEdgeView"][];
@@ -1407,7 +1434,10 @@ export interface components {
         JobStatsView: {
             /** Exec Time Ms */
             exec_time_ms: number | null;
-            /** Job Id */
+            /**
+             * Job Id
+             * Format: uuid
+             */
             job_id: string;
             /** Job Name */
             job_name: string;
@@ -1432,7 +1462,10 @@ export interface components {
          * @description Per-task timelines served by ``GET /jobs/{ref}/timings``.
          */
         JobTimingsView: {
-            /** Job Id */
+            /**
+             * Job Id
+             * Format: uuid
+             */
             job_id: string;
             /** Tasks */
             tasks: components["schemas"]["TaskTimingView"][];
@@ -1456,7 +1489,10 @@ export interface components {
             created_at: string;
             /** Error */
             error: string | null;
-            /** Id */
+            /**
+             * Id
+             * Format: uuid
+             */
             id: string;
             /** Name */
             name: string;
@@ -1492,9 +1528,15 @@ export interface components {
          *     group's direct member tasks here.
          */
         LayoutEdgeView: {
-            /** Source Id */
+            /**
+             * Source Id
+             * Format: uuid
+             */
             source_id: string;
-            /** Target Id */
+            /**
+             * Target Id
+             * Format: uuid
+             */
             target_id: string;
         };
         /**
@@ -1972,7 +2014,10 @@ export interface components {
             entrypoint: string;
             /** Git Remote */
             git_remote: string | null;
-            /** Id */
+            /**
+             * Id
+             * Format: uuid
+             */
             id: string;
             /** Image */
             image: string | null;
@@ -2078,7 +2123,10 @@ export interface components {
             error: string | null;
             /** Git Sha */
             git_sha: string;
-            /** Id */
+            /**
+             * Id
+             * Format: uuid
+             */
             id: string;
             /** Job Ids */
             job_ids: string[] | null;
@@ -2117,7 +2165,10 @@ export interface components {
             error: string | null;
             /** Git Sha */
             git_sha: string;
-            /** Id */
+            /**
+             * Id
+             * Format: uuid
+             */
             id: string;
             /** Job Ids */
             job_ids: string[] | null;
@@ -2260,14 +2311,20 @@ export interface components {
             error: string | null;
             /** Execution Worker Id */
             execution_worker_id: string | null;
-            /** Id */
+            /**
+             * Id
+             * Format: uuid
+             */
             id: string;
             /**
              * Is Image Build
              * @default false
              */
             is_image_build: boolean;
-            /** Job Id */
+            /**
+             * Job Id
+             * Format: uuid
+             */
             job_id: string;
             /** Kwargs */
             kwargs: {
@@ -2325,7 +2382,10 @@ export interface components {
             error: string | null;
             /** Exec Time Ms */
             exec_time_ms: number | null;
-            /** Id */
+            /**
+             * Id
+             * Format: uuid
+             */
             id: string;
             /** Queue Time Ms */
             queue_time_ms: number | null;
@@ -2347,7 +2407,10 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
-            /** Id */
+            /**
+             * Id
+             * Format: uuid
+             */
             id: string;
             /** Name */
             name: string;
@@ -2377,14 +2440,20 @@ export interface components {
             entrypoint: string;
             /** Error */
             error: string | null;
-            /** Id */
+            /**
+             * Id
+             * Format: uuid
+             */
             id: string;
             /**
              * Is Image Build
              * @default false
              */
             is_image_build: boolean;
-            /** Job Id */
+            /**
+             * Job Id
+             * Format: uuid
+             */
             job_id: string;
             /** Name */
             name: string;
@@ -2423,7 +2492,10 @@ export interface components {
             email: string | null;
             /** Has Password */
             has_password: boolean;
-            /** Id */
+            /**
+             * Id
+             * Format: uuid
+             */
             id: string;
             /** Mfa Enabled */
             mfa_enabled: boolean;
@@ -2460,7 +2532,7 @@ export interface operations {
     list_audit_api_v0_audit_get: {
         parameters: {
             query?: {
-                user_id?: number | null;
+                user_id?: string | null;
                 username?: string | null;
                 method?: string | null;
                 path?: string | null;
@@ -2966,7 +3038,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                token_id: number;
+                token_id: string;
             };
             cookie?: never;
         };
@@ -3162,7 +3234,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                ref: number | string;
+                ref: string;
             };
             cookie?: never;
         };
@@ -3202,7 +3274,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                ref: number | string;
+                ref: string;
             };
             cookie?: never;
         };
@@ -3260,7 +3332,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                ref: number | string;
+                ref: string;
             };
             cookie?: never;
         };
@@ -3300,7 +3372,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                ref: number | string;
+                ref: string;
             };
             cookie?: never;
         };
@@ -3340,7 +3412,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                ref: number | string;
+                ref: string;
             };
             cookie?: never;
         };
@@ -3422,7 +3494,7 @@ export interface operations {
             query?: {
                 prefix?: string | null;
                 scope?: ("temp" | "temp_named" | "job" | "global") | "all" | null;
-                job?: number | string | null;
+                job?: string | null;
                 kind?: "object" | "value" | "ref" | "all";
                 limit?: number;
                 cursor?: string | null;
@@ -3936,7 +4008,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                file_id: number;
+                file_id: string;
             };
             cookie?: never;
         };
@@ -3985,7 +4057,7 @@ export interface operations {
             query?: {
                 name?: string | null;
                 search?: string | null;
-                job?: number | string | null;
+                job?: string | null;
                 status?: ("PENDING" | "RUNNING" | "COMPLETED" | "FAILED" | "CANCELLED" | "PENDING_FAILURE_CLEANUP" | "PENDING_CANCELLED_CLEANUP" | "UPSTREAM_FAILED") | null;
                 limit?: number;
                 offset?: number;
@@ -4021,7 +4093,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                task_id: number;
+                task_id: string;
             };
             cookie?: never;
         };
@@ -4061,7 +4133,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                task_id: number;
+                task_id: string;
             };
             cookie?: never;
         };
@@ -4115,7 +4187,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                task_id: number;
+                task_id: string;
             };
             cookie?: never;
         };
@@ -4230,7 +4302,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                user_id: number;
+                user_id: string;
             };
             cookie?: never;
         };
@@ -4270,7 +4342,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                user_id: number;
+                user_id: string;
             };
             cookie?: never;
         };
@@ -4310,7 +4382,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                user_id: number;
+                user_id: string;
             };
             cookie?: never;
         };
@@ -4354,7 +4426,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                user_id: number;
+                user_id: string;
             };
             cookie?: never;
         };
@@ -4394,7 +4466,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                user_id: number;
+                user_id: string;
             };
             cookie?: never;
         };
@@ -4434,7 +4506,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                user_id: number;
+                user_id: string;
             };
             cookie?: never;
         };
@@ -4478,7 +4550,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                user_id: number;
+                user_id: string;
             };
             cookie?: never;
         };
@@ -4518,7 +4590,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                user_id: number;
+                user_id: string;
             };
             cookie?: never;
         };

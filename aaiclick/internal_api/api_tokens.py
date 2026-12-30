@@ -6,6 +6,8 @@ See docs/architecture/auth.md — "API Tokens".
 
 from __future__ import annotations
 
+from uuid import UUID
+
 from aaiclick.auth import security, store
 from aaiclick.auth.models import ROLE_SCOPES, ApiToken, ScopeLevel, scope_admits
 from aaiclick.auth.view_models import ApiTokenCreated, ApiTokenView, CreateApiTokenRequest
@@ -28,7 +30,7 @@ def _to_view(token: ApiToken) -> ApiTokenView:
     )
 
 
-async def _mint_ceiling(user_id: int) -> ScopeLevel:
+async def _mint_ceiling(user_id: UUID) -> ScopeLevel:
     """The highest level this caller may mint: the scope their own role resolves to."""
     user = await store.get_user_by_id(user_id)
     if user is None:
@@ -37,7 +39,7 @@ async def _mint_ceiling(user_id: int) -> ScopeLevel:
     return ROLE_SCOPES[user.role]
 
 
-async def create_token(user_id: int, request: CreateApiTokenRequest) -> ApiTokenCreated:
+async def create_token(user_id: UUID, request: CreateApiTokenRequest) -> ApiTokenCreated:
     """Mint a token for ``user_id``. The raw secret is in the response and nowhere else."""
     if request.expires_at is not None and request.expires_at <= utc_now():
         raise Invalid("expires_at must be in the future")
@@ -56,12 +58,12 @@ async def create_token(user_id: int, request: CreateApiTokenRequest) -> ApiToken
     return ApiTokenCreated(**_to_view(row).model_dump(), token=secret)
 
 
-async def list_tokens(user_id: int) -> Page[ApiTokenView]:
+async def list_tokens(user_id: UUID) -> Page[ApiTokenView]:
     items = [_to_view(t) for t in await store.list_api_tokens(user_id)]
     return Page[ApiTokenView](items=items, total=len(items))
 
 
-async def revoke_token(user_id: int, token_id: int) -> None:
+async def revoke_token(user_id: UUID, token_id: UUID) -> None:
     """Revoke one of the caller's tokens; another user's token reads as missing."""
     if not await store.revoke_api_token(token_id, user_id=user_id):
         raise NotFound(f"api token {token_id} not found")

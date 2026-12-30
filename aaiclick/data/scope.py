@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 from typing import Literal
+from uuid import UUID
 
 SCOPE_TEMP = "temp"
 SCOPE_TEMP_NAMED = "temp_named"
@@ -28,7 +29,8 @@ PersistentScope = Literal["job", "global"]
 GLOBAL_PREFIX = "p_"
 JOB_PREFIX = "j_"
 TEMP_PREFIX = "t_"
-JOB_SCOPED_RE = re.compile(rf"^{JOB_PREFIX}\d+_")
+JOB_ID_LEN = 32
+JOB_SCOPED_RE = re.compile(rf"^{JOB_PREFIX}[0-9a-f]{{{JOB_ID_LEN}}}_")
 TEMP_NAMED_RE = re.compile(rf"^{TEMP_PREFIX}[a-zA-Z_][a-zA-Z0-9_]*_\d+$")
 
 
@@ -66,10 +68,16 @@ def name_from_table(table_name: str) -> str:
     return table_name
 
 
+def job_table_prefix(job_id: UUID) -> str:
+    """What every table name of the job starts with. Hex, not dashed: table
+    names reach SQL unquoted."""
+    return f"{JOB_PREFIX}{job_id.hex}_"
+
+
 def make_scoped_table_name(
     scope: NamedScope,
     name: str,
-    job_id: int | None = None,
+    job_id: UUID | None = None,
     snowid: int | None = None,
 ) -> str:
     """Build the full CH table name for a scoped named object.
@@ -91,4 +99,4 @@ def make_scoped_table_name(
             "scope='job' requires a job_id; create_object_from_value(scope='job') "
             "must run inside orch_context()/task_scope(). Use scope='global' outside orch."
         )
-    return f"{JOB_PREFIX}{job_id}_{name}"
+    return f"{job_table_prefix(job_id)}{name}"

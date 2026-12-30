@@ -8,7 +8,7 @@ from aaiclick.orchestration import get_job_result, task_result, tasks_list
 from aaiclick.orchestration.decorators import job, task
 from aaiclick.orchestration.execution.debug import ajob_test
 from aaiclick.orchestration.models import JOB_COMPLETED, Group
-from aaiclick.snowflake import get_snowflake_id
+from aaiclick.uuid7 import new_id
 
 
 @task
@@ -52,7 +52,7 @@ def hold_child_data():
 
 @job("test_hold_group_successor")
 def hold_group_successor():
-    group = Group(id=get_snowflake_id(), name="producers")
+    group = Group(id=new_id(), name="producers")
     parent = parent_with_child_data()
     group.add_task(parent)
     seen = consume(value=parent)

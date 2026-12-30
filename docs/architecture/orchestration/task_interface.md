@@ -26,7 +26,8 @@ A `task` dict is built through `create_task()`, so it gets Python's entry
 validation. Rules enforced at registration:
 
 - A string `task_id` / `group_id` is a handle naming a sibling in the same
-  return value; an int names a committed task. Handles become minted ids, and
+  return value; a string that spells an id names a committed task, and is
+  refused in a return value. Handles become minted ids, and
   each consumed handle becomes a dependency edge, alongside `depends_on`.
 - An unknown, duplicate or wrong-kind handle (a task where a group is
   expected) fails the parent.

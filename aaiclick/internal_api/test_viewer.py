@@ -14,7 +14,7 @@ from aaiclick.internal_api import errors, viewer
 from aaiclick.orchestration.factories import create_job, create_task
 from aaiclick.orchestration.models import Job, Task
 from aaiclick.orchestration.orch_context import get_sql_session, task_scope
-from aaiclick.snowflake import get_snowflake_id
+from aaiclick.uuid7 import new_id
 from aaiclick.viewer.view_models import (
     MAX_LIMIT,
     DashboardIn,
@@ -77,7 +77,7 @@ async def test_query_object_csv():
 # req: viewer, query, job id
 async def test_query_object_job_scope_by_id_and_name():
     job = await create_job("viewer_job", _SAMPLE_TASK)
-    async with task_scope(task_id=get_snowflake_id(), job_id=job.id, run_id=get_snowflake_id()):
+    async with task_scope(task_id=new_id(), job_id=job.id, run_id=new_id()):
         await create_object_from_value([5, 6], name="result", scope="job")
 
     by_id = await viewer.query_object(ObjectQueryRequest(scope=f"job:{job.id}", object="result"))
@@ -90,7 +90,7 @@ async def test_query_object_job_scope_by_id_and_name():
 async def test_query_object_job_name_follows_the_latest_run():
     for values in ([1], [2]):
         job = await create_job("rerun_job", _SAMPLE_TASK)
-        async with task_scope(task_id=get_snowflake_id(), job_id=job.id, run_id=get_snowflake_id()):
+        async with task_scope(task_id=new_id(), job_id=job.id, run_id=new_id()):
             await create_object_from_value(values, name="result", scope="job")
 
     latest = await viewer.query_object(ObjectQueryRequest(scope="job:rerun_job", object="result"))
@@ -273,7 +273,7 @@ async def test_export_returns_every_row_past_the_page_limit(fmt, row_count):
 async def test_export_job_scope_resolves_like_query():
     for values in (["old"], ["new"]):
         job = await create_job("export_job", _SAMPLE_TASK)
-        async with task_scope(task_id=get_snowflake_id(), job_id=job.id, run_id=get_snowflake_id()):
+        async with task_scope(task_id=new_id(), job_id=job.id, run_id=new_id()):
             await create_object_from_value(values, name="result", scope="job")
 
     by_name = await viewer.export_object_bytes(ObjectExportRequest(scope="job:export_job", object="result"))

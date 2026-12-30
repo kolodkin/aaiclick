@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, Query
 
 from aaiclick.internal_api import tasks as tasks_api
@@ -24,7 +26,7 @@ async def list_tasks(filter: TaskListFilter = Depends()) -> Page[TaskView]:
     response_model=TaskDetail,
     responses=problem_responses(404),
 )
-async def get_task(task_id: int) -> TaskDetail:
+async def get_task(task_id: UUID) -> TaskDetail:
     return await tasks_api.get_task(task_id)
 
 
@@ -34,7 +36,7 @@ async def get_task(task_id: int) -> TaskDetail:
     responses=problem_responses(404),
 )
 async def get_task_logs(
-    task_id: int,
+    task_id: UUID,
     tail: int = Query(
         default=MAX_TASK_LOG_LINES, ge=1, le=MAX_TASK_LOG_LINES, description="Return only the last N log lines."
     ),
@@ -49,5 +51,5 @@ async def get_task_logs(
     responses=problem_responses(403, 404),
     dependencies=[Depends(require_admin)],
 )
-async def clear_task(task_id: int) -> ClearTaskView:
+async def clear_task(task_id: UUID) -> ClearTaskView:
     return await tasks_api.clear_task(task_id)

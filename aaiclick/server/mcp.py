@@ -36,6 +36,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
+from uuid import UUID
 
 from fastmcp import FastMCP
 from fastmcp.server.providers.skills import SkillProvider
@@ -214,7 +215,7 @@ async def list_tasks(filter: TaskListFilter | None = None) -> Page[TaskView]:
 
 
 @mcp.tool(tags={TAG_READ})
-async def get_task(task_id: int) -> TaskDetail:
+async def get_task(task_id: UUID) -> TaskDetail:
     """Return full task detail by numeric ID."""
     async with orch_context():
         return await tasks_api.get_task(task_id)
@@ -222,7 +223,7 @@ async def get_task(task_id: int) -> TaskDetail:
 
 @mcp.tool(tags={TAG_READ})
 async def get_task_logs(
-    task_id: int,
+    task_id: UUID,
     tail: Annotated[int, Field(ge=1, le=MAX_TASK_LOG_LINES)] = MAX_TASK_LOG_LINES,
     attempt: Annotated[int | None, Field(ge=1)] = None,
 ) -> TaskLogsView:
@@ -232,7 +233,7 @@ async def get_task_logs(
 
 
 @mcp.tool(tags={TAG_ADMIN})
-async def clear_task(task_id: int) -> ClearTaskView:
+async def clear_task(task_id: UUID) -> ClearTaskView:
     """Reset a task and all its downstream tasks to PENDING for re-run."""
     async with orch_context():
         return await tasks_api.clear_task(task_id)

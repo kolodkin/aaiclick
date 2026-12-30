@@ -1,6 +1,7 @@
 """Tests for multiprocessing worker."""
 
 import asyncio
+from uuid import UUID
 
 import pytest
 from sqlmodel import select
@@ -107,7 +108,7 @@ async def test_mp_worker_main_loop_refuses_clickhouse(orch_ctx_no_ch, monkeypatc
     assert await mp_worker_main_loop(install_signal_handlers=False) == 0
 
 
-async def _task_row(job_id: int) -> Task:
+async def _task_row(job_id: UUID) -> Task:
     async with get_sql_session() as session:
         return (await session.execute(select(Task).where(Task.job_id == job_id))).scalar_one()
 

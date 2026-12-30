@@ -74,11 +74,11 @@ def render_jobs_page(page: Page[JobView], offset: int) -> None:
         print("No jobs found")
         return
 
-    print(f"{'ID':<20} {'Name':<25} {'Status':<12} {'Type':<10} {'Created':<20}")
+    print(f"{'ID':<36} {'Name':<25} {'Status':<12} {'Type':<10} {'Created':<20}")
     print("-" * 87)
     for j in page.items:
         created = j.created_at.strftime("%Y-%m-%d %H:%M:%S")
-        print(f"{j.id:<20} {j.name:<25} {j.status:<12} {j.run_type:<10} {created:<20}")
+        print(f"{str(j.id):<36} {j.name:<25} {j.status:<12} {j.run_type:<10} {created:<20}")
     _print_page_footer(page, offset)
 
 
@@ -88,11 +88,11 @@ def render_tasks_page(page: Page[TaskView], offset: int) -> None:
         print("No tasks found")
         return
 
-    print(f"{'ID':<20} {'Name':<25} {'Job ID':<20} {'Status':<12} {'Created':<20}")
+    print(f"{'ID':<36} {'Name':<25} {'Job ID':<36} {'Status':<12} {'Created':<20}")
     print("-" * 101)
     for t in page.items:
         created = t.created_at.strftime("%Y-%m-%d %H:%M:%S")
-        print(f"{t.id:<20} {t.name:<25} {t.job_id:<20} {t.status:<12} {created:<20}")
+        print(f"{str(t.id):<36} {t.name:<25} {str(t.job_id):<36} {t.status:<12} {created:<20}")
     _print_page_footer(page, offset)
 
 
@@ -173,11 +173,11 @@ def render_registered_jobs_page(page: Page[RegisteredJobView], offset: int) -> N
         print("No registered jobs found")
         return
 
-    print(f"{'ID':<20} {'Name':<25} {'Enabled':<9} {'Schedule':<15} {'Next Run':<20}")
+    print(f"{'ID':<36} {'Name':<25} {'Enabled':<9} {'Schedule':<15} {'Next Run':<20}")
     print("-" * 89)
     for j in page.items:
         next_run = j.next_run_at.strftime("%Y-%m-%d %H:%M:%S") if j.next_run_at else "-"
-        print(f"{j.id:<20} {j.name:<25} {str(j.enabled):<9} {_fmt_optional(j.schedule):<15} {next_run:<20}")
+        print(f"{str(j.id):<36} {j.name:<25} {str(j.enabled):<9} {_fmt_optional(j.schedule):<15} {next_run:<20}")
     _print_page_footer(page, offset)
 
 
@@ -229,10 +229,10 @@ def render_execution_workers_page(page: Page[ExecutionWorkerView], offset: int) 
         print("No execution workers found")
         return
 
-    print(f"{'ID':<20} {'Status':<10} {'Host':<20} {'PID':<8} {'Completed':<10} {'Failed':<8}")
+    print(f"{'ID':<36} {'Status':<10} {'Host':<20} {'PID':<8} {'Completed':<10} {'Failed':<8}")
     print("-" * 80)
     for w in page.items:
-        print(f"{w.id:<20} {w.status:<10} {w.hostname:<20} {w.pid:<8} {w.tasks_completed:<10} {w.tasks_failed:<8}")
+        print(f"{str(w.id):<36} {w.status:<10} {w.hostname:<20} {w.pid:<8} {w.tasks_completed:<10} {w.tasks_failed:<8}")
     _print_page_footer(page, offset)
 
 
@@ -292,11 +292,11 @@ def render_api_tokens_page(page: Page[ApiTokenView]) -> None:
         print("No api tokens found")
         return
 
-    print(f"{'ID':<20} {'Name':<20} {'Prefix':<14} {'Scope':<11} {'Expires':<26} {'Last used':<26} {'Revoked':<26}")
+    print(f"{'ID':<36} {'Name':<20} {'Prefix':<14} {'Scope':<11} {'Expires':<26} {'Last used':<26} {'Revoked':<26}")
     print("-" * 147)
     for t in page.items:
         print(
-            f"{t.id:<20} {t.name:<20} {t.prefix:<14} {t.scope:<11} "
+            f"{str(t.id):<36} {t.name:<20} {t.prefix:<14} {t.scope:<11} "
             f"{_fmt_optional(t.expires_at):<26} {_fmt_optional(t.last_used_at):<26} "
             f"{_fmt_optional(t.revoked_at):<26}"
         )
@@ -308,10 +308,10 @@ def render_users_page(page: Page[UserView], offset: int) -> None:
         print("No users found")
         return
 
-    print(f"{'ID':<20} {'Username':<20} {'Role':<8} {'Disabled':<8}")
+    print(f"{'ID':<36} {'Username':<20} {'Role':<8} {'Disabled':<8}")
     print("-" * 59)
     for u in page.items:
-        print(f"{u.id:<20} {u.username:<20} {u.role:<8} {str(u.disabled):<8}")
+        print(f"{str(u.id):<36} {u.username:<20} {u.role:<8} {str(u.disabled):<8}")
     _print_page_footer(page, offset)
 
 

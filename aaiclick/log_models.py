@@ -1,6 +1,6 @@
 """Shared leaf primitives used on both sides of the view_models/orchestration boundary.
 
-``SnowflakeId`` and the log vocabulary (streams, ``LogLine``) are
+The log vocabulary (streams, ``LogLine``) and the paging bounds are
 needed by ``aaiclick.view_models`` (the CLI/REST/MCP contract) and by
 ``aaiclick.orchestration`` internals alike. They live here — a leaf module
 with no aaiclick imports beyond ``datetime_utils`` — so imports stay
@@ -13,24 +13,10 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, Field, PlainSerializer, WithJsonSchema
+from pydantic import AfterValidator, Field
 
 from .api_model import ApiModel
 from .datetime_utils import to_naive_utc, utc_now
-
-# Snowflake ids are 64-bit, exceeding JavaScript's safe-integer range (2^53-1),
-# so a JSON number would silently lose precision in the browser. Serialize id
-# fields as strings on the wire (the OpenAPI schema follows, so generated SPA
-# types are honest). ``when_used="json"`` scopes this to JSON output only: the
-# Python attribute and ``model_dump()`` stay ``int``, so the CLI and internal
-# logic are unaffected. Request bodies coerce a numeric string back to ``int``
-# on validation, and ``WithJsonSchema`` says so, so a generated SPA type asks
-# for the string the browser can actually hold rather than a lossy number.
-SnowflakeId = Annotated[
-    int,
-    PlainSerializer(lambda v: str(v), return_type=str, when_used="json"),
-    WithJsonSchema({"type": "string"}, mode="validation"),
-]
 
 # Request-side datetimes arrive as ISO strings, often with a ``Z`` or offset
 # (the SPA sends ``toISOString()``). Storage and every comparison run on

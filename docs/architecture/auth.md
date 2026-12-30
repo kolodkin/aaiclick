@@ -53,7 +53,7 @@ owns JWT and transport.
 
 **Implementation**: `aaiclick/auth/models.py`
 
-IDs are snowflake `BigInteger` PKs. `role` (the one `Role` literal) and `scope`
+IDs are UUIDv7 `Uuid` PKs. `role` (the one `Role` literal) and `scope`
 are plain `String` columns typed with `Literal`s and validated in code (no DB
 CHECK — see CLAUDE.md, "Prefer Literal"), so widening a set is a one-line code
 change, not a constraint migration. `audit_log` lives in `aaiclick/audit/` — see
@@ -63,7 +63,7 @@ change, not a constraint migration. `audit_log` lives in `aaiclick/audit/` — s
 
 | Column           | Type                        | Notes                                                       |
 |------------------|-----------------------------|-------------------------------------------------------------|
-| `id`             | `BigInteger` PK (snowflake) |                                                             |
+| `id`             | `Uuid` PK (UUIDv7)          |                                                             |
 | `username`       | `String`, unique, indexed   | Login identifier                                            |
 | `password_hash`  | `String \| None`            | bcrypt; `None` → password login impossible until a reset    |
 | `role`           | `String`, default `viewer`  | `Role` literal; `admin` runs the installation               |
@@ -80,8 +80,8 @@ change, not a constraint migration. `audit_log` lives in `aaiclick/audit/` — s
 
 | Column       | Type                                  | Notes                                |
 |--------------|---------------------------------------|--------------------------------------|
-| `id`         | `BigInteger` PK (snowflake)           |                                      |
-| `user_id`    | `BigInteger` FK → `users.id`, indexed |                                      |
+| `id`         | `Uuid` PK (UUIDv7)                    |                                      |
+| `user_id`    | `Uuid` FK → `users.id`, indexed |                                      |
 | `token_hash` | `String`, unique, indexed             | `sha256(secret)`                     |
 | `expires_at` | `datetime`                            |                                      |
 | `rotated_at` | `datetime \| None`                    | Set when consumed by `/auth/refresh` |
@@ -91,8 +91,8 @@ change, not a constraint migration. `audit_log` lives in `aaiclick/audit/` — s
 
 | Column         | Type                                  | Notes                                                            |
 |----------------|---------------------------------------|------------------------------------------------------------------|
-| `id`           | `BigInteger` PK (snowflake)           |                                                                  |
-| `user_id`      | `BigInteger` FK → `users.id`, indexed |                                                                  |
+| `id`           | `Uuid` PK (UUIDv7)                    |                                                                  |
+| `user_id`      | `Uuid` FK → `users.id`, indexed |                                                                  |
 | `name`         | `String`                              | Free-text label (`"ci-deploy"`)                                  |
 | `prefix`       | `String`                              | First 12 chars of the secret, for display                        |
 | `token_hash`   | `String`, unique, indexed             | `sha256(secret)`                                                 |
@@ -106,8 +106,8 @@ change, not a constraint migration. `audit_log` lives in `aaiclick/audit/` — s
 
 | Column        | Type                                  | Notes                                      |
 |---------------|---------------------------------------|--------------------------------------------|
-| `id`          | `BigInteger` PK (snowflake)           |                                            |
-| `user_id`     | `BigInteger` FK → `users.id`, indexed |                                            |
+| `id`          | `Uuid` PK (UUIDv7)                    |                                            |
+| `user_id`     | `Uuid` FK → `users.id`, indexed |                                            |
 | `token_hash`  | `String`, unique, indexed             | `sha256(secret)`                           |
 | `expires_at`  | `datetime`                            | `AAICLICK_PASSWORD_RESET_TTL`, default 1 h |
 | `consumed_at` | `datetime \| None`                    | Single use                                 |
@@ -395,9 +395,9 @@ every open browser tab.
 
 | Column        | Type                        | Notes                                                                               |
 |---------------|-----------------------------|-------------------------------------------------------------------------------------|
-| `id`          | `BigInteger` PK (snowflake) |                                                                                     |
+| `id`          | `Uuid` PK (UUIDv7)          |                                                                                     |
 | `at`          | `datetime`                  | Request start                                                                       |
-| `user_id`     | `BigInteger \| None`        | `None` for anonymous / local-mode calls                                             |
+| `user_id`     | `Uuid \| None`              | `None` for anonymous / local-mode calls                                             |
 | `username`    | `String \| None`            | Denormalised so rows outlive user deletion; the attempted username on `/auth/login` <!-- req: auth, audit, who: each record names the user, also for a failed sign-in --> |
 | `auth_kind`   | `String`                    | `AuthKind` literal: `none` / `session` / `token`                                    |
 | `method`      | `String`                    |                                                                                     |

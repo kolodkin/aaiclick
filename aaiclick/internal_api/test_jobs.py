@@ -10,7 +10,8 @@ from aaiclick.orchestration.models import JOB_CANCELLED, JOB_COMPLETED, JOB_PEND
 from aaiclick.orchestration.orch_context import get_sql_session
 from aaiclick.orchestration.registered_jobs import register_job
 from aaiclick.orchestration.view_models import JobDetail, JobStatsView, JobView
-from aaiclick.snowflake import get_snowflake_id
+from aaiclick.testing import tid
+from aaiclick.uuid7 import new_id
 from aaiclick.view_models import JobListFilter, Page, RunJobRequest
 
 from . import errors, jobs
@@ -106,10 +107,9 @@ async def test_get_job_by_name_returns_latest(orch_ctx):
 @pytest.mark.parametrize(
     "ref",
     [
-        pytest.param(999_999_999, id="unknown-id"),
+        pytest.param(tid(999_999_999), id="unknown-id"),
         pytest.param("²", id="digit-that-is-not-a-number"),
         pytest.param("9" * 20, id="number-no-id-can-hold"),
-        pytest.param(10**20, id="int-no-id-can-hold"),
     ],
 )
 async def test_get_job_not_found_raises(orch_ctx, ref):
@@ -131,7 +131,7 @@ async def test_job_stats_structure(orch_ctx):
 
 async def test_job_stats_not_found_raises(orch_ctx):
     with pytest.raises(errors.NotFound):
-        await jobs.job_stats(0)
+        await jobs.job_stats(tid(0))
 
 
 # req: job, cancel, all tasks
@@ -156,7 +156,7 @@ async def test_cancel_job_terminal_raises_conflict(orch_ctx):
 
 async def test_cancel_job_not_found_raises(orch_ctx):
     with pytest.raises(errors.NotFound):
-        await jobs.cancel_job(0)
+        await jobs.cancel_job(tid(0))
 
 
 # req: job, run, unregistered
@@ -228,7 +228,7 @@ async def test_run_job_accepts_a_hyphenated_name(orch_ctx):
 async def test_run_job_still_runs_a_registered_name_from_before_the_rule(orch_ctx):
     # Registered before names were checked: written straight to the catalog.
     async with get_sql_session() as session:
-        session.add(RegisteredJob(id=get_snowflake_id(), name="legacy-job", entrypoint=_SAMPLE_TASK))
+        session.add(RegisteredJob(id=new_id(), name="legacy-job", entrypoint=_SAMPLE_TASK))
         await session.commit()
 
     view = await jobs.run_job(RunJobRequest(name="legacy-job"))

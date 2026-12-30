@@ -35,6 +35,7 @@ import json
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import NamedTuple, get_args
+from uuid import UUID
 
 from sqlmodel import func, select
 
@@ -66,7 +67,7 @@ from aaiclick.orchestration.models import (
     TaskStatus,
 )
 from aaiclick.orchestration.orch_context import commit_tasks, get_sql_session, orch_context, task_scope
-from aaiclick.snowflake import get_snowflake_id
+from aaiclick.uuid7 import new_id
 from aaiclick.viewer.view_models import DashboardIn, DashboardParam, ObjectQuery
 
 #: The job ``seed_viewer_objects`` gives job-scoped objects, for the job page's
@@ -112,7 +113,7 @@ DEFAULT_STATES: dict[str, TaskState] = {
 }
 
 
-async def _build(job_name: str, states: Mapping[str, TaskState], job_status: JobStatus) -> int:
+async def _build(job_name: str, states: Mapping[str, TaskState], job_status: JobStatus) -> UUID:
     job = new_job_row(job_name, run_type=RUN_MANUAL)
     job.status, job.started_at = job_status, _BASE
     build_image = create_task(ENTRYPOINT, name="build_image")
@@ -126,7 +127,7 @@ async def _build(job_name: str, states: Mapping[str, TaskState], job_status: Job
     notify = create_task(ENTRYPOINT, name="notify")
     report = create_task(ENTRYPOINT, name="report")
 
-    transforms = Group(id=get_snowflake_id(), name="transforms")
+    transforms = Group(id=new_id(), name="transforms")
     transform_a.group_id = transforms.id
     transform_b.group_id = transforms.id
 
@@ -174,7 +175,7 @@ async def _build(job_name: str, states: Mapping[str, TaskState], job_status: Job
             if task.started_at is not None:
                 session.add(
                     TaskRun(
-                        run_id=get_snowflake_id(),
+                        run_id=new_id(),
                         task_id=task.id,
                         status=task.status,
                         started_at=task.started_at,
@@ -190,7 +191,7 @@ async def seed_graph_job(
     job_name: str,
     states: Mapping[str, TaskState] | None = None,
     job_status: JobStatus = JOB_RUNNING,
-) -> int:
+) -> UUID:
     """Create the demo graph job and return its id.
 
     Args:
@@ -217,7 +218,7 @@ async def seed_viewer_objects() -> None:
     the life of the process — so this runs in its own short-lived process
     (``python seed.py viewer``) that exits before the e2e server starts.
     """
-    seed_id = get_snowflake_id()
+    seed_id = new_id()
     async with orch_context(), task_scope(task_id=seed_id, job_id=seed_id, run_id=seed_id):
         # The local database survives between runs: drop a previous seed so the
         # row count the tests assert on stays exact.
@@ -325,7 +326,7 @@ async def _submit(args: argparse.Namespace) -> dict:
 
 async def _result(args: argparse.Namespace) -> dict:
     async with orch_context():
-        job = await get_job(int(args.job_id))
+        job = await get_job(UUID(args.job_id))
         assert job is not None, f"no job {args.job_id}"
         return {"result": await get_job_result(job)}
 
@@ -338,7 +339,7 @@ async def _viewer(args: argparse.Namespace) -> None:
 def main() -> None:
     """The specs' entry point (``test_e2e/web/api.ts``): one JSON line on stdout.
 
-    Ids are strings: snowflakes exceed JavaScript's safe-integer range.
+    Ids are strings, as the API writes them.
     """
     parser = argparse.ArgumentParser(prog="seed.py")
     sub = parser.add_subparsers(dest="cmd", required=True)

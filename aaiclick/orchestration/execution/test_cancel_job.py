@@ -1,7 +1,11 @@
 """Tests for cancel_job() API."""
 
+from uuid import UUID
+
 import pytest
 from sqlmodel import select
+
+from aaiclick.testing import tid
 
 from ...testing import get_task_runs
 from ..factories import create_job, create_task
@@ -36,12 +40,12 @@ from .runner import register_run
 SIMPLE_TASK = "aaiclick.orchestration.fixtures.sample_tasks.simple_task"
 
 
-async def _job_tasks(job_id: int) -> list[Task]:
+async def _job_tasks(job_id: UUID) -> list[Task]:
     async with get_sql_session() as session:
         return list((await session.execute(select(Task).where(Task.job_id == job_id).order_by(Task.id))).scalars())
 
 
-async def _claim_fresh(worker_id: int, job_name: str) -> tuple[int, int]:
+async def _claim_fresh(worker_id: UUID, job_name: str) -> tuple[UUID, UUID]:
     """Drain leftover tasks, create a one-task job, claim it. Returns (job_id, task_id)."""
     while await claim_next_task(worker_id) is not None:
         pass
@@ -51,7 +55,7 @@ async def _claim_fresh(worker_id: int, job_name: str) -> tuple[int, int]:
     return job.id, claimed.id
 
 
-async def _start_run(task_id: int) -> None:
+async def _start_run(task_id: UUID) -> None:
     """Mark the claimed task RUNNING with one registered run, as a worker would."""
     await update_task_status(task_id, TASK_RUNNING)
     await register_run(task_id)
@@ -145,8 +149,8 @@ async def test_cancel_already_cancelled_raises_already_terminal(orch_ctx):
 # req: job, cancel, unknown job
 async def test_cancel_nonexistent_job_raises_not_found(orch_ctx):
     """Test that cancelling a non-existent job raises JobNotFound."""
-    with pytest.raises(JobNotFound, match="999999999"):
-        await cancel_job(999999999)
+    with pytest.raises(JobNotFound, match="not found"):
+        await cancel_job(tid(999999999))
 
 
 async def test_claim_skips_cancelled_job_tasks(orch_ctx):

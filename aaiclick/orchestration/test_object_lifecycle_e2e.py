@@ -9,6 +9,7 @@ audit trail matches expectations.
 
 import gc
 from typing import NamedTuple
+from uuid import UUID
 
 from sqlalchemy import event, text
 from sqlmodel import select
@@ -22,7 +23,8 @@ from aaiclick.orchestration.models import JOB_COMPLETED, Group, Job
 from aaiclick.orchestration.operators import map
 from aaiclick.orchestration.orch_context import get_sql_session, task_scope
 from aaiclick.orchestration.sql_context import _sql_engine_var
-from aaiclick.snowflake import get_snowflake_id
+from aaiclick.testing import tid
+from aaiclick.uuid7 import new_id
 
 from .background.test_failure_cleanup import run_cleanup_pass
 
@@ -156,7 +158,7 @@ def map_pipeline():
 @job("lifecycle_group_consumer")
 def group_consumer_pipeline():
     """Two producers in a group feed one consumer over a group >> task edge."""
-    group = Group(id=get_snowflake_id(), name="producers")
+    group = Group(id=new_id(), name="producers")
     for _ in range(2):
         group.add_task(produce())
     reader = read_group_sum(results=group)
@@ -208,12 +210,12 @@ def _remove_hook(async_engine, listener):
 
 async def _get_pin_refs(session):
     result = await session.execute(text("SELECT table_name, task_id FROM table_pin_refs"))
-    return {(r[0], r[1]) for r in result.fetchall()}
+    return {(r[0], UUID(str(r[1]))) for r in result.fetchall()}
 
 
 async def _get_run_refs(session):
     result = await session.execute(text("SELECT table_name, run_id FROM table_run_refs"))
-    return {(r[0], r[1]) for r in result.fetchall()}
+    return {(r[0], UUID(str(r[1]))) for r in result.fetchall()}
 
 
 async def _get_context_tables(session):
@@ -373,13 +375,13 @@ async def test_run_ref_outlives_collected_object(orch_ctx):
     exit. A parent hands its children tables it drops on return; the run ref
     must bridge the gap until the children's pins land, or the sweep drops the
     table in between (race window: no e2e can time it)."""
-    async with task_scope(task_id=1, job_id=1, run_id=7):
+    async with task_scope(task_id=tid(1), job_id=tid(1), run_id=tid(7)):
         table = (await create_object_from_value([1, 2, 3])).table
         gc.collect()
         lifecycle = get_data_lifecycle()
         assert lifecycle is not None
         await lifecycle.flush()
         async with get_sql_session() as session:
-            assert (table, "7") in await _get_run_refs(session)
+            assert (table, tid(7)) in await _get_run_refs(session)
     async with get_sql_session() as session:
-        assert (table, "7") not in await _get_run_refs(session)
+        assert (table, tid(7)) not in await _get_run_refs(session)

@@ -11,6 +11,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from contextvars import ContextVar
 from datetime import datetime
+from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import Select
@@ -80,9 +81,9 @@ class DbHandler(ABC):
     @abstractmethod
     async def claim_next_task(
         session: AsyncSession,
-        execution_worker_id: int,
+        execution_worker_id: UUID,
         now: datetime,
-        exclude_job_ids: list[int],
+        exclude_job_ids: list[UUID],
         allow_host_tasks: bool,
     ) -> Task | None: ...
 

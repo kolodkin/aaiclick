@@ -23,6 +23,7 @@ import tempfile
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, NamedTuple
+from uuid import UUID
 
 from ..cache import docker_cache_flags, prepare_host_scope_dirs
 from ..docker_config import add_host_flags, get_registry, resource_flags
@@ -87,7 +88,7 @@ def write_command_env_file(command_env: dict[str, str]) -> str:
 
 
 def build_docker_create_cmd(
-    name: str, image_tag: str, command: list[str], resources: dict | None, env_file: str | None, job_id: int
+    name: str, image_tag: str, command: list[str], resources: dict | None, env_file: str | None, job_id: UUID
 ) -> list[str]:
     """``docker create`` for a shell/jvm task: the job's resource flags
     (``resource_flags``), ``command_env`` from a private ``--env-file``
@@ -227,7 +228,7 @@ async def _wait_for_container(container_id: str, timeout: float | None) -> tuple
 
 class _DockerHandle(NamedTuple):
     container_id: str
-    task_id: int
+    task_id: UUID
     run_epoch: int
 
 
@@ -240,7 +241,7 @@ class _DockerVehicle(TaskVehicle["_DockerHandle", "RunnerResult | None"]):
         self._env = env
         self._resources = resources
 
-    async def launch(self, task: Task, execution_worker_id: int) -> _DockerHandle:
+    async def launch(self, task: Task, execution_worker_id: UUID) -> _DockerHandle:
         prepare_host_scope_dirs(task.job_id)
         cmd = _build_docker_run_cmd(task, self._image_tag, self._env, self._resources)
         container_id = await _docker_run_detached(cmd, self._env)
@@ -286,7 +287,7 @@ class _DockerShellVehicle(ShellVehicle["_ShellHandle"]):
         self._image_tag = image_tag
         self._dispatch = dispatch
 
-    async def launch(self, task: Task, execution_worker_id: int) -> _ShellHandle:
+    async def launch(self, task: Task, execution_worker_id: UUID) -> _ShellHandle:
         name = _shell_container_name(task)
         prepare_host_scope_dirs(task.job_id)
         io_dir = await stage_in_json(task)
@@ -338,7 +339,7 @@ class _DockerShellVehicle(ShellVehicle["_ShellHandle"]):
 
 
 async def _run_shell_in_container(
-    task: Task, execution_worker_id: int, dispatch: JobDispatch, log_run_id: int | None
+    task: Task, execution_worker_id: UUID, dispatch: JobDispatch, log_run_id: UUID | None
 ) -> tuple[bool, dict | None, str | None]:
     """ExecuteFn for shell and jvm tasks on the Docker runner."""
     image_tag = await resolve_launch_image(dispatch.image_source, task_id=task.id)
@@ -350,7 +351,7 @@ async def _run_shell_in_container(
 
 
 async def _run_task_in_container(
-    task: Task, execution_worker_id: int, dispatch: JobDispatch, log_run_id: int | None
+    task: Task, execution_worker_id: UUID, dispatch: JobDispatch, log_run_id: UUID | None
 ) -> tuple[bool, dict | None, str | None]:
     """ExecuteFn for the Docker runner.
 

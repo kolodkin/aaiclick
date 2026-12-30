@@ -16,6 +16,7 @@ import json
 import re
 from collections import Counter
 from typing import NamedTuple
+from uuid import UUID
 
 from pydantic import JsonValue
 from sqlmodel import col, select
@@ -35,7 +36,7 @@ from aaiclick.data.object.refs import (
     VALUE,
     VIEW,
 )
-from aaiclick.data.scope import JOB_PREFIX, SCOPE_JOB, name_from_table
+from aaiclick.data.scope import SCOPE_JOB, job_table_prefix, name_from_table
 from aaiclick.data.view_models import (
     DIRECTION_IN,
     DIRECTION_OUT,
@@ -49,7 +50,7 @@ from aaiclick.data.view_models import (
 )
 from aaiclick.orchestration.models import Job, Task
 from aaiclick.orchestration.orch_context import get_sql_session
-from aaiclick.snowflake import parse_snowflake_id
+from aaiclick.uuid7 import UUID_PATTERN, parse_id
 
 from .errors import NotFound
 
@@ -63,8 +64,7 @@ REF_TYPE_GROUP = "group"
 REF_TYPE_FUNCTION = "function"
 
 _RESULT = "result"
-# 19 digits hold any int64; a longer run is not a task id.
-_ADDRESS_RE = re.compile(r"^(\d{1,19})(?:\.([A-Za-z_][A-Za-z0-9_]*))?$")
+_ADDRESS_RE = re.compile(rf"^({UUID_PATTERN})(?:\.([A-Za-z_][A-Za-z0-9_]*))?$")
 
 
 def is_address(name: str) -> bool:
@@ -90,10 +90,10 @@ class _Described(NamedTuple):
 
 def _describe(
     value: JsonValue,
-    task_names: dict[int, str],
-    with_result: set[int],
-    group_sizes: Counter[int],
-    job_table_prefix: str,
+    task_names: dict[UUID, str],
+    with_result: set[UUID],
+    group_sizes: Counter[UUID],
+    table_prefix: str,
 ) -> _Described:
     """How one stored value lists.
 
@@ -115,21 +115,23 @@ def _describe(
         table = str(value[TABLE])
         preview = name_from_table(table)
         # Links open in this job's scope, so only this job's own tables get one.
-        target = preview if table.startswith(job_table_prefix) else None
+        target = preview if table.startswith(table_prefix) else None
     elif tag == UPSTREAM:
         ref_type = REF_TYPE_TASK
-        task_id = value.get(TASK_ID)
-        name = task_names.get(task_id) if isinstance(task_id, int) else None
-        # A string task_id is a handle to a sibling not committed yet: nothing to open.
-        preview = f"{name}.{_RESULT}" if name else f"task {task_id}"
+        raw = value.get(TASK_ID)
+        # Any string that is not an id is a handle to a sibling not committed yet: nothing to open.
+        task_id = parse_id(raw) if isinstance(raw, str) else None
+        name = task_names.get(task_id) if task_id is not None else None
+        preview = f"{name}.{_RESULT}" if name else f"task {raw}"
         # Nothing to open until that task has stored a result.
         target = str(task_id) if task_id in with_result else None
     elif tag == GROUP_RESULTS:
         ref_type = REF_TYPE_GROUP
-        group_id = value.get(GROUP_ID)
-        size = group_sizes[group_id] if isinstance(group_id, int) else 0
+        raw = value.get(GROUP_ID)
+        group_id = parse_id(raw) if isinstance(raw, str) else None
+        size = group_sizes[group_id] if group_id is not None else 0
         # Direct members only; a nested group or a handle counts none, so say nothing then.
-        preview = f"group {group_id} results" + (f" ({size} tasks)" if size else "")
+        preview = f"group {raw} results" + (f" ({size} tasks)" if size else "")
     elif tag == CALLABLE:
         ref_type = REF_TYPE_FUNCTION
         preview = str(value.get(ENTRYPOINT))
@@ -152,7 +154,7 @@ async def list_task_values(job: Job) -> list[ObjectView]:
         ).all()
     task_names = {t.id: t.name for t in tasks}
     with_result = {t.id for t in tasks if t.result is not None}
-    job_table_prefix = f"{JOB_PREFIX}{job.id}_"
+    table_prefix = job_table_prefix(job.id)
     group_sizes = Counter(t.group_id for t in tasks if t.group_id is not None)
 
     rows: list[ObjectView] = []
@@ -178,7 +180,7 @@ async def list_task_values(job: Job) -> list[ObjectView]:
                     # The entry task is named after the job (as get_job_result finds it),
                     # so its rows are the job's own inputs and result.
                     owner=OWNER_JOB if task.name == job.name else OWNER_TASK,
-                    **_describe(value, task_names, with_result, group_sizes, job_table_prefix)._asdict(),
+                    **_describe(value, task_names, with_result, group_sizes, table_prefix)._asdict(),
                 )
             )
 
@@ -192,7 +194,7 @@ async def list_task_values(job: Job) -> list[ObjectView]:
     return sorted(rows, key=section)
 
 
-async def read_task_value(job_id: int, address: str) -> JsonValue:
+async def read_task_value(job_id: UUID, address: str) -> JsonValue:
     """The value at ``address`` in job ``job_id`` as stored, ``native`` unwrapped.
 
     A value over ``MAX_VALUE_BYTES`` comes back as ``{"truncated": true,
@@ -202,9 +204,7 @@ async def read_task_value(job_id: int, address: str) -> JsonValue:
     match = _ADDRESS_RE.match(address)
     if match is None:
         raise NotFound(f"Object not found: {address}")
-    task_id, key = parse_snowflake_id(match.group(1)), match.group(2)
-    if task_id is None:
-        raise NotFound(f"Object not found: {address}")
+    task_id, key = UUID(match.group(1)), match.group(2)
     # The address says which column holds the value: no kwarg part means the result.
     column = col(Task.result) if key is None else col(Task.kwargs)
     async with get_sql_session() as session:

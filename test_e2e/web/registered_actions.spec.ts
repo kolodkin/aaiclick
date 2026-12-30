@@ -48,7 +48,7 @@ test("run confirms, then opens the new job", async ({ api, page }) => {
 
   await openPage(page, `/?p=run ${name}`);
   await page.getByRole("button", { name: "Run job" }).click();
-  await expect(prompt(page)).toHaveValue(/^@job \d+$/);
+  await expect(prompt(page)).toHaveValue(/^@job [0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
   await expect(page.getByText(name).first()).toBeVisible();
 });
 
@@ -66,7 +66,7 @@ test("run with ? edits params first", async ({ api, page }) => {
 
   await kwargs.fill("{}");
   await page.getByRole("button", { name: "Run job" }).click();
-  await expect(prompt(page)).toHaveValue(/^@job \d+$/);
+  await expect(prompt(page)).toHaveValue(/^@job [0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
 });
 
 // req: ui, jobs, unregister

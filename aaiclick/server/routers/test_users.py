@@ -1,6 +1,7 @@
 from aaiclick.auth.view_models import CreateUserRequest
 from aaiclick.internal_api import users
 from aaiclick.server.app import API_PREFIX
+from aaiclick.testing import tid
 
 from ..conftest import api_token_headers, bearer
 
@@ -8,11 +9,11 @@ from ..conftest import api_token_headers, bearer
 def admin() -> dict[str, str]:
     """Minted per call, never at import: ``bearer`` signs a 60-second JWT, and a
     module-level constant expires before a full-suite run reaches this file."""
-    return bearer(1, role="admin")
+    return bearer(tid(1), role="admin")
 
 
 def viewer() -> dict[str, str]:
-    return bearer(2, role="viewer")
+    return bearer(tid(2), role="viewer")
 
 
 async def test_admin_can_create_user(orch_ctx, app_client, enabled):
@@ -53,7 +54,7 @@ async def test_get_enable_and_email_routes(orch_ctx, app_client, enabled):
         f"{API_PREFIX}/users/{created.id}/email", json={"email": "c@example.com"}, headers=admin()
     )
     assert mail.status_code == 200 and mail.json()["email"] == "c@example.com"
-    assert (await app_client.get(f"{API_PREFIX}/users/0", headers=admin())).status_code == 404
+    assert (await app_client.get(f"{API_PREFIX}/users/{tid(0)}", headers=admin())).status_code == 404
 
 
 # req: auth, role, admin
