@@ -127,7 +127,7 @@ download() {  # download <python> <requirement>...
 # as the docker_scaffold template) install the client, then build the user
 # repo with setuptools.
 download "$(python_of docker/Dockerfile)" "aaiclick-client[all]==$version"
-download "$(python_of test_e2e/fixtures/sample_job/Dockerfile)" "aaiclick-client==$version" "setuptools>=68"
+download "$(python_of test_e2e/fixtures/sample_job/Dockerfile)" "aaiclick-client[clickhouse]==$version" "setuptools>=68"
 # kubectl cp, not HTTP upload: pypiserver rejects some multipart uploads.
 pod="$(kubectl get pod -l app=aaiclick-pypiserver -o name | head -1)"
 kubectl cp "$wheels/." "${pod#pod/}:/data/packages"
