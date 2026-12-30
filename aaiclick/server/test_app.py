@@ -6,10 +6,11 @@ from unittest.mock import Mock
 
 import httpx
 import pytest
+from fastapi import FastAPI
 from fastapi.routing import APIRoute
 from starlette.routing import Route
 
-from aaiclick.backend import is_local
+from aaiclick.backend import CH_NOT_SET_UP, ClickHouseNotSetUp, is_local
 from aaiclick.orchestration import sql_context
 from aaiclick.orchestration.execution import list_execution_workers
 from aaiclick.orchestration.models import EXECUTION_WORKER_ACTIVE
@@ -21,6 +22,7 @@ from .app import API_PREFIX, _lifespan, _seed_admin, app
 from .auth import SAFE_METHODS, require_admin, require_session, require_write
 from .conftest import login
 from .credential_guard import PLACEHOLDER_MARKER
+from .errors import register_exception_handlers
 
 # Mint or redeem the credential itself, so no principal exists yet.
 _PUBLIC_MUTATIONS = {
@@ -240,3 +242,19 @@ async def test_seed_admin_inserted_only_while_users_table_is_empty(orch_ctx, ena
     await login(anon_client, "admin", "first-pw")
     res = await anon_client.post(f"{API_PREFIX}/auth/login", json={"username": "admin", "password": "second-pw"})
     assert res.status_code == 401
+
+
+# req: deploy, modes, no clickhouse, object, rest
+async def test_object_request_without_clickhouse_is_a_problem_not_a_500():
+    bare = FastAPI()
+    register_exception_handlers(bare)
+
+    @bare.get("/object")
+    async def touch_object():
+        raise ClickHouseNotSetUp()
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=bare), base_url="http://test") as client:
+        response = await client.get("/object")
+
+    assert response.status_code == 409
+    assert Problem.model_validate(response.json()).detail == CH_NOT_SET_UP

@@ -25,7 +25,7 @@ import threading
 import time
 from collections import deque
 
-from ..backend import has_clickhouse, is_chdb, parse_ch_url
+from ..backend import CH_DRIVER_MISSING, has_clickhouse, is_chdb, parse_ch_url
 
 # Bit allocation (Wikipedia Snowflake ID standard)
 MACHINE_ID_BITS = 10  # Bits 21-12: supports 1024 machines
@@ -102,7 +102,10 @@ class SnowflakeGenerator:
     @staticmethod
     def _fetch_ids_remote(count: int) -> list[int]:
         # Load only the backend in use: the driver is an optional extra.
-        from clickhouse_connect import get_client  # noqa: PLC0415
+        try:
+            from clickhouse_connect import get_client  # noqa: PLC0415
+        except ImportError as e:
+            raise ImportError(CH_DRIVER_MISSING) from e
 
         client = get_client(**parse_ch_url())
         try:

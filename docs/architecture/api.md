@@ -186,6 +186,8 @@ async def list_jobs(filter: JobListFilter = Depends()) -> Page[JobView]:
 | `Unauthorized`               | 401  |
 | `Forbidden`                  | 403  |
 
+A request that touches an Object while ClickHouse is off (`ClickHouseNotSetUp`, raised by the data layer) maps to 409 with the same message as its `detail`. <!-- req: deploy, modes, no clickhouse, object, rest -->
+
 - **OpenAPI** — derived from the view models; served at `/api/v0/openapi.json` with Swagger UI at `/api/v0/docs`.
 - **Logs** — `GET /tasks/{id}/logs` returns a `TaskLogsView` whose `lines` carry `stream` (`stdout`/`stderr`) and `text`, read from the host-independent `task_logs` table. `?tail=N` keeps the last N lines; `?attempt=N` (1-based, default latest, 404 if out of range) picks the run; `attempts` lists every run with its status.
 

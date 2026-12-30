@@ -28,6 +28,16 @@ from urllib.parse import unquote, urlsplit, urlunsplit
 from aaiclick.data.sql_utils import quote_identifier
 
 CH_NOT_SET_UP = "ClickHouse is not set up: set AAICLICK_CH_URL to chdb:// or a ClickHouse server to use Objects."
+CH_DRIVER_MISSING = 'The ClickHouse server driver is not installed. Install with: pip install "aaiclick[clickhouse]"'
+
+
+class ClickHouseNotSetUp(RuntimeError):
+    """An Object was touched while ``AAICLICK_CH_URL`` is unset."""
+
+    def __init__(self) -> None:
+        super().__init__(CH_NOT_SET_UP)
+
+
 """Raised wherever ClickHouse is needed and ``AAICLICK_CH_URL`` is unset."""
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "[::1]"})
@@ -69,7 +79,7 @@ def get_ch_url() -> str | None:
 def _require_ch_url() -> str:
     url = get_ch_url()
     if url is None:
-        raise RuntimeError(CH_NOT_SET_UP)
+        raise ClickHouseNotSetUp()
     return url
 
 

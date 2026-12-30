@@ -220,3 +220,10 @@ def test_ids_without_clickhouse_need_no_driver(monkeypatch):
     monkeypatch.delenv("AAICLICK_CH_URL", raising=False)
     monkeypatch.setitem(sys.modules, "clickhouse_connect", None)
     assert isinstance(SnowflakeGenerator().generate(), int)
+
+
+def test_server_ids_without_the_driver_name_the_extra(monkeypatch):
+    monkeypatch.setenv("AAICLICK_CH_URL", "clickhouse://h:8123/db")
+    monkeypatch.setitem(sys.modules, "clickhouse_connect", None)
+    with pytest.raises(ImportError, match=r"aaiclick\[clickhouse\]"):
+        SnowflakeGenerator._fetch_ids_remote(1)

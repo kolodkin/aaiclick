@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from aaiclick.backend import ClickHouseNotSetUp
 from aaiclick.internal_api.errors import (
     Conflict,
     Forbidden,
@@ -39,6 +40,8 @@ def register_exception_handlers(app: FastAPI) -> None:
     # Takes `app` as a parameter — `app.py` imports this module, so `from .app import app` would cycle.
     for exc_type, (title, status, code) in _PROBLEM_MAP.items():
         _register(app, exc_type, title, status, code, _HEADERS_BY_STATUS.get(status))
+    # Not an InternalApiError: the data layer raises it, below the internal API.
+    _register(app, ClickHouseNotSetUp, "ClickHouse Not Set Up", 409, ProblemCode.CONFLICT)
 
 
 def problem_response(
@@ -73,12 +76,12 @@ def problem_responses(*codes: int) -> dict[int | str, dict[str, Any]]:
 
 def _register(
     app: FastAPI,
-    exc_type: type[InternalApiError],
+    exc_type: type[InternalApiError] | type[ClickHouseNotSetUp],
     title: str,
     status: int,
     code: ProblemCode,
     headers: dict[str, str] | None = None,
 ) -> None:
     @app.exception_handler(exc_type)
-    async def _handler(request: Request, exc: InternalApiError) -> JSONResponse:
+    async def _handler(request: Request, exc: Exception) -> JSONResponse:
         return problem_response(title, status, str(exc), code, headers)

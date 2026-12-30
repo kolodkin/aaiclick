@@ -13,7 +13,7 @@ for `--build` jobs — from the published images:
 | **Data backend**   | none, or chdb (embedded)        | ClickHouse container                              | ClickHouse (in-chart dev instance or managed)      |
 | **SQL backend**    | SQLite                          | PostgreSQL container                              | PostgreSQL (in-chart dev instance or managed)      |
 | **Tasks run as**   | in the server process           | containers on the host's Docker daemon            | Pods — one worker drives many at once              |
-| **Start**          | `python -m aaiclick local start`| `sh env.init.sh` + `docker compose up`            | `helm install oci://…/aaiclick`                    |
+| **Start**          | `python -m aaiclick local start`| `sh env.init.sh --postgres --clickhouse` + `docker compose up` | `helm install oci://…/aaiclick`                    |
 | **Auth**           | off — anyone on the port is admin | enforced, seeded `admin` login                    | enforced, seeded `admin` login <!-- req: deploy, modes, login: local mode has no login, and every distributed mode has one --> |
 
 Compose and Kubernetes are the distributed modes:

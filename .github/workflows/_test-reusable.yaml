@@ -505,8 +505,8 @@ jobs:
         uses: ./.github/actions/setup-uv
         with:
           python-version: ${{ inputs.python-version }}
-          # Base install only: the examples run against remote servers, no extras.
-          sync-args: "--no-dev"
+          # The examples run against a remote ClickHouse server: its driver only.
+          sync-args: "--no-dev --extra clickhouse"
 
       - name: Run database migrations
         if: matrix.needs-postgres

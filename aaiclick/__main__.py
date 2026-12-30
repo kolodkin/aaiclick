@@ -682,7 +682,7 @@ def build_parser() -> argparse.ArgumentParser:
     # Add setup subcommand
     setup_parser = subparsers.add_parser(
         "setup",
-        help="Initialize local dev environment (SQLite + chdb)",
+        help="Initialize local dev environment (SQLite, and chdb when set)",
     )
     setup_parser.add_argument(
         "--force",
