@@ -3,8 +3,8 @@
 # Copy it and customize freely; you own your copy. Compose reads the `.env`
 # file next to it, and each service's `environment:` block picks the
 # parameters that configure that service, each with a default: `.env` holds
-# only overrides. Secrets and AAICLICK_SQL_URL have no default; `sh env.init.sh`
-# writes them (keep `.env` out of version control). The server refuses to
+# only overrides. Secrets have no default; `sh env.init.sh` writes them (keep
+# `.env` out of version control). The server refuses to
 # start with the template's placeholders.
 # The full list is in docs/user_guide/deployment.md.
 #
@@ -14,6 +14,11 @@
 # (COMPOSE_PROFILES) with their URLs and generated passwords. Without a
 # profile, name your own server in AAICLICK_SQL_URL / AAICLICK_CH_URL; with
 # no AAICLICK_CH_URL the stack runs without ClickHouse.
+#
+# AAICLICK_SQL_URL defaults to the bundled `postgres` service, so that default
+# works only with the service running: `sh env.init.sh --postgres`, or
+# `docker compose --profile postgres up` with AAICLICK_PG_PASSWORD set.
+# Otherwise set AAICLICK_SQL_URL, or `migrate` fails to reach the database.
 #
 # Task containers spawned by the docker runner run as SIBLINGS on the host
 # docker daemon (the worker mounts /var/run/docker.sock). They cannot
@@ -96,7 +101,7 @@ services:
     image: ghcr.io/kolodkin/aaiclick:${AAICLICK_IMAGE_TAG:-latest}
     command: python -m aaiclick migrate upgrade head
     environment:
-      AAICLICK_SQL_URL: "${AAICLICK_SQL_URL:?set AAICLICK_SQL_URL in .env, or run sh env.init.sh --postgres}"
+      AAICLICK_SQL_URL: "${AAICLICK_SQL_URL:-postgresql+asyncpg://aaiclick:${AAICLICK_PG_PASSWORD:-}@postgres:5432/aaiclick}"
       AAICLICK_CH_URL: "${AAICLICK_CH_URL:-}"
     depends_on:
       postgres:
@@ -112,7 +117,7 @@ services:
     ports:
       - "5255:5255"
     environment:
-      AAICLICK_SQL_URL: "${AAICLICK_SQL_URL:?set AAICLICK_SQL_URL in .env, or run sh env.init.sh --postgres}"
+      AAICLICK_SQL_URL: "${AAICLICK_SQL_URL:-postgresql+asyncpg://aaiclick:${AAICLICK_PG_PASSWORD:-}@postgres:5432/aaiclick}"
       AAICLICK_CH_URL: "${AAICLICK_CH_URL:-}"
       # Distributed URLs enforce auth: no signing secret means the server
       # refuses to start. The admin is seeded on first startup (username: admin).
@@ -149,7 +154,7 @@ services:
       # which resolves here (extra_hosts above) and in task containers
       # (AAICLICK_DOCKER_RUN_ADD_HOST below). For your own servers the worker
       # uses the same URLs as every other service.
-      AAICLICK_SQL_URL: "${AAICLICK_WORKER_SQL_URL:-${AAICLICK_SQL_URL:?set AAICLICK_SQL_URL in .env, or run sh env.init.sh --postgres}}"
+      AAICLICK_SQL_URL: "${AAICLICK_WORKER_SQL_URL:-${AAICLICK_SQL_URL:-postgresql+asyncpg://aaiclick:${AAICLICK_PG_PASSWORD:-}@host.docker.internal:5432/aaiclick}}"
       AAICLICK_CH_URL: "${AAICLICK_WORKER_CH_URL:-${AAICLICK_CH_URL:-}}"
       AAICLICK_RUNNER: "${AAICLICK_RUNNER:-docker}"
       AAICLICK_LOCAL_BUILD: "${AAICLICK_LOCAL_BUILD:-1}"
@@ -172,7 +177,7 @@ services:
     image: ghcr.io/kolodkin/aaiclick:${AAICLICK_IMAGE_TAG:-latest}
     command: python -m aaiclick background start
     environment:
-      AAICLICK_SQL_URL: "${AAICLICK_SQL_URL:?set AAICLICK_SQL_URL in .env, or run sh env.init.sh --postgres}"
+      AAICLICK_SQL_URL: "${AAICLICK_SQL_URL:-postgresql+asyncpg://aaiclick:${AAICLICK_PG_PASSWORD:-}@postgres:5432/aaiclick}"
       AAICLICK_CH_URL: "${AAICLICK_CH_URL:-}"
     depends_on:
       migrate:

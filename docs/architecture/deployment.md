@@ -128,8 +128,9 @@ release tag. `docker compose up` yields a complete docker-runner deployment:
   to the shared one, which is right for a server outside the stack.
 - **Environment per service**: each service's `environment:` block lists
   the parameters that configure it as `${NAME:-default}`; `.env` holds only
-  overrides. Secrets and `AAICLICK_SQL_URL` are `${NAME:?...}`, so `up`
-  fails naming the missing one. Cost: a password lands in a URL verbatim, so
+  overrides. Secrets are `${NAME:?...}`, so `up` fails naming the missing
+  one. `AAICLICK_SQL_URL` defaults to the bundled `postgres` service, so
+  without that profile and without a URL, `migrate` fails on an unknown host. Cost: a password lands in a URL verbatim, so
   it must be URL-safe.
 - **Bundled databases are profiles**: `postgres` and `clickhouse` start only
   when `COMPOSE_PROFILES` names them. Their own password references carry no
