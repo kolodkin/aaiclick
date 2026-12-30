@@ -125,16 +125,16 @@
   - `--postgres --clickhouse`: `COMPOSE_PROFILES=postgres,clickhouse`; both URLs point at the service names with the generated passwords; no `change-me-` left.
   - `--postgres` alone: `AAICLICK_CH_URL=` empty.
   - an unknown flag exits non-zero.
-- [ ] **Step 2: Implement.** `postgres` / `clickhouse` services get `profiles:`; dependents use `depends_on: {<db>: {condition: service_healthy, required: false}}`; services read `${AAICLICK_SQL_URL:?set AAICLICK_SQL_URL in .env or run sh env.init.sh --postgres}` and `${AAICLICK_CH_URL:-}`. A URL given together with its profile: `env.init.sh` refuses when `.env.template` has the URL filled and the flag is passed.
+- [ ] **Step 2: Implement.** Every entry of every service's `environment:` block becomes `${NAME:-<today's value>}`; secrets and `AAICLICK_SQL_URL` stay `${NAME:?…}`; `.env.template` keeps only secrets, with the plain settings as commented-out overrides. `postgres` / `clickhouse` services get `profiles:`; dependents use `depends_on: {<db>: {condition: service_healthy, required: false}}`; services read `${AAICLICK_SQL_URL:?set AAICLICK_SQL_URL in .env or run sh env.init.sh --postgres}` and `${AAICLICK_CH_URL:-}`. A URL given together with its profile: `env.init.sh` refuses when `.env.template` has the URL filled and the flag is passed.
 - [ ] **Step 3:** `uv run pytest test_e2e/compose/test_env_init.py` → pass; `docker compose config` with a flagless `.env` → fails naming `AAICLICK_SQL_URL` (skip if no docker here; CI covers it). Workflows call `env.init.sh --postgres --clickhouse`. Commit.
 
-### Task 7: Docs, changelog, cleanup
+### Task 7: Docs, upgrade note, cleanup
 
 **Files:**
-- Modify: `README.md`, `meta/README.md` (symlink target), `CHANGELOG.md`, `docs/user_guide/deployment.md`, `docs/user_guide/environment.md`, `docs/user_guide/container_images.md`, `docs/user_guide/object_context.md`, tutorial pages that run Objects, `docs/future.md`, `pyproject.toml` header comment
+- Modify: `README.md`, `meta/README.md` (symlink target), `docs/user_guide/deployment.md`, `docs/user_guide/environment.md`, `docs/user_guide/container_images.md`, `docs/user_guide/object_context.md`, tutorial pages that run Objects, `docs/future.md`, `pyproject.toml` header comment
 - Delete: this plan and the spec
 
 - [ ] **Step 1: Install table** from the spec in `README.md` and the user guide's install page; Object pages open with "needs `aaiclick[chdb]` or `aaiclick[clickhouse]` and `AAICLICK_CH_URL`".
-- [ ] **Step 2: Changelog**, one line per break with its fix: default chdb gone (`AAICLICK_CH_URL=chdb://`); `pip install aaiclick` without backends (`aaiclick[chdb]`); `aaiclick-client[local]` → `[chdb]`; server driver (`[clickhouse]`); chart `devDependencies` → `bundled.*.enabled`; compose `env.init.sh --postgres --clickhouse`.
+- [ ] **Step 2: Upgrade note** on `docs/user_guide/deployment.md` (the changelog is deferred to v1.0.0 — `docs/future.md`), one line per break with its fix: default chdb gone (`AAICLICK_CH_URL=chdb://`); `pip install aaiclick` without backends (`aaiclick[chdb]`); `aaiclick-client[local]` → `[chdb]`; server driver (`[clickhouse]`); chart `devDependencies` → `bundled.*.enabled`; compose `env.init.sh --postgres --clickhouse`.
 - [ ] **Step 3:** Remove "Orchestration Without ClickHouse" from `docs/future.md`. Delete the spec and this plan; `grep -rn "2026-12-30-orchestration" .` → nothing.
 - [ ] **Step 4: Go up.** `uv run ruff check . && uv run pytest && uv run pytest aaiclick/test_vmodel.py && npm test`; then push and run the `check-pr` skill for the e2e suites. Commit.
