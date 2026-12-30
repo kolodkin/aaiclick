@@ -132,10 +132,14 @@ open:
 
 ## Compose: Environment per Service
 
-`deploy/compose` keeps one `.env` that Compose substitutes into every
-service. Give each service its own environment (an `env_file` per service),
-so a service holds only the settings and secrets it uses. Deferred from the
-bundled-database flags, which keep the single `.env`.
+`deploy/compose` keeps one `.env` holding every secret, which Compose
+substitutes into each service's `environment:` block. Give each service its
+own environment source instead, so a service's settings and secrets can be
+set, stored and handed over without the others'.
+
+A single `.env` stays supported as a convenience, mainly for development: it
+fills in whatever the per-service sources leave unset and never overrides
+them. Deferred from the bundled-database flags, which keep the single `.env`.
 
 ## Dedicated Internal ClickHouse Connection
 
