@@ -14,7 +14,8 @@ the SQL `table_registry` table has no job left and is dropped.
   `fieldtype`, and `description`, which nothing reads.
 - Task refs carry the schema; receiving a task input reads no metadata table.
 - `open_object()` needs only ClickHouse.
-- `table_registry`, its writer and its readers are gone.
+- `table_registry`, its writer and its readers are gone. No Object metadata is
+  stored anywhere outside ClickHouse's own schema and the task JSON.
 
 It also fixes a bug: job expiry deletes the registry rows of the `p_*` objects
 the job created, so `open_object()` then reports a global Object missing while
@@ -39,7 +40,7 @@ cardinality and defaults all come back from ClickHouse. The rest:
 | Column `description`                                    | no                   | dropped                     |
 | Owning job                                              | cleanup, listing     | context refs, table name    |
 | Task and run IDs                                        | one test             | dropped                     |
-| Creation time                                           | listing, deletion    | table `COMMENT`             |
+| Creation time                                           | listing, purge       | dropped                     |
 | `location`, `format`, `connection`, `storage`, `ch_settings` | yes             | task JSON                   |
 
 # Approaches
@@ -111,24 +112,29 @@ Object from it; `engine` and `order_by` are dropped as they are today, and
 and builds each `ColumnInfo` from the type (`parse_ch_type`) and the default
 expression, which `aai_id` needs. No columns means `ObjectNotFoundError`.
 
-# Creation Time and Listing
+# Listing
 
-`create_object()` adds `COMMENT '<UTC ISO-8601 time>'` to named tables (`p_*`,
-`j_*`). chdb reports `metadata_modification_time` as the epoch, so it cannot
-serve. A probe on chdb 26.12 read a comment back from MergeTree, Memory, File
-and View tables. `CREATE TABLE IF NOT EXISTS` keeps the first time.
-
-`list_persistent_objects()`, `delete_persistent_objects()`, `list_job_tables()`,
-`list_objects()` and `get_object()` query `system.tables` in the current
-database, matching with `startsWith(name, ...)`. Prefix filter, order, limit
-and total run in ClickHouse. The job ID comes from the `j_<job_id>_` name; job
-names are fetched from SQL for the listed page.
+`list_persistent_objects()`, `list_job_tables()`, `list_objects()` and
+`get_object()` query `system.tables` in the current database, matching with
+`startsWith(name, ...)`. Prefix filter, order, limit and total run in
+ClickHouse. The job ID comes from the `j_<job_id>_` name; job names are fetched
+from SQL for the listed page.
 
 Without ClickHouse configured, listing returns no objects and still returns a
 job's task values, which live in SQL.
 
-A table without a readable comment lists with `created_at` null, and
-`delete_persistent_objects(after=, before=)` never matches it.
+# Removed: Creation Time and Purge
+
+Objects no longer have a creation time. chdb reports every table's as the
+epoch, so keeping it would mean storing it.
+
+- `ObjectDetail` and the CLI and UI object pages lose it. `ObjectView` keeps
+  `created_at` for a job's task values, which take it from their task; it is
+  null for an Object.
+- Purge by date goes from every surface: `delete_persistent_objects()`,
+  `purge_objects()` and its request and result models, `POST /objects:purge`,
+  the MCP tool, `data purge`, and their docs, tests and `req` statements.
+- `delete_persistent_object(name)` and its REST, MCP and CLI forms stay.
 
 # Cleanup
 
@@ -154,7 +160,7 @@ Each phase leaves the tests green and is committed on its own.
 
 1. `scalar` replaces `fieldtype`.
 2. Refs carry `object_schema`; the runner stops calling `read_table_schema()`.
-3. `open_object()`, creation time, listing and delete move to ClickHouse.
+3. `open_object()` and listing move to ClickHouse; creation time and purge go.
 4. Cleanup moves to context refs and name prefixes.
 5. Drop the `TableRegistry` model, its lifecycle message and `read_table_schema()`;
    generate the migration with the `generate-migration` skill; update
