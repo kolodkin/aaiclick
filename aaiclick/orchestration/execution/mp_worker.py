@@ -268,7 +268,7 @@ async def _poll_child(
 
         if timeout is not None and elapsed >= timeout:
             _kill_child(proc)
-            await asyncio.to_thread(proc.join, timeout=5)
+            await asyncio.to_thread(proc.join, CHILD_KILL_JOIN_TIMEOUT)
             return RunnerResult(
                 success=False,
                 result_ref=None,

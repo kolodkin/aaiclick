@@ -2,6 +2,7 @@ import pytest
 
 from aaiclick.backend import (
     CH_NOT_SET_UP,
+    LOCAL_EXECUTION_WORKERS_ENV,
     get_ch_url,
     get_chdb_data_path,
     get_local_execution_workers,
@@ -126,12 +127,12 @@ def test_internal_db_rejects_internal_suffix(monkeypatch):
 
 
 def test_local_execution_workers_defaults_to_one(monkeypatch):
-    monkeypatch.delenv("AAICLICK_LOCAL_EXECUTION_WORKERS", raising=False)
+    monkeypatch.delenv(LOCAL_EXECUTION_WORKERS_ENV, raising=False)
     assert get_local_execution_workers() == 1
 
 
 @pytest.mark.parametrize("raw", ["0", "-1", "abc", "1.5", ""])
 def test_local_execution_workers_rejects(monkeypatch, raw):
-    monkeypatch.setenv("AAICLICK_LOCAL_EXECUTION_WORKERS", raw)
-    with pytest.raises(ValueError, match="AAICLICK_LOCAL_EXECUTION_WORKERS"):
+    monkeypatch.setenv(LOCAL_EXECUTION_WORKERS_ENV, raw)
+    with pytest.raises(ValueError, match=LOCAL_EXECUTION_WORKERS_ENV):
         get_local_execution_workers()

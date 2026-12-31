@@ -34,18 +34,19 @@ _FRESH_SERVER = f"""
 import asyncio
 from aaiclick.backend import internal_table
 from aaiclick.internal_api.setup import setup
-from aaiclick.orchestration.execution.mp_worker import local_workers_main_loop
 from aaiclick.orchestration.factories import create_job
+from aaiclick.orchestration.jobs.queries import get_job
+from aaiclick.orchestration.local_runtime import local_runtime
 from aaiclick.orchestration.orch_context import get_ch_client, orch_context
 
 async def main():
     setup()
-    async with orch_context():
-        for i in range(4):
-            await create_job(f"fresh_{{i}}", "{SAMPLE}.object_task")
-        done = await local_workers_main_loop(4, asyncio.Event(), max_empty_polls=1)
+    async with local_runtime(), orch_context():
+        jobs = [await create_job(f"fresh_{{i}}", "{SAMPLE}.object_task") for i in range(4)]
+        while not all([(await get_job(job.id)).status == "COMPLETED" for job in jobs]):
+            await asyncio.sleep(0.2)
         rows = await get_ch_client().command(f"SELECT count() FROM {{internal_table('operation_log')}}")
-        print(f"done={{done}} oplog_rows={{rows}}")
+        print(f"done={{len(jobs)}} oplog_rows={{rows}}")
 
 asyncio.run(main())
 """
@@ -132,7 +133,11 @@ async def test_each_loop_registers_a_worker(orch_ctx):
 @pytest.mark.skipif(not is_chdb(), reason="local mode migrates its embedded ClickHouse by itself")
 def test_fresh_data_directory_is_migrated_once(tmp_path):
     """Runs in its own process: this one's chdb directory is already migrated."""
-    env = os.environ | {"AAICLICK_LOCAL_ROOT": str(tmp_path), "AAICLICK_CH_URL": f"chdb://{tmp_path}/chdb_data"}
+    env = os.environ | {
+        "AAICLICK_LOCAL_ROOT": str(tmp_path),
+        "AAICLICK_CH_URL": f"chdb://{tmp_path}/chdb_data",
+        "AAICLICK_LOCAL_EXECUTION_WORKERS": "4",
+    }
     env.pop("AAICLICK_SQL_URL", None)
 
     result = subprocess.run([sys.executable, "-c", _FRESH_SERVER], env=env, capture_output=True, text=True, timeout=120)

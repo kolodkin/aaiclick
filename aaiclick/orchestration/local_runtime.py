@@ -13,7 +13,7 @@ import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 
-from aaiclick.backend import get_local_execution_workers
+from aaiclick.backend import get_local_execution_workers, has_clickhouse
 from aaiclick.cli_renderers import render_setup_result
 from aaiclick.internal_api.setup import (
     STALE_DB_REMEDY,
@@ -22,11 +22,12 @@ from aaiclick.internal_api.setup import (
     setup,
     stale_local_db_reason,
 )
+from aaiclick.oplog.models import init_oplog_tables
 
 from .background import BackgroundWorker
 from .execution import execution_worker_main_loop
 from .execution.mp_worker import local_workers_main_loop
-from .orch_context import orch_context
+from .orch_context import get_ch_client, orch_context
 
 # Seconds a stopping worker may take to finish its iteration before it is cancelled.
 STOP_GRACE_S = 5.0
@@ -56,6 +57,10 @@ async def local_runtime() -> AsyncIterator[None]:
     # One orch_context for both workers: the BackgroundWorker shares its SQL
     # engine and CH client instead of opening a second pool on local.db.
     async with orch_context():
+        if workers > 1 and has_clickhouse():
+            # Task processes starting together on a fresh data directory would
+            # each apply the ClickHouse migrations; here they find none pending.
+            await init_oplog_tables(get_ch_client())
         background = BackgroundWorker()
         await background.start()
         try:
