@@ -1,8 +1,11 @@
 """Tests for the pipe-backed ChClient and its serve loop (chdb only)."""
 
 import asyncio
+import subprocess
+import sys
 import threading
 from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager
 from multiprocessing import Pipe
 from multiprocessing.connection import Connection
 from typing import NamedTuple
@@ -36,6 +39,25 @@ class _Unpicklable(Exception):
 class _RaisingClient:
     async def query(self, **_kwargs: object) -> None:
         raise _Unpicklable
+
+
+# Eight threads ask for the session of one fresh directory at the same moment.
+_SESSION_RACE = """
+import sys, threading
+from aaiclick.data.object_context.chdb_client import get_shared_session
+
+barrier = threading.Barrier(8)
+seen = []
+
+def grab():
+    barrier.wait()
+    seen.append(id(get_shared_session(sys.argv[1])))
+
+threads = [threading.Thread(target=grab) for _ in range(8)]
+[t.start() for t in threads]
+[t.join() for t in threads]
+print(f"sessions={len(set(seen))}")
+"""
 
 
 def _serve(factory) -> Iterator[_Piped]:
@@ -120,3 +142,39 @@ def test_serve_ends_when_peer_closes(piped):
     piped.child_end.close()
     piped.thread.join(timeout=5)
     assert not piped.thread.is_alive()
+
+
+async def test_concurrent_arrow_inserts_stay_in_their_own_table(ctx):
+    """Four children insert at once, each its own rows into its own table."""
+    direct = get_ch_client()
+    objs = [await create_object_from_value({"a": [0]}) for _ in range(4)]
+    with ExitStack() as stack:
+        clients = [stack.enter_context(contextmanager(_serve)(lambda: direct)).client for _ in objs]
+
+        async def fill(n: int) -> None:
+            for i in range(30):
+                rows = pa.array([n * 1_000_000 + i] * 1000, type=pa.int64())
+                await clients[n].insert_arrow(objs[n].table, pa.table({"a": rows}))
+
+        await asyncio.gather(*(fill(n) for n in range(len(objs))))
+
+    for n, obj in enumerate(objs):
+        foreign = await direct.command(f"SELECT count() FROM {obj.table} WHERE a != 0 AND intDiv(a, 1000000) != {n}")
+        assert (await direct.command(f"SELECT count() FROM {obj.table}"), foreign) == (30_001, 0)
+
+
+async def test_cancelled_call_leaves_the_pipe_in_step(piped):
+    """A task that gives up on a query (a timeout around an aaiclick call)
+    must not make the next call read that query's reply."""
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(piped.client.query("SELECT sleep(1), 111"), timeout=0.1)
+
+    assert (await piped.client.query("SELECT 222")).result_rows == [(222,)]
+
+
+def test_threads_share_one_session_for_a_fresh_directory(tmp_path):
+    """Runs in its own process: this one's session already exists."""
+    result = subprocess.run(
+        [sys.executable, "-c", _SESSION_RACE, str(tmp_path / "chdb")], capture_output=True, text=True, timeout=120
+    )
+    assert "sessions=1" in result.stdout, result.stdout + result.stderr[-2000:]

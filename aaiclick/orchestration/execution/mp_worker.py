@@ -16,12 +16,13 @@ SQLite is accessed from both processes (concurrent access safe with WAL mode).
 from __future__ import annotations
 
 import asyncio
+import logging
 import multiprocessing
 import queue
 from collections.abc import Callable
 from multiprocessing.connection import Connection
 from multiprocessing.process import BaseProcess
-from typing import NamedTuple
+from typing import NamedTuple, cast
 from uuid import UUID
 
 from sqlmodel import select
@@ -44,6 +45,8 @@ from .execution_worker import (
 )
 from .runner import ShellSpec, execute_task, require_container_runner, serialize_task_result
 from .runner_env import validate_worker_runner
+
+logger = logging.getLogger(__name__)
 
 # How often the parent checks whether the child process has finished.
 # Smaller than POLL_INTERVAL because this polls a local queue, not a database.
@@ -351,21 +354,27 @@ async def local_workers_main_loop(workers: int, stop: asyncio.Event, max_empty_p
         for event in stops:
             event.set()
 
+    async def worker(event: asyncio.Event) -> int:
+        try:
+            return await _execution_worker_loop(
+                execute_fn=run_in_child,
+                install_signal_handlers=False,
+                max_empty_polls=max_empty_polls,
+                mode_label="local-mp",
+                stop=event,
+            )
+        except Exception:
+            logger.exception("A local execution worker failed; %d configured, the others go on", workers)
+            raise
+
     fan_out = asyncio.create_task(fan_out_stop())
     try:
-        async with job_cache_sweeper(), asyncio.TaskGroup() as group:
-            loops = [
-                group.create_task(
-                    _execution_worker_loop(
-                        execute_fn=run_in_child,
-                        install_signal_handlers=False,
-                        max_empty_polls=max_empty_polls,
-                        mode_label="local-mp",
-                        stop=event,
-                    )
-                )
-                for event in stops
-            ]
-        return sum(loop.result() for loop in loops)
+        async with job_cache_sweeper():
+            # A worker that fails must not take the others, and their running tasks, with it.
+            results = await asyncio.gather(*(worker(event) for event in stops), return_exceptions=True)
     finally:
         fan_out.cancel()
+    for result in results:
+        if isinstance(result, BaseException):
+            raise result
+    return sum(cast(list[int], results))

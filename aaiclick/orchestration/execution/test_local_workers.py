@@ -20,6 +20,7 @@ from aaiclick.testing import get_task_runs, until
 from ..factories import create_job, create_task
 from ..models import TASK_COMPLETED, TASK_PENDING_FAILURE_CLEANUP, TASK_RUNNING, Job, Task
 from ..orch_context import get_sql_session
+from . import mp_worker
 from .execution_worker import list_execution_workers
 from .mp_worker import local_workers_main_loop
 
@@ -137,3 +138,27 @@ def test_fresh_data_directory_is_migrated_once(tmp_path):
 
     assert result.returncode == 0, result.stderr[-2000:]
     assert "done=4 oplog_rows=4" in result.stdout, result.stdout + result.stderr[-2000:]
+
+
+async def test_a_failing_worker_does_not_stop_the_others(monkeypatch, caplog):
+    """Failure path no real run reaches cheaply: one loop dies on a database
+    error while its siblings are mid-task. They finish; the error is logged at
+    once and raised when the last one ends."""
+    finished: list[int] = []
+    calls = iter(range(3))
+
+    async def loop(**_kwargs: object) -> int:
+        n = next(calls)
+        if n == 0:
+            raise RuntimeError("database is locked")
+        await asyncio.sleep(0.2)
+        finished.append(n)
+        return 1
+
+    monkeypatch.setattr(mp_worker, "_execution_worker_loop", loop)
+
+    with pytest.raises(RuntimeError, match="database is locked"):
+        await local_workers_main_loop(3, asyncio.Event())
+
+    assert sorted(finished) == [1, 2]
+    assert "database is locked" in caplog.text

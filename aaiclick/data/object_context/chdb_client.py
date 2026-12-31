@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import atexit
 import logging
+import threading
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -242,7 +243,8 @@ class ChdbClient:
         if arrow_table.num_rows == 0:
             return
         cols = ", ".join(quote_identifier(c) for c in arrow_table.column_names)
-        self._session.query(f"INSERT INTO {table} ({cols}) SELECT * FROM Python(arrow_table)")
+        with _python_table_lock:
+            self._session.query(f"INSERT INTO {table} ({cols}) SELECT * FROM Python(arrow_table)")
 
     async def close(self) -> None:
         # chdb's Session is a per-process singleton (see docs/contributor/testing.md)
@@ -257,6 +259,11 @@ class ChdbClient:
 # reuse one Session per process for its entire lifetime and only close via the
 # atexit hook below.
 _sessions: dict[str, Session] = {}
+# Threads serving task children ask for the session at the same moment as the server does.
+_sessions_lock = threading.Lock()
+# ``Python(name)`` resolves a variable by name, and chdb mixes up the tables of
+# two such queries running at once: rows land in another caller's table.
+_python_table_lock = threading.Lock()
 
 
 def _close_sessions() -> None:
@@ -285,6 +292,11 @@ def get_shared_session(path: str | None = None) -> Session:
     Pass ``:memory:`` for an in-memory session (no disk persistence).
     """
     data_path = path or get_chdb_data_path()
+    with _sessions_lock:
+        return _shared_session(data_path)
+
+
+def _shared_session(data_path: str) -> Session:
     if data_path not in _sessions:
         started = time.perf_counter()
         if data_path == ":memory:":

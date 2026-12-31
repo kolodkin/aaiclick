@@ -132,7 +132,9 @@ A `module` entrypoint runs *inside* the shim; a `shell` argv *replaces* it, bypa
   request ([chdb discussion #214](https://github.com/chdb-io/chdb/discussions/214)).
   One session does serve several threads at once (the `chdb.session.Session`
   docstring: "Sessions are thread-safe"), so the owner answers every child
-  from its own.
+  from its own. The exception is an insert through the `Python()` table
+  function: two at once mix up their tables, so the owner runs those one at a
+  time.
 - **Children of the server, not a socket**: a pipe handed over at spawn needs
   no discovery, stale-file handling or auth. The price: a separately started
   process cannot join.

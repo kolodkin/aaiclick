@@ -37,14 +37,19 @@ class PipeChClient:
         self._conn = conn
         # shortcut: one request at a time per pipe, so a child's concurrent queries queue;
         # give each caller its own pipe if a task needs parallel queries.
-        self._lock = asyncio.Lock()
+        self._lock = threading.Lock()
+
+    def _round_trip(self, request: tuple[str, dict[str, object]]) -> tuple[bool, object]:
+        # One thread sends and receives: a caller cancelled while waiting leaves
+        # this running to the reply, so the next call never reads a stale one.
+        with self._lock:
+            self._conn.send(request)
+            return self._conn.recv()
 
     async def _call(self, method: str, **kwargs: object) -> object:
-        async with self._lock:
-            await asyncio.to_thread(self._conn.send, (method, kwargs))
-            ok, value = await asyncio.to_thread(self._conn.recv)
+        ok, value = await asyncio.to_thread(self._round_trip, (method, kwargs))
         if not ok:
-            raise value
+            raise cast(BaseException, value)
         return value
 
     async def command(self, query: str, settings: dict | None = None, parameters: dict | None = None) -> object:
