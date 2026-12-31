@@ -1939,15 +1939,15 @@ class Object:
 
         Raises:
             ValueError: If no columns are specified.
-            ValueError: If Object is not a dict type.
+            ValueError: If Object is not a dict and its values are not arrays.
             ValueError: If a column does not exist.
             ValueError: If a column is not an Array type.
         """
         self.checkstale()
         if not columns:
             raise ValueError("explode() requires at least one column")
-        if not is_dict_schema(self._effective_columns):
-            raise ValueError("explode() can only be used on dict Objects")
+        if not is_dict_schema(self._effective_columns) and not self._effective_columns["value"].array:
+            raise ValueError("explode() can only be used on dict Objects or an array column")
         for col in columns:
             if col not in self._effective_columns:
                 raise ValueError(f"Column '{col}' does not exist in schema")
@@ -3015,8 +3015,10 @@ class View(Object):
             return await data_extraction.extract_array_data(self, **ext_kwargs)
 
         if self.selected_fields or self.computed_columns or self._renamed_columns or self._exploded_columns:
-            eff = self._effective_columns
-            return await data_extraction.extract_dict_data(self, list(eff), orient, **ext_kwargs)
+            eff = list(self._effective_columns)
+            if not is_dict_schema(eff):
+                return (await data_extraction.extract_dict_data(self, eff, ORIENT_DICT, **ext_kwargs))["value"]
+            return await data_extraction.extract_dict_data(self, eff, orient, **ext_kwargs)
 
         # Delegate to parent for normal views
         return await super().data(orient=orient, order_by=order_by, offset=offset, limit=limit)

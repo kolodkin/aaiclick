@@ -184,6 +184,24 @@ async def test_cleanup_keeps_refs_when_drop_fails(bg_db):
     assert await _table_names(bg_db, "table_context_refs") == {"t_stuck"}
 
 
+# req: worker, background, shared table
+async def test_delete_job_data_leaves_a_table_another_job_uses(bg_db):
+    """A table read across jobs, as with ``get_job_result()``, goes with the last job."""
+    for job_id, task_id in ((555, 100), (556, 200)):
+        await insert_job(bg_db, job_id, status="COMPLETED")
+        await insert_task(bg_db, task_id, job_id, status="COMPLETED")
+        await insert_context_ref(bg_db, "t_shared", task_id)
+
+    worker = make_worker()
+    await worker._delete_job_data(tid(555))
+    assert await _table_names(bg_db, "table_context_refs") == {"t_shared"}
+    assert not any("t_shared" in str(call) for call in mock_ch().command.call_args_list)
+
+    await worker._delete_job_data(tid(556))
+    assert await _table_names(bg_db, "table_context_refs") == set()
+    assert any("t_shared" in str(call) for call in mock_ch().command.call_args_list)
+
+
 async def test_delete_job_data_keeps_job_until_every_table_drops(bg_db):
     """Job expiry forgets the dropped tables, then raises so the job is retried next cycle."""
     await insert_job(bg_db, 998, status="COMPLETED")

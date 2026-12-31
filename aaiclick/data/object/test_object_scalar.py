@@ -76,6 +76,14 @@ async def test_view_of_scalar_reads_rows(ctx):
     assert type(await x.view().copy()) is Object
 
 
+# req: object, read, data, value column
+async def test_view_with_only_a_value_column_reads_like_its_copy(ctx):
+    obj = await create_object_from_value({"id": [1, 2]})
+    view = obj.rename({"id": "value"})
+    assert await view.data() == [1, 2]
+    assert await (await view.copy()).data() == [1, 2]
+
+
 async def test_dict_scalar_as_records(ctx):
     d = await create_object_from_value({"a": 1})
     assert await d.data(orient="records") == [{"a": 1}]

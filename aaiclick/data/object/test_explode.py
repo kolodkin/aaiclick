@@ -213,6 +213,21 @@ async def test_explode_materialized_copy(ctx):
     assert sorted(result["tags"]) == ["go", "python", "rust"]
 
 
+# req: object, view, explode
+@pytest.mark.parametrize(
+    "value, field",
+    [
+        pytest.param([{"id": 1, "tags": ["a", "b"]}, {"id": 2, "tags": ["c"]}], "tags", id="selected-field"),
+        pytest.param([{"value": ["a", "b"]}, {"value": ["c"]}], None, id="value-column"),
+    ],
+)
+async def test_explode_array_value_column(ctx, value, field):
+    """An array column read as plain values explodes under its name ``value``."""
+    obj = await create_object_from_value(value)
+    source = obj if field is None else obj[field]
+    assert sorted(await source.explode("value").data()) == ["a", "b", "c"]
+
+
 # req: object, view, explode, copy
 async def test_explode_selected_field_copy_type(ctx):
     """copy() on explode + field selection produces correct scalar type, not Array."""

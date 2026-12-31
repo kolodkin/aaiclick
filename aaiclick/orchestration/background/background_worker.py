@@ -330,15 +330,21 @@ class BackgroundWorker:
         User-managed ``p_*`` tables are exempt from the CH drop list: they
         outlive any single job and are only removed via
         ``delete_persistent_object()``. The job's ``j_<id>_*`` tables and the
-        ``t_*`` tables its tasks refer to are dropped.
+        ``t_*`` tables its tasks refer to are dropped, except those a task of
+        another job refers to: the last of those jobs drops them.
         """
         async with get_sql_session() as session:
             # 1. Find the job's CH tables: t_* by its tasks' refs, j_* by name.
             job_tasks = "SELECT id FROM tasks WHERE job_id = :job_id"
             result = await session.execute(
                 text(
-                    "SELECT DISTINCT table_name FROM table_context_refs "
-                    f"WHERE context_id IN ({job_tasks}) AND table_name LIKE 't\\_%' ESCAPE '\\'"
+                    "SELECT DISTINCT tcr.table_name FROM table_context_refs tcr "
+                    f"WHERE tcr.context_id IN ({job_tasks}) AND tcr.table_name LIKE 't\\_%' ESCAPE '\\' "
+                    "AND NOT EXISTS ("
+                    "  SELECT 1 FROM table_context_refs ref "
+                    "  JOIN tasks t ON t.id = ref.context_id "
+                    "  WHERE ref.table_name = tcr.table_name AND t.job_id != :job_id"
+                    ")"
                 ),
                 {"job_id": job_id},
             )
