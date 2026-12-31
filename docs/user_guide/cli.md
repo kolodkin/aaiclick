@@ -10,7 +10,7 @@ CLI
 |----------------------------------|--------------------------------------------------------|--------------------------------------------------------------------------|
 | `setup`                          | Create the local databases                             | [Getting Started](../getting_started.md#installation) <!-- req: cli, output, commands: the command reference page lists every command --> |
 | `migrate`                        | Apply schema migrations on distributed backends        | [Deployment](deployment.md#deployment-modes)                             |
-| `local start`                    | Run the server and both workers in one process         | [Local mode](deployment.md#local-mode)                                   |
+| `local start`                    | Run the server and its workers on one machine          | [Local mode](deployment.md#local-mode)                                   |
 | `execution-worker`, `background` | Start, list and stop distributed workers               | [Workers](deployment.md#workers)                                         |
 | `register-job`, `run-job`        | Register a job; run one now                            | [Running Jobs](orchestration/running_jobs.md)                            |
 | `registered-job`                 | List registrations                                     | [Running Jobs](orchestration/running_jobs.md#register-a-job)             |

@@ -20,9 +20,10 @@ from aaiclick.testing import tid
 @pytest.mark.parametrize(
     "table, expected",
     [
-        pytest.param("t_123", "temp", id="temp"),
-        pytest.param("t_999999999999", "temp", id="temp-long-snowid"),
-        pytest.param("t_orders_123", "temp_named", id="temp-named"),
+        pytest.param("t_123", "temp", id="temp-before-uuids"),
+        pytest.param("t_0000000000007000800000000000002a", "temp", id="temp"),
+        pytest.param("t_orders_0000000000007000800000000000002a", "temp_named", id="temp-named"),
+        pytest.param("t_orders_123", "temp_named", id="temp-named-before-uuids"),
         pytest.param("t_my_table_999999999999", "temp_named", id="temp-named-multi-part"),
         pytest.param("t_CamelCase_42", "temp_named", id="temp-named-camel-case"),
         pytest.param("p_foo", "global", id="global"),
@@ -56,12 +57,14 @@ def test_job_scoped_regex():
 
 
 def test_temp_named_regex():
+    assert TEMP_NAMED_RE.match("t_foo_0000000000007000800000000000002a")
     assert TEMP_NAMED_RE.match("t_foo_42")
     assert TEMP_NAMED_RE.match("t_my_table_987654321")
-    # Trailing must be digits
+    # Trailing must be an id
     assert not TEMP_NAMED_RE.match("t_foo_bar")
-    # Pure digits is plain temp, not temp_named
+    # A bare id is plain temp, not temp_named
     assert not TEMP_NAMED_RE.match("t_42")
+    assert not TEMP_NAMED_RE.match("t_0000000000007000800000000000002a")
     # Name must start with letter/underscore
     assert not TEMP_NAMED_RE.match("t_1foo_42")
 
@@ -74,7 +77,7 @@ def test_temp_named_regex():
     [
         pytest.param("global", {}, "p_foo", id="global"),
         pytest.param("job", {"job_id": tid(42)}, "j_0000000000007000800000000000002a_foo", id="job"),
-        pytest.param("temp_named", {"snowid": 42}, "t_foo_42", id="temp-named"),
+        pytest.param("temp_named", {"temp_id": tid(42)}, "t_foo_0000000000007000800000000000002a", id="temp-named"),
     ],
 )
 def test_make_scoped_table_name(scope, ids, expected):
@@ -85,7 +88,7 @@ def test_make_scoped_table_name(scope, ids, expected):
     "scope, match",
     [
         pytest.param("job", "scope='job' requires a job_id", id="job-without-job-id"),
-        pytest.param("temp_named", "scope='temp_named' requires a snowid", id="temp-named-without-snowid"),
+        pytest.param("temp_named", "scope='temp_named' requires a temp_id", id="temp-named-without-temp-id"),
     ],
 )
 def test_make_scoped_table_name_missing_required_id_raises(scope, match):
@@ -101,7 +104,8 @@ def test_make_scoped_table_name_missing_required_id_raises(scope, match):
         pytest.param("p__5_x", "_5_x", id="global-leading-underscore-name"),
         pytest.param("j_00000000000070008000000000003039_staging", "staging", id="job"),
         pytest.param("j_00000000000070008000000000003039_multi_part_name", "multi_part_name", id="job-multi-part"),
-        pytest.param("t_orders_42", "orders", id="temp-named"),
+        pytest.param("t_orders_0000000000007000800000000000002a", "orders", id="temp-named"),
+        pytest.param("t_orders_42", "orders", id="temp-named-before-uuids"),
         pytest.param("t_my_table_999999999999", "my_table", id="temp-named-multi-part"),
         # A plain temp table carries no name, so the table itself is returned.
         pytest.param("t_9999999999", "t_9999999999", id="temp-falls-back-to-table"),
@@ -113,5 +117,5 @@ def test_name_from_table(table, expected):
 
 def test_make_scoped_table_name_ignores_ids_it_does_not_need():
     """Only the scope that needs an id reads it — a stray one is not encoded."""
-    assert make_scoped_table_name("global", "x", job_id=tid(42), snowid=99) == "p_x"
-    assert make_scoped_table_name("job", "x", job_id=tid(42), snowid=99) == "j_0000000000007000800000000000002a_x"
+    assert make_scoped_table_name("global", "x", job_id=tid(42), temp_id=tid(99)) == "p_x"
+    assert make_scoped_table_name("job", "x", job_id=tid(42), temp_id=tid(99)) == "j_0000000000007000800000000000002a_x"

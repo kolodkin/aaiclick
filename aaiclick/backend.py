@@ -115,6 +115,24 @@ def is_local() -> bool:
     return is_sqlite() and (is_chdb() or not has_clickhouse())
 
 
+LOCAL_EXECUTION_WORKERS_ENV = "AAICLICK_LOCAL_EXECUTION_WORKERS"
+
+
+def get_local_execution_workers() -> int:
+    """How many tasks ``local start`` runs at once (default 1).
+
+    With 1 a task runs in the server process; with more, each in a child of it.
+    """
+    raw = os.environ.get(LOCAL_EXECUTION_WORKERS_ENV, "1")
+    try:
+        workers = int(raw)
+    except ValueError:
+        workers = 0
+    if workers < 1:
+        raise ValueError(f"{LOCAL_EXECUTION_WORKERS_ENV} must be a whole number of 1 or more, got {raw!r}")
+    return workers
+
+
 def is_distributed() -> bool:
     """True when orchestration uses PostgreSQL (multi-process backend).
 

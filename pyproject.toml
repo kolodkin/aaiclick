@@ -51,7 +51,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # ClickHouse backends for Objects: embedded, or the driver for a server.
-chdb = ["chdb>=4.4.0"]
+chdb = ["chdb>=4.6.0"]
 clickhouse = ["clickhouse-connect>=1.0.1"]
 server = [
     "fastapi>=0.115.0",

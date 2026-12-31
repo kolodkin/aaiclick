@@ -286,7 +286,7 @@ tbody tr.clickable:hover { background: rgba(250,255,105,.07); }
 /* Content-sized items share a row, wrapping only when out of width, so the
    header stays short. */
 .meta { display: flex; flex-wrap: wrap; gap: 8px 28px; margin-top: 12px; }
-/* min-width:0 lets a long unbreakable value (entrypoints, snowflake ids)
+/* min-width:0 lets a long unbreakable value (entrypoints, ids)
    shrink and wrap instead of overflowing the panel. */
 .meta div { font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
 .meta .meta-wide { flex-basis: 100%; }

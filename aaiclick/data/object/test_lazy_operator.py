@@ -322,7 +322,7 @@ async def test_aggregation_returns_lazy_operator(ctx, method):
 
 # req: object, lazy, as, temp named
 async def test_aggregation_as_named_temp(ctx):
-    """obj.sum().as_('foo') materializes into t_foo_<snowflake>."""
+    """obj.sum().as_('foo') materializes into t_foo_<id>."""
     obj = await create_object_from_value([10, 20, 30, 40])
     result = await obj.sum().as_("daily_total")
     assert result.table.startswith("t_daily_total_")

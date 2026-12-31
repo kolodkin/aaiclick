@@ -92,6 +92,10 @@ migrates that tempdir first — with chdb + Postgres the child's
     The two module-scoped fixtures require conflicting chdb setups.
     Put mp-worker tests in a separate `_mp.py` file.
 
+Tests of `local start`'s own child workers (`test_local_workers.py`) are the
+opposite case and use plain `orch_ctx`: the pytest process plays the server,
+holds the chdb session, and the children query through it.
+
 !!! tip "Don't mix `orch_ctx` and `orch_shared_ctx` in one module"
     `orch_ctx` resets before every test and wipes the shared state.
     Put shared-setup tests in their own module (e.g.

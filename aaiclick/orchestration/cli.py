@@ -15,9 +15,16 @@ import asyncio
 import copy
 import logging
 import logging.config
+import os
 import signal
 
-from aaiclick.backend import LOOPBACK_HOSTS, has_clickhouse, is_local
+from aaiclick.backend import (
+    LOCAL_EXECUTION_WORKERS_ENV,
+    LOOPBACK_HOSTS,
+    get_local_execution_workers,
+    has_clickhouse,
+    is_local,
+)
 from aaiclick.data.object_context.ch_client import get_ch_client
 
 from .background import BackgroundWorker
@@ -79,12 +86,18 @@ def local_log_config(base: dict) -> dict:
     return config
 
 
-async def start_local(host: str = "127.0.0.1", port: int = 5255, reload: bool = False) -> None:
-    """Run the combined REST + MCP server with workers in a single local-mode process.
+async def start_local(
+    host: str = "127.0.0.1", port: int = 5255, reload: bool = False, execution_workers: int | None = None
+) -> None:
+    """Run the combined REST + MCP server with its workers in one local-mode server process.
 
-    Local mode only — chdb's file lock requires a single process. The
-    server's lifespan starts the BackgroundWorker and the execution
-    worker via local_runtime(). uvicorn handles SIGTERM / SIGINT.
+    Local mode only — chdb's file lock allows one process to open the data
+    directory. The server's lifespan starts the BackgroundWorker and the
+    execution workers via local_runtime(). uvicorn handles SIGTERM / SIGINT.
+
+    ``execution_workers`` above 1 runs that many tasks at once, each in a
+    child process that queries ClickHouse through this one; ``None`` keeps
+    ``AAICLICK_LOCAL_EXECUTION_WORKERS``.
 
     Pass ``reload=True`` for dev: uvicorn watches the source tree and
     restarts the server on every save. Reload mode needs the app as
@@ -96,6 +109,10 @@ async def start_local(host: str = "127.0.0.1", port: int = 5255, reload: bool = 
             "Use `execution-worker start` + `background start` + "
             "`uvicorn aaiclick.server.app:app` in distributed mode."
         )
+    # Through the environment: under --reload the lifespan runs in a child process.
+    if execution_workers is not None:
+        os.environ[LOCAL_EXECUTION_WORKERS_ENV] = str(execution_workers)
+    get_local_execution_workers()
     if host not in LOOPBACK_HOSTS:
         logger.warning(
             "local mode has no auth — %s:%d is open to every client that can reach it; "

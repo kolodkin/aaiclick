@@ -23,7 +23,7 @@ import pyarrow as pa
 from aaiclick.locks import load_advisory_id, table_insert_lock
 from aaiclick.names import MAX_NAME_LEN, name_error
 from aaiclick.oplog.oplog_api import oplog_record
-from aaiclick.snowflake import get_snowflake_id
+from aaiclick.uuid7 import new_id
 
 from .. import object as object_module
 from ..blob_sql import blob_args, url_function
@@ -267,7 +267,7 @@ def _resolve_scope(name: str | None, scope: NamedScope | None) -> NamedScope | N
     - ``name is None``: unnamed temp table; ``scope`` must also be ``None``.
     - ``name`` set, ``scope=None``: default to ``"temp_named"`` — a temp
       table tagged with the user-provided ``name`` for readability
-      (``t_<name>_<snowflake_id>``). Works in or out of orch.
+      (``t_<name>_<id>``). Works in or out of orch.
     - ``scope="job"`` / ``scope="global"``: persistent — require an active
       orch_context() (the insert lock of a shared table lives in SQL). Bare ``object_context()`` is rejected.
     - ``scope="job"``: additionally requires an active orch job_id (raises
@@ -302,7 +302,7 @@ def _build_scoped_table(name: str, scope: NamedScope, *, job_id: UUID | None = N
     """
     _validate_persistent_name(name)
     if scope == SCOPE_TEMP_NAMED:
-        return make_scoped_table_name(scope, name, snowid=get_snowflake_id())
+        return make_scoped_table_name(scope, name, temp_id=new_id())
     if scope == SCOPE_JOB and job_id is None:
         lifecycle = get_data_lifecycle()
         job_id = lifecycle.current_job_id() if lifecycle is not None else None
@@ -331,7 +331,7 @@ async def create_object(
         name: Optional name. When set, ``scope`` selects the lifetime tier —
               see ``scope`` below. Defaults to ``"temp_named"`` when omitted.
         scope: Optional. Must be ``None`` when ``name`` is also ``None``.
-              ``"temp_named"`` → ``t_<name>_<snowflake>`` (default; dies with
+              ``"temp_named"`` → ``t_<name>_<id>`` (default; dies with
               the context, like an unnamed temp). ``"job"`` → ``j_<job_id>_<name>``
               (lives only as long as the active orch job; raises if no job is
               active). ``"global"`` → ``p_<name>`` (user-managed, removed only
@@ -565,7 +565,7 @@ async def create_object_from_value(
                 Example: ``fields={"name": FieldSpec(low_cardinality=True),
                 "score": FieldSpec(nullable=True)}``
         scope: Optional. Must be ``None`` when ``name`` is also ``None``.
-              ``"temp_named"`` → ``t_<name>_<snowflake>`` (default; dies with
+              ``"temp_named"`` → ``t_<name>_<id>`` (default; dies with
               the context). ``"job"`` → ``j_<job_id>_<name>`` (lives only as
               long as the active orch job; raises when called from pure
               ``object_context()``). ``"global"`` → ``p_<name>`` (user-managed,

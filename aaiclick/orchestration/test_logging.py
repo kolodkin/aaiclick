@@ -16,7 +16,6 @@ from aaiclick.orchestration.logging import (
     last_task_log_time,
     read_task_logs,
 )
-from aaiclick.snowflake.snowflake_id import SnowflakeGenerator
 from aaiclick.testing import tid, until
 
 
@@ -136,17 +135,6 @@ async def _raising_session() -> AsyncIterator[None]:
 async def test_flush_task_logs_swallows_a_failed_write(orch_ctx_no_ch, monkeypatch):
     monkeypatch.setattr(orch_logging, "get_sql_session", _raising_session)
     await flush_task_logs(tid(9301), tid(9302), tid(9303), [LogLine(stream=STDOUT_STREAM, text="lost")])
-
-
-def _no_snowflake_ids(self: SnowflakeGenerator) -> int:
-    raise ConnectionError("clickhouse down")
-
-
-async def test_flush_task_logs_mints_no_snowflake_id(orch_ctx_no_ch, monkeypatch):
-    """A log write must not reach ClickHouse, where distributed mode mints snowflake ids."""
-    monkeypatch.setattr(SnowflakeGenerator, "generate", _no_snowflake_ids)
-    await flush_task_logs(tid(9501), tid(9502), tid(9503), [LogLine(stream=STDOUT_STREAM, text="kept")])
-    assert [line.text for line in await read_task_logs(tid(9501), tid(9503))] == ["kept"]
 
 
 async def test_flush_task_logs_strips_nul_characters(orch_ctx_no_ch):

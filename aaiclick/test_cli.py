@@ -618,3 +618,14 @@ async def test_data_export_writes_stdout_or_a_file(orch_ctx, capsysbinary, tmp_p
 def test_export_format(fmt, output, expected):
     """Pure function: the chosen format is the contract."""
     assert _export_format(fmt, output) == expected
+
+
+@pytest.mark.parametrize(
+    "argv, expected",
+    [
+        pytest.param(["local", "start"], None, id="unset leaves the environment in charge"),
+        pytest.param(["local", "start", "--execution-workers", "3"], 3, id="flag"),
+    ],
+)
+def test_local_start_execution_workers(argv, expected):
+    assert build_parser().parse_args(argv).execution_workers == expected

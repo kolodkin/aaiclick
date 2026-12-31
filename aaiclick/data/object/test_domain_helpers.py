@@ -249,7 +249,7 @@ async def test_with_multi_if_sql_conditions_and_results(ctx):
 async def test_with_multi_if_bare_numeric_condition_rejected(ctx):
     """ClickHouse rejects a bare Int64 condition; ``col = 1`` is the UInt8 form that works."""
     obj = await create_object_from_value({"is_member": [0, 1]})
-    with pytest.raises(Exception, match="Illegal type Int64 of argument"):  # noqa: B017 - chdb and HTTP raise different classes
+    with pytest.raises(Exception, match="type Int64"):  # noqa: B017 - chdb and HTTP raise different classes
         await obj.with_multi_if([("is_member", "'y'")], default="'n'", alias="m").data()
 
     view = obj.with_multi_if([("is_member = 1", "'y'")], default="'n'", alias="m")

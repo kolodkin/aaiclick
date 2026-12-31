@@ -724,6 +724,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Port to bind (default: 5255)",
     )
     local_start_parser.add_argument(
+        "--execution-workers",
+        type=int,
+        default=None,
+        help="Tasks to run at once, each in its own process (default: AAICLICK_LOCAL_EXECUTION_WORKERS, or 1)",
+    )
+    local_start_parser.add_argument(
         "--reload",
         action="store_true",
         help="Auto-restart on code change (dev)",
@@ -1364,7 +1370,11 @@ def _dispatch() -> None:
 
     elif args.command == "local":
         if args.local_command == "start":
-            asyncio.run(start_local(host=args.host, port=args.port, reload=args.reload))
+            asyncio.run(
+                start_local(
+                    host=args.host, port=args.port, reload=args.reload, execution_workers=args.execution_workers
+                )
+            )
 
         else:
             subcommands["local"].print_help()

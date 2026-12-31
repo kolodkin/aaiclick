@@ -19,7 +19,7 @@ from typing import Protocol, cast
 import pyarrow as pa
 
 from aaiclick.backend import ClickHouseNotSetUp, has_clickhouse, is_chdb
-from aaiclick.snowflake import get_snowflake_id
+from aaiclick.uuid7 import new_id
 
 from ..blob_sql import AZURE_CONNECTION_ENV, DEFAULT_AZURE_CONNECTION, blob_function
 from ..models import ColumnInfo, QueryStats, parse_ch_type
@@ -95,6 +95,21 @@ class ChClient(Protocol):
 
 
 _ch_client_var: ContextVar[ChClient | None] = ContextVar("ch_client", default=None)
+# The client a task child was handed by its parent (see ``ch_pipe``). Set once at
+# the top of the child process; every ``create_ch_client()`` then returns it.
+_ch_pipe_client_var: ContextVar[ChClient | None] = ContextVar("ch_pipe_client", default=None)
+
+
+def set_ch_pipe_client(client: ChClient) -> None:
+    """Make ``create_ch_client()`` return ``client`` in this context."""
+    _ch_pipe_client_var.set(client)
+
+
+def ch_is_refused() -> bool:
+    """Whether the active client refuses every call (see ``ch_refused``)."""
+    client = _ch_client_var.get()
+    return isinstance(client, LazyChClient) and client.refused
+
 
 # VS Code's debug console evaluates each `await` in a fresh Python Context, so
 # ContextVar-bound clients are invisible. Setting AAICLICK_DEBUGGER=1 enables a
@@ -159,7 +174,7 @@ async def export_query_to_file(query: str, path: str, fmt: str, settings: dict[s
     # Written beside the target and swapped in, so a failed export — or one
     # reading the target itself — leaves the existing file intact. The name
     # keeps its suffixes: ClickHouse picks the compression from them.
-    partial = target.with_name(f".{get_snowflake_id()}-{target.name}")
+    partial = target.with_name(f".{new_id().hex}-{target.name}")
     try:
         await get_ch_client().command(
             f"INSERT INTO FUNCTION file({quote_sql_literal(str(partial))}, '{fmt}') {query}", settings=settings
@@ -300,7 +315,13 @@ async def list_tables(ch: ChClient, prefix: str) -> list[str]:
 
 
 async def create_ch_client() -> ChClient:
-    """Create a ClickHouse client from AAICLICK_CH_URL; raises when it is unset."""
+    """Create a ClickHouse client from AAICLICK_CH_URL; raises when it is unset.
+
+    A task child handed its parent's client gets that one, shared.
+    """
+    piped = _ch_pipe_client_var.get()
+    if piped is not None:
+        return piped
     if not has_clickhouse():
         raise ClickHouseNotSetUp()
     if is_chdb():
@@ -329,6 +350,10 @@ class LazyChClient:
         self._client: ChClient | None = None
         self._lock = asyncio.Lock()
         self._refusal = refused
+
+    @property
+    def refused(self) -> bool:
+        return self._refusal is not None
 
     async def _get(self) -> ChClient:
         if self._refusal is not None:

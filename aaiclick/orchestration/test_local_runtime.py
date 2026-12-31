@@ -211,3 +211,33 @@ async def test_local_runtime_creates_a_due_scheduled_run(orch_ctx, monkeypatch):
         assert await until(lambda: _scheduled_runs(reg.id), what="scheduled run") == 1
 
     assert spy.call_count == 0
+
+
+@pytest.mark.parametrize(
+    "workers, started",
+    [
+        pytest.param(1, "in-process", id="one worker stays in the server process"),
+        pytest.param(3, "children:3", id="several workers run tasks in children"),
+    ],
+)
+async def test_local_runtime_picks_the_worker_loop_by_count(monkeypatch, workers, started):
+    _set_up_local_db(monkeypatch)
+    monkeypatch.setattr(lr.BackgroundWorker, "_do_cleanup", AsyncMock())
+    monkeypatch.setattr(lr, "get_local_execution_workers", lambda: workers)
+    seen: list[str] = []
+
+    async def in_process(*, stop: asyncio.Event, **_kwargs) -> None:
+        seen.append("in-process")
+        await stop.wait()
+
+    async def in_children(count: int, stop: asyncio.Event) -> None:
+        seen.append(f"children:{count}")
+        await stop.wait()
+
+    monkeypatch.setattr(lr, "execution_worker_main_loop", in_process)
+    monkeypatch.setattr(lr, "local_workers_main_loop", in_children)
+
+    async with lr.local_runtime():
+        await until(lambda: seen, timeout=5)
+
+    assert seen == [started]
