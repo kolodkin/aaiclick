@@ -1,4 +1,4 @@
-{{- if .Values.devDependencies.enabled }}
+{{- if .Values.bundled.clickhouse.enabled }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -16,18 +16,18 @@ spec:
         app: aaiclick-clickhouse
       annotations:
         # A subPath mount never sees ConfigMap updates: roll the pod instead.
-        checksum/users-d: {{ .Values.devDependencies.clickhouse.s3UsersXml | sha256sum }}
+        checksum/users-d: {{ .Values.bundled.clickhouse.s3UsersXml | sha256sum }}
     spec:
       containers:
         - name: clickhouse
-          image: {{ .Values.devDependencies.clickhouse.image }}
+          image: {{ .Values.bundled.clickhouse.image }}
           env:
             - name: CLICKHOUSE_USER
-              value: {{ .Values.devDependencies.clickhouse.user | quote }}
+              value: {{ .Values.bundled.clickhouse.user | quote }}
             {{- include "aaiclick.secretEnv" (dict "root" $ "name" "CLICKHOUSE_PASSWORD" "key" "ch-password") | nindent 12 }}
             - name: CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT
               value: "0"
-            {{- with .Values.devDependencies.clickhouse.extraEnv }}
+            {{- with .Values.bundled.clickhouse.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
           volumeMounts:
@@ -56,7 +56,7 @@ metadata:
   name: aaiclick-clickhouse-users
 data:
   s3.xml: |
-    {{- .Values.devDependencies.clickhouse.s3UsersXml | nindent 4 }}
+    {{- .Values.bundled.clickhouse.s3UsersXml | nindent 4 }}
 ---
 apiVersion: v1
 kind: Service

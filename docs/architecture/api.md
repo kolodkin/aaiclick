@@ -186,6 +186,8 @@ async def list_jobs(filter: JobListFilter = Depends()) -> Page[JobView]:
 | `Unauthorized`               | 401  |
 | `Forbidden`                  | 403  |
 
+A request that touches an Object while ClickHouse is off (`ClickHouseNotSetUp`, raised by the data layer) maps to 409 with the same message as its `detail`. <!-- req: deploy, modes, no clickhouse, object, rest -->
+
 - **OpenAPI** — derived from the view models; served at `/api/v0/openapi.json` with Swagger UI at `/api/v0/docs`.
 - **Logs** — `GET /tasks/{id}/logs` returns a `TaskLogsView` whose `lines` carry `stream` (`stdout`/`stderr`) and `text`, read from the host-independent `task_logs` table. `?tail=N` keeps the last N lines; `?attempt=N` (1-based, default latest, 404 if out of range) picks the run; `attempts` lists every run with its status.
 
@@ -241,7 +243,7 @@ pip install aaiclick
 uvicorn aaiclick.server.app:app
 ```
 
-In **local mode** (chdb + SQLite) the lifespan starts the `BackgroundWorker` and the execution worker, so a job submitted over REST or MCP runs in the same process; there is no worker process to launch. Both workers and every request share the lifespan's `orch_context` (see `aaiclick/server/deps.py`), so a request nests into it instead of opening its own engine on `local.db`. <!-- req: deploy, modes, local, one pool: requests and workers of a local server share one database connection pool --> In **distributed mode** (PostgreSQL + ClickHouse) the lifespan starts no workers; they run as separate processes. <!-- req: deploy, modes, distributed, no workers: a distributed server starts no workers --> The commands for both modes are in the user guide: [Deployment](../user_guide/deployment.md).
+In **local mode** (SQLite) the lifespan starts the `BackgroundWorker` and the execution worker, so a job submitted over REST or MCP runs in the same process; there is no worker process to launch. Both workers and every request share the lifespan's `orch_context` (see `aaiclick/server/deps.py`), so a request nests into it instead of opening its own engine on `local.db`. <!-- req: deploy, modes, local, one pool: requests and workers of a local server share one database connection pool --> In **distributed mode** (PostgreSQL + ClickHouse) the lifespan starts no workers; they run as separate processes. <!-- req: deploy, modes, distributed, no workers: a distributed server starts no workers --> The commands for both modes are in the user guide: [Deployment](../user_guide/deployment.md).
 
 Host, port, workers, reload, TLS etc. are uvicorn's own flags and env vars (`UVICORN_HOST`, `UVICORN_PORT`, …); aaiclick adds no parallel `AAICLICK_SERVER_*` namespace.
 

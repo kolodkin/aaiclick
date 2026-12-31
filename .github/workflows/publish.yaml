@@ -340,11 +340,11 @@ jobs:
 
       # Infra comes from the same compose stack users copy — the release
       # dogfoods it instead of GHA `services:` blocks. The whole stack comes
-      # up (no profiles); the extra app services are harmless to the suite.
+      # up, both databases bundled; the extra app services are harmless to the suite.
       - name: Start compose stack
         run: |
           cp -r repo/deploy/compose "$RUNNER_TEMP/stack"
-          sh "$RUNNER_TEMP/stack/env.init.sh"
+          sh "$RUNNER_TEMP/stack/env.init.sh" --postgres --clickhouse
           docker compose -f "$RUNNER_TEMP/stack/docker-compose.yaml" up -d --quiet-pull
           # env.init.sh generated the database passwords into .env; later steps dial them from the host.
           sed -n 's/^AAICLICK_PG_PASSWORD=/STACK_PG_PASSWORD=/p; s/^AAICLICK_CH_PASSWORD=/STACK_CH_PASSWORD=/p' \

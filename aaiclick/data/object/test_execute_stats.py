@@ -4,7 +4,7 @@ Covers the discard terminal (run a query, keep nothing, return ``QueryStats``)
 and ``.stats`` population on query-born objects (``.copy()`` and materialized
 ``LazyOperator`` results).
 
-Backend-agnostic: the default backend (chdb) fills ``read_rows`` / ``read_bytes``
+Backend-agnostic: chdb fills ``read_rows`` / ``read_bytes``
 / ``elapsed_s`` and leaves ``result_rows`` / ``written_rows`` / ``written_bytes``
 ``None``; the distributed HTTP backend fills all six. Assertions check the
 fields a backend supports and tolerate ``None`` elsewhere (see the availability

@@ -25,9 +25,7 @@ import threading
 import time
 from collections import deque
 
-from clickhouse_connect import get_client
-
-from ..backend import is_chdb, parse_ch_url
+from ..backend import CH_DRIVER_MISSING, has_clickhouse, is_chdb, parse_ch_url
 
 # Bit allocation (Wikipedia Snowflake ID standard)
 MACHINE_ID_BITS = 10  # Bits 21-12: supports 1024 machines
@@ -85,7 +83,7 @@ def _generate_in_memory(count: int) -> list[int]:
 class SnowflakeGenerator:
     """Snowflake ID generator.
 
-    In chdb mode, IDs come from a process-wide in-memory counter.
+    With chdb or no ClickHouse, IDs come from a process-wide in-memory counter.
     In distributed mode, IDs are pre-fetched from ClickHouse's
     ``generateSnowflakeID()`` in batches and served from an in-memory
     buffer; the buffer refills automatically when exhausted.
@@ -97,12 +95,18 @@ class SnowflakeGenerator:
 
     def _fetch_ids(self, count: int) -> list[int]:
         """Fetch a batch of Snowflake IDs."""
-        if is_chdb():
+        if is_chdb() or not has_clickhouse():
             return _generate_in_memory(count)
         return self._fetch_ids_remote(count)
 
     @staticmethod
     def _fetch_ids_remote(count: int) -> list[int]:
+        # Load only the backend in use: the driver is an optional extra.
+        try:
+            from clickhouse_connect import get_client  # noqa: PLC0415
+        except ImportError as e:
+            raise ImportError(CH_DRIVER_MISSING) from e
+
         client = get_client(**parse_ch_url())
         try:
             result = client.query(f"SELECT generateSnowflakeID() FROM numbers({count})")

@@ -7,12 +7,11 @@ images:
     tag: ""  # empty: the chart's appVersion
 imagePullSecrets: []
 
-# Connection URLs consumed by every aaiclick component. The defaults point
-# at the in-cluster dev dependencies below; production installs override
-# them. Credentials never go here: they live in the Secret below.
+# Connection URLs of databases you already run. Leave one empty when that
+# database is bundled (see `bundled` below): its URL is then built for you.
 env:
-  # Empty builds the URL from devDependencies below, so each database
-  # password lives in one place. Set a full URL for a managed database.
+  # sqlUrl is required unless bundled.postgres.enabled. An empty chUrl with
+  # bundled.clickhouse.enabled off means no ClickHouse.
   sqlUrl: ""
   chUrl: ""
   # Registry the docker/kubernetes runner pushes task images to. Empty
@@ -24,7 +23,8 @@ env:
 
 # Credentials. Production: create a Secret outside Helm (External Secrets,
 # Sealed Secrets, Vault, kubectl) with keys jwt-secret, admin-password,
-# sql-url, ch-url (plus pg-password, ch-password with devDependencies), and
+# sql-url, ch-url when ClickHouse is used (plus pg-password / ch-password for
+# a bundled database), and
 # name it here; the chart then renders none.
 # Otherwise the chart generates <release>-credentials, keeping its values
 # across upgrades. The overrides below are for evaluation only.
@@ -105,16 +105,21 @@ buildkit:
     # Extra NetworkPolicy egress rules, e.g. to an in-cluster registry pod.
     extraEgress: []
 
-# Deploy in-cluster ClickHouse + Postgres. Evaluation only — ephemeral,
-# no persistence. Disable and point env.* at managed databases for real use.
-devDependencies:
-  enabled: false
+# Databases that come with the chart, one flag each. A bundled database is
+# deployed in-cluster, its password generated and its URL built for you; it is
+# ephemeral (no volume). Leave a flag off and set env.sqlUrl / env.chUrl to use
+# a database you already run. A flag and its URL together fail the render.
+# PostgreSQL is required from one of the two; ClickHouse is optional: with
+# neither, aaiclick runs without it (jobs and tasks work, Objects do not).
+bundled:
   postgres:
+    enabled: false
     image: postgres:18.6
     user: aaiclick
     password: ""  # empty: generated
     db: aaiclick
   clickhouse:
+    enabled: false
     image: clickhouse/clickhouse-server:26.10
     user: default
     password: ""  # empty: generated

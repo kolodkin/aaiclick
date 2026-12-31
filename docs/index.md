@@ -53,7 +53,8 @@ if __name__ == "__main__":
 # Quick Start
 
 ```bash
-pip install aaiclick
+pip install "aaiclick[chdb]"
+export AAICLICK_CH_URL=chdb://
 python -m aaiclick setup
 ```
 

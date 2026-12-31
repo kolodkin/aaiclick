@@ -28,7 +28,6 @@ from uuid import UUID
 
 from sqlmodel import col, select
 
-from aaiclick.backend import is_chdb
 from aaiclick.data.object_context.ch_client import ch_refused
 
 from ...datetime_utils import utc_now
@@ -516,9 +515,6 @@ async def k8s_worker_main_loop(
         Number of tasks that completed successfully.
     """
     validate_worker_runner()
-    # A Pod has no access to this host's embedded chdb data directory.
-    if is_chdb():
-        raise ValueError("the kubernetes worker cannot run on chdb; use a ClickHouse server")
     if execution_worker_id is None:
         worker = await register_execution_worker()
         execution_worker_id = worker.id

@@ -7,10 +7,10 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from aaiclick.backend import ClickHouseNotSetUp
 from aaiclick.internal_api.errors import (
     Conflict,
     Forbidden,
-    InternalApiError,
     Invalid,
     MfaRequired,
     NotFound,
@@ -19,7 +19,7 @@ from aaiclick.internal_api.errors import (
 )
 from aaiclick.view_models import Problem, ProblemCode
 
-_PROBLEM_MAP: dict[type[InternalApiError], tuple[str, int, ProblemCode]] = {
+_PROBLEM_MAP: dict[type[Exception], tuple[str, int, ProblemCode]] = {
     NotFound: ("Not Found", 404, ProblemCode.NOT_FOUND),
     Conflict: ("Conflict", 409, ProblemCode.CONFLICT),
     Invalid: ("Invalid Request", 422, ProblemCode.INVALID),
@@ -27,6 +27,8 @@ _PROBLEM_MAP: dict[type[InternalApiError], tuple[str, int, ProblemCode]] = {
     MfaRequired: ("MFA Required", 401, ProblemCode.MFA_REQUIRED),
     Forbidden: ("Forbidden", 403, ProblemCode.FORBIDDEN),
     SandboxUnavailable: ("Sandbox Unavailable", 502, ProblemCode.SANDBOX_UNAVAILABLE),
+    # Raised by the data layer, below the internal API.
+    ClickHouseNotSetUp: ("Conflict", 409, ProblemCode.CONFLICT),
 }
 
 BEARER_CHALLENGE = {"WWW-Authenticate": "Bearer"}
@@ -73,12 +75,12 @@ def problem_responses(*codes: int) -> dict[int | str, dict[str, Any]]:
 
 def _register(
     app: FastAPI,
-    exc_type: type[InternalApiError],
+    exc_type: type[Exception],
     title: str,
     status: int,
     code: ProblemCode,
     headers: dict[str, str] | None = None,
 ) -> None:
     @app.exception_handler(exc_type)
-    async def _handler(request: Request, exc: InternalApiError) -> JSONResponse:
+    async def _handler(request: Request, exc: Exception) -> JSONResponse:
         return problem_response(title, status, str(exc), code, headers)

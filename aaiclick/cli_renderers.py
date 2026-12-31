@@ -368,7 +368,7 @@ _SETUP_STEP_LABELS = {
 def render_setup_result(result: SetupResult) -> None:
     """Print ``internal_api.setup`` output — resolved config + per-step outcomes."""
     print(f"Root:    {result.root}")
-    print(f"CH URL:  {result.ch_url}")
+    print(f"CH URL:  {result.ch_url or 'not set'}")
     print(f"SQL URL: {result.sql_url}")
     print(f"Mode:    {result.mode}")
     for step in result.steps:

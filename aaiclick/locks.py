@@ -5,7 +5,7 @@ This module exposes ``table_insert_lock(advisory_id)``, a per-table session-
 level PostgreSQL advisory lock taken around the CH INSERT. Concurrent
 workers inserting into the same shared ClickHouse table need this to keep
 each INSERT's rows from interleaving with another worker's. In local mode
-(chdb + SQLite) it is a no-op — chdb's single-process constraint already
+(SQLite) it is a no-op — chdb's single-process constraint already
 prevents the race.
 
 The ``advisory_id`` is the random 63-bit number stored on

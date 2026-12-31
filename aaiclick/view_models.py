@@ -259,7 +259,7 @@ class SetupResult(ApiModel):
     """Response from ``internal_api.setup`` — per-step outcomes + resolved config."""
 
     root: str
-    ch_url: str
+    ch_url: str | None
     sql_url: str
     mode: Literal["local", "distributed"]
     steps: list[SetupStep]

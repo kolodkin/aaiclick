@@ -3,17 +3,23 @@ Getting Started
 
 # Installation
 
-| Install           | For                                                                 |
-|-------------------|---------------------------------------------------------------------|
-| `aaiclick`        | Everything: local mode (chdb + SQLite), REST + MCP server, UI       |
-| `aaiclick-client` | Slim distributed install, no chdb: task images, workers, migrations |
+| Install                | Adds                                                          |
+|------------------------|---------------------------------------------------------------|
+| `aaiclick`             | Jobs and tasks on SQLite or PostgreSQL, REST + MCP server, UI |
+| `aaiclick[chdb]`       | Objects on embedded ClickHouse (chdb)                         |
+| `aaiclick[clickhouse]` | Objects on a ClickHouse server                                |
+| `aaiclick-client`      | The same without the server and UI: task images, workers      |
+
+No install brings ClickHouse on its own, and none uses it until
+`AAICLICK_CH_URL` is set: see [ClickHouse](user_guide/deployment.md#clickhouse).
 
 === "Local (chdb + SQLite)"
 
-    No external servers needed — embedded ClickHouse and SQLite included:
+    No external servers needed:
 
     ```bash
-    pip install aaiclick
+    pip install "aaiclick[chdb]"
+    export AAICLICK_CH_URL=chdb://
     python -m aaiclick setup
     ```
 
@@ -28,10 +34,10 @@ Getting Started
     For a remote ClickHouse server and PostgreSQL:
 
     ```bash
-    pip install aaiclick
-    python -m aaiclick setup
+    pip install "aaiclick[clickhouse]"
     export AAICLICK_CH_URL="clickhouse://user:pass@host:8123/db"
     export AAICLICK_SQL_URL="postgresql+asyncpg://user:pass@host:5432/db"
+    python -m aaiclick setup
     ```
 
     Percent-encode reserved characters in the user or password (`@` → `%40`, `:` → `%3A`) in either URL.
@@ -73,6 +79,7 @@ def my_pipeline(a: int = 1, b: int = 2):
 
 if __name__ == "__main__":
     from aaiclick.orchestration import job_test
+
     job_test(my_pipeline, a=5)  # runs all tasks in-process for debugging
 ```
 

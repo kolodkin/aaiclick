@@ -38,7 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
 from aaiclick.async_wait import wait_or_timeout
-from aaiclick.backend import internal_table
+from aaiclick.backend import has_clickhouse, internal_table
 from aaiclick.data.object_context.ch_client import get_ch_client
 from aaiclick.oplog.cleanup import drop_tables
 
@@ -366,10 +366,11 @@ class BackgroundWorker:
             #    orphaned CH rows. mutations_sync=2 waits for the mutation on
             #    every replica, so a failure raises here, not later in
             #    system.mutations.
-            await get_ch_client().command(
-                f"ALTER TABLE {internal_table('operation_log')} DELETE WHERE job_id = '{job_id}'",
-                settings={"mutations_sync": 2},
-            )
+            if has_clickhouse():
+                await get_ch_client().command(
+                    f"ALTER TABLE {internal_table('operation_log')} DELETE WHERE job_id = '{job_id}'",
+                    settings={"mutations_sync": 2},
+                )
 
             # 4. Delete SQL metadata (registry rows for the exempt p_* tables too)
             await session.execute(
@@ -435,7 +436,9 @@ class BackgroundWorker:
             await _delete_registry_rows(session, dropped_tables)
             await session.commit()
 
-        # operation_log still lives on CH — prune orphaned rows there.
+        if not has_clickhouse():
+            return
+        # operation_log lives on CH — prune orphaned rows there.
         try:
             await get_ch_client().command(
                 f"ALTER TABLE {internal_table('operation_log')} DELETE "

@@ -1,7 +1,7 @@
 name: Helm Chart E2E (reusable)
 
 # Release gate for the published helm chart (deploy/helm/aaiclick): lints
-# it, installs it on a k3s cluster with devDependencies enabled and the -rc
+# it, installs it on a k3s cluster with both bundled databases enabled and the -rc
 # images, smoke-tests server health and a shell-job round trip, builds a job
 # image from git onto a registry the chart does not deploy, then checks that
 # `helm upgrade` keeps the generated credentials.
@@ -59,7 +59,8 @@ jobs:
             --set registry.nodePort=30500 | kubectl apply -f -
           helm install aaiclick deploy/helm/aaiclick \
             -f test_e2e/fixtures/helm/values-registry.yaml \
-            --set devDependencies.enabled=true \
+            --set bundled.postgres.enabled=true \
+            --set bundled.clickhouse.enabled=true \
             --set images.server.tag="${{ inputs.image_tag }}" \
             --set images.worker.tag="${{ inputs.image_tag }}" \
             --set cache.enabled=true \

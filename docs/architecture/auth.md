@@ -20,7 +20,7 @@ layer.
   ordered `read` < `write` < `admin` ladder, for unattended CLI / SDK / MCP
   clients — see [API Tokens](#api-tokens).
 - **Mode-derived enforcement**: a hardcoded convention, not a flag —
-  **disabled in local mode** (single-process chdb + SQLite; open, zero-config)
+  **disabled in local mode** (single-process SQLite; open, zero-config)
   and **enforced in distributed mode**. <!-- req: auth, config, mode: a login is needed in distributed mode and not in local mode -->
 - **Optional hardening**, each configuration-driven: TOTP multi-factor auth, a
   password-reset flow, a per-request audit log.

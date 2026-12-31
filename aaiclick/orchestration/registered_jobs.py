@@ -11,7 +11,6 @@ from typing import Any
 from croniter import croniter
 from sqlmodel import select, update
 
-from ..backend import is_local
 from ..datetime_utils import utc_now
 from ..names import VALID_JOB_NAME_RE, name_error
 from ..uuid7 import new_id
@@ -448,14 +447,6 @@ async def run_job(
             registered=registered,
         )
 
-    # Gate on the pure decision before resolving: git auto-detect must not
-    # mask the real problem when the local backend cannot run containers.
-    if is_local():
-        raise ValueError(
-            "container jobs require distributed mode (Postgres + ClickHouse); "
-            "got chdb + SQLite. Set AAICLICK_SQL_URL and AAICLICK_CH_URL to "
-            "remote services before submitting these jobs."
-        )
     source = await resolve_image_source(
         registered,
         image=image,

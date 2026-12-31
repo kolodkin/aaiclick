@@ -18,6 +18,7 @@ from aaiclick.__main__ import (
     main,
 )
 from aaiclick.data.object_context import create_object_from_value
+from aaiclick.orchestration import cli
 from aaiclick.orchestration.models import JOB_COMPLETED, JOB_FAILED, TASK_FAILED, Job, JobStatus, RegisteredJob, Task
 from aaiclick.orchestration.registered_jobs import register_job, run_job
 from aaiclick.orchestration.sql_context import get_sql_session
@@ -510,11 +511,11 @@ async def test_execution_worker_start_rejects_bad_runner(monkeypatch, capsys):
 async def test_background_start_does_not_validate_worker_runner(monkeypatch, capsys):
     """The background worker never dispatches tasks, so AAICLICK_RUNNER is not its concern."""
     monkeypatch.setenv("AAICLICK_RUNNER", "podman")
+    monkeypatch.setattr(cli, "configure_logging", lambda: None)
+    monkeypatch.setattr(cli, "BackgroundWorker", MagicMock(side_effect=RuntimeError("worker created")))
     with pytest.raises(SystemExit):
         await run_cli("background", "start")
-    err = capsys.readouterr().err
-    assert "AAICLICK_RUNNER" not in err
-    assert "distributed backends" in err
+    assert "worker created" in capsys.readouterr().err
 
 
 # req: job, inspect, tasks, cli

@@ -18,7 +18,7 @@ from typing import Protocol, cast
 
 import pyarrow as pa
 
-from aaiclick.backend import is_chdb
+from aaiclick.backend import ClickHouseNotSetUp, has_clickhouse, is_chdb
 from aaiclick.snowflake import get_snowflake_id
 
 from ..blob_sql import AZURE_CONNECTION_ENV, DEFAULT_AZURE_CONNECTION, blob_function
@@ -279,7 +279,9 @@ async def query_text(sql: str, fmt: str | None = None, settings: dict | None = N
 
 
 async def create_ch_client() -> ChClient:
-    """Create a ClickHouse client from AAICLICK_CH_URL."""
+    """Create a ClickHouse client from AAICLICK_CH_URL; raises when it is unset."""
+    if not has_clickhouse():
+        raise ClickHouseNotSetUp()
     if is_chdb():
         # Load only the backend in use.
         from .chdb_client import create_chdb_client  # noqa: PLC0415

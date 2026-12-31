@@ -28,6 +28,15 @@ def test_build_runner_env_includes_always_passed(monkeypatch):
     assert "AAICLICK_DEFAULT_PRESERVATION_MODE" not in env
 
 
+# req: runner, mode, no chdb
+@pytest.mark.parametrize("passthrough", ["", "AAICLICK_CH_URL"])
+def test_build_runner_env_never_forwards_a_chdb_url(monkeypatch, passthrough):
+    """A container cannot open the worker's chdb directory, so it gets no ClickHouse."""
+    monkeypatch.setenv("AAICLICK_CH_URL", "chdb:///var/lib/aaiclick/chdb_data")
+    monkeypatch.setenv("AAICLICK_PASSTHROUGH_ENV", passthrough)
+    assert "AAICLICK_CH_URL" not in build_runner_env()
+
+
 def test_build_runner_env_passthrough(monkeypatch):
     monkeypatch.setenv("AAICLICK_SQL_URL", "u")
     monkeypatch.setenv("AAICLICK_CH_URL", "u")

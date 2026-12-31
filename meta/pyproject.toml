@@ -1,4 +1,5 @@
-# The `aaiclick` distribution: no code, installs aaiclick-client with every extra.
+# The `aaiclick` distribution: no code, installs aaiclick-client with its server;
+# the `chdb` and `clickhouse` extras add a ClickHouse backend.
 # shortcut: the 0.0.0 version and the missing ==version pin are filled in by meta/build.sh at release.
 [build-system]
 requires = ["setuptools>=82.0"]
@@ -11,7 +12,11 @@ description = "Data orchestration framework on ClickHouse: plain-Python pipeline
 readme = "README.md"
 requires-python = ">=3.11"
 license = {text = "MIT"}
-dependencies = ["aaiclick-client[all]"]
+dependencies = ["aaiclick-client[server]"]
+
+[project.optional-dependencies]
+chdb = ["aaiclick-client[chdb]"]
+clickhouse = ["aaiclick-client[clickhouse]"]
 
 [project.urls]
 Homepage = "https://github.com/kolodkin/aaiclick"

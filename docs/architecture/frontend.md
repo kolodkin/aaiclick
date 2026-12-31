@@ -218,7 +218,7 @@ throwaway, which is fine because the hooks need no instance state. The
 implementation is picked from `AAICLICK_SQL_URL`, so neither the session hooks
 nor the server branch on the backend. Layers 3 → 7 are identical in both modes.
 
-| Aspect              | Local mode (chdb + SQLite)                                                             | Distributed mode (Postgres)                                                                                |
+| Aspect              | Local mode (SQLite)                                                                    | Distributed mode (Postgres)                                                                                |
 |---------------------|----------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------|
 | Processes           | API server, execution worker and background worker share one process (`local_runtime`) | API hosts, execution workers and the background worker are separate processes, often separate hosts        |
 | Transport           | `LocalTransport` (`events/local.py`)                                                   | `PostgresTransport` (`events/postgres.py`)                                                                 |

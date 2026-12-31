@@ -13,6 +13,8 @@ const EXECUTION_WORKERS = 4;
 // Set here, before webServer starts, so the server and the test workers (which
 // run seed.py) share one root, and so one database.
 process.env.AAICLICK_LOCAL_ROOT = path.resolve("tmp/e2e-root");
+// The seeded objects and the data viewer need ClickHouse; embedded chdb unless a server is given.
+process.env.AAICLICK_CH_URL ??= "chdb://";
 process.env.AAICLICK_SANDBOX = path.join(process.env.AAICLICK_LOCAL_ROOT, "sandbox-remote.git");
 
 // With coverage on, every Python process records backend coverage, combined

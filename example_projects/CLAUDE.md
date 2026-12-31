@@ -59,9 +59,10 @@ example_projects/<name>/
 - The nested `<name>/` folder is the Python package — the outer folder is the project directory
 - `<name>.sh` is the user-facing entry point — `cd`s to its own directory, then runs the project
 - Shell scripts use `PYTHON="${PYTHON:-uv run python}"` for dual-mode support (monorepo or standalone)
-- `pyproject.toml` depends on `aaiclick-client[local]` (adds chdb + aiosqlite) for local mode or plain
-  `aaiclick-client` for distributed — never the `aaiclick` meta-package, whose server extra no example
-  uses. It is sourced from the monorepo checkout through a uv path source, never a PyPI release:
+- `pyproject.toml` depends on `aaiclick-client[chdb]` for embedded ClickHouse,
+  `aaiclick-client[clickhouse]` for a server, or plain `aaiclick-client` when the project uses no
+  Object — never the `aaiclick` meta-package, whose server no example uses. A project on chdb sets
+  `AAICLICK_CH_URL=chdb://` in its `<name>.sh`. It is sourced from the monorepo checkout through a uv path source, never a PyPI release:
   ```toml
   [tool.uv.sources]
   aaiclick-client = { path = "../..", editable = true }
@@ -69,10 +70,11 @@ example_projects/<name>/
   `uv run python` from the project directory therefore always exercises this tree; CI runs each
   project the same way, with no root sync.
 - Each `.sh` supports exactly **one** deployment mode, named in its header comment and README:
-  - **Local**: `unset AAICLICK_CH_URL AAICLICK_SQL_URL`, `python -m aaiclick setup`, then
+  - **Local**: `unset AAICLICK_SQL_URL`, `export AAICLICK_CH_URL=chdb://`, `python -m aaiclick setup`, then
     `python -m <name> "$@"`. `__main__.py` runs the job inline with
     `ajob_test(<job_func>, **params)` (`--params '<JSON>'`) and exits non-zero unless it completed.
-  - **Distributed**: require `AAICLICK_CH_URL` / `AAICLICK_SQL_URL` (`: "${VAR:?...}"`), run
+  - **Distributed**: require `AAICLICK_SQL_URL`, and `AAICLICK_CH_URL` when the project uses an
+    Object (`: "${VAR:?...}"`), run
     `python -m aaiclick migrate upgrade head`, start `background` + `execution-worker`, then
     `python -m aaiclick run-job <name>.<job_func> --progress "$@"` (`--set KEY=VALUE` overrides).
     `--progress` blocks, prints the task table on each change, and exits non-zero on failure.

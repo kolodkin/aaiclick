@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Basic Worker — distributed mode: ClickHouse + PostgreSQL servers at
-# AAICLICK_CH_URL / AAICLICK_SQL_URL, with a worker executing the tasks.
+# Basic Worker — distributed mode: a PostgreSQL server at AAICLICK_SQL_URL,
+# with a worker executing the tasks. Uses no Object, so no ClickHouse.
 #
 # Usage: ./basic_worker.sh [--set KEY=VALUE ...]
 set -euo pipefail
 cd "$(dirname "$0")"
 PYTHON="${PYTHON:-uv run python}"
 
-: "${AAICLICK_CH_URL:?set to a ClickHouse server, e.g. clickhouse://default:pass@localhost:8123/default}"
+unset AAICLICK_CH_URL
 : "${AAICLICK_SQL_URL:?set to PostgreSQL, e.g. postgresql+asyncpg://aaiclick:secret@localhost:5432/aaiclick}"
 $PYTHON -m aaiclick migrate upgrade head
 

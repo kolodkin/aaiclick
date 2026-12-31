@@ -60,7 +60,7 @@ async def get_column_types(ch_client: ChClient, table: str) -> dict[str, str]:
 async def init_oplog_tables(ch_client: ChClient) -> None:
     """Bring the internal CH schema up to date, or fail asking for a migrate.
 
-    Local mode (chdb + SQLite) applies pending migrations directly —
+    Local mode (SQLite) applies pending migrations directly —
     single-process, zero-ops, mirrors SQLite's create-on-setup. Distributed
     mode never writes: the operator runs ``aaiclick migrate upgrade``.
     """

@@ -18,7 +18,7 @@ dependencies = [
 # aaiclick sits in its own default group: the task image already has it (the base
 # image, at the chart's version), so the Dockerfile installs everything but this group.
 [dependency-groups]
-aaiclick = ["aaiclick-client"]
+aaiclick = ["aaiclick-client[clickhouse]"]
 
 [tool.uv]
 default-groups = ["aaiclick"]

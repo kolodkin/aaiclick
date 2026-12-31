@@ -1,4 +1,4 @@
-"""Local mode (chdb + SQLite): publish straight onto the in-process bus.
+"""Local mode (SQLite): publish straight onto the in-process bus.
 
 Local mode runs the API server, execution worker and background worker in
 one process, so the committing session can hand the signal to the bus

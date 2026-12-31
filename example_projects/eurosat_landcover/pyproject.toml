@@ -5,7 +5,7 @@ description = "Distributed satellite land-cover classification: parallel CLIP em
 requires-python = ">=3.11"
 
 dependencies = [
-    "aaiclick-client",
+    "aaiclick-client[clickhouse]",
     "pillow>=10.0",
     "scikit-learn>=1.4",
     # Declared explicitly so the [tool.uv.sources] CPU-index pin below applies

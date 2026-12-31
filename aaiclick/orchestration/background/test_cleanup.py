@@ -370,3 +370,31 @@ async def test_failing_pass_does_not_stop_the_others(bg_db, monkeypatch):
     await worker._do_cleanup()
 
     later.assert_awaited_once()
+
+
+# req: deploy, modes, no clickhouse, cleanup
+async def test_delete_job_data_without_clickhouse_deletes_the_job(bg_db, monkeypatch):
+    """With ClickHouse off there is no oplog to purge: the job goes, and nothing is sent."""
+    monkeypatch.delenv("AAICLICK_CH_URL")
+    await insert_job(bg_db, 998, status="COMPLETED")
+
+    await make_worker()._delete_job_data(tid(998))
+
+    mock_ch().command.assert_not_called()
+    async with AsyncSession(bg_db) as session:
+        assert (
+            await session.execute(text("SELECT count(*) FROM jobs WHERE id = :id"), {"id": tid(998)})
+        ).scalar_one() == 0
+
+
+async def test_delete_job_data_without_clickhouse_keeps_a_job_with_leftover_tables(bg_db, monkeypatch):
+    """A table registered while ClickHouse was on cannot be dropped: the job stays for a later pass."""
+    monkeypatch.delenv("AAICLICK_CH_URL")
+    await insert_job(bg_db, 998, status="COMPLETED")
+    await insert_table_registry(bg_db, "t_left", job_id=tid(998))
+    mock_ch().command.side_effect = RuntimeError("ClickHouse is not set up")
+
+    with pytest.raises(RuntimeError, match="not dropped yet"):
+        await make_worker()._delete_job_data(tid(998))
+
+    assert await _table_names(bg_db, "table_registry") == {"t_left"}

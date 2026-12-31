@@ -17,7 +17,7 @@ When a mirror exists under `example_projects/<name>/`, the notebook copies the l
 Canonical layout:
 
 1. Title markdown
-2. **Setup cell** — `!pip install aaiclick`, `!python -m aaiclick setup`, `logging.basicConfig(level=INFO)`, any `os.environ.setdefault(...)` the example needs
+2. **Setup cell** — `!pip install "aaiclick[chdb]"`, `os.environ["AAICLICK_CH_URL"] = "chdb://"`, `!python -m aaiclick setup`, `logging.basicConfig(level=INFO)`, any `os.environ.setdefault(...)` the example needs
 3. Imports
 4. `@task` / `@job` / report functions
 5. `async def main()` (mirrors `example_projects/<name>/__init__.py::main`)

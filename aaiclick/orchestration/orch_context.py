@@ -19,7 +19,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlmodel import select
 
-from aaiclick.backend import internal_table
+from aaiclick.backend import has_clickhouse, internal_table
 from aaiclick.data.models import ENGINE_DEFAULT
 from aaiclick.data.object_context.ch_client import ChClient, LazyChClient, _ch_client_var, get_ch_client
 from aaiclick.data.object_context.lifecycle import LifecycleHandler, _lifecycle_var
@@ -480,7 +480,8 @@ async def task_scope(
         run_id: Per-attempt id for oplog isolation across retries.
     """
     # Before lifecycle.start(): a setup failure must not orphan its loop.
-    await init_oplog_tables(get_ch_client())
+    if has_clickhouse():
+        await init_oplog_tables(get_ch_client())
 
     lifecycle = OrchLifecycleHandler(
         task_id=task_id,

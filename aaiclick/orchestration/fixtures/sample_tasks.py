@@ -4,6 +4,8 @@ import asyncio
 import sys
 from pathlib import Path
 
+from aaiclick import create_object_from_value
+
 # A module attribute that resolves but is intentionally not callable. Used by
 # entrypoint-validation tests; keep it a plain constant so the "not callable"
 # guarantee never drifts.
@@ -23,6 +25,11 @@ async def async_task():
     a = 10
     b = 20
     print(a + b)
+
+
+async def object_task():
+    """A task that creates an Object, so it needs ClickHouse."""
+    await create_object_from_value([1, 2, 3])
 
 
 def failing_task():

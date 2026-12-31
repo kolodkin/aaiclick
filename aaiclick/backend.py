@@ -10,8 +10,9 @@ Two independent connection strings control what aaiclick connects to:
     Example: postgresql+asyncpg://user:pass@host:5432/aaiclick
 
 - AAICLICK_CH_URL: ClickHouse connection URL for data operations
-    Default: chdb:///<root>/chdb_data
-    Example: clickhouse://user:pass@host:8123/default
+    Default: unset — no ClickHouse, orchestration runs on SQL alone
+    Embedded: chdb:// (data under <root>/chdb_data) or chdb:///some/path
+    Server: clickhouse://user:pass@host:8123/default
 
 All local-mode paths derive from a single root directory:
 
@@ -25,6 +26,17 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit, urlunsplit
 
 from aaiclick.data.sql_utils import quote_identifier
+
+CH_NOT_SET_UP = "ClickHouse is not set up: set AAICLICK_CH_URL to chdb:// or a ClickHouse server to use Objects."
+CH_DRIVER_MISSING = 'The ClickHouse server driver is not installed. Install with: pip install "aaiclick[clickhouse]"'
+
+
+class ClickHouseNotSetUp(RuntimeError):
+    """An Object was touched while ``AAICLICK_CH_URL`` is unset."""
+
+    def __init__(self) -> None:
+        super().__init__(CH_NOT_SET_UP)
+
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "[::1]"})
 """Loopback names, as a bind address (``::1``) or a ``Host`` header (``[::1]``)."""
@@ -49,24 +61,34 @@ def get_sql_url() -> str:
     return f"sqlite+aiosqlite:///{db_path}"
 
 
-def get_ch_url() -> str:
-    """Return the ClickHouse connection URL for data operations."""
+def get_ch_url() -> str | None:
+    """Return the ClickHouse connection URL, or ``None`` when ClickHouse is off.
+
+    A bare ``chdb://`` names the embedded database under the local root.
+    """
     url = os.getenv("AAICLICK_CH_URL")
-    if url:
-        return url
-    chdb_path = str(get_root() / "chdb_data")
-    return f"chdb://{chdb_path}"
+    if not url:
+        return None
+    if url == "chdb://":
+        return f"chdb://{get_root() / 'chdb_data'}"
+    return url
+
+
+def _require_ch_url() -> str:
+    url = get_ch_url()
+    if url is None:
+        raise ClickHouseNotSetUp()
+    return url
+
+
+def has_clickhouse() -> bool:
+    """True when ``AAICLICK_CH_URL`` names a ClickHouse backend, embedded or server."""
+    return get_ch_url() is not None
 
 
 def get_chdb_data_path() -> str:
-    """Return the chdb data directory path from AAICLICK_CH_URL.
-
-    Parses the path component of the chdb://path URL.
-    """
-    url = get_ch_url()
-    if url.startswith("chdb://"):
-        return url.removeprefix("chdb://")
-    return str(Path.home() / ".aaiclick" / "chdb_data")
+    """Return the chdb data directory: the path of the ``chdb://path`` URL."""
+    return _require_ch_url().removeprefix("chdb://")
 
 
 def is_sqlite() -> bool:
@@ -76,7 +98,7 @@ def is_sqlite() -> bool:
 
 def is_chdb() -> bool:
     """True when data operations use embedded chdb."""
-    return get_ch_url().startswith("chdb://")
+    return (get_ch_url() or "").startswith("chdb://")
 
 
 def is_postgres() -> bool:
@@ -85,12 +107,12 @@ def is_postgres() -> bool:
 
 
 def is_local() -> bool:
-    """True when running in local mode (chdb + SQLite).
+    """True when running in local mode: SQLite, with chdb or no ClickHouse.
 
-    Local mode runs everything in a single process to avoid chdb
-    file-lock conflicts between multiple OS processes.
+    `local start` runs the server and both workers in one process, which
+    chdb's file lock requires.
     """
-    return is_chdb() and is_sqlite()
+    return is_sqlite() and (is_chdb() or not has_clickhouse())
 
 
 def is_distributed() -> bool:
@@ -98,7 +120,7 @@ def is_distributed() -> bool:
 
     Used to gate features that require cross-process coordination — e.g.
     advisory locks for serializing concurrent inserts into shared CH tables.
-    Local mode (chdb + SQLite) is single-process and needs no such gating.
+    Local mode (SQLite) is single-process and needs no such gating.
     """
     return is_postgres()
 
@@ -109,7 +131,7 @@ def parse_ch_url() -> dict:
     Returns dict with keys: host, port, username, password, database.
     Only meaningful for non-chdb URLs (clickhouse://user:pass@host:port/db).
     """
-    parsed = urlsplit(get_ch_url())
+    parsed = urlsplit(_require_ch_url())
     # Userinfo is percent-encoded like the SQL URL's, so a password holding
     # ``@`` / ``:`` / ``/`` can be written at all.
     return {
