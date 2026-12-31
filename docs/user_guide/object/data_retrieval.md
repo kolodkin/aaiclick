@@ -24,8 +24,16 @@ Data Retrieval
 - An aggregation such as `sum()` returns one; operators do when every operand is one. <!-- req: object, scalar, operator -->
 - One with named columns returns a dict of values. <!-- req: object, scalar, dict -->
 - A table with more than one row raises `ValueError` wherever the scalar is used, as in `data()`, `copy()`, `export()` or an operator. <!-- req: object, scalar, one row -->
-- A View of one reads rows, like any View. <!-- req: object, scalar, view -->
+- A View of one reads rows, like any View: `where()`, `with_columns()`, `rename()` and picking a column all return lists. <!-- req: object, scalar, view -->
 - A task that receives one gets an `ObjectScalar`. <!-- req: object, scalar, task -->
+
+So take one value of a dict scalar from `data()`, not from the Object:
+
+```python
+counts = await obj.count_if({"n": "value > 1"})
+await counts["n"].data()       # [2] — a View
+(await counts.data())["n"]     # 2
+```
 
 An Object whose only column is `value` reads as plain values, not as a dict. <!-- req: object, read, data, value column -->
 

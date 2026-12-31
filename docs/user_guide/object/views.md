@@ -68,7 +68,7 @@ await obj[["x", "y"]].with_columns(s).data()  # {'x': [...], 'y': [...], 's': [.
 
 - Synchronous (no `await`), and the original Object is unchanged. <!-- req: object, view, computed, new view -->
 - On a View it keeps the existing `where` and `limit`. <!-- req: object, view, computed, constraints -->
-- Always returns a dict-like View: array sources promote to dict; scalar sources and an empty mapping raise `ValueError`. <!-- req: object, view, computed, sources: with_columns() rejects a scalar source and an empty mapping -->
+- Always returns a dict-like View: array and scalar sources promote to dict; an empty mapping raises `ValueError`. <!-- req: object, view, computed, sources: with_columns() rejects an empty mapping -->
 - Adds, never replaces — a column name collision raises `ValueError`. <!-- req: object, view, computed, collision -->
 - Expressions pass verbatim to ClickHouse; one with a semicolon or a `SELECT` is rejected. <!-- req: object, view, computed, validation --> Type mismatches surface from ClickHouse at query time.
 - A further `with_columns()` adds to the earlier one. <!-- req: object, view, computed, chain -->

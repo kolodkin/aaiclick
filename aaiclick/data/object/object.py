@@ -1806,8 +1806,7 @@ class Object:
             View with original columns + computed expression aliases.
 
         Raises:
-            ValueError: If columns is empty, name collides with existing,
-                or Object is scalar.
+            ValueError: If columns is empty or a name collides with an existing one.
         """
         if not columns:
             raise ValueError("columns must be a non-empty dict")
@@ -1822,8 +1821,6 @@ class Object:
         from trusted sources (e.g., table names) and may contain subqueries.
         """
         self.checkstale()
-        if self.is_scalar and not is_dict_schema(self._schema.columns):
-            raise ValueError("with_columns() cannot be used on scalar Objects")
         existing = set(self._schema.columns.keys())
         for name in columns:
             if name in existing:
@@ -1851,8 +1848,6 @@ class Object:
         self.checkstale()
         if not columns:
             raise ValueError("columns must be a non-empty dict")
-        if self.is_scalar and not is_dict_schema(self._schema.columns):
-            raise ValueError("rename() cannot be used on scalar Objects")
         existing = set(self._schema.columns.keys())
         renamed_away = set(columns.keys())
         for old_name in columns:

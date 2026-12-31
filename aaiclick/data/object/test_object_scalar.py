@@ -10,6 +10,7 @@ from aaiclick import (
     open_object,
     open_object_scalar,
 )
+from aaiclick.data.models import Computed
 
 
 @pytest.fixture
@@ -68,12 +69,28 @@ async def test_operator_result_class(ctx, build, expected_class, expected):
 
 
 # req: object, scalar, view
-async def test_view_of_scalar_reads_rows(ctx):
+@pytest.mark.parametrize(
+    "build, expected",
+    [
+        pytest.param(lambda x, d: x.view(), [5], id="view"),
+        pytest.param(lambda x, d: x.where("value > 9"), [], id="where"),
+        pytest.param(
+            lambda x, d: x.with_columns({"y": Computed("Int64", "value + 1")}),
+            {"value": [5], "y": [6]},
+            id="with-columns",
+        ),
+        pytest.param(lambda x, d: x.rename({"value": "y"}), {"y": [5]}, id="rename"),
+        pytest.param(lambda x, d: d["a"], [1], id="column"),
+    ],
+)
+async def test_view_of_scalar_reads_rows(ctx, build, expected):
     x = await create_object_from_value(5)
     d = await create_object_from_value({"a": 1})
-    assert await x.view().data() == [5]
-    assert await d.view(where="a = 1").data() == {"a": [1]}
-    assert type(await x.view().copy()) is Object
+    view = build(x, d)
+    assert await view.data() == expected
+    copy = await view.copy()
+    assert type(copy) is Object
+    assert await copy.data() == expected
 
 
 # req: object, read, data, value column
