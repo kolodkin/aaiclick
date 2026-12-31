@@ -75,8 +75,6 @@ from aaiclick.view_models import (
     MigrationResult,
     ObjectFilter,
     Page,
-    PurgeObjectsRequest,
-    PurgeObjectsResult,
     RefId,
     RegisteredJobFilter,
     RegisterJobRequest,
@@ -271,13 +269,6 @@ async def delete_object(name: str) -> Deleted:
     """Drop a global-scope persistent object by name (idempotent)."""
     async with orch_context():
         return await objects_api.delete_object(name)
-
-
-@mcp.tool(tags={TAG_ADMIN})
-async def purge_objects(request: PurgeObjectsRequest) -> PurgeObjectsResult:
-    """Drop global-scope persistent objects filtered by creation time."""
-    async with orch_context():
-        return await objects_api.purge_objects(request)
 
 
 # --- lineage primitives -----------------------------------------------

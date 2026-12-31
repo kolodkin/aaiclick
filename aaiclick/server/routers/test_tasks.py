@@ -19,7 +19,7 @@ RBAC_SECRET = "rbac-tasks-test-secret-key-32-plus-bytes"
 
 async def test_viewer_cannot_clear_task(orch_ctx, app_client, monkeypatch):
     """``clear_task`` bumps ``run_epoch`` and resets downstream tasks — a
-    mutation, so it is admin-only like cancel/purge."""
+    mutation, so it is admin-only like cancel."""
     monkeypatch.setattr("aaiclick.auth.config.is_local", lambda: False)
     monkeypatch.setenv("AAICLICK_JWT_SECRET", RBAC_SECRET)
     job = await create_job("rbac_clear_job", simple_task)

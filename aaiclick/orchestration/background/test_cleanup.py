@@ -14,8 +14,9 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from aaiclick import create_object_from_value, open_object
 from aaiclick.backend import internal_table
-from aaiclick.data.object_context import ChClient, get_ch_client
+from aaiclick.data.object_context import ChClient, get_ch_client, get_data_lifecycle
 from aaiclick.log_models import STDOUT_STREAM, LogLine
 from aaiclick.orchestration.background.handler import BackgroundHandler
 from aaiclick.orchestration.background.sqlite_handler import SqliteBackgroundHandler
@@ -370,6 +371,19 @@ async def test_failing_pass_does_not_stop_the_others(bg_db, monkeypatch):
     await worker._do_cleanup()
 
     later.assert_awaited_once()
+
+
+# req: object, persistent, open, global
+async def test_global_object_opens_after_its_job_expired(orch_ctx):
+    lifecycle = get_data_lifecycle()
+    assert lifecycle is not None
+    job_id = lifecycle.current_job_id()
+    assert job_id is not None
+    await create_object_from_value({"a": [1, 2]}, name="outlives_job", scope="global")
+
+    await make_worker()._delete_job_data(job_id)
+
+    assert await (await open_object("outlives_job", scope="global")).data() == {"a": [1, 2]}
 
 
 # req: deploy, modes, no clickhouse, cleanup

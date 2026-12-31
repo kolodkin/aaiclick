@@ -28,7 +28,6 @@ Usage:
     python -m aaiclick data list                # List persistent objects
     python -m aaiclick data get <name>          # Show persistent object details
     python -m aaiclick data delete <name>       # Delete persistent object
-    python -m aaiclick data purge --after ISO   # Delete persistent objects by time
     python -m aaiclick data query <object> [--scope job:<ref>] [--where EXPR]   # Read rows of an object
     python -m aaiclick data export <object> [--format F] [-o PATH]             # Write every row to stdout or a file
     python -m aaiclick view dashboards list|get|save|delete|run                 # Dashboards
@@ -77,7 +76,6 @@ from aaiclick.view_models import (
     JobListFilter,
     MigrationAction,
     ObjectFilter,
-    PurgeObjectsRequest,
     RefId,
     RegisteredJobFilter,
     RegisterJobRequest,
@@ -359,15 +357,6 @@ async def _run_data_get(args: argparse.Namespace) -> None:
 async def _run_data_delete(args: argparse.Namespace) -> None:
     view = await _run_internal_api(internal_api.delete_object(args.name))
     _render(args, view, cli_renderers.render_deleted)
-
-
-async def _run_data_purge(args: argparse.Namespace) -> None:
-    request = PurgeObjectsRequest(
-        after=_parse_datetime(args.after) if args.after else None,
-        before=_parse_datetime(args.before) if args.before else None,
-    )
-    result = await _run_internal_api(internal_api.purge_objects(request))
-    _render(args, result, cli_renderers.render_objects_purged)
 
 
 def _parse_order_by(raw: str | None) -> list[OrderBy]:
@@ -1138,23 +1127,6 @@ def build_parser() -> argparse.ArgumentParser:
     data_delete_parser.add_argument("name", type=str, help="Persistent object name")
     _add_json_flag(data_delete_parser)
 
-    # data purge [--after] [--before]
-    data_purge_parser = data_subparsers.add_parser(
-        "purge",
-        help="Delete persistent objects by creation time",
-    )
-    data_purge_parser.add_argument(
-        "--after",
-        default=None,
-        help="Delete tables created at or after this time (ISO 8601)",
-    )
-    data_purge_parser.add_argument(
-        "--before",
-        default=None,
-        help="Delete tables created before this time (ISO 8601)",
-    )
-    _add_json_flag(data_purge_parser)
-
     # data query <object> [--scope] [--where] [--fields] [--order-by] [--limit] [--offset] [--csv]
     data_query_parser = data_subparsers.add_parser("query", help="Read rows of an object")
     _add_object_select_args(data_query_parser)
@@ -1469,9 +1441,6 @@ def _dispatch() -> None:
 
         elif args.data_command == "delete":
             asyncio.run(_run_data_delete(args))
-
-        elif args.data_command == "purge":
-            asyncio.run(_run_data_purge(args))
 
         elif args.data_command == "query":
             asyncio.run(_run_data_query(args))

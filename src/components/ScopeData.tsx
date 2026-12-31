@@ -6,7 +6,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { columnNames, columnTypes, FieldPickers, ResultsTable, shownColumnIndices, type OrderCol } from "@qv/core";
 import { useObject, useObjectRows, useObjects } from "../api/hooks";
 import type { ObjectView } from "../api/types";
-import { relativeTime } from "../lib/format";
 import { dataPrompt, fieldsFromSchema, formatBytes, isAddress, jobScopeLabel, orderColsToPairs } from "../lib/viewer";
 import { Chips } from "./Chips";
 import { MetaGrid } from "./MetaGrid";
@@ -178,7 +177,6 @@ function ObjectExplorer({
             { k: "Scope", v: scopeText },
             { k: "Rows", v: view?.row_count ?? "—", mono: true },
             { k: "Size", v: formatBytes(view?.size_bytes) },
-            { k: "Created", v: relativeTime(view?.created_at) },
           ]}
         />
       </div>

@@ -28,7 +28,7 @@ from .lineage import (
     oplog_subgraph,
     query_table,
 )
-from .objects import delete_object, get_object, list_objects, purge_objects
+from .objects import delete_object, get_object, list_objects
 from .registered_jobs import (
     disable_job,
     enable_job,

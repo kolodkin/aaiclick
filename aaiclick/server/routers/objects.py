@@ -8,8 +8,6 @@ from aaiclick.view_models import (
     Deleted,
     ObjectFilter,
     Page,
-    PurgeObjectsRequest,
-    PurgeObjectsResult,
 )
 
 from ..auth import require_admin
@@ -22,16 +20,6 @@ router = APIRouter(prefix="/objects", tags=["objects"], dependencies=[Depends(or
 @router.get("", response_model=Page[ObjectView], responses=problem_responses(422))
 async def list_objects(filter: ObjectFilter = Depends()) -> Page[ObjectView]:
     return await objects_api.list_objects(filter)
-
-
-@router.post(
-    ":purge",
-    response_model=PurgeObjectsResult,
-    dependencies=[Depends(require_admin)],
-    responses=problem_responses(403, 422),
-)
-async def purge_objects(request: PurgeObjectsRequest) -> PurgeObjectsResult:
-    return await objects_api.purge_objects(request)
 
 
 @router.get("/{name}", response_model=ObjectDetail, responses=problem_responses(404))

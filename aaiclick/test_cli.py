@@ -546,18 +546,11 @@ async def test_job_lifecycle_verbs_confirm_in_one_line(orch_ctx, capsys):
 
 
 # req: cli, output, one line
-async def test_data_delete_and_purge_name_what_went(orch_ctx, capsys):
-    for name in ("cli_gone", "cli_purged"):
-        await create_object_from_value([1], name=name, scope="global")
+async def test_data_delete_names_what_went(orch_ctx, capsys):
+    await create_object_from_value([1], name="cli_gone", scope="global")
 
     await run_cli("data", "delete", "cli_gone")
     assert capsys.readouterr().out.strip() == "Deleted persistent object 'cli_gone'"
-
-    await run_cli("data", "purge", "--after", "2000-01-01")
-    assert capsys.readouterr().out.splitlines() == ["Deleted 1 persistent object(s):", "  cli_purged"]
-
-    await run_cli("data", "purge", "--after", "2000-01-01")
-    assert capsys.readouterr().out.strip() == "No persistent objects matched the filter"
 
 
 # req: cli, output, one line

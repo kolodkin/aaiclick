@@ -19,8 +19,6 @@ from typing import cast
 from uuid import UUID
 
 import pyarrow as pa
-from sqlalchemy import delete as sql_delete
-from sqlmodel import col, select
 
 from aaiclick.locks import load_advisory_id, table_insert_lock
 from aaiclick.names import MAX_NAME_LEN, name_error
@@ -47,16 +45,16 @@ from ..models import (
 )
 from ..scope import (
     GLOBAL_PREFIX,
-    JOB_PREFIX,
     SCOPE_GLOBAL,
     SCOPE_JOB,
     SCOPE_TEMP_NAMED,
     NamedScope,
     PersistentScope,
+    job_table_prefix,
     make_scoped_table_name,
     name_from_table,
 )
-from ..sql_utils import naive_utc, quote_identifier, quote_sql_literal, settings_clause
+from ..sql_utils import quote_identifier, quote_sql_literal, settings_clause
 from ..url_utils import STORAGE_URL, azure_location, is_az_url, is_url, resolve_storage, validate_location
 from .arrow_ingest import (
     arrow_table_for_insert,
@@ -65,8 +63,15 @@ from .arrow_ingest import (
     struct_array_to_columns,
     struct_type_to_columns,
 )
-from .ch_client import _ch_client_var, create_ch_client, ensure_azure_connection, get_ch_client
-from .lifecycle import LocalLifecycleHandler, _lifecycle_var, get_data_lifecycle, read_table_schema, register_table
+from .ch_client import (
+    _ch_client_var,
+    create_ch_client,
+    ensure_azure_connection,
+    get_ch_client,
+    list_tables,
+    read_columns,
+)
+from .lifecycle import LocalLifecycleHandler, _lifecycle_var, get_data_lifecycle, register_table
 
 # Per-resource ContextVars — each set by object_context() on entry, reset on exit.
 # Resources owned by their respective modules:
@@ -747,17 +752,10 @@ async def open_object_scalar(
 
 async def _open(name: str, scope: PersistentScope, job_id: UUID | None, *, scalar: bool) -> object_module.Object:
     table_name = _build_scoped_table(name, scope, job_id=job_id)
-    ch = get_ch_client()
-
-    result = await ch.command(f"EXISTS TABLE {table_name}")
-    if not result:
+    columns = await read_columns(table_name)
+    if not columns:
         raise ObjectNotFoundError(f"Persistent object '{name}' does not exist (table {table_name})")
-
-    try:
-        schema = await read_table_schema(table_name)
-    except LookupError as exc:
-        raise ObjectNotFoundError(f"Persistent object '{name}' does not exist (table {table_name})") from exc
-    obj = _object_class(scalar)(table=table_name, schema=schema)
+    obj = _object_class(scalar)(table=table_name, schema=Schema(columns=columns))
     register_object(obj)
     return obj
 
@@ -775,104 +773,16 @@ async def delete_persistent_object(name: str, scope: PersistentScope = SCOPE_JOB
     """
     table_name = _build_scoped_table(name, scope)
     await get_ch_client().command(f"DROP TABLE IF EXISTS {table_name}")
-    await _forget_registry_rows([table_name])
 
 
-async def _forget_registry_rows(table_names: list[str]) -> None:
-    """Delete ``table_registry`` rows for dropped tables.
-
-    Without this a re-created object would hit the registry's
-    ``ON CONFLICT (table_name) DO NOTHING`` and keep a stale schema_doc,
-    and registry-backed listing would keep showing the dropped object.
-    """
-    if not table_names:
-        return
-    # Circular dep: see list_persistent_tables.
-    from aaiclick.orchestration.lifecycle.db_lifecycle import TableRegistry  # noqa: PLC0415
-    from aaiclick.orchestration.sql_context import get_sql_session  # noqa: PLC0415
-
-    async with get_sql_session() as session:
-        await session.execute(sql_delete(TableRegistry).where(col(TableRegistry.table_name).in_(table_names)))
-        await session.commit()
-
-
-async def delete_persistent_objects(
-    after: datetime | None = None,
-    before: datetime | None = None,
-) -> list[str]:
-    """Drop persistent tables, filtered by creation time.
-
-    Candidates come from ``table_registry`` (see ``list_persistent_tables``),
-    so the time window is evaluated against the registry's ``created_at`` —
-    not ClickHouse's ``metadata_modification_time``, which chdb reports as the
-    epoch.
-
-    Args:
-        after: Drop tables created at or after this time (inclusive).
-        before: Drop tables created before this time (exclusive).
-
-    Returns:
-        List of deleted persistent names (without prefix).
-
-    Raises:
-        ValueError: If neither ``after`` nor ``before`` is specified.
-    """
-    if after is None and before is None:
-        raise ValueError(
-            "At least one of 'after' or 'before' must be specified "
-            "to prevent accidental deletion of all persistent objects"
-        )
-    ch = get_ch_client()
-    names = await list_persistent_tables(after=after, before=before)
-    for table_name in names:
-        await ch.command(f"DROP TABLE IF EXISTS {table_name}")
-    await _forget_registry_rows(names)
-    return [name_from_table(n) for n in names]
-
-
-async def _registered_tables(*predicates) -> list[str]:
-    """CH table names in SQL ``table_registry`` matching ``predicates`` —
-    ownership lives in SQL."""
-    # Circular dep: orchestration imports the data package at import time,
-    # so the registry model and SQL session are resolved at call time
-    # (same pattern as lifecycle.py::read_table_schema).
-    from aaiclick.orchestration.lifecycle.db_lifecycle import TableRegistry  # noqa: PLC0415
-    from aaiclick.orchestration.sql_context import get_sql_session  # noqa: PLC0415
-
-    async with get_sql_session() as session:
-        result = await session.execute(select(TableRegistry.table_name).where(*predicates))
-    return sorted(row[0] for row in result.all())
-
-
-async def list_persistent_tables(
-    after: datetime | None = None,
-    before: datetime | None = None,
-) -> list[str]:
-    """List persistent CH table names (``p_*``).
-
-    Args:
-        after: Only tables registered at or after this time (inclusive).
-        before: Only tables registered before this time (exclusive).
-    """
-    # Circular dep: see _registered_tables.
-    from aaiclick.orchestration.lifecycle.db_lifecycle import TableRegistry  # noqa: PLC0415
-
-    predicates = [col(TableRegistry.table_name).startswith(GLOBAL_PREFIX, autoescape=True)]
-    if after is not None:
-        predicates.append(col(TableRegistry.created_at) >= naive_utc(after))
-    if before is not None:
-        predicates.append(col(TableRegistry.created_at) < naive_utc(before))
-    return await _registered_tables(*predicates)
+async def list_persistent_tables() -> list[str]:
+    """List persistent CH table names (``p_*``)."""
+    return await list_tables(get_ch_client(), GLOBAL_PREFIX)
 
 
 async def list_job_tables(job_id: UUID) -> list[str]:
-    """List CH table names registered under ``job_id``."""
-    # Circular dep: see _registered_tables.
-    from aaiclick.orchestration.lifecycle.db_lifecycle import TableRegistry  # noqa: PLC0415
-
-    return await _registered_tables(
-        TableRegistry.job_id == job_id, col(TableRegistry.table_name).startswith(JOB_PREFIX, autoescape=True)
-    )
+    """List the CH table names of ``job_id``'s job-scoped objects."""
+    return await list_tables(get_ch_client(), job_table_prefix(job_id))
 
 
 async def list_persistent_objects() -> list[str]:

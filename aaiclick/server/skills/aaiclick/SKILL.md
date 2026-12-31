@@ -47,8 +47,7 @@ exposed here: it belongs to the CLI and the deployment. If no worker is
 - `query_object` reads a page: `object`, optional `fields`, `where` (SQL boolean
   over the object's columns), `order_by`, `limit`. `scope` is `"persistent"` or
   `"job:<id|name>"`.
-- `delete_object` drops one global object; `purge_objects` drops global objects
-  by `after` / `before` creation time (one is required). Both are irreversible.
+- `delete_object` drops one global object. It is irreversible.
 
 # Viewer
 

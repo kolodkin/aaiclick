@@ -6,8 +6,7 @@ Covers both persistence tiers:
 - ``scope="global"`` → ``p_<name>`` (user-managed, survives the job)
 
 Plus the regex validation of names, the ``open``/``delete`` round trip,
-and the API-misuse paths (``scope`` without ``name``, ``delete_persistent_objects``
-without a time filter).
+and the API-misuse path (``scope`` without ``name``).
 
 Default-scope behaviour (``name`` set, no ``scope``) → ``"temp_named"`` is
 covered alongside the unnamed-temp default in
@@ -19,7 +18,6 @@ import pytest
 from aaiclick import create_object_from_value
 from aaiclick.data.object_context import (
     delete_persistent_object,
-    delete_persistent_objects,
     get_data_lifecycle,
     open_object,
 )
@@ -105,12 +103,6 @@ async def test_delete_then_open_raises_global(orch_ctx):
 async def test_open_nonexistent_raises(orch_ctx):
     with pytest.raises(RuntimeError, match="does not exist"):
         await open_object("does_not_exist_xyz", scope="global")
-
-
-# req: object, persistent, purge, needs time
-async def test_delete_persistent_objects_requires_time_filter(orch_ctx):
-    with pytest.raises(ValueError, match="At least one of"):
-        await delete_persistent_objects()
 
 
 async def test_scope_without_name_raises(orch_ctx):

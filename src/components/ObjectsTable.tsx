@@ -87,7 +87,7 @@ export function ObjectsTable({
             )}
             <th>Rows</th>
             <th>Size</th>
-            <th>Created</th>
+            {hasTaskRows && <th>Created</th>}
           </tr>
         </thead>
         <tbody>
@@ -119,7 +119,7 @@ export function ObjectsTable({
               )}
               <td className="mono">{o.row_count ?? "—"}</td>
               <td className="mono">{formatBytes(o.size_bytes)}</td>
-              <td>{relativeTime(o.created_at)}</td>
+              {hasTaskRows && <td>{relativeTime(o.created_at)}</td>}
             </tr>
           ))}
         </tbody>

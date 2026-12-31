@@ -22,7 +22,7 @@ from aaiclick.backend import ClickHouseNotSetUp, has_clickhouse, is_chdb
 from aaiclick.snowflake import get_snowflake_id
 
 from ..blob_sql import AZURE_CONNECTION_ENV, DEFAULT_AZURE_CONNECTION, blob_function
-from ..models import QueryStats
+from ..models import ColumnInfo, QueryStats, parse_ch_type
 from ..sql_utils import quote_sql_literal
 from ..url_utils import is_az_url, require_local_backend
 
@@ -276,6 +276,27 @@ async def query_bytes(sql: str, fmt: str | None = None, settings: dict | None = 
 async def query_text(sql: str, fmt: str | None = None, settings: dict | None = None) -> str:
     """``query_bytes`` decoded, for callers that work with the text itself."""
     return (await query_bytes(sql, fmt, settings)).decode("utf-8")
+
+
+async def read_columns(table: str) -> dict[str, ColumnInfo]:
+    """The columns of ``table`` as ClickHouse declares them; empty when there is no such table."""
+    result = await get_ch_client().query(
+        "SELECT name, type, default_expression FROM system.columns "
+        f"WHERE database = currentDatabase() AND table = {quote_sql_literal(table)} ORDER BY position"
+    )
+    return {
+        name: parse_ch_type(type_).model_copy(update={"default": default or None})
+        for name, type_, default in result.result_rows
+    }
+
+
+async def list_tables(ch: ChClient, prefix: str) -> list[str]:
+    """Names of the tables starting with ``prefix``, sorted."""
+    result = await ch.query(
+        "SELECT name FROM system.tables "
+        f"WHERE database = currentDatabase() AND startsWith(name, {quote_sql_literal(prefix)}) ORDER BY name"
+    )
+    return [row[0] for row in result.result_rows]
 
 
 async def create_ch_client() -> ChClient:

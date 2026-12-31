@@ -50,11 +50,3 @@ async def test_list_objects_rejects_non_global_scope_returns_422(orch_ctx, app_c
     assert response.status_code == 422
     problem = Problem.model_validate(response.json())
     assert problem.code is ProblemCode.INVALID
-
-
-async def test_purge_without_filters_returns_422(orch_ctx, app_client):
-    response = await app_client.post(f"{API_PREFIX}/objects:purge", json={})
-
-    assert response.status_code == 422
-    problem = Problem.model_validate(response.json())
-    assert problem.code is ProblemCode.INVALID

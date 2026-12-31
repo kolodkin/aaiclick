@@ -161,7 +161,7 @@ mirrors one REST guard:
 |---------|--------------------------------------------------------------------------------------------------------------------|---------------------------|
 | `read`  | every read, including `POST /viewer/query` and dashboard runs                                                      | `require_principal` alone |
 | `write` | dashboard saves and deletes                                                                                        | `require_write`           |
-| `admin` | everything else — run / cancel jobs, register, clear tasks, delete / purge objects, users, workers, setup, migrate | `require_admin`           |
+| `admin` | everything else — run / cancel jobs, register, clear tasks, delete objects        , users, workers, setup, migrate | `require_admin`           |
 
 Local mode has no credential, so a synthetic admin stands in: `role="admin"`
 with `user_id=None`. That is why account routes needing a real user row answer
@@ -272,7 +272,7 @@ tool's tag *is* the level it needs on [the scope ladder](#roles), and
 |---------|--------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `read`  | `read`; any user         | `list_jobs`, `get_job`, `job_stats`, `list_registered_jobs`, `list_tasks`, `get_task`, `get_task_logs`, `list_execution_workers`, `list_objects`, `get_object`, `lineage_graph`, `lineage_nodes`, `lineage_query`, `lineage_schema`, `query_object`, `list_dashboards`, `get_dashboard`, `run_dashboard`, `run_queries` <!-- req: mcp, tools, scope, one tag: every tool has exactly one of the three scope tags --> |
 | `write` | `write`; member or admin | `save_dashboard`, `delete_dashboard`                                                                                                                                                                                                                                                                                    |
-| `admin` | `admin`; admin           | `cancel_job`, `run_job`, `register_job`, `enable_job`, `disable_job`, `unregister_job`, `clear_task`, `delete_object`, `purge_objects`, `setup`, `migrate`                                                                                                                                                              |
+| `admin` | `admin`; admin           | `cancel_job`, `run_job`, `register_job`, `enable_job`, `disable_job`, `unregister_job`, `clear_task`, `delete_object`, `setup`, `migrate`                                                                                                                                                                               |
 
 A tool's required level is its highest tag, so a mistagged tool fails closed
 rather than open. <!-- req: mcp, tools, scope, highest tag: a tool with two scope tags needs the higher one -->

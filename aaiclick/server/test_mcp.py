@@ -64,7 +64,6 @@ EXPECTED_TOOLS = {
     "list_objects",
     "get_object",
     "delete_object",
-    "purge_objects",
     "lineage_graph",
     "lineage_nodes",
     "lineage_query",

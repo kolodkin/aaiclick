@@ -17,7 +17,7 @@ created. <!-- req: object, persistent, name, invalid: any other name raises Valu
 
 `open_object(name, scope=...)` returns the Object with its schema loaded:
 
-- `scope="global"` opens a global Object. <!-- req: object, persistent, open, global -->
+- `scope="global"` opens a global Object, also after the job that made it has expired. <!-- req: object, persistent, open, global -->
 - `scope="job"`, the default, opens the active job's Object. <!-- req: object, persistent, open, job -->
 - `open_object_scalar()` takes the same arguments and returns an [`ObjectScalar`](object/data_retrieval.md#scalars), for an Object that holds one value. <!-- req: object, persistent, open, scalar -->
 - A name that does not exist raises `RuntimeError`. <!-- req: object, persistent, open, missing -->
@@ -39,7 +39,6 @@ created twice holds two rows, and using it raises `ValueError`. <!-- req: object
 
 - The list returns the global objects. <!-- req: object, persistent, list -->
 - Each has its row count and size. <!-- req: object, persistent, list, size -->
-- Each has its creation time. <!-- req: object, persistent, list, created -->
 - A prefix narrows the list by name. <!-- req: object, persistent, list, prefix -->
 - A job (id, or name for its latest run) lists that job's objects instead. <!-- req: object, persistent, list, job -->
 - `get` returns one object with its schema. <!-- req: object, persistent, get -->
@@ -48,13 +47,10 @@ created twice holds two rows, and using it raises `ValueError`. <!-- req: object
 === "Python"
 
     ```python
-    from datetime import datetime
-
-    from aaiclick import delete_persistent_object, delete_persistent_objects, list_persistent_objects
+    from aaiclick import delete_persistent_object, list_persistent_objects
 
     names = await list_persistent_objects()
     await delete_persistent_object("catalog", scope="global")
-    dropped = await delete_persistent_objects(before=datetime(2026, 1, 1))
     ```
 
 === "CLI"
@@ -63,7 +59,6 @@ created twice holds two rows, and using it raises `ValueError`. <!-- req: object
     python -m aaiclick data list [--prefix sales_] [--job <ref>]
     python -m aaiclick data get catalog [--job <ref>]
     python -m aaiclick data delete catalog
-    python -m aaiclick data purge [--after 2026-01-01] [--before 2026-02-01]
     ```
 
 === "REST"
@@ -72,13 +67,10 @@ created twice holds two rows, and using it raises `ValueError`. <!-- req: object
     curl "http://127.0.0.1:5255/api/v0/objects?prefix=sales_"
     curl http://127.0.0.1:5255/api/v0/objects/catalog
     curl -X DELETE http://127.0.0.1:5255/api/v0/objects/catalog
-    curl -X POST http://127.0.0.1:5255/api/v0/objects:purge \
-      -H "Content-Type: application/json" -d '{"before": "2026-02-01T00:00:00Z"}'
     ```
 
-The [MCP server](mcp.md#tools) exposes the same operations. Delete and purge
-remove global objects and need the admin role in distributed mode.
+The [MCP server](mcp.md#tools) exposes the same operations. Delete removes a
+global object and needs the admin role in distributed mode.
 
-!!! warning "Delete and purge cannot be undone"
-    The table is dropped at once. Purge refuses to run without `after` or
-    `before`, so it never drops everything by accident. <!-- req: object, persistent, purge, needs time: purge without after or before is refused -->
+!!! warning "Delete cannot be undone"
+    The table is dropped at once.

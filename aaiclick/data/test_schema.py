@@ -12,7 +12,6 @@ import pytest
 from aaiclick import (
     ColumnInfo,
     Object,
-    ObjectNotFoundError,
     ObjectScalar,
     Schema,
     create_object,
@@ -23,8 +22,6 @@ from aaiclick import (
 from aaiclick.data import Computed
 from aaiclick.data.models import LimitBy, ViewSchema
 from aaiclick.data.object import View
-from aaiclick.data.object_context import get_ch_client
-from aaiclick.data.object_context.lifecycle import get_data_lifecycle
 
 # =============================================================================
 # Inferred Types
@@ -236,15 +233,10 @@ async def test_schema_value_types(ctx, value, expected_class, expected_type):
         pytest.param(42, "reopen_scalar", id="scalar"),
     ],
 )
-async def test_open_object_reads_schema_from_registry(ctx, value, name):
-    """``open_object`` rebuilds the columns from ``table_registry.schema_doc``."""
+async def test_open_object_reads_columns_from_table(ctx, value, name):
+    """``open_object`` rebuilds the columns from ClickHouse, defaults included."""
     created = await create_object_from_value(value, name=name, scope="global")
     try:
-        # Registry writes queue through DBLifecycleHandler; flush so the INSERT commits before the read.
-        lifecycle = get_data_lifecycle()
-        assert lifecycle is not None
-        await lifecycle.flush()
-
         schema = (await open_object(name, scope="global")).schema
 
         assert schema.columns == created.schema.columns
@@ -322,11 +314,3 @@ async def test_materialized_schema_keeps_sort_key_while_columns_match(ctx, trans
     obj = await create_object(Schema(columns=columns, order_by="(b)", engine="MergeTree"))
 
     assert transform(obj).materialized_schema.order_by == expected_order_by
-
-
-async def test_open_object_without_registry_row_raises(orch_ctx):
-    """A table aaiclick did not register has no schema to read, so it is not an object."""
-    await get_ch_client().command("CREATE TABLE p_orphan (v Int64) ENGINE = Memory")
-
-    with pytest.raises(ObjectNotFoundError, match="does not exist"):
-        await open_object("orphan", scope="global")

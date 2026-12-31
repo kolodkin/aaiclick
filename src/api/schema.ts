@@ -430,23 +430,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v0/objects:purge": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Purge Objects */
-        post: operations["purge_objects_api_v0_objects_purge_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v0/registered-jobs": {
         parameters: {
             query?: never;
@@ -1898,27 +1881,6 @@ export interface components {
          * @enum {string}
          */
         ProblemCode: "not_found" | "conflict" | "invalid" | "unauthorized" | "mfa_required" | "forbidden" | "sandbox_unavailable";
-        /**
-         * PurgeObjectsRequest
-         * @description Inputs for ``internal_api.purge_objects``.
-         *
-         *     At least one of ``after`` / ``before`` must be set — the internal_api
-         *     refuses to purge everything unfiltered.
-         */
-        PurgeObjectsRequest: {
-            /** After */
-            after?: string | null;
-            /** Before */
-            before?: string | null;
-        };
-        /**
-         * PurgeObjectsResult
-         * @description Response from ``internal_api.purge_objects`` — names of dropped tables.
-         */
-        PurgeObjectsResult: {
-            /** Deleted */
-            deleted: string[];
-        };
         /** RefreshRequest */
         RefreshRequest: {
             /** Refresh Token */
@@ -3585,48 +3547,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    purge_objects_api_v0_objects_purge_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PurgeObjectsRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PurgeObjectsResult"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Invalid Request */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

@@ -14,7 +14,6 @@ from .object_context import (
     decref,
     delete_object,
     delete_persistent_object,
-    delete_persistent_objects,
     get_engine,
     incref,
     list_job_tables,
