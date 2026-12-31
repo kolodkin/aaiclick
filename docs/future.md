@@ -116,14 +116,6 @@ or neither.
 **When to revisit**: when re-running a single task of a finished job,
 without re-running its upstream, becomes a supported workflow.
 
-## Insert Lock for Local Task Processes
-
-`table_insert_lock` serializes inserts into one table through a PostgreSQL
-advisory lock, and is a no-op on SQLite. With `local start
---execution-workers N`, two tasks appending to the same persistent Object at
-once are therefore not serialized. A lock held by the server process, which
-runs every child's query, would close that.
-
 ## Gaps of Local Task Processes
 
 Limits of `local start --execution-workers N` above one worker:
@@ -135,6 +127,9 @@ Limits of `local start --execution-workers N` above one worker:
   in the server; chdb offers no way to stop it.
 - **A failed worker loop is not restarted**: the error is logged and the other
   workers go on with one fewer.
+- **Same-table inserts**: `table_insert_lock` is a PostgreSQL advisory lock and a
+  no-op on SQLite, so two tasks appending to one persistent Object are not
+  serialized. A lock in the server, which runs every child's query, would close that.
 - **Snowflake IDs**: two task processes whose pids match modulo 1024 can mint
   the same ID in one millisecond. The server could hand each child a machine id.
 
