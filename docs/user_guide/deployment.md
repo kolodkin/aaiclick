@@ -397,6 +397,11 @@ python -m aaiclick background start
 - Both start on SQLite too, after `aaiclick setup`. <!-- req: worker, start, sqlite: both standalone workers start on a SQLite database -->
 - `execution-worker stop` lets the worker end by itself, without taking new tasks. <!-- req: worker, execution, stop -->
 
+**Why no refusal on SQLite:** it is built for several processes on
+[one host](https://www.sqlite.org/wal.html), where readers never block and
+writers take turns. Its limit is load, not safety: move to PostgreSQL for many
+workers, or for workers on more than one host.
+
 !!! warning "chdb allows one process"
     A second process that opens the same chdb directory fails on its lock, so
     with `chdb://` use only `local start` — see [Local mode](#local-mode).
