@@ -429,7 +429,7 @@ is only required for Postgres-backed deployments.
 
 aaiclick never handles object-store secrets: no SQL it renders carries them
 (a URL with userinfo or query parameters is rejected), so the operation log
-and the table registry hold no storage key. <!-- req: object, blob, secrets: the operation log and the table registry never hold a storage key --> ClickHouse uses
+and task refs hold no storage key. <!-- req: object, blob, secrets: the operation log and task refs never hold a storage key --> ClickHouse uses
 its own identity — `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` in its
 process environment, or an IAM role.
 

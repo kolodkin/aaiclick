@@ -28,14 +28,13 @@ Recording delegates to the active lifecycle handler. Under a bare
 `object_context()` (local mode) it is a no-op. Inside a task, the
 orchestration handler enqueues each record on the same FIFO queue as
 incref/decref, and the queue's consumer writes it straight to
-`operation_log` — one best-effort row per message, no buffer. Table creation
-enqueues the `table_registry` row the same way.
+`operation_log` — one best-effort row per message, no buffer.
 
 ## Instrumentation Points
 
 | Operation                           | `operation`              | `kwargs`                                                     |
 |-------------------------------------|--------------------------|--------------------------------------------------------------|
-| `create_object()`                   | (none — registry only)   | —                                                            |
+| `create_object()`                   | (none)                   | —                                                            |
 | `create_object_from_value()`        | `"create_from_value"`    | `{}`                                                         |
 | Binary operators                    | `"+"`, `"-"`, etc.       | `{"left": ..., "right": ...}`; a literal operand is left out <!-- req: lineage, log, inputs: a record names the tables that the operation read --> |
 | Aggregations, `nunique`, `group_by` | `"sum"`, `"group_by"`, … | `{"source": ...}`                                            |

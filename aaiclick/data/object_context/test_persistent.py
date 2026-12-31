@@ -1,8 +1,7 @@
 """Bare ``object_context()`` accepts temp_named, rejects persistent scopes.
 
 Persistent tables (``scope="global"``/``"job"``, ``open_object()``) live
-in orchestration — they need the SQL ``table_registry`` row that only
-``OrchLifecycleHandler`` writes. ``scope="temp_named"`` (the default when
+in orchestration. ``scope="temp_named"`` (the default when
 ``name=`` is set) is a temp table tagged with a name and works anywhere.
 The behavioural coverage of persistent tables under ``orch_context()``
 lives in ``aaiclick/orchestration/test_persistent.py``.

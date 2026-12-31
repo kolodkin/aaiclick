@@ -505,9 +505,8 @@ async def orch_ctx(orch_module_ctx):
     """Per-test state reset + synthetic task_scope on top of the module-scoped
     chdb orch context.
 
-    The task_scope activates OrchLifecycleHandler so ``create_object`` can
-    write to ``table_registry.schema_doc`` — required by Phase 2's
-    registry-backed ``_get_table_schema`` read path.
+    The task_scope activates OrchLifecycleHandler, so ``create_object`` tracks
+    its tables and writes the operation log.
     """
     await per_test_reset(reset_ch=True, reset_sql=True)
     async with synthetic_task_scope():
@@ -516,7 +515,7 @@ async def orch_ctx(orch_module_ctx):
 
 @asynccontextmanager
 async def synthetic_task_scope() -> AsyncIterator[None]:
-    """A task_scope with no real task behind it, so ``create_object`` can register
+    """A task_scope with no real task behind it, so ``create_object`` can track
     objects outside a job (see ``orch_ctx``)."""
     synthetic_id = new_id()
     async with task_scope(task_id=synthetic_id, job_id=synthetic_id, run_id=synthetic_id):

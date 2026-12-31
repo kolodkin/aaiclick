@@ -28,7 +28,8 @@ located Objects, and named-collection credentials for S3 and Azure
 (`docs/architecture/blob_storage.md`). Still open:
 
 - **Named located Objects** — `name` / `scope` so a pointer is reopenable by
-  name on another server (`schema_doc` already carries the location).
+  name on another server. The location would need a home: `system.columns`
+  does not carry it.
 - **GCS** — `gs://` via the `S3` engine with HMAC keys.
 - **Azure server identity** — `az://` without `connection=`, ClickHouse
   using its managed / workload identity. Azure has no opt-in guard like
@@ -134,7 +135,7 @@ Today `create_object_from_url`, `insert_from_url` and `export` take
 
 - **Per call**: `ch_settings=` on the other calls that run a single statement
   (`data`, `open_object_from_url`).
-- **Per Object**: `ch_settings` stored on the Object and in `schema_doc`, so
+- **Per Object**: `ch_settings` stored on the Object and in its task ref, so
   it survives task boundaries; every statement reading its table passes it.
 - Views inherit; an operator result is a plain table and inherits nothing;
   mixed operands merge, and a conflicting value for one setting raises.

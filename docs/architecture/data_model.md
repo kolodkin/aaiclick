@@ -60,17 +60,6 @@ sit beside them. Values must be strings — a non-string makes ClickHouse
 silently drop the row, so recording raises `TypeError` and callers encode
 lists at the call site (`",".join(...)`).
 
-## table_registry (SQL)
-
-Ownership metadata for every ClickHouse data table: `table_name` (PK) →
-`(job_id, task_id, run_id, created_at)`. Written once at creation through the
-lifecycle handler's queue; the background worker deletes a row when it drops
-the table, and on job expiry or orphan cleanup for TTL'd rows.
-
-It once lived in ClickHouse as an append-only MergeTree table. It moved to
-SQL because every consumer is a keyed lookup or an owner join during
-background cleanup — not append-only audit.
-
 ## Initialization
 
 `init_oplog_tables` brings the CH schema up to date through the migration
@@ -92,19 +81,19 @@ tables, oplog entries, SQL metadata.
 
 # Schema Storage
 
-Per-table column metadata lives as a serialised `Schema`
-(Pydantic JSON) in the SQL `table_registry.schema_doc` column, read back to
-hydrate the in-memory `Schema`. There is no per-column ClickHouse `COMMENT`
-storage — DDL emits user columns only.
+An Object's `Schema` lives on the instance, and in its ref when it crosses to
+another task ([Task Interface](orchestration/task_interface.md#vocabulary)).
+Reopening by name reads the columns from ClickHouse's `system.columns`, so no
+SQL table describes Objects. Whether an Object is one value is not stored: the
+caller opens it with `open_object()` or `open_object_scalar()`.
 
-`Schema` = "what a table is" and `ViewSchema` = "how to read it", and the
-registry can never see the latter: `create_object()` is the registry's only
-writer and rejects a `ViewSchema`. <!-- req: object, create, view schema: create_object() rejects a View's schema --> View operators (`where`, `rename`,
-`with_columns`, `explode`, column selection) never create a table or a
-registry row — only `copy()` does.
+`Schema` = "what a table is" and `ViewSchema` = "how to read it":
+`create_object()` rejects a `ViewSchema`. <!-- req: object, create, view schema: create_object() rejects a View's schema --> View operators (`where`, `rename`,
+`with_columns`, `explode`, column selection) never create a table — only
+`copy()` does.
 
 # Table Naming and Scopes
 
 A table's scope is recorded only in its name ([ObjectContext — Scopes](../user_guide/object_context.md#scopes-temp-temp_named-job-global)):
-Python and SQL cleanup tell scopes apart by prefix alone, with no registry
+Python and SQL cleanup tell scopes apart by prefix alone, with no
 lookup (`aaiclick/data/scope.py`). <!-- req: object, scope, from name: the scope of a table is read from its name alone -->

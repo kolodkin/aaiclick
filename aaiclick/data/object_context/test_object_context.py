@@ -1,4 +1,4 @@
-"""Tests for the object_context manager: DDL/registry persistence,
+"""Tests for the object_context manager: DDL,
 automatic Object cleanup, and stale-object guarantees after context exit.
 """
 
@@ -9,7 +9,7 @@ import pytest
 from aaiclick import Object, create_object, create_object_from_value
 from aaiclick.data.object_context import delete_object, get_ch_client
 
-# DDL and registry persistence
+# DDL
 
 
 # req: object, order, no hidden column

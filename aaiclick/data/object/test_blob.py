@@ -31,7 +31,6 @@ import pytest
 from azure.core.exceptions import ResourceExistsError
 from azure.storage.blob import BlobServiceClient
 from moto.server import ThreadedMotoServer
-from sqlalchemy import text
 
 from aaiclick import ColumnInfo, Schema, create_object, create_object_from_value, open_object_from_url
 from aaiclick.backend import internal_table, is_chdb
@@ -40,7 +39,6 @@ from aaiclick.data.object_context import ch_client, get_ch_client
 from aaiclick.data.url_utils import S3_ENDPOINTS_ENV, STORAGE_S3, STORAGE_URL, AzUrl, parse_az_url
 from aaiclick.orchestration.execution.runner import deserialize_task_params
 from aaiclick.orchestration.orch_context import task_scope
-from aaiclick.orchestration.sql_context import get_sql_session
 from aaiclick.testing import SAMPLE_TABLE, tid
 
 _BUCKET = "aaiclick-test"
@@ -609,7 +607,7 @@ async def test_server_needs_connection(ctx, monkeypatch):
 
 
 # req: object, blob, secrets
-async def test_oplog_and_registry_carry_no_account_key(ctx, container):
+async def test_oplog_and_task_ref_carry_no_account_key(ctx, container):
     async with task_scope(task_id=tid(7), job_id=tid(70), run_id=tid(700)):
         obj = await create_object_from_value(SAMPLE_TABLE)
         url = await obj.export(container.url("open/oplog.parquet"), overwrite=True, connection=container.connection)
@@ -624,6 +622,3 @@ async def test_oplog_and_registry_carry_no_account_key(ctx, container):
     recorded, leaked = oplog.result_rows[0]
     assert recorded > 0
     assert leaked == 0
-    async with get_sql_session() as session:
-        leaked = await session.execute(text("SELECT count(*) FROM table_registry WHERE schema_doc LIKE '%AccountKey%'"))
-        assert leaked.scalar_one() == 0

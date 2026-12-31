@@ -71,7 +71,7 @@ from .ch_client import (
     list_tables,
     read_columns,
 )
-from .lifecycle import LocalLifecycleHandler, _lifecycle_var, get_data_lifecycle, register_table
+from .lifecycle import LocalLifecycleHandler, _lifecycle_var, get_data_lifecycle
 
 # Per-resource ContextVars — each set by object_context() on entry, reset on exit.
 # Resources owned by their respective modules:
@@ -180,8 +180,7 @@ async def object_context(
 
     Always creates and owns a LocalLifecycleHandler. For orchestration job
     execution use orch_context() + task_scope() instead. ``scope="job"`` and
-    ``open_object()`` require an orch_context — ``object_context()`` does not
-    provide the SQL session that ``table_registry`` reads/writes need.
+    ``open_object()`` require an orch_context, which knows the job.
     ``scope="global"`` and ``scope="temp_named"`` work in either mode.
 
     Args:
@@ -270,8 +269,7 @@ def _resolve_scope(name: str | None, scope: NamedScope | None) -> NamedScope | N
       table tagged with the user-provided ``name`` for readability
       (``t_<name>_<snowflake_id>``). Works in or out of orch.
     - ``scope="job"`` / ``scope="global"``: persistent — require an active
-      orch_context() (the SQL ``table_registry`` row is written only by the
-      orch lifecycle handler). Bare ``object_context()`` is rejected.
+      orch_context() (the insert lock of a shared table lives in SQL). Bare ``object_context()`` is rejected.
     - ``scope="job"``: additionally requires an active orch job_id (raises
       ValueError otherwise — see scope.py).
     """
@@ -430,26 +428,13 @@ async def create_object(
         """
 
     if not obj.persistent:
-        obj._register()  # Write-ahead incref: register before CREATE TABLE
+        obj._register()
+        # Write-ahead: only this ref links the table to its job, so it is stored before the table exists.
+        lifecycle = get_data_lifecycle()
+        if lifecycle is not None:
+            await lifecycle.flush()
     register_object(obj)  # Object lifecycle: track for stale marking on exit
     await get_ch_client().command(create_query)
-
-    # Register table in table_registry for cleanup worker.
-    # In orch mode this records the job_id so all tables (including persistent)
-    # are scoped to their job and cleaned up when the job expires. The
-    # schema_doc carries the serialised Schema that read_table_schema reads
-    # back — replaces the per-column ClickHouse COMMENT YAML.
-    # operation_log entries are recorded by higher-level callers (operators, ingest, etc.)
-    register_table(obj.table, schema_doc=schema.model_dump_json())
-
-    # Flush the lifecycle queue so the registry row is committed before the
-    # caller reads schema_doc (e.g. via Object.data() → read_table_schema).
-    # The queue is async and order-sensitive for incref/decref, but registry
-    # writes are standalone and idempotent; a synchronous flush here is
-    # cheaper than forcing every read path to flush.
-    lifecycle = get_data_lifecycle()
-    if lifecycle is not None:
-        await lifecycle.flush()
 
     return obj
 
