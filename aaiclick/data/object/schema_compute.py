@@ -12,9 +12,6 @@ from typing import NamedTuple
 
 from ..models import (
     AAI_ID_COLUMN,
-    FIELDTYPE_ARRAY,
-    FIELDTYPE_DICT,
-    FIELDTYPE_SCALAR,
     FLOAT_TYPES,
     INT_BITS,
     INT_TYPES,
@@ -79,8 +76,8 @@ def _result_value_type(operator: str, type_a: str, type_b: str) -> str:
 
 def _compute_operator_schema(
     *,
-    fieldtype_a: str,
-    fieldtype_b: str,
+    scalar_a: bool,
+    scalar_b: bool,
     type_a: str,
     type_b: str,
     nullable_a: bool,
@@ -92,13 +89,10 @@ def _compute_operator_schema(
     """Compute the result Schema for a binary operator and the side ("a" or
     "b") whose ``aai_id`` column propagates — or ``None`` when neither does.
 
-    Single source of truth for fieldtype/type/nullable promotion and aai_id
+    Single source of truth for type/nullable promotion and aai_id
     routing, shared between ``_plan_operator`` (sync pre-materialize preview)
     and ``_apply_operator_db`` (materialize-time).
     """
-    a_is_array = fieldtype_a == FIELDTYPE_ARRAY
-    b_is_array = fieldtype_b == FIELDTYPE_ARRAY
-    fieldtype = FIELDTYPE_ARRAY if (a_is_array or b_is_array) else FIELDTYPE_SCALAR
     value_type = _result_value_type(operator, type_a, type_b)
     result_nullable = nullable_a or nullable_b
 
@@ -108,10 +102,10 @@ def _compute_operator_schema(
 
     aai_id_side: str | None = None
     aai_id_source: ColumnInfo | None = None
-    if a_is_array and aai_id_a is not None:
+    if not scalar_a and aai_id_a is not None:
         aai_id_source = aai_id_a
         aai_id_side = "a"
-    elif b_is_array and aai_id_b is not None:
+    elif not scalar_b and aai_id_b is not None:
         aai_id_source = aai_id_b
         aai_id_side = "b"
 
@@ -120,7 +114,7 @@ def _compute_operator_schema(
         # via INSERT, not generated per-row by ClickHouse.
         result_columns[AAI_ID_COLUMN] = aai_id_source.model_copy(update={"default": None})
 
-    return Schema(fieldtype=fieldtype, columns=result_columns), aai_id_side
+    return Schema(columns=result_columns), aai_id_side
 
 
 # Unary transform key → (ClickHouse function, result type) — single source of
@@ -187,14 +181,10 @@ def _determine_agg_result_type(agg_func: str, source_type: str | ColumnInfo) -> 
     return "Float64"
 
 
-def _preview_fixed_type_schema(input_fieldtype: str, result_type: str) -> Schema:
+def _preview_fixed_type_schema(result_type: str) -> Schema:
     """Sync preview for every value-wise operator with a fixed result type —
-    unary transforms, string/regex operators and ``isin``.
-
-    Each preserves the input fieldtype (scalar→scalar, array→array) and
-    replaces the value type with the operator's fixed result type.
-    """
-    return Schema(fieldtype=input_fieldtype, columns={"value": ColumnInfo(result_type)})
+    unary transforms, string/regex operators and ``isin``."""
+    return Schema(columns={"value": ColumnInfo(result_type)})
 
 
 def _preview_agg_schema(input_value_type: str, agg_func: str) -> Schema:
@@ -205,7 +195,7 @@ def _preview_agg_schema(input_value_type: str, agg_func: str) -> Schema:
     rules encoded in ``_determine_agg_result_type``.
     """
     value_type = _determine_agg_result_type(agg_func, input_value_type)
-    return Schema(fieldtype=FIELDTYPE_SCALAR, columns={"value": ColumnInfo(value_type)})
+    return Schema(columns={"value": ColumnInfo(value_type)})
 
 
 def _preview_count_if_schema(condition: str | dict[str, str]) -> Schema:
@@ -215,27 +205,26 @@ def _preview_count_if_schema(condition: str | dict[str, str]) -> Schema:
     Object with one UInt64 column per entry, names taken from the dict keys.
     """
     if isinstance(condition, str):
-        return Schema(fieldtype=FIELDTYPE_SCALAR, columns={"value": ColumnInfo("UInt64")})
+        return Schema(columns={"value": ColumnInfo("UInt64")})
     columns = {name: ColumnInfo("UInt64") for name in condition}
-    return Schema(fieldtype=FIELDTYPE_DICT, columns=columns)
+    return Schema(columns=columns)
 
 
 def _preview_quantile_schema() -> Schema:
     """Sync preview of ``operators.quantile_agg`` — always scalar Float64."""
-    return Schema(fieldtype=FIELDTYPE_SCALAR, columns={"value": ColumnInfo("Float64")})
+    return Schema(columns={"value": ColumnInfo("Float64")})
 
 
 def _preview_unique_schema(input_value_type: str, input_nullable: bool) -> Schema:
     """Sync preview of ``operators.unique_group`` — array of source value type."""
     return Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={"value": ColumnInfo(input_value_type, nullable=input_nullable)},
     )
 
 
 def _preview_nunique_schema() -> Schema:
     """Sync preview of ``operators.nunique_agg`` — scalar UInt64 count."""
-    return Schema(fieldtype=FIELDTYPE_SCALAR, columns={"value": ColumnInfo("UInt64")})
+    return Schema(columns={"value": ColumnInfo("UInt64")})
 
 
 # String/regex operator key → (SQL expression template, result type) — single
@@ -259,8 +248,6 @@ STRING_OPS: dict[str, StringOp] = {
 
 def _compute_coalesce_schema(
     *,
-    fieldtype_a: str,
-    fieldtype_b: str,
     type_a: str,
     nullable_a: bool,
     nullable_b: bool,
@@ -272,9 +259,7 @@ def _compute_coalesce_schema(
     between ``Object.coalesce`` (preview) and ``operators.coalesce_op``
     (materialize) so the two cannot drift.
     """
-    either_is_array = FIELDTYPE_ARRAY in (fieldtype_a, fieldtype_b)
     return Schema(
-        fieldtype=FIELDTYPE_ARRAY if either_is_array else FIELDTYPE_SCALAR,
         columns={"value": ColumnInfo(type_a, nullable=nullable_a and nullable_b)},
     )
 
@@ -295,6 +280,5 @@ def _compute_array_map_schema(
     """
     value_type = _result_value_type(operator, type_a, type_b)
     return Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={"value": ColumnInfo(value_type, nullable=nullable_a or nullable_b)},
     )

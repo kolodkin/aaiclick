@@ -19,6 +19,7 @@ created. <!-- req: object, persistent, name, invalid: any other name raises Valu
 
 - `scope="global"` opens a global Object. <!-- req: object, persistent, open, global -->
 - `scope="job"`, the default, opens the active job's Object. <!-- req: object, persistent, open, job -->
+- `open_object_scalar()` takes the same arguments and returns an [`ObjectScalar`](object/data_retrieval.md#scalars), for an Object that holds one value. <!-- req: object, persistent, open, scalar -->
 - A name that does not exist raises `RuntimeError`. <!-- req: object, persistent, open, missing -->
 
 ```python
@@ -29,6 +30,10 @@ await create_object_from_value({"id": [1, 2]}, name="catalog", scope="global")
 # later, in any job
 catalog = await open_object("catalog", scope="global")
 ```
+
+You choose how to read it: the table does not record whether it was created
+from `5` or `[5]`. Creating a name again adds to the same table, so a scalar
+created twice holds two rows, and using it raises `ValueError`. <!-- req: object, persistent, scalar twice: a named scalar created twice raises ValueError on use -->
 
 # List, inspect and delete
 

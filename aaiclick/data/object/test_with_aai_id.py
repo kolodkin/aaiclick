@@ -19,7 +19,7 @@ the propagated side's original order.
 
 import pytest
 
-from aaiclick import FIELDTYPE_ARRAY, create_object_from_value
+from aaiclick import create_object_from_value
 from aaiclick.data.object_context import get_ch_client
 
 
@@ -29,7 +29,6 @@ async def test_aai_id_true_adds_aai_id_column(ctx):
     col = obj.schema.columns["aai_id"]
     assert col.type == "UInt64"
     assert col.default == "generateSnowflakeID()"
-    assert col.fieldtype == FIELDTYPE_ARRAY
 
 
 async def test_aai_id_unique_per_row(ctx):

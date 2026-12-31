@@ -42,7 +42,7 @@ async def test_create_object_with_engine_override():
     async with object_context():  # Default Memory
         ch_client = get_ch_client()
         # Override to MergeTree
-        schema = Schema(fieldtype="a", columns={"value": ColumnInfo("Int64")})
+        schema = Schema(columns={"value": ColumnInfo("Int64")})
         obj_a = await create_object(schema, engine=ENGINE_MERGE_TREE)
 
         result = await ch_client.query(f"""
@@ -75,7 +75,6 @@ async def test_mixed_engine_scenario():
         # operator below has stable cross-table ordering without needing
         # an explicit view(order_by=...).
         schema = Schema(
-            fieldtype="a",
             columns={"value": ColumnInfo("Int64"), "aai_id": AAI_ID_INFO},
         )
         obj_b = await create_object(schema, engine=ENGINE_MERGE_TREE)
@@ -107,7 +106,6 @@ async def test_schema_engine():
     async with object_context():
         ch_client = get_ch_client()
         schema = Schema(
-            fieldtype="a",
             columns={"value": ColumnInfo("Int64")},
             engine=ENGINE_MEMORY,
         )
@@ -124,7 +122,6 @@ async def test_schema_engine_param_precedence():
     async with object_context():
         ch_client = get_ch_client()
         schema = Schema(
-            fieldtype="a",
             columns={"value": ColumnInfo("Int64")},
             engine=ENGINE_MEMORY,
         )
@@ -141,7 +138,6 @@ async def test_aggregating_merge_tree_engine():
     async with object_context(engine=ENGINE_MERGE_TREE):
         ch_client = get_ch_client()
         schema = Schema(
-            fieldtype="a",
             columns={
                 "key": ColumnInfo("String"),
                 "value": ColumnInfo("Int64"),
@@ -164,7 +160,6 @@ async def test_schema_order_by_merge_tree():
     async with object_context(engine=ENGINE_MERGE_TREE):
         ch_client = get_ch_client()
         schema = Schema(
-            fieldtype="a",
             columns={
                 "key": ColumnInfo("String"),
                 "value": ColumnInfo("Int64"),

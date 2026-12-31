@@ -8,7 +8,7 @@ view inserts with filters/computed columns, and subset column handling.
 import pytest
 
 from aaiclick import create_object, create_object_from_value
-from aaiclick.data.models import FIELDTYPE_ARRAY, FIELDTYPE_DICT, ColumnInfo, Computed, Schema
+from aaiclick.data.models import ColumnInfo, Computed, Schema
 from aaiclick.data.object.ingest import _are_types_castable, _are_types_compatible
 
 THRESHOLD = 1e-5
@@ -218,7 +218,7 @@ async def test_scalar_insert_fails(ctx, scalar_value, array_value):
     scalar_obj = await create_object_from_value(scalar_value, aai_id=True)
     array_obj = await create_object_from_value(array_value, aai_id=True)
 
-    with pytest.raises(ValueError, match="insert requires target table to have array fieldtype"):
+    with pytest.raises(ValueError, match="got an ObjectScalar"):
         await scalar_obj.insert(array_obj)
 
 
@@ -321,10 +321,9 @@ async def test_insert_view_with_computed_columns(ctx):
         aai_id=True,
     )
     schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
         columns={
-            "name": ColumnInfo("String", fieldtype=FIELDTYPE_ARRAY),
-            "active": ColumnInfo("UInt8", fieldtype=FIELDTYPE_ARRAY),
+            "name": ColumnInfo("String"),
+            "active": ColumnInfo("UInt8"),
         },
     )
     target = await create_object(schema)
@@ -348,11 +347,10 @@ async def test_insert_subset_columns_nullable_fill(ctx):
         aai_id=True,
     )
     schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
         columns={
-            "id": ColumnInfo("String", fieldtype=FIELDTYPE_ARRAY),
-            "val1": ColumnInfo("Int64", nullable=True, fieldtype=FIELDTYPE_ARRAY),
-            "val2": ColumnInfo("String", nullable=True, fieldtype=FIELDTYPE_ARRAY),
+            "id": ColumnInfo("String"),
+            "val1": ColumnInfo("Int64", nullable=True),
+            "val2": ColumnInfo("String", nullable=True),
         },
     )
     target = await create_object(schema)
@@ -375,10 +373,9 @@ async def test_insert_subset_non_nullable_gets_default(ctx):
         aai_id=True,
     )
     schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
         columns={
-            "id": ColumnInfo("String", fieldtype=FIELDTYPE_ARRAY),
-            "count": ColumnInfo("Int64", fieldtype=FIELDTYPE_ARRAY),
+            "id": ColumnInfo("String"),
+            "count": ColumnInfo("Int64"),
         },
     )
     target = await create_object(schema)
@@ -401,9 +398,8 @@ async def test_insert_skips_extra_source_columns(ctx):
         aai_id=True,
     )
     schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
         columns={
-            "id": ColumnInfo("String", fieldtype=FIELDTYPE_ARRAY),
+            "id": ColumnInfo("String"),
         },
     )
     target = await create_object(schema)
@@ -483,10 +479,9 @@ async def test_insert_dot_star_column(ctx):
 async def test_insert_skips_extra_source_columns_of_schema_created_source(ctx):
     """insert() silently skips source columns not present in target."""
     src_schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
         columns={
-            "shared": ColumnInfo("Int32", fieldtype=FIELDTYPE_ARRAY),
-            "extra_col": ColumnInfo("String", fieldtype=FIELDTYPE_ARRAY),
+            "shared": ColumnInfo("Int32"),
+            "extra_col": ColumnInfo("String"),
         },
     )
     src = await create_object(src_schema)
@@ -494,9 +489,8 @@ async def test_insert_skips_extra_source_columns_of_schema_created_source(ctx):
     await ch.command(f"INSERT INTO {src.table} (shared, extra_col) VALUES (99, 'ignored')")
 
     tgt_schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
         columns={
-            "shared": ColumnInfo("Int32", fieldtype=FIELDTYPE_ARRAY),
+            "shared": ColumnInfo("Int32"),
         },
     )
     tgt = await create_object(tgt_schema)

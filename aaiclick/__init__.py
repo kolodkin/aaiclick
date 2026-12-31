@@ -21,9 +21,6 @@ except Exception:
 # Value type aliases
 # Persistent object management
 from .data import (
-    FIELDTYPE_ARRAY,
-    FIELDTYPE_DICT,
-    FIELDTYPE_SCALAR,
     ORIENT_DICT,
     ORIENT_RECORDS,
     ColumnInfo,
@@ -32,6 +29,7 @@ from .data import (
     LazyOperator,
     Object,
     ObjectNotFoundError,
+    ObjectScalar,
     QueryStats,
     Schema,
     ValueListType,
@@ -49,5 +47,6 @@ from .data import (
     object_context,
     open_object,
     open_object_from_url,
+    open_object_scalar,
     split_by_char,
 )

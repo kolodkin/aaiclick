@@ -5,7 +5,7 @@ Tests for Object.rename() and tolerant insert with extra source columns.
 import pytest
 
 from aaiclick import create_object_from_value
-from aaiclick.data.models import FIELDTYPE_ARRAY, FIELDTYPE_DICT, ColumnInfo, Computed, Schema
+from aaiclick.data.models import ColumnInfo, Computed, Schema
 from aaiclick.data.object_context import create_object
 
 
@@ -13,7 +13,6 @@ from aaiclick.data.object_context import create_object
 async def test_rename_basic(ctx):
     """Renamed columns appear under new names in data()."""
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "old_name": ColumnInfo("String"),
             "keep_me": ColumnInfo("Int32"),
@@ -37,10 +36,9 @@ async def test_rename_insert_into_target(ctx):
     """Renamed view can be inserted into target with matching column names."""
     # Source has "src_col", target expects "dst_col"
     src_schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
         columns={
-            "src_col": ColumnInfo("String", fieldtype=FIELDTYPE_ARRAY),
-            "shared": ColumnInfo("Int32", fieldtype=FIELDTYPE_ARRAY),
+            "src_col": ColumnInfo("String"),
+            "shared": ColumnInfo("Int32"),
         },
     )
     src = await create_object(src_schema)
@@ -48,10 +46,9 @@ async def test_rename_insert_into_target(ctx):
     await ch.command(f"INSERT INTO {src.table} (src_col, shared) VALUES ('alpha', 10)")
 
     tgt_schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
         columns={
-            "dst_col": ColumnInfo("String", fieldtype=FIELDTYPE_ARRAY),
-            "shared": ColumnInfo("Int32", fieldtype=FIELDTYPE_ARRAY),
+            "dst_col": ColumnInfo("String"),
+            "shared": ColumnInfo("Int32"),
         },
     )
     tgt = await create_object(tgt_schema)
@@ -68,7 +65,6 @@ async def test_rename_insert_into_target(ctx):
 async def test_rename_with_computed_columns(ctx):
     """rename() + with_columns() can be chained."""
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "old_col": ColumnInfo("Int32"),
         },
@@ -91,7 +87,6 @@ async def test_rename_with_computed_columns(ctx):
 async def test_rename_collision_raises(ctx):
     """Renaming to an existing non-renamed column name raises."""
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "col_a": ColumnInfo("String"),
             "col_b": ColumnInfo("String"),
@@ -120,7 +115,6 @@ async def test_rename_invalid_mapping_raises(ctx, mapping, match):
 async def test_rename_duplicate_new_names_raises(ctx):
     """Duplicate new names in rename mapping raises."""
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "col_a": ColumnInfo("String"),
             "col_b": ColumnInfo("String"),
@@ -143,11 +137,10 @@ async def test_rename_swap_raises(ctx):
     resolve to the same expression. Users who genuinely want to swap
     names should rename in two steps via an intermediate name."""
     schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
         columns={
-            "title": ColumnInfo("String", fieldtype=FIELDTYPE_ARRAY),
-            "genres": ColumnInfo("String", fieldtype=FIELDTYPE_ARRAY),
-            "genres_array": ColumnInfo("String", array=1, fieldtype=FIELDTYPE_ARRAY),
+            "title": ColumnInfo("String"),
+            "genres": ColumnInfo("String"),
+            "genres_array": ColumnInfo("String", array=1),
         },
     )
     obj = await create_object(schema)
@@ -166,10 +159,9 @@ async def test_copy_after_rename_uses_new_names(ctx):
     orig AS new ...)``, which fails with ClickHouse Code 47 because the
     inner subquery no longer exposes ``orig``."""
     schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
         columns={
-            "title": ColumnInfo("String", fieldtype=FIELDTYPE_ARRAY),
-            "genres_array": ColumnInfo("String", array=1, fieldtype=FIELDTYPE_ARRAY),
+            "title": ColumnInfo("String"),
+            "genres_array": ColumnInfo("String", array=1),
         },
     )
     obj = await create_object(schema)
@@ -197,10 +189,9 @@ async def test_select_columns_after_rename(ctx):
     mapping at lookup/emission so post-rename names project from their
     source columns via aliases."""
     schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
         columns={
-            "title": ColumnInfo("String", fieldtype=FIELDTYPE_ARRAY),
-            "genres_array": ColumnInfo("String", array=1, fieldtype=FIELDTYPE_ARRAY),
+            "title": ColumnInfo("String"),
+            "genres_array": ColumnInfo("String", array=1),
         },
     )
     obj = await create_object(schema)
@@ -319,8 +310,7 @@ async def test_renamed_field_operator_keeps_source_type(ctx):
     """Selecting a renamed field keeps the source column's type and nullability
     — not the Float64 fallback — so NULLs survive arithmetic."""
     schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
-        columns={"a": ColumnInfo("Int64", nullable=True, fieldtype=FIELDTYPE_ARRAY)},
+        columns={"a": ColumnInfo("Int64", nullable=True)},
     )
     obj = await create_object(schema)
     await obj.ch_client.command(f"INSERT INTO {obj.table} (a) VALUES (1), (NULL)")

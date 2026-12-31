@@ -92,9 +92,7 @@ def test_validate_plain_data_plane_accepts(kwargs):
         ),
         pytest.param({"fn": callable_ref("m.f")}, PREBUILT, "callable ref in kwarg 'fn'", id="callable-ref"),
         pytest.param({"parts": group_results_ref(tid(9))}, PREBUILT, "group_results ref", id="group-ref"),
-        pytest.param(
-            {"m": pydantic_ref(ViewSchema(fieldtype="a", columns={}))}, PREBUILT, "pydantic ref", id="pydantic-ref"
-        ),
+        pytest.param({"m": pydantic_ref(ViewSchema(columns={}))}, PREBUILT, "pydantic ref", id="pydantic-ref"),
         # ``_aaiclick_type`` is reserved: an unknown value is an error, not plain data.
         pytest.param({"cfg": {"_aaiclick_type": "x"}}, PREBUILT, "Unknown _aaiclick_type", id="unknown-nested-type"),
     ],

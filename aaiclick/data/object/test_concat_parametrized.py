@@ -108,7 +108,7 @@ async def test_scalar_concat_fails(ctx, scalar_value, array_value):
     scalar_obj = await create_object_from_value(scalar_value)
     array_obj = await create_object_from_value(array_value)
 
-    with pytest.raises(ValueError, match="concat requires first source to have array fieldtype"):
+    with pytest.raises(ValueError, match="got an ObjectScalar"):
         await scalar_obj.concat(array_obj)
 
 
@@ -251,19 +251,12 @@ async def test_concat_view_chained_where(ctx):
     assert sorted(data) == [1, 10, 15, 20]
 
 
-async def test_concat_preserves_dict_fieldtype(ctx):
-    """concat of two DICT Objects stays DICT — the result table holds the
-    user-named columns and ``data()`` returns a dict-of-arrays. Regression
-    test for a bug where concat hardcoded ``fieldtype=ARRAY``, leaving the
-    result schema inconsistent (claimed ARRAY but no ``"value"`` column),
-    so any subsequent ``data()`` / ``markdown()`` failed with
-    ``Unknown identifier value``.
-    """
+async def test_concat_of_dicts_is_dict(ctx):
+    """concat of two dict Objects keeps the named columns, so ``data()`` returns a dict of arrays."""
     a = await create_object_from_value({"id": ["A1"], "score": [10.0]})
     b = await create_object_from_value({"id": ["B1", "B2"], "score": [20.0, 30.0]})
 
     result = await a.concat(b)
-    assert result.schema.fieldtype == "d"
     data = await result.data()
     assert isinstance(data, dict)
     assert sorted(data["id"]) == ["A1", "B1", "B2"]

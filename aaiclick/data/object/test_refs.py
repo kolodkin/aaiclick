@@ -42,6 +42,11 @@ from aaiclick.testing import tid
             {"_aaiclick_type": "object", "table": "t_1"},
             id="persistent-false-still-omits",
         ),
+        pytest.param(
+            ObjectRef(aaiclick_type="object_scalar", table="t_1"),
+            {"_aaiclick_type": "object_scalar", "table": "t_1"},
+            id="scalar",
+        ),
     ],
 )
 def test_object_ref_to_dict(ref, expected):
@@ -86,7 +91,4 @@ def test_is_upstream_ref_predicate():
 def test_is_persistent_object_ref_predicate():
     assert is_persistent_object_ref(ObjectRef(table="p_x", persistent=True).to_dict()) is True
     assert is_persistent_object_ref(ObjectRef(table="t_x").to_dict()) is False
-    assert (
-        is_persistent_object_ref(ViewRef(table="t_x", view_schema=ViewSchema(fieldtype="a", columns={})).to_dict())
-        is False
-    )
+    assert is_persistent_object_ref(ViewRef(table="t_x", view_schema=ViewSchema(columns={})).to_dict()) is False

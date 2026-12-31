@@ -8,7 +8,7 @@ methods (sum, mean, min, max, count, std, var, agg).
 import pytest
 
 from aaiclick import create_object, create_object_from_value, delete_persistent_object
-from aaiclick.data.models import FIELDTYPE_ARRAY, Agg, ColumnInfo, Computed, Schema
+from aaiclick.data.models import Agg, ColumnInfo, Computed, Schema
 
 THRESHOLD = 1e-5
 
@@ -946,7 +946,6 @@ async def test_aggregation_table_two_sources(ctx):
     )
 
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "key": ColumnInfo("String"),
             "in_a": ColumnInfo("UInt8"),
@@ -1031,7 +1030,6 @@ async def test_aggregation_table_three_sources(ctx):
     )
 
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "id": ColumnInfo("String"),
             "val1": ColumnInfo("Int64", nullable=True),
@@ -1075,7 +1073,6 @@ async def test_aggregation_table_duplicate_key_same_source(ctx):
     )
 
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "key": ColumnInfo("String"),
             "value": ColumnInfo("Int64", nullable=True),

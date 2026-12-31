@@ -12,7 +12,6 @@ This example demonstrates how nullable columns work:
 import asyncio
 
 from aaiclick import (
-    FIELDTYPE_ARRAY,
     ColumnInfo,
     FieldSpec,
     Schema,
@@ -30,7 +29,6 @@ async def example():
     section("Example 1: Creating objects with nullable columns (Schema)")
 
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "value": ColumnInfo("Int64", nullable=True),
         },

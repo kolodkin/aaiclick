@@ -35,7 +35,6 @@ from sqlalchemy import text
 from aaiclick import ColumnInfo, Schema, create_object, create_object_from_value, open_object_from_url
 from aaiclick.backend import internal_table, is_chdb
 from aaiclick.data.blob_sql import AZURE_CONNECTION_ENV
-from aaiclick.data.models import FIELDTYPE_ARRAY
 from aaiclick.data.object_context import ch_client, get_ch_client
 from aaiclick.data.url_utils import S3_ENDPOINTS_ENV, STORAGE_S3, STORAGE_URL, AzUrl, parse_az_url
 from aaiclick.orchestration.execution.runner import deserialize_task_params
@@ -426,8 +425,7 @@ async def test_open_rejects_bad_arguments(ctx, url, kwargs, match):
 
 def _located_schema(**overrides) -> Schema:
     fields = {
-        "fieldtype": FIELDTYPE_ARRAY,
-        "columns": {"value": ColumnInfo("Int64", fieldtype=FIELDTYPE_ARRAY)},
+        "columns": {"value": ColumnInfo("Int64")},
         "location": "s3://bucket/data.parquet",
         "format": "Parquet",
     }

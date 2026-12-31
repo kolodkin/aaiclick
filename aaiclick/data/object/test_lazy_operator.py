@@ -10,11 +10,7 @@ import pytest
 
 import aaiclick
 from aaiclick import Object, create_object_from_value, delete_persistent_object
-from aaiclick.data.models import (
-    FIELDTYPE_ARRAY,
-    FIELDTYPE_SCALAR,
-)
-from aaiclick.data.object import LazyOperator
+from aaiclick.data.object import LazyOperator, ObjectScalar
 
 BINARY_OPERATORS = [
     pytest.param(operator.add, id="+"),
@@ -37,13 +33,13 @@ BINARY_OPERATORS = [
 
 
 async def assert_preview_matches_materialized(lazy):
-    """Core LazyOperator contract: the plan-time schema is the materialized result's schema.
+    """Core LazyOperator contract: the plan-time schema and class are the materialized result's.
 
-    Compares only fieldtype and columns; table name and engine come from create_object.
+    Compares only columns; table name and engine come from create_object.
     """
     preview = lazy.schema
     materialized = await lazy
-    assert preview.fieldtype == materialized.schema.fieldtype
+    assert lazy.is_scalar == isinstance(materialized, ObjectScalar)
     assert set(preview.columns) == set(materialized.schema.columns)
     for col in preview.columns:
         assert preview.columns[col].type == materialized.schema.columns[col].type
@@ -471,7 +467,7 @@ async def test_unique_returns_lazy(ctx):
     lazy = obj.unique()
     assert isinstance(lazy, LazyOperator)
     assert lazy.operator == "unique"
-    assert lazy.schema.fieldtype == FIELDTYPE_ARRAY
+    assert not lazy.is_scalar
     assert sorted(await lazy.data()) == [1, 2, 3, 4]
 
 
@@ -489,7 +485,7 @@ async def test_nunique_returns_lazy(ctx):
     lazy = obj.nunique()
     assert isinstance(lazy, LazyOperator)
     assert lazy.operator == "nunique"
-    assert lazy.schema.fieldtype == FIELDTYPE_SCALAR
+    assert lazy.is_scalar
     assert await lazy.data() == 4
 
 

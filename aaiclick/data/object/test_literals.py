@@ -10,7 +10,6 @@ from datetime import UTC, datetime
 import pytest
 
 from aaiclick import create_object_from_value
-from aaiclick.data.models import FIELDTYPE_ARRAY, FIELDTYPE_SCALAR
 from aaiclick.data.object.literals import LITERAL_LIST_MAX, literal_query_info
 
 DT_UTC = datetime(2024, 1, 15, 10, 30, 0, tzinfo=UTC)
@@ -45,7 +44,7 @@ def test_literal_query_info_scalar(value, expected_source, expected_type):
     info = literal_query_info(value)
     assert info is not None
     assert info.source == expected_source
-    assert info.fieldtype == FIELDTYPE_SCALAR
+    assert info.scalar
     assert info.value_type == expected_type
     assert info.base_table == ""
 
@@ -67,7 +66,7 @@ def test_literal_query_info_list(value, expected_source, expected_type):
     info = literal_query_info(value)
     assert info is not None
     assert info.source == expected_source
-    assert info.fieldtype == FIELDTYPE_ARRAY
+    assert not info.scalar
     assert info.value_type == expected_type
 
 

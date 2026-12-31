@@ -92,7 +92,7 @@ tables, oplog entries, SQL metadata.
 
 # Schema Storage
 
-Per-table fieldtype and column metadata live as a serialised `Schema`
+Per-table column metadata lives as a serialised `Schema`
 (Pydantic JSON) in the SQL `table_registry.schema_doc` column, read back to
 hydrate the in-memory `Schema`. There is no per-column ClickHouse `COMMENT`
 storage — DDL emits user columns only.

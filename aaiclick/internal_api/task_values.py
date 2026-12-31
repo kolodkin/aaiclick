@@ -29,6 +29,7 @@ from aaiclick.data.object.refs import (
     GROUP_RESULTS,
     NATIVE,
     OBJECT,
+    OBJECT_SCALAR,
     PYDANTIC,
     TABLE,
     TASK_ID,
@@ -110,8 +111,8 @@ def _describe(
         return _Described(OBJECT_KIND_VALUE, text[:PREVIEW_CHARS])
 
     ref_type, preview, target = str(tag), str(tag), None
-    if tag in (OBJECT, VIEW) and isinstance(value.get(TABLE), str):
-        ref_type = REF_TYPE_OBJECT if tag == OBJECT else REF_TYPE_VIEW
+    if tag in (OBJECT, OBJECT_SCALAR, VIEW) and isinstance(value.get(TABLE), str):
+        ref_type = REF_TYPE_VIEW if tag == VIEW else REF_TYPE_OBJECT
         table = str(value[TABLE])
         preview = name_from_table(table)
         # Links open in this job's scope, so only this job's own tables get one.

@@ -19,7 +19,6 @@ import asyncio
 from aaiclick import create_object, create_object_from_value
 from aaiclick.data.models import (
     ENGINE_AGGREGATING_MERGE_TREE,
-    FIELDTYPE_ARRAY,
     ColumnInfo,
     Computed,
     Schema,
@@ -62,7 +61,6 @@ async def example():
     section("Step 2: Create AggregatingMergeTree table and insert from each source")
 
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "cve_id": ColumnInfo("String"),
             "in_catalog": ColumnInfo("UInt8"),

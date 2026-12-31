@@ -11,8 +11,6 @@ from aaiclick.locks import load_advisory_id, table_insert_lock
 from aaiclick.oplog.oplog_api import oplog_record_sample
 
 from ..models import (
-    FIELDTYPE_ARRAY,
-    FIELDTYPE_DICT,
     FLOAT_TYPES,
     INT_TYPES,
     NUMERIC_TYPES,
@@ -99,6 +97,7 @@ async def copy_db(
     *,
     name: str | None = None,
     scope: NamedScope | None = None,
+    scalar: bool = False,
     source_table: str,
 ):
     """Copy data into a new Object using a database-internal INSERT...SELECT.
@@ -107,10 +106,11 @@ async def copy_db(
     rows from the source query directly inside ClickHouse — no Python round-trip.
 
     Args:
-        copy_info: CopyInfo with source query, column definitions, and fieldtype.
+        copy_info: CopyInfo with source query and column definitions.
         ch_client: Active ClickHouse client instance.
         name: Optional result table name (forwarded to ``create_object``).
         scope: Optional result table scope (forwarded to ``create_object``).
+        scalar: Whether the copy is an ``ObjectScalar``, like its source.
         source_table: Base table of the source, recorded as the copy's lineage.
 
     Returns:
@@ -127,6 +127,7 @@ async def copy_db(
         insert_cols=cols_str,
         name=name,
         scope=scope,
+        scalar=scalar,
         oplog_op="copy",
         oplog_kwargs={"source": source_table},
     )
@@ -239,14 +240,14 @@ async def concat_objects_db(
 
     Raises:
         ValueError: If less than 2 query_infos provided
-        ValueError: If first source does not have array fieldtype
+        ValueError: If first source is a scalar
     """
     if len(query_infos) < 2:
         raise ValueError("concat requires at least 2 sources")
 
     first_info = query_infos[0]
-    if first_info.fieldtype not in (FIELDTYPE_ARRAY, FIELDTYPE_DICT):
-        raise ValueError("concat requires first source to have array fieldtype")
+    if first_info.scalar:
+        raise ValueError("concat requires its first source to hold rows, got an ObjectScalar")
 
     # Validate all sources have compatible schemas and promote nullable
     first_columns = first_info.columns
@@ -271,7 +272,7 @@ async def concat_objects_db(
             if source_def.nullable and not target_def.nullable:
                 result_columns[col_name] = promote_nullable(target_def)
 
-    schema = Schema(fieldtype=first_info.fieldtype, columns=result_columns)
+    schema = Schema(columns=result_columns)
     result = await create_object(schema, name=name, scope=scope)
 
     col_names = sorted(result_columns)
@@ -316,20 +317,20 @@ async def insert_objects_db(
     include computed columns from Views (via with_columns).
 
     Args:
-        target_info: QueryInfo for the target (must have array fieldtype)
+        target_info: QueryInfo for the target (must not be a scalar)
         source_infos: List of QueryInfo for sources
         ch_client: ClickHouse client instance
 
     Raises:
-        ValueError: If target does not have array fieldtype
+        ValueError: If target is a scalar
         ValueError: If any source has columns not in target
         ValueError: If any source value types are incompatible with target
     """
     if not source_infos:
         return
 
-    if target_info.fieldtype not in (FIELDTYPE_ARRAY, FIELDTYPE_DICT):
-        raise ValueError("insert requires target table to have array fieldtype")
+    if target_info.scalar:
+        raise ValueError("insert requires a target that holds rows, got an ObjectScalar")
 
     target_columns = target_info.columns
 

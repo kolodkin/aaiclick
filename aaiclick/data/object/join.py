@@ -17,7 +17,6 @@ from __future__ import annotations
 from typing import Literal, NamedTuple
 
 from ..models import (
-    FIELDTYPE_DICT,
     ColumnInfo,
     IngestQueryInfo,
     Schema,
@@ -284,7 +283,7 @@ def build_join_schema(
     _add_nonkey(left_cols, left_nonkey, lsuf, promote_left, left_projection)
     _add_nonkey(right_cols, right_nonkey, rsuf, promote_right, right_projection)
 
-    schema = Schema(fieldtype=FIELDTYPE_DICT, columns=result_columns)
+    schema = Schema(columns=result_columns)
     return JoinSchema(schema, left_projection, right_projection, using_form)
 
 

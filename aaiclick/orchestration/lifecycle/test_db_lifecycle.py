@@ -16,14 +16,14 @@ async def test_table_registry_accepts_schema_doc(orch_ctx):
                 job_id=None,
                 task_id=None,
                 run_id=None,
-                schema_doc='{"columns":[],"fieldtype":"s"}',
+                schema_doc='{"columns":[]}',
             )
         )
         await session.commit()
 
     async with get_sql_session() as session:
         result = await session.execute(select(TableRegistry).where(TableRegistry.table_name == "t_test_1"))
-        assert result.scalar_one().schema_doc == '{"columns":[],"fieldtype":"s"}'
+        assert result.scalar_one().schema_doc == '{"columns":[]}'
 
 
 async def test_table_registry_schema_doc_is_optional(orch_ctx):

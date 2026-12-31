@@ -5,7 +5,7 @@ Data Retrieval
 
 ## data()
 
-- A scalar Object returns a bare Python value. <!-- req: object, read, data, scalar -->
+- An `ObjectScalar` returns a bare Python value. <!-- req: object, read, data, scalar -->
 - An array Object returns a list. <!-- req: object, read, data, array -->
 - A dict Object returns a dict or a list of dicts, chosen by `orient`. <!-- req: object, read, data, dict -->
 
@@ -15,6 +15,19 @@ Data Retrieval
 |------------------|-------------|----------------------------------------------|
 | `ORIENT_DICT`    | `'dict'`    | Dict with arrays as values (default) <!-- req: object, read, data, dict, orient dict: orient='dict', the default, returns a dict of arrays --> |
 | `ORIENT_RECORDS` | `'records'` | List of dicts (one per row) <!-- req: object, read, data, dict, orient records: orient='records' returns one dict per row --> |
+
+## Scalars
+
+`ObjectScalar` is an Object of one row, read as a value instead of a list.
+
+- `create_object_from_value()` returns one for a single value, and for a dict that is not made of lists only. <!-- req: object, scalar, create -->
+- An aggregation such as `sum()` returns one; operators do when every operand is one. <!-- req: object, scalar, operator -->
+- One with named columns returns a dict of values. <!-- req: object, scalar, dict -->
+- A table with more than one row raises `ValueError` wherever the scalar is used, as in `data()`, `copy()`, `export()` or an operator. <!-- req: object, scalar, one row -->
+- A View of one reads rows, like any View. <!-- req: object, scalar, view -->
+- A task that receives one gets an `ObjectScalar`. <!-- req: object, scalar, task -->
+
+An Object whose only column is `value` reads as plain values, not as a dict. <!-- req: object, read, data, value column -->
 
 ## markdown()
 

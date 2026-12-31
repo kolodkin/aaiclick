@@ -49,7 +49,7 @@ from aaiclick.backend import (
     is_sqlite,
     parse_ch_url,
 )
-from aaiclick.data.models import FIELDTYPE_ARRAY, ColumnInfo, Schema
+from aaiclick.data.models import ColumnInfo, Schema
 from aaiclick.data.object_context import ChClient, get_ch_client
 from aaiclick.data.sql_utils import quote_identifier, quote_sql_literal
 from aaiclick.oplog.migrate import ch_applied_versions, ch_upgrade, ch_upgrade_standalone
@@ -259,16 +259,15 @@ async def reset_test_state(
         yield
 
 
-async def seed_registry_row(table: str, *, fieldtype: str = FIELDTYPE_ARRAY) -> None:
+async def seed_registry_row(table: str) -> None:
     """Insert (or upsert) a minimal ``table_registry.schema_doc`` row.
 
     Lets tests point Object / View machinery at arbitrary table names
     without going through ``create_object``. The emitted ``schema_doc``
-    declares a single ``value`` column inheriting ``fieldtype``.
+    declares a single ``value`` column.
     """
     schema_doc = Schema(
-        fieldtype=fieldtype,
-        columns={"value": ColumnInfo("Int64", fieldtype=fieldtype)},
+        columns={"value": ColumnInfo("Int64")},
         engine="MergeTree",
     ).model_dump_json()
     async with get_sql_session() as sess:

@@ -34,9 +34,6 @@ from ..models import (
     AAI_ID_COLUMN,
     AAI_ID_INFO,
     ENGINE_MEMORY,
-    FIELDTYPE_ARRAY,
-    FIELDTYPE_DICT,
-    FIELDTYPE_SCALAR,
     ColumnInfo,
     EngineType,
     FieldSpec,
@@ -309,16 +306,22 @@ def _build_scoped_table(name: str, scope: NamedScope, *, job_id: UUID | None = N
     return make_scoped_table_name(scope, name, job_id=job_id)
 
 
+def _object_class(scalar: bool) -> type[object_module.Object]:
+    return object_module.ObjectScalar if scalar else object_module.Object
+
+
 async def create_object(
     schema: Schema,
     engine: EngineType | None = None,
     name: str | None = None,
     scope: NamedScope | None = None,
+    *,
+    scalar: bool = False,
 ) -> object_module.Object:
     """Create a new Object with a ClickHouse table using the specified schema.
 
     Args:
-        schema: Schema dataclass with fieldtype, columns, engine, and order_by.
+        schema: Schema dataclass with columns, engine, and order_by.
         engine: Table engine override. Priority (highest to lowest):
                 ``name`` (named) → this param → ``schema.engine`` → context default.
                 Ignored when ``name`` is set — named tables always use MergeTree.
@@ -330,6 +333,7 @@ async def create_object(
               (lives only as long as the active orch job; raises if no job is
               active). ``"global"`` → ``p_<name>`` (user-managed, removed only
               by ``delete_persistent_object()``).
+        scalar: ``True`` returns an ``ObjectScalar``: the table will hold one row.
 
     Returns:
         Object: New Object instance with created table
@@ -356,12 +360,10 @@ async def create_object(
     if effective_scope is not None:
         assert name is not None
         table_name = _build_scoped_table(name, effective_scope)
-        obj = object_module.Object(table=table_name, schema=schema)
     else:
-        obj = object_module.Object(schema=schema)
+        table_name = None
+    obj = _object_class(scalar)(table=table_name, schema=schema)
 
-    # Fieldtype metadata for these columns lives in table_registry.schema_doc
-    # (written by register_table below) rather than ClickHouse COMMENTs.
     def _column_ddl(col_name: str, col_def: ColumnInfo) -> str:
         ddl = f"{quote_identifier(col_name)} {col_def.ch_type()}"
         if col_def.default:
@@ -638,10 +640,10 @@ async def create_object_from_value(
                 except (pa.ArrowInvalid, pa.ArrowTypeError) as e:
                     raise ValueError(f"Cannot infer a uniform schema from records: {e}") from e
                 col_map[key] = pa_arr
-                columns[key] = list_leaf_column_info(pa_arr.type, 0, key).with_fieldtype(FIELDTYPE_ARRAY)
+                columns[key] = list_leaf_column_info(pa_arr.type, 0, key)
 
             columns = _maybe_add_aai_id(_apply_field_specs(columns, fields))
-            schema = Schema(fieldtype=FIELDTYPE_DICT, columns=columns, order_by=order_by_clause)
+            schema = Schema(columns=columns, order_by=order_by_clause)
             obj = await create_object(schema, name=name, scope=scope)
 
             await _insert_columns(obj.table, columns, col_map)
@@ -653,8 +655,8 @@ async def create_object_from_value(
             columns = struct_type_to_columns(struct_arr.type)
             columns = _maybe_add_aai_id(_apply_field_specs(columns, fields))
             col_map = struct_array_to_columns(struct_arr, _nullable_column_keys(columns))
-            schema = Schema(fieldtype=FIELDTYPE_DICT, columns=columns, order_by=order_by_clause)
-            obj = await create_object(schema, name=name, scope=scope)
+            schema = Schema(columns=columns, order_by=order_by_clause)
+            obj = await create_object(schema, name=name, scope=scope, scalar=True)
 
             await _insert_columns(obj.table, columns, col_map)
 
@@ -665,15 +667,10 @@ async def create_object_from_value(
             records = cast("list[ValueDictType]", val)
 
             struct_arr = infer_struct_array(records)
-            # List-of-records is dict-of-arrays — each column carries N values
-            # across the input records, so fieldtype must be ARRAY.
-            columns = {
-                name_: ci.with_fieldtype(FIELDTYPE_ARRAY)
-                for name_, ci in struct_type_to_columns(struct_arr.type).items()
-            }
+            columns = struct_type_to_columns(struct_arr.type)
             columns = _maybe_add_aai_id(_apply_field_specs(columns, fields))
             col_map = struct_array_to_columns(struct_arr, _nullable_column_keys(columns))
-            schema = Schema(fieldtype=FIELDTYPE_DICT, columns=columns, order_by=order_by_clause)
+            schema = Schema(columns=columns, order_by=order_by_clause)
             obj = await create_object(schema, name=name, scope=scope)
 
             await _insert_columns(obj.table, columns, col_map)
@@ -681,13 +678,9 @@ async def create_object_from_value(
             # Narrow: list of scalars (ValueListType).
             scalars = cast(ValueListType, val)
             col_def = _infer_clickhouse_type(scalars)
-            columns = {"value": col_def.with_fieldtype(FIELDTYPE_ARRAY)}
+            columns = {"value": col_def}
             columns = _maybe_add_aai_id(_apply_field_specs(columns, fields))
-            schema = Schema(
-                fieldtype=FIELDTYPE_ARRAY,
-                columns=columns,
-                order_by=order_by_clause,
-            )
+            schema = Schema(columns=columns, order_by=order_by_clause)
             obj = await create_object(schema, name=name, scope=scope)
 
             await _insert_columns(obj.table, columns, {"value": scalars})
@@ -696,12 +689,8 @@ async def create_object_from_value(
         col_def = _infer_clickhouse_type(val)
         columns = {"value": col_def}
         columns = _apply_field_specs(columns, fields)
-        schema = Schema(
-            fieldtype=FIELDTYPE_SCALAR,
-            columns=columns,
-            order_by=order_by_clause,
-        )
-        obj = await create_object(schema, name=name, scope=scope)
+        schema = Schema(columns=columns, order_by=order_by_clause)
+        obj = await create_object(schema, name=name, scope=scope, scalar=True)
 
         await _insert_columns(obj.table, columns, {"value": [val]})
 
@@ -720,7 +709,9 @@ class ObjectNotFoundError(RuntimeError):
 async def open_object(
     name: str, scope: PersistentScope = SCOPE_JOB, *, job_id: UUID | None = None
 ) -> object_module.Object:
-    """Open an existing persistent Object by name.
+    """Open an existing persistent Object by name, to read its rows.
+
+    Use :func:`open_object_scalar` when it holds one value.
 
     Args:
         name: Persistent name (without prefix).
@@ -738,6 +729,23 @@ async def open_object(
         ValueError: If name is invalid.
         ObjectNotFoundError: If the table does not exist.
     """
+    return await _open(name, scope, job_id, scalar=False)
+
+
+async def open_object_scalar(
+    name: str, scope: PersistentScope = SCOPE_JOB, *, job_id: UUID | None = None
+) -> object_module.ObjectScalar:
+    """Open an existing persistent Object by name, to read its one row as a value.
+
+    Takes the arguments of :func:`open_object`. The row count is checked when
+    the value is used, not here: ``ValueError`` when there is more than one.
+    """
+    obj = await _open(name, scope, job_id, scalar=True)
+    assert isinstance(obj, object_module.ObjectScalar)
+    return obj
+
+
+async def _open(name: str, scope: PersistentScope, job_id: UUID | None, *, scalar: bool) -> object_module.Object:
     table_name = _build_scoped_table(name, scope, job_id=job_id)
     ch = get_ch_client()
 
@@ -749,7 +757,7 @@ async def open_object(
         schema = await read_table_schema(table_name)
     except LookupError as exc:
         raise ObjectNotFoundError(f"Persistent object '{name}' does not exist (table {table_name})") from exc
-    obj = object_module.Object(table=table_name, schema=schema)
+    obj = _object_class(scalar)(table=table_name, schema=schema)
     register_object(obj)
     return obj
 

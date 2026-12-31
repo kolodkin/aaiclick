@@ -11,8 +11,6 @@ from datetime import UTC, datetime
 import pytest
 
 from aaiclick import (
-    FIELDTYPE_ARRAY,
-    FIELDTYPE_DICT,
     ColumnInfo,
     Schema,
     create_object,
@@ -120,10 +118,9 @@ async def test_records_with_array_datetime(ctx):
 async def test_dict_with_array_datetime_column(ctx):
     """Dict with Array(DateTime64) column via explicit schema."""
     schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
         columns={
-            "timestamps": ColumnInfo("DateTime64(3, 'UTC')", array=True, fieldtype=FIELDTYPE_ARRAY),
-            "label": ColumnInfo("String", low_cardinality=True, fieldtype=FIELDTYPE_ARRAY),
+            "timestamps": ColumnInfo("DateTime64(3, 'UTC')", array=True),
+            "label": ColumnInfo("String", low_cardinality=True),
         },
     )
     obj = await create_object(schema)
@@ -150,7 +147,6 @@ async def test_dict_with_array_datetime_column(ctx):
 async def test_explicit_datetime_schema(ctx):
     """Explicit DateTime64 schema works with create_object + insert."""
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "value": ColumnInfo("DateTime64(3, 'UTC')"),
         },
@@ -168,10 +164,9 @@ async def test_explicit_datetime_schema(ctx):
 async def test_explicit_datetime_dict_schema(ctx):
     """Explicit DateTime64 in dict schema works with create_object + insert."""
     schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
         columns={
-            "event_time": ColumnInfo("DateTime64(3, 'UTC')", fieldtype=FIELDTYPE_ARRAY),
-            "count": ColumnInfo("Int64", fieldtype=FIELDTYPE_ARRAY),
+            "event_time": ColumnInfo("DateTime64(3, 'UTC')"),
+            "count": ColumnInfo("Int64"),
         },
     )
     obj = await create_object(schema)

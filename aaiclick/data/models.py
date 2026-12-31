@@ -4,6 +4,7 @@ aaiclick.data.models - Data models and type definitions for the aaiclick framewo
 This module provides dataclasses, type literals, and constants used throughout the framework.
 """
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal, NamedTuple, Optional
@@ -58,13 +59,6 @@ FLOAT_TYPES = frozenset({"Float32", "Float64"})
 DATE_TYPES = frozenset({"DateTime64(3, 'UTC')"})
 NUMERIC_TYPES = INT_TYPES | FLOAT_TYPES
 
-# Fieldtype constants
-FIELDTYPE_SCALAR = "s"
-FIELDTYPE_ARRAY = "a"
-FIELDTYPE_DICT = "d"
-ColumnFieldtype = Literal["s", "a"]
-Fieldtype = Literal["s", "a", "d"]
-
 # Reserved column name for the optional row-id added by ``aai_id=True``.
 # Operators check the source schema for this name to decide whether to
 # propagate it to the result, and ``order_by`` falls back to it when present.
@@ -81,9 +75,7 @@ class ColumnInfo(ApiModel):
                ``1`` means ``Array(T)``, ``2`` means ``Array(Array(T))``, etc.
                Bool ``True``/``False`` are accepted as ``1``/``0`` for convenience.
         low_cardinality: Whether to use LowCardinality encoding
-        fieldtype: Per-column fieldtype — scalar or array. Replaces the YAML-comment
-                   fieldtype stored in ClickHouse today; populated from the registry's
-                   schema_doc once Phase 3 writes it.
+        default: ClickHouse DEFAULT expression, e.g. ``now64(3)``
     """
 
     model_config = ConfigDict(frozen=True)
@@ -92,9 +84,7 @@ class ColumnInfo(ApiModel):
     nullable: bool = False
     array: int = 0
     low_cardinality: bool = False
-    description: str = ""
-    fieldtype: ColumnFieldtype = FIELDTYPE_SCALAR
-    default: str | None = None  # ClickHouse DEFAULT expression, e.g. "now64(3)"
+    default: str | None = None
 
     def __init__(self, type: str | None = None, /, **kwargs):
         # Accept positional ``type`` so dataclass-era call sites like
@@ -102,10 +92,6 @@ class ColumnInfo(ApiModel):
         if type is not None:
             kwargs["type"] = type
         super().__init__(**kwargs)
-
-    def with_fieldtype(self, fieldtype: ColumnFieldtype) -> "ColumnInfo":
-        """Return a copy with ``fieldtype`` replaced."""
-        return self.model_copy(update={"fieldtype": fieldtype})
 
     def ch_type(self) -> str:
         """Return the ClickHouse DDL type string.
@@ -136,11 +122,15 @@ class ColumnInfo(ApiModel):
 # directly; binary operators propagate it onto result tables via
 # ``info.model_copy(update={"default": None})`` (no DEFAULT — values come
 # from INSERT, not generated per-row).
-AAI_ID_INFO = ColumnInfo(
-    type="UInt64",
-    fieldtype=FIELDTYPE_ARRAY,
-    default="generateSnowflakeID()",
-)
+AAI_ID_INFO = ColumnInfo(type="UInt64", default="generateSnowflakeID()")
+
+
+def is_dict_schema(columns: Iterable[str]) -> bool:
+    """Whether an Object with these columns reads as a dict, not as plain values.
+
+    Plain values live in one ``value`` column, next to the optional ``aai_id``.
+    """
+    return set(columns) - {AAI_ID_COLUMN} != {"value"}
 
 
 class FieldSpec(NamedTuple):
@@ -282,14 +272,14 @@ class QueryInfo:
         source: Data source - either a table name or a wrapped subquery like "(SELECT ...)"
         base_table: Base table name (always a simple table name)
         value_column: Column name containing the value ("value" or a dict field name)
-        fieldtype: Fieldtype of the value column ('s' for scalar, 'a' for array)
+        scalar: Whether the source is one row that broadcasts, not rows to pair up
         value_type: ClickHouse type of the value column (e.g., 'Int64', 'Float64')
     """
 
     source: str
     base_table: str
     value_column: str
-    fieldtype: str
+    scalar: bool
     value_type: str
     nullable: bool = False
     row_source: str = ""  # Table or "(SELECT ...)" of the rows with every column projected (no field selection)
@@ -324,14 +314,12 @@ class CopyInfo:
 
     Attributes:
         source_query: Data source - table name or subquery "(SELECT ...)"
-        fieldtype: Overall fieldtype - 's' for scalar, 'a' for array, 'd' for dict
         columns: Column name to ClickHouse type mapping (from cached schema)
         selected_fields: Fields to select from dict (None for base copy)
         is_single_field: True if single field selection
     """
 
     source_query: str
-    fieldtype: str
     columns: dict[str, "ColumnInfo"]
     selected_fields: list[str] | None = None
     is_single_field: bool = False
@@ -340,17 +328,7 @@ class CopyInfo:
     def target_schema(self) -> "Schema":
         """Schema of the table a copy fills: a single field becomes an array
         object's ``value`` column, a multi-field selection a dict of those fields."""
-        return Schema(
-            fieldtype=select_fieldtype(self.fieldtype, self.selected_fields),
-            columns=select_fields(self.columns, self.selected_fields),
-        )
-
-
-def select_fieldtype(fieldtype: str, selected_fields: list[str] | None) -> str:
-    """Fieldtype after a field selection: one field reads as an array, several as a dict."""
-    if not selected_fields:
-        return fieldtype
-    return FIELDTYPE_ARRAY if len(selected_fields) == 1 else FIELDTYPE_DICT
+        return Schema(columns=select_fields(self.columns, self.selected_fields))
 
 
 def select_fields(columns: dict[str, "ColumnInfo"], selected_fields: list[str] | None) -> dict[str, "ColumnInfo"]:
@@ -413,10 +391,7 @@ class Schema(ApiModel):
     when table is set.
 
     Attributes:
-        fieldtype: Overall fieldtype - 's' for scalar, 'a' for array, 'd' for dict
-        columns: Dict mapping column names to ColumnInfo. Each ColumnInfo carries
-                 its own per-column fieldtype, replacing the legacy
-                 ``col_fieldtype`` / YAML-COMMENT mechanism.
+        columns: Dict mapping column names to ColumnInfo.
         table: ClickHouse table name (empty for blueprints, set for realized objects)
         engine: ClickHouse table engine. If None, uses context's engine setting.
         order_by: ORDER BY key for MergeTree-family engines. If None, defaults to tuple().
@@ -434,7 +409,6 @@ class Schema(ApiModel):
                      ``"URL"`` location.
     """
 
-    fieldtype: str
     columns: dict[str, ColumnInfo]
     table: str | None = None
     engine: Optional["EngineType"] = None
@@ -459,7 +433,7 @@ def build_order_by_clause(columns: list[str]) -> str:
 
 class ViewSchema(Schema):
     """
-    Metadata for a View. Inherits fieldtype, columns, and table from Schema.
+    Metadata for a View. Inherits columns and table from Schema.
 
     Attributes:
         where: WHERE clause constraint (or None)
@@ -494,12 +468,10 @@ class GroupByInfo:
         base_table: Base table name (always a simple table name)
         group_keys: Column names to group by
         columns: All source columns {name: ClickHouse type}
-        fieldtype: Source fieldtype ('a' for array, 'd' for dict)
     """
 
     source: str
     base_table: str
     group_keys: list[str]
     columns: dict[str, str]
-    fieldtype: str
     having: str | None = None

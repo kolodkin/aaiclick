@@ -74,6 +74,7 @@ reserved key `_aaiclick_type` is one of these shapes:
 | `task_result`    | `data`, `tasks: [task \| group …]`                    | A result plus children to spawn                 |
 | `callable`       | `entrypoint`                                          | A Python function — Python tasks only           |
 | `object`         | `table`, `persistent`, `job_id`                       | A ClickHouse table — Python tasks only          |
+| `object_scalar`  | `table`, `persistent`, `job_id`                       | An `object` of one value — Python tasks only    |
 | `view`           | `table`, `view_schema`                                | A filtered `object` — Python tasks only         |
 | `pydantic`       | `type` (dotted class path), `data`                    | A Pydantic model — Python tasks only            |
 

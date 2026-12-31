@@ -22,7 +22,7 @@ import pytest
 
 from aaiclick import create_object_from_url, create_object_from_value
 from aaiclick.backend import is_chdb
-from aaiclick.data.models import FIELDTYPE_ARRAY, FIELDTYPE_DICT, ColumnInfo
+from aaiclick.data.models import ColumnInfo
 from aaiclick.data.object.url import _json_extract_expr
 
 _NUM_ROWS = 200
@@ -149,13 +149,12 @@ async def test_url_single_column(ctx, fileserver):
 
 
 async def test_url_multi_column(ctx, fileserver):
-    """Multi-column load creates a FIELDTYPE_DICT Object with original column names."""
+    """Multi-column load creates a dict Object with original column names."""
     obj = await create_object_from_url(
         f"{fileserver}/sample.parquet",
         columns=["name", "price"],
         format="Parquet",
     )
-    assert obj.schema.fieldtype == FIELDTYPE_DICT
     data = await obj.data()
     assert isinstance(data, dict)
     assert "name" in data
@@ -499,9 +498,8 @@ async def test_json_load_all_columns_and_schema(ctx, json_server):
             "tags": ColumnInfo("String", array=True),
         },
     )
-    # Multi-column json_columns produces a DICT Object — same rule as the
+    # Multi-column json_columns produces a dict Object — same rule as the
     # tabular CSV path (1 col → ARRAY with "value", N cols → DICT).
-    assert obj.schema.fieldtype == FIELDTYPE_DICT
     data = await obj.data()
     assert isinstance(data, dict)
     assert len(data["id"]) == 3
@@ -525,7 +523,6 @@ async def test_json_load_single_column_renames_to_value(ctx, json_server):
         json_path="items",
         json_columns={"id": ColumnInfo("String")},
     )
-    assert obj.schema.fieldtype == FIELDTYPE_ARRAY
     assert list(obj.schema.columns) == ["value"]
     # data() returns a list (array form) — not a dict.
     data = await obj.data()
@@ -555,7 +552,7 @@ async def test_json_load_subset_with_limit_and_where(ctx, json_server):
         json_columns={"id": ColumnInfo("String")},
         limit=2,
     )
-    # Single-column json_columns yields a FIELDTYPE_ARRAY Object (column
+    # Single-column json_columns yields an array Object (column
     # renamed to "value"), matching the single-column tabular contract.
     data_limited = await obj_limited.data()
     assert len(data_limited) == 2
@@ -602,7 +599,7 @@ async def test_json_load_json_as_string_format(ctx, json_server):
         json_path="items",
         json_columns={"id": ColumnInfo("String")},
     )
-    # Single-column → FIELDTYPE_ARRAY Object — data() returns a list.
+    # Single-column → array Object — data() returns a list.
     data = await obj.data()
     assert len(data) == 3
 

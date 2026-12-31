@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from ..models import FIELDTYPE_ARRAY, ORIENT_RECORDS, ColumnInfo
+from ..models import ORIENT_RECORDS
 from . import object as object_module
 
 
@@ -129,6 +129,14 @@ def _unflatten_star_group(sub_fields: dict[str, Any]) -> list:
     return [_unflatten_record(item) for item in items]
 
 
+def require_single_row(table: str, rows: int) -> None:
+    """Raise when a scalar's table turned out to hold several rows."""
+    if rows > 1:
+        raise ValueError(
+            f"ObjectScalar table {table} has more than one row; open it with open_object() to read them all"
+        )
+
+
 async def extract_scalar_data(obj: object_module.Object) -> Any:
     """
     Extract data from a scalar table (single 'value' row).
@@ -138,10 +146,14 @@ async def extract_scalar_data(obj: object_module.Object) -> Any:
 
     Returns:
         Single scalar value or None if empty
+
+    Raises:
+        ValueError: If the table has more than one row
     """
-    query = obj._build_select(columns="value", default_order_by=None)
+    query = obj._build_select(columns="value", default_order_by=None, limit=2)
     data_result = await obj.ch_client.query(query)
     rows = data_result.result_rows
+    require_single_row(obj.table, len(rows))
     return _convert_value(rows[0][0]) if rows else None
 
 
@@ -161,8 +173,9 @@ async def extract_array_data(obj: object_module.Object, **build_select_kwargs: A
 async def extract_dict_data(
     obj: object_module.Object,
     column_names: list[str],
-    columns: dict[str, ColumnInfo],
     orient: str,
+    *,
+    scalar: bool = False,
     **build_select_kwargs: Any,
 ):
     """
@@ -174,15 +187,22 @@ async def extract_dict_data(
     Args:
         obj: Object instance with dict data
         column_names: List of column names in order
-        columns: Dict mapping column names to ColumnInfo (with fieldtype)
         orient: Output format (``"dict"`` or ``"records"``)
+        scalar: Read the table's one row as single values, not as lists
 
     Returns:
         Dict or list of dicts based on orient parameter
+
+    Raises:
+        ValueError: If ``scalar`` and the table has more than one row
     """
+    if scalar:
+        build_select_kwargs = {"limit": 2}
     query = obj._build_select(columns="*", default_order_by=None, **build_select_kwargs)
     data_result = await obj.ch_client.query(query)
     rows = data_result.result_rows
+    if scalar:
+        require_single_row(obj.table, len(rows))
 
     output_columns = list(column_names)
     col_indices = {name: column_names.index(name) for name in output_columns}
@@ -191,19 +211,15 @@ async def extract_dict_data(
     if nested:
         _check_prefix_collisions(output_columns)
 
-    # Dict-of-arrays when the first column carries fieldtype=ARRAY.
-    first_col = output_columns[0] if output_columns else None
-    is_dict_of_arrays = bool(first_col and columns.get(first_col) and columns[first_col].fieldtype == FIELDTYPE_ARRAY)
-
     if nested:
-        return _extract_nested_dict_data(rows, output_columns, col_indices, is_dict_of_arrays, orient)
+        return _extract_nested_dict_data(rows, output_columns, col_indices, scalar, orient)
 
     if orient == ORIENT_RECORDS:
         # Return list of dicts (one per row)
         return [{name: _convert_value(row[col_indices[name]]) for name in output_columns} for row in rows]
     else:
         # ORIENT_DICT
-        if is_dict_of_arrays:
+        if not scalar:
             # Dict of arrays: return dict with arrays as values
             return {name: [_convert_value(row[col_indices[name]]) for row in rows] for name in output_columns}
         elif rows:
@@ -216,7 +232,7 @@ def _extract_nested_dict_data(
     rows: list,
     output_columns: list[str],
     col_indices: dict[str, int],
-    is_dict_of_arrays: bool,
+    scalar: bool,
     orient: str,
 ):
     """Extract data from a table with nested dot-star columns.
@@ -232,7 +248,7 @@ def _extract_nested_dict_data(
         return result
     else:
         # ORIENT_DICT
-        if is_dict_of_arrays:
+        if not scalar:
             records = []
             for row in rows:
                 flat = {name: _convert_value(row[col_indices[name]]) for name in output_columns}

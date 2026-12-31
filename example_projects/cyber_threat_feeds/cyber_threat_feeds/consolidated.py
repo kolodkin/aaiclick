@@ -3,7 +3,6 @@
 from aaiclick import literal
 from aaiclick.data.models import (
     ENGINE_AGGREGATING_MERGE_TREE,
-    FIELDTYPE_ARRAY,
     GB_ANY,
     GB_GROUP_ARRAY_DISTINCT,
     ColumnInfo,
@@ -72,7 +71,6 @@ async def build_consolidated_table(
     an Array(String) 'sources' column tracking which feeds contributed.
     """
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns=CONSOLIDATED_COLUMNS,
         engine=ENGINE_AGGREGATING_MERGE_TREE,
         order_by="cve_id",

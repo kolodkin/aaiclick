@@ -24,7 +24,7 @@ from sqlalchemy import Uuid, func, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
-from aaiclick.data.object import LazyOperator, Object, View
+from aaiclick.data.object import LazyOperator, Object, ObjectScalar, View
 from aaiclick.data.object.refs import (
     AAICLICK_TYPE,
     CALLABLE,
@@ -37,6 +37,7 @@ from aaiclick.data.object.refs import (
     HANDLE,
     NATIVE,
     OBJECT,
+    OBJECT_SCALAR,
     PERSISTENT,
     PYDANTIC,
     PYDANTIC_CLASS,
@@ -237,10 +238,10 @@ async def _deserialize_value(value: Any, session: AsyncSession, job_id: UUID) ->
         cls = _import_class(value[PYDANTIC_CLASS])
         return load_pydantic(cls, value[PYDANTIC_DATA])
 
-    if kind == OBJECT:
+    if kind in (OBJECT, OBJECT_SCALAR):
         ref = ObjectRef.model_validate(value)
         schema = await read_table_schema(ref.table)
-        obj = Object(table=ref.table, schema=schema)
+        obj = (ObjectScalar if kind == OBJECT_SCALAR else Object)(table=ref.table, schema=schema)
         if not ref.persistent:
             obj._register()  # enqueues INCREF
         register_object(obj)
@@ -977,7 +978,7 @@ async def register_returned_tasks(result: Any, parent_task_id: UUID, job_id: UUI
 def _referenced_tables(value: Any) -> set[str]:
     """Ephemeral table names referenced by Object/View refs anywhere inside ``value``."""
     if isinstance(value, dict):
-        if ref_kind(value) in (OBJECT, VIEW):
+        if ref_kind(value) in (OBJECT, OBJECT_SCALAR, VIEW):
             return set() if value.get(PERSISTENT) else {value["table"]}
         return set().union(*(_referenced_tables(v) for v in value.values()))
     if isinstance(value, (list, tuple)):

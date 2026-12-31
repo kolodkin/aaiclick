@@ -39,11 +39,11 @@
 - `is_dict_schema(columns: Mapping[str, ColumnInfo]) -> bool` in `models.py`: data columns other than `{"value"}`
 - `QueryInfo.scalar: bool` in place of `fieldtype`; `OBJECT_SCALAR = "object_scalar"` ref kind
 
-- [ ] Doc statements in `docs/user_guide/persistent_objects.md` and `docs/user_guide/object/data_retrieval.md`: open as scalar, more than one row, operand with more than one row
-- [ ] Failing tests: `test_open_object_reads_rows`, `test_open_object_scalar`, `test_scalar_with_two_rows_raises` (parametrized over `data`, `copy`, `x + 1`, `[1, 2, 3] * x`), `test_scalar_crosses_task_boundary`
-- [ ] Implement; remove `FIELDTYPE_*`, `Fieldtype`, `ColumnFieldtype`, `with_fieldtype`, `description`, `select_fieldtype`
-- [ ] Migrate the existing tests, examples, example projects and docs; `npm run gen-types`
-- [ ] Full suite, `pyright`, `ruff`; commit
+- [x] Doc statements in `docs/user_guide/persistent_objects.md` and `docs/user_guide/object/data_retrieval.md`: open as scalar, more than one row, operand with more than one row
+- [x] Failing tests: `test_open_object_reads_rows`, `test_open_object_scalar`, `test_scalar_with_two_rows_raises` (parametrized over `data`, `copy`, `x + 1`, `[1, 2, 3] * x`), `test_scalar_crosses_task_boundary`
+- [x] Implement; remove `FIELDTYPE_*`, `Fieldtype`, `ColumnFieldtype`, `with_fieldtype`, `description`, `select_fieldtype`
+- [x] Migrate the existing tests, examples, example projects and docs; `npm run gen-types`
+- [x] Full suite, `pyright`, `ruff`; commit
 
 ### Task 2: refs carry the schema
 

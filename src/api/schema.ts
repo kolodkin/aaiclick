@@ -1017,9 +1017,7 @@ export interface components {
          *                ``1`` means ``Array(T)``, ``2`` means ``Array(Array(T))``, etc.
          *                Bool ``True``/``False`` are accepted as ``1``/``0`` for convenience.
          *         low_cardinality: Whether to use LowCardinality encoding
-         *         fieldtype: Per-column fieldtype — scalar or array. Replaces the YAML-comment
-         *                    fieldtype stored in ClickHouse today; populated from the registry's
-         *                    schema_doc once Phase 3 writes it.
+         *         default: ClickHouse DEFAULT expression, e.g. ``now64(3)``
          */
         ColumnInfo: {
             /**
@@ -1029,17 +1027,6 @@ export interface components {
             array: number;
             /** Default */
             default: string | null;
-            /**
-             * Description
-             * @default
-             */
-            description: string;
-            /**
-             * Fieldtype
-             * @default s
-             * @enum {string}
-             */
-            fieldtype: "s" | "a";
             /**
              * Low Cardinality
              * @default false
@@ -2197,10 +2184,7 @@ export interface components {
          *     when table is set.
          *
          *     Attributes:
-         *         fieldtype: Overall fieldtype - 's' for scalar, 'a' for array, 'd' for dict
-         *         columns: Dict mapping column names to ColumnInfo. Each ColumnInfo carries
-         *                  its own per-column fieldtype, replacing the legacy
-         *                  ``col_fieldtype`` / YAML-COMMENT mechanism.
+         *         columns: Dict mapping column names to ColumnInfo.
          *         table: ClickHouse table name (empty for blueprints, set for realized objects)
          *         engine: ClickHouse table engine. If None, uses context's engine setting.
          *         order_by: ORDER BY key for MergeTree-family engines. If None, defaults to tuple().
@@ -2230,8 +2214,6 @@ export interface components {
             connection: string | null;
             /** Engine */
             engine: ("MergeTree" | "AggregatingMergeTree" | "Memory") | null;
-            /** Fieldtype */
-            fieldtype: string;
             /** Format */
             format: string | null;
             /** Location */

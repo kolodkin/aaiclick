@@ -21,9 +21,6 @@ from aaiclick.snowflake import get_snowflake_id
 from ..formats import format_for_extension, validate_format_name
 from ..models import (
     AAI_ID_COLUMN,
-    FIELDTYPE_ARRAY,
-    FIELDTYPE_DICT,
-    FIELDTYPE_SCALAR,
     GB_ANY,
     GB_COUNT,
     GB_GROUP_ARRAY_DISTINCT,
@@ -50,9 +47,9 @@ from ..models import (
     ValueType,
     ViewSchema,
     build_order_by_clause,
+    is_dict_schema,
     parse_ch_type,
     select_fields,
-    select_fieldtype,
 )
 from ..object_context import (
     create_object_from_value,
@@ -70,7 +67,7 @@ from . import join as join_module
 from . import nearest as nearest_module
 from ._url_retry import DEFAULT_BACKOFF_FACTOR, DEFAULT_RETRIES, with_url_retry
 from .literals import literal_query_info, operand_type
-from .refs import ObjectRef, ViewRef
+from .refs import OBJECT, OBJECT_SCALAR, ObjectRef, ViewRef
 from .schema_compute import (
     STRING_OPS,
     UNARY_TRANSFORMS,
@@ -111,7 +108,7 @@ def _require_explicit_order_for_cross_table(a: QueryInfo, b: QueryInfo) -> None:
     the check at plan time and at materialize time (where a Python operand
     is a literal subquery, not an Object) read the same shape.
     """
-    if a.fieldtype != FIELDTYPE_ARRAY or b.fieldtype != FIELDTYPE_ARRAY:
+    if a.scalar or b.scalar:
         return
     if a.same_rows_as(b):
         return
@@ -189,7 +186,7 @@ class Object:
         """
         table_name = table if table is not None else f"t_{get_snowflake_id()}"
         if schema is None:
-            schema = Schema(fieldtype=FIELDTYPE_SCALAR, columns={})
+            schema = Schema(columns={})
         replace_kw: dict = {"table": table_name}
         if order_by is not None:
             replace_kw["order_by"] = build_order_by_clause(order_by)
@@ -209,6 +206,21 @@ class Object:
         (mirroring ``.data()``).
         """
         return self._stats
+
+    @property
+    def is_scalar(self) -> bool:
+        """Whether this reads as one row, not as rows — see :class:`ObjectScalar`."""
+        return False
+
+    async def _check_single_row(self) -> None:
+        """Raise when this is a scalar whose table holds more than one row.
+
+        Only a named table can: creating the same name again adds a row to it.
+        ``data()`` checks the rows it fetched instead.
+        """
+        if self.is_scalar and self.persistent:
+            result = await self.ch_client.query(self._build_select(limit=2))
+            data_extraction.require_single_row(self.table, len(result.result_rows))
 
     @property
     def scope(self) -> ObjectScope:
@@ -275,12 +287,8 @@ class Object:
         and are kept; once a View reshapes them the key may name a column that
         no longer exists, so both are dropped.
         """
-        # Same columns and fieldtype as CopyInfo.target_schema(), without
-        # rendering the SELECT that copy() runs.
-        schema = Schema(
-            fieldtype=select_fieldtype(self._schema.fieldtype, self.selected_fields),
-            columns=self._effective_columns,
-        )
+        # Same columns as CopyInfo.target_schema(), without rendering the SELECT that copy() runs.
+        schema = Schema(columns=self._effective_columns)
         if schema.columns == self._schema.columns:
             return schema.model_copy(update={"engine": self._schema.engine, "order_by": self._schema.order_by})
         return schema
@@ -363,6 +371,7 @@ class Object:
     def _serialize_ref(self) -> dict:
         """Serialize this Object to a reference dict for task kwargs/results."""
         return ObjectRef(
+            aaiclick_type=OBJECT_SCALAR if self.is_scalar else OBJECT,
             table=self.table,
             persistent=True if self.persistent else None,
         ).to_dict()
@@ -528,7 +537,6 @@ class Object:
         """
         source = f"({self._build_select()})" if self.has_constraints else self.table
         value_column = self.selected_fields[0] if self.is_single_field and self.selected_fields else "value"
-        fieldtype = FIELDTYPE_ARRAY if self.is_single_field else self._schema.fieldtype
         # A single-field selection surfaces as "value" in _effective_columns.
         col_def = self._effective_columns.get("value", ColumnInfo("Float64"))
 
@@ -538,7 +546,7 @@ class Object:
             source=source,
             base_table=self.table,
             value_column=value_column,
-            fieldtype=fieldtype,
+            scalar=self.is_scalar,
             value_type=col_def.type,
             nullable=col_def.nullable,
             row_source=row_source,
@@ -567,7 +575,6 @@ class Object:
         source_query = f"({self._build_select()})" if self.has_constraints else self.table
         return CopyInfo(
             source_query=source_query,
-            fieldtype=self._schema.fieldtype,
             columns=self._schema.columns,
         )
 
@@ -596,9 +603,9 @@ class Object:
         """
         Get the data from the object's table.
 
-        Returns a scalar value, list, or dict depending on the object's field type.
-        Scalar objects return the value directly; array objects return a list;
-        dict objects return a dict or list-of-dicts controlled by ``orient``.
+        An Object returns a list, or a dict of lists when it has named columns.
+        An ``ObjectScalar`` returns the value itself, or a dict of values, and
+        raises ``ValueError`` when its table holds more than one row.
 
         Args:
             orient: Output format for dict data — ``"dict"`` (default) or
@@ -614,17 +621,16 @@ class Object:
         """
         self.checkstale()
 
+        column_names = list(self._schema.columns)
+        is_dict = is_dict_schema(column_names)
+        if self.is_scalar:
+            if is_dict:
+                return await data_extraction.extract_dict_data(self, column_names, orient, scalar=True)
+            return await data_extraction.extract_scalar_data(self)
+
         if limit is not _UNSET and isinstance(_as_limit(limit), LimitBy):
             # Per-group override: read through a View so the row cap still applies on top.
             return await self.view(limit=limit).data(orient, order_by=order_by, offset=offset)
-        # Object caches its schema on construction (from create_object or from
-        # the registry during deserialize) — no need to round-trip SQL here.
-        fieldtype = self._schema.fieldtype
-        columns = self._schema.columns
-        column_names = list(columns)
-
-        if fieldtype == FIELDTYPE_SCALAR:
-            return await data_extraction.extract_scalar_data(self)
 
         # Resolve override kwargs against View state (or apply 1000 safety cap
         # for base Objects). _UNSET means "caller didn't pass"; explicit None
@@ -638,11 +644,10 @@ class Object:
         else:
             eff_limit = 1000
 
-        if fieldtype == FIELDTYPE_DICT:
+        if is_dict:
             return await data_extraction.extract_dict_data(
                 self,
                 column_names,
-                columns,
                 orient,
                 order_by=eff_order_by,
                 offset=eff_offset,
@@ -770,6 +775,7 @@ class Object:
         # The chdb build has no bzip2 writer; its own error names neither the suffix nor the path.
         if is_chdb() and path.lower().endswith(".bz2"):
             raise ValueError("chdb cannot write .bz2 files; use .gz, .xz, .zst, .br, .lz4 or .snappy")
+        await self._check_single_row()
         select_sql = self._build_select(columns="*")
         if is_url(path):
             return await export_query_to_url(select_sql, path, fmt, overwrite, ch_settings, connection)
@@ -802,22 +808,16 @@ class Object:
         select_sql = self._build_select(order_by=order_by, limit=limit, offset=offset)
         return await execute_for_stats(f"{select_sql} FORMAT Null")
 
-    async def _get_fieldtype(self) -> str | None:
-        """Get the fieldtype of the value column from the cached schema."""
-        self.checkstale()
-        col = self._schema.columns.get("value")
-        return col.fieldtype if col is not None else None
+    def _peek_op_metadata(self) -> tuple[bool, str, bool, ColumnInfo | None]:
+        """Return (scalar, value_type, nullable, aai_id_info) the operator will see.
 
-    def _peek_op_metadata(self) -> tuple[str, str, bool, ColumnInfo | None]:
-        """Return (fieldtype, value_type, nullable, aai_id_info) the operator will see.
-
-        Uses ``_get_query_info`` so View field-selection and other effective-fieldtype
-        cases agree with what ``_apply_operator_db`` consumes at materialize time.
+        Uses ``_get_query_info`` so View field-selection cases agree with what
+        ``_apply_operator_db`` consumes at materialize time.
         Overridden in ``LazyOperator`` to read the precomputed result schema instead
         (LazyOperator has no table pre-materialize).
         """
         info = self._get_query_info()
-        return info.fieldtype, info.value_type, info.nullable, info.aai_id_info
+        return info.scalar, info.value_type, info.nullable, info.aai_id_info
 
     def _require_order_for_planned_operands(self, other: Object | ValueScalarType, *, reverse: bool = False) -> None:
         """Apply the cross-table row-order contract at plan time, when both
@@ -839,11 +839,11 @@ class Object:
         """
         self.checkstale()
         self._require_order_for_planned_operands(other)
-        a_ft, a_t, a_n, a_aai = self._peek_op_metadata()
-        b_ft, b_t, b_n, b_aai = _peek_other_metadata(other)
+        a_scalar, a_t, a_n, a_aai = self._peek_op_metadata()
+        b_scalar, b_t, b_n, b_aai = _peek_other_metadata(other)
         schema_preview, _ = _compute_operator_schema(
-            fieldtype_a=a_ft,
-            fieldtype_b=b_ft,
+            scalar_a=a_scalar,
+            scalar_b=b_scalar,
             type_a=a_t,
             type_b=b_t,
             nullable_a=a_n,
@@ -852,17 +852,19 @@ class Object:
             aai_id_b=b_aai,
             operator=operator,
         )
-        return LazyOperator(lhs=self, rhs=other, operator=operator, schema_preview=schema_preview)
+        return LazyOperator(
+            lhs=self, rhs=other, operator=operator, schema_preview=schema_preview, scalar=a_scalar and b_scalar
+        )
 
     def _plan_operator_reverse(self, other: Object | ValueScalarType, operator: str) -> LazyOperator:
         """Synchronously plan ``other op self`` — used by __radd__ etc."""
         self.checkstale()
         self._require_order_for_planned_operands(other, reverse=True)
-        b_ft, b_t, b_n, b_aai = self._peek_op_metadata()
-        a_ft, a_t, a_n, a_aai = _peek_other_metadata(other)
+        b_scalar, b_t, b_n, b_aai = self._peek_op_metadata()
+        a_scalar, a_t, a_n, a_aai = _peek_other_metadata(other)
         schema_preview, _ = _compute_operator_schema(
-            fieldtype_a=a_ft,
-            fieldtype_b=b_ft,
+            scalar_a=a_scalar,
+            scalar_b=b_scalar,
             type_a=a_t,
             type_b=b_t,
             nullable_a=a_n,
@@ -871,7 +873,9 @@ class Object:
             aai_id_b=b_aai,
             operator=operator,
         )
-        return LazyOperator(lhs=other, rhs=self, operator=operator, schema_preview=schema_preview)
+        return LazyOperator(
+            lhs=other, rhs=self, operator=operator, schema_preview=schema_preview, scalar=a_scalar and b_scalar
+        )
 
     # __eq__ override on a class zeroes the default __hash__. Restore it
     # explicitly so Objects remain hashable (set/dict keys, etc.).
@@ -967,7 +971,7 @@ class Object:
         Copy this object to a new object and table.
 
         Creates a new Object with a copy of all data from this object.
-        Preserves all column metadata including fieldtype.
+        Preserves all column metadata; a scalar copies to an ``ObjectScalar``.
         Also works for Views, handling field selection and constraints.
 
         Args:
@@ -995,9 +999,15 @@ class Object:
             >>> await arr.data()  # Returns [1, 2]
         """
         self.checkstale()
+        await self._check_single_row()
         copy_info = self._get_copy_info()
-        copy = ingest.copy_db_selected_fields if copy_info.selected_fields else ingest.copy_db
-        return await copy(copy_info, self.ch_client, name=name, scope=scope, source_table=self.table)
+        if copy_info.selected_fields:
+            return await ingest.copy_db_selected_fields(
+                copy_info, self.ch_client, name=name, scope=scope, source_table=self.table
+            )
+        return await ingest.copy_db(
+            copy_info, self.ch_client, name=name, scope=scope, scalar=self.is_scalar, source_table=self.table
+        )
 
     async def concat(
         self,
@@ -1015,7 +1025,7 @@ class Object:
         ``aai_id`` is copied like any other column — no regeneration, no
         insert-time sort, and the result's ``aai_id`` key gives reads the
         rows' original (creation-time) order; concatenating an object with
-        itself duplicates ids. Self must have array fieldtype.
+        itself duplicates ids. Self must not be an ``ObjectScalar``.
         Each arg can be:
         - An Object (array or scalar)
         - A ValueType (scalar or list)
@@ -1034,7 +1044,7 @@ class Object:
 
         Raises:
             ValueError: If no arguments provided
-            ValueError: If self does not have array fieldtype
+            ValueError: If self is an ``ObjectScalar``
 
         Examples:
             >>> # Concatenate with another Object
@@ -1057,8 +1067,7 @@ class Object:
             >>> # Nullable promotion: if any source has nullable columns,
             >>> # result is promoted to nullable
             >>> obj_nullable = await create_object(Schema(
-            ...     fieldtype=FIELDTYPE_ARRAY,
-            ...              "value": ColumnInfo("Int64", nullable=True)},
+            ...     columns={"value": ColumnInfo("Int64", nullable=True)},
             ... ))
             >>> obj_non_null = await create_object_from_value([3, 4])
             >>> result = await obj_nullable.concat(obj_non_null)
@@ -1076,6 +1085,7 @@ class Object:
         for arg in args:
             if isinstance(arg, Object):
                 arg.checkstale()
+                await arg._check_single_row()
                 query_infos.append(arg._get_ingest_query_info())
             else:
                 # Skip empty lists to avoid type conflicts
@@ -1114,7 +1124,7 @@ class Object:
         """Join two Objects on one or more key columns.
 
         Matches the familiar pandas / Spark shape.  The result is always a
-        new dict-fieldtype Object materialized in ClickHouse.
+        new dict Object materialized in ClickHouse.
 
         Args:
             other: Right-hand Object.
@@ -1145,6 +1155,8 @@ class Object:
         """
         self.checkstale()
         other.checkstale()
+        await self._check_single_row()
+        await other._check_single_row()
 
         keys = join_module.resolve_join_keys(on=on, left_on=left_on, right_on=right_on, how=how)
         return await join_module.join_objects_db(
@@ -1195,9 +1207,11 @@ class Object:
                 ``rank`` / ``distance``.
         """
         self.checkstale()
+        await self._check_single_row()
         query = self
         if other is not None:
             other.checkstale()
+            await other._check_single_row()
         elif (self.limit, self.offset, self.limit_by) != (None, None, None):
             # Self search reads the rows twice; a LIMIT may pick different rows each time, so fix them first.
             query = await self.copy()
@@ -1218,7 +1232,7 @@ class Object:
         Insert multiple objects or values into this object in place.
 
         Modifies self's table directly by appending data from all args.
-        Self must have array fieldtype. Each arg can be:
+        Self must not be an ``ObjectScalar``. Each arg can be:
         - An Object (array or scalar)
         - A ValueType (scalar or list)
 
@@ -1229,7 +1243,7 @@ class Object:
 
         Raises:
             ValueError: If no arguments provided
-            ValueError: If self does not have array fieldtype
+            ValueError: If self is an ``ObjectScalar``
             ValueError: If any arg type is incompatible
 
         Examples:
@@ -1256,6 +1270,7 @@ class Object:
         for arg in args:
             if isinstance(arg, Object):
                 arg.checkstale()
+                await arg._check_single_row()
                 query_infos.append(arg._get_ingest_query_info())
             else:
                 # Skip empty lists
@@ -1372,7 +1387,7 @@ class Object:
         self.checkstale()
         _, value_type, _, _ = self._peek_op_metadata()
         schema_preview = _preview_agg_schema(value_type, agg_func)
-        return LazyOperator(lhs=self, rhs=None, operator=agg_func, schema_preview=schema_preview)
+        return LazyOperator(lhs=self, rhs=None, operator=agg_func, schema_preview=schema_preview, scalar=True)
 
     def min(self) -> LazyOperator:
         """Calculate the minimum value from the object's table.
@@ -1427,6 +1442,7 @@ class Object:
             rhs=None,
             operator="count_if",
             schema_preview=schema_preview,
+            scalar=True,
             params={"condition": condition},
         )
 
@@ -1443,6 +1459,7 @@ class Object:
             rhs=None,
             operator="quantile",
             schema_preview=schema_preview,
+            scalar=True,
             params={"q": q},
         )
 
@@ -1455,7 +1472,7 @@ class Object:
         self.checkstale()
         _, value_type, nullable, _ = self._peek_op_metadata()
         schema_preview = _preview_unique_schema(value_type, nullable)
-        return LazyOperator(lhs=self, rhs=None, operator="unique", schema_preview=schema_preview)
+        return LazyOperator(lhs=self, rhs=None, operator="unique", schema_preview=schema_preview, scalar=False)
 
     def nunique(self) -> LazyOperator:
         """Count distinct values. Returns a LazyOperator (scalar UInt64).
@@ -1465,20 +1482,21 @@ class Object:
         """
         self.checkstale()
         schema_preview = _preview_nunique_schema()
-        return LazyOperator(lhs=self, rhs=None, operator="nunique", schema_preview=schema_preview)
+        return LazyOperator(lhs=self, rhs=None, operator="nunique", schema_preview=schema_preview, scalar=True)
 
     # Unary Transform Operators
 
     def _plan_unary_transform(self, transform: str) -> LazyOperator:
         """Synchronously plan a unary transform from ``UNARY_TRANSFORMS``."""
         self.checkstale()
-        fieldtype, _, _, _ = self._peek_op_metadata()
+        scalar, _, _, _ = self._peek_op_metadata()
         _, result_type = UNARY_TRANSFORMS[transform]
         return LazyOperator(
             lhs=self,
             rhs=None,
             operator=transform,
-            schema_preview=_preview_fixed_type_schema(fieldtype, result_type),
+            schema_preview=_preview_fixed_type_schema(result_type),
+            scalar=scalar,
         )
 
     def year(self) -> LazyOperator:
@@ -1530,7 +1548,7 @@ class Object:
         and are SQL-escaped at materialize time by ``_apply_string_op_db``.
         """
         self.checkstale()
-        fieldtype, _, _, _ = self._peek_op_metadata()
+        scalar, _, _, _ = self._peek_op_metadata()
         params = {"pattern": pattern}
         if replacement is not None:
             params["replacement"] = replacement
@@ -1538,7 +1556,8 @@ class Object:
             lhs=self,
             rhs=None,
             operator=op_name,
-            schema_preview=_preview_fixed_type_schema(fieldtype, STRING_OPS[op_name].result_type),
+            schema_preview=_preview_fixed_type_schema(STRING_OPS[op_name].result_type),
+            scalar=scalar,
             params=params,
         )
 
@@ -1662,12 +1681,13 @@ class Object:
         self.checkstale()
         if isinstance(other, Object):
             other.checkstale()
-        fieldtype, _, _, _ = self._peek_op_metadata()
+        scalar, _, _, _ = self._peek_op_metadata()
         return LazyOperator(
             lhs=self,
             rhs=other,
             operator="isin",
-            schema_preview=_preview_fixed_type_schema(fieldtype, "UInt8"),
+            schema_preview=_preview_fixed_type_schema("UInt8"),
+            scalar=scalar,
         )
 
     def is_null(self) -> LazyOperator:
@@ -1703,16 +1723,16 @@ class Object:
         """
         self.checkstale()
         self._require_order_for_planned_operands(other)
-        a_ft, a_t, a_n, _ = self._peek_op_metadata()
-        b_ft, _, b_n, _ = _peek_other_metadata(other)
+        a_scalar, a_t, a_n, _ = self._peek_op_metadata()
+        b_scalar, _, b_n, _ = _peek_other_metadata(other)
         schema_preview = _compute_coalesce_schema(
-            fieldtype_a=a_ft,
-            fieldtype_b=b_ft,
             type_a=a_t,
             nullable_a=a_n,
             nullable_b=b_n,
         )
-        return LazyOperator(lhs=self, rhs=other, operator="coalesce", schema_preview=schema_preview)
+        return LazyOperator(
+            lhs=self, rhs=other, operator="coalesce", schema_preview=schema_preview, scalar=a_scalar and b_scalar
+        )
 
     # arrayMap Operator
 
@@ -1769,6 +1789,7 @@ class Object:
             rhs=other,
             operator="array_map",
             schema_preview=schema_preview,
+            scalar=False,
             params={"operator": operator},
         )
 
@@ -1800,7 +1821,7 @@ class Object:
         self.checkstale()
         if not columns:
             raise ValueError("columns must be a non-empty dict")
-        if self._schema.fieldtype == FIELDTYPE_SCALAR:
+        if self.is_scalar and not is_dict_schema(self._schema.columns):
             raise ValueError("with_columns() cannot be used on scalar Objects")
         existing = set(self._schema.columns.keys())
         for name, computed in columns.items():
@@ -1816,7 +1837,7 @@ class Object:
         from trusted sources (e.g., table names) and may contain subqueries.
         """
         self.checkstale()
-        if self._schema.fieldtype == FIELDTYPE_SCALAR:
+        if self.is_scalar and not is_dict_schema(self._schema.columns):
             raise ValueError("with_columns() cannot be used on scalar Objects")
         existing = set(self._schema.columns.keys())
         for name in columns:
@@ -1845,7 +1866,7 @@ class Object:
         self.checkstale()
         if not columns:
             raise ValueError("columns must be a non-empty dict")
-        if self._schema.fieldtype == FIELDTYPE_SCALAR:
+        if self.is_scalar and not is_dict_schema(self._schema.columns):
             raise ValueError("rename() cannot be used on scalar Objects")
         existing = set(self._schema.columns.keys())
         renamed_away = set(columns.keys())
@@ -1920,7 +1941,7 @@ class Object:
         self.checkstale()
         if not columns:
             raise ValueError("explode() requires at least one column")
-        if self._schema.fieldtype != FIELDTYPE_DICT:
+        if not is_dict_schema(self._effective_columns):
             raise ValueError("explode() can only be used on dict Objects")
         for col in columns:
             if col not in self._effective_columns:
@@ -2438,7 +2459,6 @@ class GroupByQuery:
             base_table=source.table,
             group_keys=self._keys,
             columns=columns,
-            fieldtype=source._schema.fieldtype,
             having=self._build_having(),
         )
 
@@ -2485,6 +2505,7 @@ class GroupByQuery:
             ...     {'amount': "sum"}, name="daily_totals", scope="job"
             ... )
         """
+        await self._source._check_single_row()
         info = self._get_group_by_info()
         return await operators.group_by_agg(info, aggregations, self.ch_client, name=name, scope=scope)
 
@@ -2556,6 +2577,21 @@ def _remap_order_by(order_by: str | None, renames: dict[str, str]) -> str | None
             return order_by
         terms.append(matched)
     return ", ".join(f"{quote_identifier(renames.get(t.group(1), t.group(1)))}{t.group(2) or ''}" for t in terms)
+
+
+class ObjectScalar(Object):
+    """An Object of one row, read as a value instead of a list.
+
+    ``data()`` returns ``5``, or ``{"a": 1}`` when it has named columns. The
+    class is the caller's choice, not stored with the table, so a table that
+    holds more than one row raises ``ValueError`` wherever it is used.
+
+    See docs/user_guide/object/data_retrieval.md — "Scalars".
+    """
+
+    @property
+    def is_scalar(self) -> bool:
+        return True
 
 
 class View(Object):
@@ -2929,7 +2965,6 @@ class View(Object):
         # as ``orig AS new`` (ClickHouse Code 47).
         return CopyInfo(
             source_query=source_query,
-            fieldtype=self._schema.fieldtype,
             columns=self._projected_columns,
             selected_fields=self.selected_fields,
             is_single_field=self.is_single_field,
@@ -2975,9 +3010,7 @@ class View(Object):
 
         if self.selected_fields or self.computed_columns or self._renamed_columns or self._exploded_columns:
             eff = self._effective_columns
-            columns: dict[str, ColumnInfo] = {name: ColumnInfo("String", fieldtype=FIELDTYPE_ARRAY) for name in eff}
-            column_names = list(eff.keys())
-            return await data_extraction.extract_dict_data(self, column_names, columns, orient, **ext_kwargs)
+            return await data_extraction.extract_dict_data(self, list(eff), orient, **ext_kwargs)
 
         # Delegate to parent for normal views
         return await super().data(orient=orient, order_by=order_by, offset=offset, limit=limit)
@@ -2986,7 +3019,6 @@ class View(Object):
     def schema(self) -> ViewSchema:
         """Get schema for this view including view constraints."""
         return ViewSchema(
-            fieldtype=self._schema.fieldtype,
             columns=self._schema.columns,
             table=self._schema.table,
             where=self._build_where(),
@@ -3054,15 +3086,15 @@ def _is_unmaterialized_lazy(value) -> bool:
     return isinstance(value, LazyOperator) and value._materialized is None
 
 
-def _peek_other_metadata(value) -> tuple[str, str, bool, ColumnInfo | None]:
+def _peek_other_metadata(value) -> tuple[bool, str, bool, ColumnInfo | None]:
     """Same shape as ``Object._peek_op_metadata`` but for an arbitrary RHS
     operand (Object / LazyOperator / Python scalar). Used by the planners to
     derive the operator's result schema without materializing.
     """
     if isinstance(value, Object):
         return value._peek_op_metadata()
-    fieldtype, value_type = operand_type(value)
-    return fieldtype, value_type, False, None
+    scalar, value_type = operand_type(value)
+    return scalar, value_type, False, None
 
 
 class _ResolvedOperand(NamedTuple):
@@ -3089,6 +3121,7 @@ async def _resolve_operand(value: OperandType | None) -> _ResolvedOperand | None
         value = await value._materialize()
     if isinstance(value, Object):
         value.checkstale()
+        await value._check_single_row()
         return _ResolvedOperand(value._get_query_info(), None)
     info = literal_query_info(value)
     if info is not None:
@@ -3226,6 +3259,7 @@ class LazyOperator(Object):
             ``{"condition": ...}`` for ``count_if``, ``{"pattern": ...}`` for
             the string/regex operators, ``{"operator": "+"}`` for
             ``array_map``.
+        is_scalar: Whether awaiting this gives an ``ObjectScalar``.
     """
 
     def __init__(
@@ -3234,6 +3268,8 @@ class LazyOperator(Object):
         rhs: OperandType | None,
         operator: str,
         schema_preview: Schema,
+        *,
+        scalar: bool,
         params: dict | None = None,
     ):
         # NB: do NOT call Object.__init__ — we have no table yet. Set up the
@@ -3244,6 +3280,7 @@ class LazyOperator(Object):
         self.operator = operator
         self.params = params or {}
         self._schema = schema_preview
+        self._scalar = scalar
         self._name: str | None = None
         self._scope: NamedScope | None = None
         self._materialized: Object | None = None
@@ -3268,11 +3305,17 @@ class LazyOperator(Object):
             rhs=self.rhs,
             operator=self.operator,
             schema_preview=self._schema,
+            scalar=self._scalar,
             params=self.params,
         )
         new._name = name
         new._scope = scope
         return new
+
+    @property
+    def is_scalar(self) -> bool:
+        """Whether awaiting this gives an ``ObjectScalar``."""
+        return self._scalar
 
     def _emit_kwargs(self) -> _Emit:
         return {"name": self._name, "scope": self._scope}
@@ -3292,14 +3335,14 @@ class LazyOperator(Object):
             )
         return self._materialized.table
 
-    def _peek_op_metadata(self) -> tuple[str, str, bool, ColumnInfo | None]:
+    def _peek_op_metadata(self) -> tuple[bool, str, bool, ColumnInfo | None]:
         """Read the precomputed result schema — no _get_query_info() call,
         since LazyOperator has no table pre-materialize.
         """
         s = self._schema
         col = s.columns.get("value")
         return (
-            s.fieldtype,
+            self._scalar,
             col.type if col is not None else "Float64",
             col.nullable if col is not None else False,
             s.columns.get(AAI_ID_COLUMN),

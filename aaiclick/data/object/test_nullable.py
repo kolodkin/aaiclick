@@ -4,9 +4,6 @@ import pytest
 from pydantic import ValidationError
 
 from aaiclick import (
-    FIELDTYPE_ARRAY,
-    FIELDTYPE_DICT,
-    FIELDTYPE_SCALAR,
     ColumnInfo,
     Schema,
     create_object,
@@ -75,7 +72,6 @@ def test_parse_ch_type(ch_type, expected_type, expected_nullable, expected_low_c
 async def test_create_nullable_column(ctx):
     """Create a table with a nullable column and insert NULL."""
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "value": ColumnInfo("Int64", nullable=True),
         },
@@ -94,12 +90,11 @@ async def test_create_nullable_column(ctx):
 async def test_create_nullable_scalar(ctx):
     """Create a scalar nullable column with NULL value."""
     schema = Schema(
-        fieldtype=FIELDTYPE_SCALAR,
         columns={
             "value": ColumnInfo("String", nullable=True),
         },
     )
-    obj = await create_object(schema)
+    obj = await create_object(schema, scalar=True)
     ch = get_ch_client()
 
     await ch.command(f"INSERT INTO {obj.table} (value) VALUES (NULL)")
@@ -111,10 +106,9 @@ async def test_create_nullable_scalar(ctx):
 async def test_nullable_dict_columns(ctx):
     """Create dict object with mixed nullable and non-nullable columns."""
     schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
         columns={
-            "name": ColumnInfo("String", fieldtype=FIELDTYPE_ARRAY),
-            "score": ColumnInfo("Float64", nullable=True, fieldtype=FIELDTYPE_ARRAY),
+            "name": ColumnInfo("String"),
+            "score": ColumnInfo("Float64", nullable=True),
         },
     )
     obj = await create_object(schema)
@@ -133,7 +127,6 @@ async def test_nullable_dict_columns(ctx):
 async def test_schema_shows_nullable(ctx):
     """metadata() should report nullable=True for nullable columns."""
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "value": ColumnInfo("Int64", nullable=True),
         },
@@ -152,7 +145,6 @@ async def test_schema_shows_nullable(ctx):
 async def test_nullable_add_propagates_null(ctx):
     """Binary operators propagate NULL: NULL + 5 = NULL."""
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "value": ColumnInfo("Int64", nullable=True),
         },
@@ -171,7 +163,6 @@ async def test_nullable_add_propagates_null(ctx):
 async def test_nullable_comparison_returns_nullable(ctx):
     """Comparison with NULL returns NULL, not True/False."""
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "value": ColumnInfo("Int64", nullable=True),
         },
@@ -193,7 +184,6 @@ async def test_nullable_comparison_returns_nullable(ctx):
 async def test_nullable_sum_skips_nulls(ctx):
     """sum() skips NULL values."""
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "value": ColumnInfo("Int64", nullable=True),
         },
@@ -209,7 +199,6 @@ async def test_nullable_sum_skips_nulls(ctx):
 async def test_nullable_count_counts_all_rows(ctx):
     """count() counts all rows (including NULLs) per ClickHouse semantics."""
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "value": ColumnInfo("Int64", nullable=True),
         },
@@ -226,7 +215,6 @@ async def test_nullable_count_counts_all_rows(ctx):
 async def test_nullable_mean_skips_nulls(ctx):
     """mean() computes average of non-NULL values."""
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "value": ColumnInfo("Int64", nullable=True),
         },
@@ -245,7 +233,6 @@ async def test_nullable_mean_skips_nulls(ctx):
 async def test_is_null(ctx):
     """is_null() returns 1 for NULL, 0 otherwise."""
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "value": ColumnInfo("Int64", nullable=True),
         },
@@ -261,7 +248,6 @@ async def test_is_null(ctx):
 async def test_is_not_null(ctx):
     """is_not_null() returns 1 for non-NULL, 0 otherwise."""
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "value": ColumnInfo("Int64", nullable=True),
         },
@@ -277,7 +263,6 @@ async def test_is_not_null(ctx):
 async def test_coalesce_with_scalar(ctx):
     """coalesce() replaces NULLs with a scalar fallback."""
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "value": ColumnInfo("Int64", nullable=True),
         },
@@ -294,10 +279,9 @@ async def test_coalesce_with_scalar(ctx):
 async def test_coalesce_with_object(ctx):
     """coalesce() uses values from another Object as fallback."""
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "value": ColumnInfo("Int64", nullable=True),
-            "aai_id": ColumnInfo("UInt64", fieldtype="a", default="generateSnowflakeID()"),
+            "aai_id": ColumnInfo("UInt64", default="generateSnowflakeID()"),
         },
     )
     obj = await create_object(schema)
@@ -314,11 +298,10 @@ async def test_coalesce_fields_of_one_ordered_view(ctx):
     """Two fields of one ordered View coalesce row-for-row, even when the
     order column is not one of them."""
     schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
         columns={
-            "a": ColumnInfo("Int64", nullable=True, fieldtype=FIELDTYPE_ARRAY),
-            "b": ColumnInfo("Int64", fieldtype=FIELDTYPE_ARRAY),
-            "k": ColumnInfo("Int64", fieldtype=FIELDTYPE_ARRAY),
+            "a": ColumnInfo("Int64", nullable=True),
+            "b": ColumnInfo("Int64"),
+            "k": ColumnInfo("Int64"),
         },
     )
     obj = await create_object(schema)
@@ -338,7 +321,6 @@ async def test_concat_nullable_with_nonnullable(ctx):
     """Concat of nullable and non-nullable promotes result to nullable."""
 
     schema_nullable = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "value": ColumnInfo("Int64", nullable=True),
         },

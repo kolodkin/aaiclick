@@ -16,6 +16,7 @@ The `aaiclick-task-api` jar, layered on the
 | `native`         | any value, written untagged              |
 | `callable`       | —                                        |
 | `object`         | —                                        |
+| `object_scalar`  | —                                        |
 | `view`           | —                                        |
 | `pydantic`       | —                                        |
 

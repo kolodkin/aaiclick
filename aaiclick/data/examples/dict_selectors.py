@@ -39,7 +39,6 @@ async def example():
     schema = obj.schema
     print("Schema for dict Object:")
     print(f"  table: {schema.table}")
-    print(f"  fieldtype: '{schema.fieldtype}' (d = dict)")
     print("  columns:")
     for name, col in schema.columns.items():
         print(f"    {name}: type={col.ch_type()}")
@@ -50,7 +49,6 @@ async def example():
     view_schema = view.schema
     print("ViewSchema for obj['param1']:")
     print(f"  table: {view_schema.table}")
-    print(f"  fieldtype: '{view_schema.fieldtype}' (source table type)")
     print(f"  selected_fields: {view_schema.selected_fields}")
     print(f"  where: {view_schema.where}")
     print(f"  limit: {view_schema.limit}")
@@ -71,7 +69,6 @@ async def example():
     arr_schema = arr.schema
     print("\nCopied Schema:")
     print(f"  table: {arr_schema.table} (new table)")
-    print(f"  fieldtype: '{arr_schema.fieldtype}' (a = array)")
     print("  columns:")
     for name, col in arr_schema.columns.items():
         print(f"    {name}: type={col.ch_type()}")

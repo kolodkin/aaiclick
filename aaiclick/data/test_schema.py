@@ -2,7 +2,7 @@
 Tests for Object.schema and View.schema properties.
 
 This module tests the schema property that returns schema information
-including table name, fieldtype, and column details.
+including table name and column details.
 """
 
 from datetime import UTC, datetime
@@ -10,11 +10,10 @@ from datetime import UTC, datetime
 import pytest
 
 from aaiclick import (
-    FIELDTYPE_ARRAY,
-    FIELDTYPE_DICT,
-    FIELDTYPE_SCALAR,
     ColumnInfo,
+    Object,
     ObjectNotFoundError,
+    ObjectScalar,
     Schema,
     create_object,
     create_object_from_value,
@@ -60,7 +59,6 @@ async def test_schema_array(ctx):
     schema = obj.schema
 
     assert isinstance(schema, Schema)
-    assert schema.fieldtype == FIELDTYPE_ARRAY
     assert list(schema.columns) == ["value"]
     assert schema.columns["value"].type == "Int64"
 
@@ -72,7 +70,6 @@ async def test_schema_dict(ctx):
 
     schema = obj.schema
 
-    assert schema.fieldtype == FIELDTYPE_DICT
     assert "aai_id" not in schema.columns
     assert "param1" in schema.columns
     assert "param2" in schema.columns
@@ -86,7 +83,6 @@ async def test_schema_dict_mixed_types(ctx):
 
     schema = obj.schema
 
-    assert schema.fieldtype == FIELDTYPE_DICT
     assert schema.columns["ints"].type == "Int64"
     assert schema.columns["floats"].type == "Float64"
     assert schema.columns["strings"].type == "String"
@@ -121,7 +117,6 @@ async def test_view_schema_returns_view_schema(ctx):
 
     assert isinstance(schema, ViewSchema)
     assert schema.table == obj.table
-    assert schema.fieldtype == FIELDTYPE_DICT
     assert "x" in schema.columns
     assert "y" in schema.columns
 
@@ -193,9 +188,8 @@ async def test_copied_view_schema(ctx):
     cloned = await view.copy()
     schema = cloned.schema
 
-    # Cloned object should be an array type (Schema, not ViewSchema)
+    # A copy has a plain Schema, not a ViewSchema
     assert isinstance(schema, Schema)
-    assert schema.fieldtype == FIELDTYPE_ARRAY
     assert "value" in schema.columns
     assert schema.columns["value"].type == "Int64"
 
@@ -208,23 +202,21 @@ async def test_copied_view_schema(ctx):
 # req: object, create, scalar
 # req: object, create, list
 @pytest.mark.parametrize(
-    "value,expected_fieldtype,expected_type",
+    "value,expected_class,expected_type",
     [
-        pytest.param(["hello", "world"], FIELDTYPE_ARRAY, "String", id="string-array"),
-        pytest.param("hello", FIELDTYPE_SCALAR, "String", id="string-scalar"),
-        pytest.param([1.1, 2.2, 3.3], FIELDTYPE_ARRAY, "Float64", id="float-array"),
-        pytest.param(3.14, FIELDTYPE_SCALAR, "Float64", id="float-scalar"),
-        pytest.param(42, FIELDTYPE_SCALAR, "Int64", id="int-scalar"),
+        pytest.param(["hello", "world"], Object, "String", id="string-array"),
+        pytest.param("hello", ObjectScalar, "String", id="string-scalar"),
+        pytest.param([1.1, 2.2, 3.3], Object, "Float64", id="float-array"),
+        pytest.param(3.14, ObjectScalar, "Float64", id="float-scalar"),
+        pytest.param(42, ObjectScalar, "Int64", id="int-scalar"),
     ],
 )
-async def test_schema_value_types(ctx, value, expected_fieldtype, expected_type):
-    """Test schema correctly reports fieldtype and column type for various value types."""
+async def test_schema_value_types(ctx, value, expected_class, expected_type):
+    """A value gives an ObjectScalar, a list an Object, each with the inferred column type."""
     obj = await create_object_from_value(value)
 
-    schema = obj.schema
-
-    assert schema.fieldtype == expected_fieldtype
-    assert schema.columns["value"].type == expected_type
+    assert type(obj) is expected_class
+    assert obj.schema.columns["value"].type == expected_type
 
 
 # =============================================================================
@@ -233,22 +225,20 @@ async def test_schema_value_types(ctx, value, expected_fieldtype, expected_type)
 
 
 @pytest.mark.parametrize(
-    "value, name, expected_fieldtype, expected_columns",
+    "value, name",
     [
-        pytest.param([1, 2, 3], "reopen_array", FIELDTYPE_ARRAY, {"value": FIELDTYPE_ARRAY}, id="array"),
+        pytest.param([1, 2, 3], "reopen_array", id="array"),
         pytest.param(
             {"a": [1, 2], "b": ["x", "y"]},
             "reopen_dict",
-            FIELDTYPE_DICT,
-            {"a": FIELDTYPE_ARRAY, "b": FIELDTYPE_ARRAY},
             id="dict",
         ),
-        pytest.param(42, "reopen_scalar", FIELDTYPE_SCALAR, {"value": FIELDTYPE_SCALAR}, id="scalar"),
+        pytest.param(42, "reopen_scalar", id="scalar"),
     ],
 )
-async def test_open_object_reads_schema_from_registry(ctx, value, name, expected_fieldtype, expected_columns):
-    """``open_object`` rebuilds the fieldtype and columns from ``table_registry.schema_doc``."""
-    await create_object_from_value(value, name=name, scope="global")
+async def test_open_object_reads_schema_from_registry(ctx, value, name):
+    """``open_object`` rebuilds the columns from ``table_registry.schema_doc``."""
+    created = await create_object_from_value(value, name=name, scope="global")
     try:
         # Registry writes queue through DBLifecycleHandler; flush so the INSERT commits before the read.
         lifecycle = get_data_lifecycle()
@@ -257,8 +247,7 @@ async def test_open_object_reads_schema_from_registry(ctx, value, name, expected
 
         schema = (await open_object(name, scope="global")).schema
 
-        assert schema.fieldtype == expected_fieldtype
-        assert {col: info.fieldtype for col, info in schema.columns.items()} == expected_columns
+        assert schema.columns == created.schema.columns
     finally:
         await delete_persistent_object(name, scope="global")
 
@@ -297,7 +286,7 @@ async def test_view_materialized_schema_matches_copy(ctx, transform):
     schema = view.materialized_schema
 
     assert type(schema) is Schema
-    assert (schema.fieldtype, schema.columns) == (copied.schema.fieldtype, copied.schema.columns)
+    assert schema.columns == copied.schema.columns
 
 
 @pytest.mark.parametrize("transform", _SINGLE_FIELD_SHAPES + _DICT_SHAPES)
@@ -330,7 +319,7 @@ async def test_view_effective_columns_match_data(ctx, transform):
 )
 async def test_materialized_schema_keeps_sort_key_while_columns_match(ctx, transform, expected_order_by):
     columns = {"a": ColumnInfo("Int64"), "b": ColumnInfo("Int64")}
-    obj = await create_object(Schema(fieldtype=FIELDTYPE_DICT, columns=columns, order_by="(b)", engine="MergeTree"))
+    obj = await create_object(Schema(columns=columns, order_by="(b)", engine="MergeTree"))
 
     assert transform(obj).materialized_schema.order_by == expected_order_by
 

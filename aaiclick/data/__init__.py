@@ -12,6 +12,7 @@ from .object import (
     GroupByQuery,
     LazyOperator,
     Object,
+    ObjectScalar,
     View,
     cast,
     create_object_from_url,
@@ -28,9 +29,6 @@ from .models import (
     ENGINE_MEMORY,
     ENGINE_MERGE_TREE,
     ENGINES,
-    FIELDTYPE_ARRAY,
-    FIELDTYPE_DICT,
-    FIELDTYPE_SCALAR,
     GB_ANY,
     GB_COUNT,
     GB_GROUP_ARRAY_DISTINCT,
@@ -81,6 +79,7 @@ from .object_context import (
     list_persistent_objects,
     object_context,
     open_object,
+    open_object_scalar,
     register_object,
 )
 from .scope import NamedScope, ObjectScope
