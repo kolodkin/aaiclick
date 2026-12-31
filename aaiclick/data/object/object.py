@@ -77,8 +77,6 @@ from .schema_compute import (
     _preview_agg_schema,
     _preview_count_if_schema,
     _preview_fixed_type_schema,
-    _preview_nunique_schema,
-    _preview_quantile_schema,
     _preview_unique_schema,
 )
 from .transforms import cast, split_by_char
@@ -167,6 +165,9 @@ class Object:
     operator mapping, see docs/user_guide/object/operators.md.
     """
 
+    # Whether this reads as one row, not as rows — see ``ObjectScalar``.
+    is_scalar: bool = False
+
     def __init__(
         self,
         table: str | None = None,
@@ -207,17 +208,13 @@ class Object:
         """
         return self._stats
 
-    @property
-    def is_scalar(self) -> bool:
-        """Whether this reads as one row, not as rows — see :class:`ObjectScalar`."""
-        return False
-
-    async def _check_single_row(self) -> None:
-        """Raise when this is a scalar whose table holds more than one row.
+    async def _check_readable(self) -> None:
+        """Raise when stale, or when a scalar's table holds more than one row.
 
         Only a named table can: creating the same name again adds a row to it.
         ``data()`` checks the rows it fetched instead.
         """
+        self.checkstale()
         if self.is_scalar and self.persistent:
             result = await self.ch_client.query(self._build_select(limit=2))
             data_extraction.require_single_row(self.table, len(result.result_rows))
@@ -581,6 +578,7 @@ class Object:
         return CopyInfo(
             source_query=source_query,
             columns=self._schema.columns,
+            scalar=self.is_scalar,
         )
 
     async def result(self):
@@ -780,7 +778,7 @@ class Object:
         # The chdb build has no bzip2 writer; its own error names neither the suffix nor the path.
         if is_chdb() and path.lower().endswith(".bz2"):
             raise ValueError("chdb cannot write .bz2 files; use .gz, .xz, .zst, .br, .lz4 or .snappy")
-        await self._check_single_row()
+        await self._check_readable()
         select_sql = self._build_select(columns="*")
         if is_url(path):
             return await export_query_to_url(select_sql, path, fmt, overwrite, ch_settings, connection)
@@ -980,9 +978,8 @@ class Object:
         Also works for Views, handling field selection and constraints.
 
         Args:
-            name: Optional result table name. When set, the copy is registered
-                  in the table registry under this name. See ``create_object``
-                  for the naming/scoping rules.
+            name: Optional result table name. When set, the copy's table
+                  gets this name. See ``create_object`` for the naming/scoping rules.
             scope: Lifetime tier for the named result —
                   ``"temp_named"`` (default when ``name`` is set), ``"job"``,
                   or ``"global"``. Must be ``None`` when ``name`` is ``None``.
@@ -1003,16 +1000,13 @@ class Object:
             >>> arr = await obj['x'].copy()  # Creates new array Object
             >>> await arr.data()  # Returns [1, 2]
         """
-        self.checkstale()
-        await self._check_single_row()
+        await self._check_readable()
         copy_info = self._get_copy_info()
         if copy_info.selected_fields:
             return await ingest.copy_db_selected_fields(
                 copy_info, self.ch_client, name=name, scope=scope, source_table=self.table
             )
-        return await ingest.copy_db(
-            copy_info, self.ch_client, name=name, scope=scope, scalar=self.is_scalar, source_table=self.table
-        )
+        return await ingest.copy_db(copy_info, self.ch_client, name=name, scope=scope, source_table=self.table)
 
     async def concat(
         self,
@@ -1037,9 +1031,8 @@ class Object:
 
         Args:
             *args: Variable number of Objects or ValueTypes to concatenate
-            name: Optional result table name. When set, the result is registered
-                  in the table registry under this name. See ``create_object``
-                  for the naming/scoping rules.
+            name: Optional result table name. When set, the result's table
+                  gets this name. See ``create_object`` for the naming/scoping rules.
             scope: Lifetime tier for the named result —
                   ``"temp_named"`` (default when ``name`` is set), ``"job"``,
                   or ``"global"``. Must be ``None`` when ``name`` is ``None``.
@@ -1089,8 +1082,7 @@ class Object:
 
         for arg in args:
             if isinstance(arg, Object):
-                arg.checkstale()
-                await arg._check_single_row()
+                await arg._check_readable()
                 query_infos.append(arg._get_ingest_query_info())
             else:
                 # Skip empty lists to avoid type conflicts
@@ -1143,8 +1135,8 @@ class Object:
                 and right. ``True`` uses the default ``("_l", "_r")`` pair;
                 a tuple lets you pick custom suffixes; ``None`` (the
                 default) / ``False`` make a collision raise ``ValueError``.
-            name: Optional result table name. When set, the join result is
-                  registered in the table registry under this name. See
+            name: Optional result table name. When set, the join result's table
+                  gets this name. See
                   ``create_object`` for the naming/scoping rules.
             scope: Lifetime tier for the named result —
                   ``"temp_named"`` (default when ``name`` is set), ``"job"``,
@@ -1158,10 +1150,8 @@ class Object:
                 key types, non-key column collision without ``suffixes``, or
                 unknown ``how``.
         """
-        self.checkstale()
-        other.checkstale()
-        await self._check_single_row()
-        await other._check_single_row()
+        await self._check_readable()
+        await other._check_readable()
 
         keys = join_module.resolve_join_keys(on=on, left_on=left_on, right_on=right_on, how=how)
         return await join_module.join_objects_db(
@@ -1211,12 +1201,10 @@ class Object:
                 ``metric``, column collision, or a source column named
                 ``rank`` / ``distance``.
         """
-        self.checkstale()
-        await self._check_single_row()
+        await self._check_readable()
         query = self
         if other is not None:
-            other.checkstale()
-            await other._check_single_row()
+            await other._check_readable()
         elif (self.limit, self.offset, self.limit_by) != (None, None, None):
             # Self search reads the rows twice; a LIMIT may pick different rows each time, so fix them first.
             query = await self.copy()
@@ -1274,8 +1262,7 @@ class Object:
 
         for arg in args:
             if isinstance(arg, Object):
-                arg.checkstale()
-                await arg._check_single_row()
+                await arg._check_readable()
                 query_infos.append(arg._get_ingest_query_info())
             else:
                 # Skip empty lists
@@ -1458,7 +1445,7 @@ class Object:
             q: Quantile level between 0 and 1 (e.g., 0.5 for median).
         """
         self.checkstale()
-        schema_preview = _preview_quantile_schema()
+        schema_preview = _preview_fixed_type_schema("Float64")
         return LazyOperator(
             lhs=self,
             rhs=None,
@@ -1486,7 +1473,7 @@ class Object:
         ``SELECT count() FROM (... GROUP BY value)``.
         """
         self.checkstale()
-        schema_preview = _preview_nunique_schema()
+        schema_preview = _preview_fixed_type_schema("UInt64")
         return LazyOperator(lhs=self, rhs=None, operator="nunique", schema_preview=schema_preview, scalar=True)
 
     # Unary Transform Operators
@@ -1823,17 +1810,11 @@ class Object:
             ValueError: If columns is empty, name collides with existing,
                 or Object is scalar.
         """
-        self.checkstale()
         if not columns:
             raise ValueError("columns must be a non-empty dict")
-        if self.is_scalar and not is_dict_schema(self._schema.columns):
-            raise ValueError("with_columns() cannot be used on scalar Objects")
-        existing = set(self._schema.columns.keys())
-        for name, computed in columns.items():
-            if name in existing:
-                raise ValueError(f"Computed column '{name}' collides with existing column")
+        for computed in columns.values():
             self._validate_expression(computed.expression)
-        return View(self, computed_columns=columns)
+        return self._with_columns_trusted(columns)
 
     def _with_columns_trusted(self, columns: dict[str, Computed]) -> View:
         """Add computed columns without expression validation.
@@ -1939,15 +1920,12 @@ class Object:
 
         Raises:
             ValueError: If no columns are specified.
-            ValueError: If Object is not a dict and its values are not arrays.
             ValueError: If a column does not exist.
             ValueError: If a column is not an Array type.
         """
         self.checkstale()
         if not columns:
             raise ValueError("explode() requires at least one column")
-        if not is_dict_schema(self._effective_columns) and not self._effective_columns["value"].array:
-            raise ValueError("explode() can only be used on dict Objects or an array column")
         for col in columns:
             if col not in self._effective_columns:
                 raise ValueError(f"Column '{col}' does not exist in schema")
@@ -2487,8 +2465,8 @@ class GroupByQuery:
 
         Args:
             aggregations: Dict mapping source_column -> AggSpec
-            name: Optional result table name. When set, the result is
-                  registered in the table registry under this name. See
+            name: Optional result table name. When set, the result's table
+                  gets this name. See
                   ``create_object`` for the naming/scoping rules.
             scope: Lifetime tier for the named result —
                   ``"temp_named"`` (default when ``name`` is set), ``"job"``,
@@ -2510,7 +2488,7 @@ class GroupByQuery:
             ...     {'amount': "sum"}, name="daily_totals", scope="job"
             ... )
         """
-        await self._source._check_single_row()
+        await self._source._check_readable()
         info = self._get_group_by_info()
         return await operators.group_by_agg(info, aggregations, self.ch_client, name=name, scope=scope)
 
@@ -2594,9 +2572,7 @@ class ObjectScalar(Object):
     See docs/user_guide/object/data_retrieval.md — "Scalars".
     """
 
-    @property
-    def is_scalar(self) -> bool:
-        return True
+    is_scalar = True
 
 
 class View(Object):
@@ -3128,8 +3104,7 @@ async def _resolve_operand(value: OperandType | None) -> _ResolvedOperand | None
     if isinstance(value, LazyOperator):
         value = await value._materialize()
     if isinstance(value, Object):
-        value.checkstale()
-        await value._check_single_row()
+        await value._check_readable()
         return _ResolvedOperand(value._get_query_info(), None)
     info = literal_query_info(value)
     if info is not None:
@@ -3288,7 +3263,7 @@ class LazyOperator(Object):
         self.operator = operator
         self.params = params or {}
         self._schema = schema_preview
-        self._scalar = scalar
+        self.is_scalar = scalar
         self._name: str | None = None
         self._scope: NamedScope | None = None
         self._materialized: Object | None = None
@@ -3313,17 +3288,12 @@ class LazyOperator(Object):
             rhs=self.rhs,
             operator=self.operator,
             schema_preview=self._schema,
-            scalar=self._scalar,
+            scalar=self.is_scalar,
             params=self.params,
         )
         new._name = name
         new._scope = scope
         return new
-
-    @property
-    def is_scalar(self) -> bool:
-        """Whether awaiting this gives an ``ObjectScalar``."""
-        return self._scalar
 
     def _emit_kwargs(self) -> _Emit:
         return {"name": self._name, "scope": self._scope}
@@ -3350,7 +3320,7 @@ class LazyOperator(Object):
         s = self._schema
         col = s.columns.get("value")
         return (
-            self._scalar,
+            self.is_scalar,
             col.type if col is not None else "Float64",
             col.nullable if col is not None else False,
             s.columns.get(AAI_ID_COLUMN),

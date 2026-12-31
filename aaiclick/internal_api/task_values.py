@@ -28,10 +28,9 @@ from aaiclick.data.object.refs import (
     GROUP_ID,
     GROUP_RESULTS,
     NATIVE,
-    OBJECT,
-    OBJECT_SCALAR,
     PYDANTIC,
     TABLE,
+    TABLE_REF_KINDS,
     TASK_ID,
     UPSTREAM,
     VALUE,
@@ -111,7 +110,7 @@ def _describe(
         return _Described(OBJECT_KIND_VALUE, text[:PREVIEW_CHARS])
 
     ref_type, preview, target = str(tag), str(tag), None
-    if tag in (OBJECT, OBJECT_SCALAR, VIEW) and isinstance(value.get(TABLE), str):
+    if tag in TABLE_REF_KINDS and isinstance(value.get(TABLE), str):
         ref_type = REF_TYPE_VIEW if tag == VIEW else REF_TYPE_OBJECT
         table = str(value[TABLE])
         preview = name_from_table(table)

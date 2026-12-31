@@ -254,7 +254,7 @@ async def test_explode_selected_field_copy_type(ctx):
     "value, columns, match",
     [
         # explode() needs a dict Object, not an array/scalar one
-        pytest.param([1, 2, 3], ("value",), "dict", id="non-dict-object"),
+        pytest.param([1, 2, 3], ("value",), "not an Array type", id="non-dict-object"),
         pytest.param([{"x": [1, 2]}], (), "at least one column", id="no-columns"),
         pytest.param([{"x": [1, 2]}], ("nonexistent",), "does not exist", id="nonexistent-column"),
         pytest.param([{"x": [1, 2], "y": "hello"}], ("y",), "not an Array type", id="non-array-column"),

@@ -762,12 +762,12 @@ async def delete_persistent_object(name: str, scope: PersistentScope = SCOPE_JOB
 
 async def list_persistent_tables() -> list[str]:
     """List persistent CH table names (``p_*``)."""
-    return await list_tables(get_ch_client(), GLOBAL_PREFIX)
+    return await list_tables(GLOBAL_PREFIX)
 
 
 async def list_job_tables(job_id: UUID) -> list[str]:
     """List the CH table names of ``job_id``'s job-scoped objects."""
-    return await list_tables(get_ch_client(), job_table_prefix(job_id))
+    return await list_tables(job_table_prefix(job_id))
 
 
 async def list_persistent_objects() -> list[str]:

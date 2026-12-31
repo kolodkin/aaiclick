@@ -182,8 +182,8 @@ def _determine_agg_result_type(agg_func: str, source_type: str | ColumnInfo) -> 
 
 
 def _preview_fixed_type_schema(result_type: str) -> Schema:
-    """Sync preview for every value-wise operator with a fixed result type —
-    unary transforms, string/regex operators and ``isin``."""
+    """Schema of every operator with a fixed result type — unary transforms,
+    string/regex operators, ``isin`` and aggregations."""
     return Schema(columns={"value": ColumnInfo(result_type)})
 
 
@@ -195,7 +195,7 @@ def _preview_agg_schema(input_value_type: str, agg_func: str) -> Schema:
     rules encoded in ``_determine_agg_result_type``.
     """
     value_type = _determine_agg_result_type(agg_func, input_value_type)
-    return Schema(columns={"value": ColumnInfo(value_type)})
+    return _preview_fixed_type_schema(value_type)
 
 
 def _preview_count_if_schema(condition: str | dict[str, str]) -> Schema:
@@ -205,14 +205,9 @@ def _preview_count_if_schema(condition: str | dict[str, str]) -> Schema:
     Object with one UInt64 column per entry, names taken from the dict keys.
     """
     if isinstance(condition, str):
-        return Schema(columns={"value": ColumnInfo("UInt64")})
+        return _preview_fixed_type_schema("UInt64")
     columns = {name: ColumnInfo("UInt64") for name in condition}
     return Schema(columns=columns)
-
-
-def _preview_quantile_schema() -> Schema:
-    """Sync preview of ``operators.quantile_agg`` — always scalar Float64."""
-    return Schema(columns={"value": ColumnInfo("Float64")})
 
 
 def _preview_unique_schema(input_value_type: str, input_nullable: bool) -> Schema:
@@ -220,11 +215,6 @@ def _preview_unique_schema(input_value_type: str, input_nullable: bool) -> Schem
     return Schema(
         columns={"value": ColumnInfo(input_value_type, nullable=input_nullable)},
     )
-
-
-def _preview_nunique_schema() -> Schema:
-    """Sync preview of ``operators.nunique_agg`` — scalar UInt64 count."""
-    return Schema(columns={"value": ColumnInfo("UInt64")})
 
 
 # String/regex operator key → (SQL expression template, result type) — single

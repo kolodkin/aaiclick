@@ -9,7 +9,7 @@ from aaiclick import (
     create_object,
     create_object_from_value,
 )
-from aaiclick.data.models import parse_ch_type
+from aaiclick.data.models import AAI_ID_INFO, parse_ch_type
 from aaiclick.data.object_context import get_ch_client
 
 # --- ColumnInfo and parse_ch_type utility tests ---
@@ -281,7 +281,7 @@ async def test_coalesce_with_object(ctx):
     schema = Schema(
         columns={
             "value": ColumnInfo("Int64", nullable=True),
-            "aai_id": ColumnInfo("UInt64", default="generateSnowflakeID()"),
+            "aai_id": AAI_ID_INFO,
         },
     )
     obj = await create_object(schema)

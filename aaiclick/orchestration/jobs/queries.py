@@ -7,7 +7,7 @@ from uuid import UUID
 
 from sqlmodel import col, func, select
 
-from aaiclick.data.object.refs import JOB_ID, OBJECT, OBJECT_SCALAR, VIEW, ref_kind
+from aaiclick.data.object.refs import JOB_ID, TABLE_REF_KINDS, ref_kind
 
 from ..execution.runner import _deserialize_value
 from ..models import Job, JobStatus, Task
@@ -138,7 +138,7 @@ async def get_job_result(job: Job) -> Any:
     if result is None:
         raise ValueError(f"Job {job.id} (name='{job.name}') has no result")
 
-    if ref_kind(result) in (OBJECT, OBJECT_SCALAR, VIEW):
+    if ref_kind(result) in TABLE_REF_KINDS:
         result[JOB_ID] = str(job.id)
 
     async with get_sql_session() as session:

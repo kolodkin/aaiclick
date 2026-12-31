@@ -305,9 +305,9 @@ async def read_columns(table: str) -> dict[str, ColumnInfo]:
     }
 
 
-async def list_tables(ch: ChClient, prefix: str) -> list[str]:
+async def list_tables(prefix: str) -> list[str]:
     """Names of the tables starting with ``prefix``, sorted."""
-    result = await ch.query(
+    result = await get_ch_client().query(
         "SELECT name FROM system.tables "
         f"WHERE database = currentDatabase() AND startsWith(name, {quote_sql_literal(prefix)}) ORDER BY name"
     )

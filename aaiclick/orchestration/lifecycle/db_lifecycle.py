@@ -72,7 +72,7 @@ class TableContextRef(SQLModel, table=True):
     __tablename__: ClassVar[str] = "table_context_refs"
 
     table_name: str = Field(sa_column=Column(String, primary_key=True))
-    context_id: UUID = Field(sa_column=Column(Uuid, primary_key=True))
+    context_id: UUID = Field(sa_column=Column(Uuid, primary_key=True, index=True))
     advisory_id: int = Field(sa_column=Column(BigInteger, nullable=False))
 
 

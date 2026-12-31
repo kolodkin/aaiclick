@@ -145,6 +145,8 @@ REF_KINDS: list[RefKind] = [
     GROUP,
     TASK_RESULT,
 ]
+# Refs that name a ClickHouse table.
+TABLE_REF_KINDS: list[RefKind] = [OBJECT, OBJECT_SCALAR, VIEW]
 
 
 # --- Pydantic models ---------------------------------------------------

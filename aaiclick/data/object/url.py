@@ -306,14 +306,8 @@ async def _create_from_json(
     settings = ch_settings or {}
     safe_url = quote_sql_literal(url)
 
-    if len(json_columns) == 1:
-        only_col_info = next(iter(json_columns.values()))
-        schema_columns = {"value": only_col_info}
-        schema = Schema(columns=schema_columns)
-    else:
-        schema_columns = dict(json_columns)
-        schema = Schema(columns=schema_columns)
-    obj = await create_object(schema)
+    schema_columns = {"value": next(iter(json_columns.values()))} if len(json_columns) == 1 else json_columns
+    obj = await create_object(Schema(columns=schema_columns))
 
     select_exprs, from_subquery = _build_json_select(
         json_columns,

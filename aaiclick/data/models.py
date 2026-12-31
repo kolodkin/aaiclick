@@ -317,6 +317,7 @@ class CopyInfo:
         columns: Column name to ClickHouse type mapping (from cached schema)
         selected_fields: Fields to select from dict (None for base copy)
         is_single_field: True if single field selection
+        scalar: Whether the copy is an ``ObjectScalar``, like its source
     """
 
     source_query: str
@@ -324,6 +325,7 @@ class CopyInfo:
     selected_fields: list[str] | None = None
     is_single_field: bool = False
     order_by: str | None = None
+    scalar: bool = False
 
     def target_schema(self) -> "Schema":
         """Schema of the table a copy fills: a single field becomes an array

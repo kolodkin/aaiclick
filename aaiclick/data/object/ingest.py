@@ -18,7 +18,6 @@ from ..models import (
     CopyInfo,
     IngestQueryInfo,
     Schema,
-    parse_ch_type,
 )
 from ..object_context import create_object
 from ..object_context.ch_client import execute_for_stats
@@ -70,34 +69,12 @@ def _are_types_castable(target_type: str, source_type: str) -> bool:
     return False
 
 
-async def _get_value_column_type(table: str, ch_client) -> ColumnInfo:
-    """
-    Get the value column type from a table.
-
-    Args:
-        table: Table name
-        ch_client: ClickHouse client instance
-
-    Returns:
-        ColumnInfo for the value column
-    """
-    type_query = f"""
-    SELECT type FROM system.columns
-    WHERE table = '{table}' AND name = 'value'
-    """
-    type_result = await ch_client.query(type_query)
-    if type_result.result_rows:
-        return parse_ch_type(type_result.result_rows[0][0])
-    raise RuntimeError(f"Table '{table}' has no 'value' column")
-
-
 async def copy_db(
     copy_info: CopyInfo,
     ch_client,
     *,
     name: str | None = None,
     scope: NamedScope | None = None,
-    scalar: bool = False,
     source_table: str,
 ):
     """Copy data into a new Object using a database-internal INSERT...SELECT.
@@ -110,7 +87,6 @@ async def copy_db(
         ch_client: Active ClickHouse client instance.
         name: Optional result table name (forwarded to ``create_object``).
         scope: Optional result table scope (forwarded to ``create_object``).
-        scalar: Whether the copy is an ``ObjectScalar``, like its source.
         source_table: Base table of the source, recorded as the copy's lineage.
 
     Returns:
@@ -127,7 +103,7 @@ async def copy_db(
         insert_cols=cols_str,
         name=name,
         scope=scope,
-        scalar=scalar,
+        scalar=copy_info.scalar,
         oplog_op="copy",
         oplog_kwargs={"source": source_table},
     )

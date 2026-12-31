@@ -452,7 +452,7 @@ async def _apply_aggregation(
     value_type = _determine_agg_result_type(agg_func, info.value_type)
 
     # An aggregate is never nullable.
-    schema = Schema(columns={"value": ColumnInfo(value_type)})
+    schema = _preview_fixed_type_schema(value_type)
 
     # count() uses count() without column, others use func(value)
     agg_expr = f"{sql_func}()" if agg_func == "count" else f"{sql_func}(value)"
@@ -498,7 +498,7 @@ async def count_if_agg(
         Scalar Object (str condition) or dict Object (dict condition)
     """
     if isinstance(condition, str):
-        schema = Schema(columns={"value": ColumnInfo("UInt64")})
+        schema = _preview_fixed_type_schema("UInt64")
         return await emit_result(
             schema,
             f"SELECT countIf({condition}) AS value FROM {info.source}",
@@ -552,7 +552,7 @@ async def quantile_agg(
         raise ValueError(f"Quantile level must be between 0 and 1, got {q}")
 
     # Quantile always returns Float64
-    schema = Schema(columns={"value": ColumnInfo("Float64")})
+    schema = _preview_fixed_type_schema("Float64")
     return await emit_result(
         schema,
         f"SELECT quantile({q})(value) AS value FROM {info.source}",
@@ -628,7 +628,7 @@ async def nunique_agg(
     Returns:
         New Object with scalar count of distinct values (UInt64)
     """
-    schema = Schema(columns={"value": ColumnInfo("UInt64")})
+    schema = _preview_fixed_type_schema("UInt64")
     return await emit_result(
         schema,
         f"SELECT count() AS value FROM (SELECT value FROM {info.source} GROUP BY value)",
@@ -1018,11 +1018,10 @@ async def coalesce_op(
         return result
 
     # Scalar broadcasting (array⊗scalar, scalar⊗array, scalar⊗scalar):
-    insert_target = f"{result.table} (value)" if scalar else result.table
 
     result._stats = await execute_for_stats(
         f"""
-        INSERT INTO {insert_target}
+        INSERT INTO {result.table} (value)
         SELECT coalesce(a.value, b.value) AS value
         FROM {info_a.source} AS a, {info_b.source} AS b
     """,

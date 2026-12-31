@@ -39,8 +39,7 @@ from sqlmodel import col
 
 from aaiclick.async_wait import wait_or_timeout
 from aaiclick.backend import has_clickhouse, internal_table
-from aaiclick.data.object_context.ch_client import get_ch_client, list_tables
-from aaiclick.data.scope import job_table_prefix
+from aaiclick.data.object_context import get_ch_client, list_job_tables
 from aaiclick.oplog.cleanup import drop_tables
 
 from ...datetime_utils import utc_now
@@ -108,7 +107,7 @@ class BackgroundWorker:
     1. Cleanup passes: failed tasks (ref cleanup, retry/fail transition) and
        cancelled tasks (ref cleanup, settle to CANCELLED)
     2. Unreferenced tables: drops CH tables with no run/pin refs
-    3. Expired jobs: deletes all data for jobs past AAICLICK_JOB_TTL_DAYS + orphans
+    3. Expired jobs: deletes all data for jobs past AAICLICK_JOB_TTL_DAYS + orphaned oplog rows
     4. Dead workers marked STOPPED; tasks whose claim expired become PENDING_FAILURE_CLEANUP
     5. Job scheduling: creates Job runs for registered jobs whose next_run_at is due
     6. Sandbox files: one ``run_job`` per ``@job`` of each pending sandbox file
@@ -350,7 +349,7 @@ class BackgroundWorker:
             )
             table_names = [row[0] for row in result.fetchall()]
             if has_clickhouse():
-                table_names += await list_tables(get_ch_client(), job_table_prefix(job_id))
+                table_names += await list_job_tables(job_id)
 
             # 2. Drop them. Forget the ones that are gone; keep the job until
             #    the rest drop, so nothing is orphaned behind a failure.
