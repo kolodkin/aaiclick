@@ -87,7 +87,7 @@ async def _list_tables(where: str, prefix: str | None, limit: int) -> _TablePage
     if job_ids:
         async with get_sql_session() as session:
             result = await session.execute(select(Job.id, Job.name).where(col(Job.id).in_(job_ids)))
-            job_names = dict(result.tuples().all())
+            job_names = {row[0]: row[1] for row in result.all()}
     items = []
     for name, table, row_count, size_bytes, _ in rows:
         job_id = job_id_of(table)
