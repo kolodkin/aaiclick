@@ -15,7 +15,7 @@ Process roles, deployment modes and where task code runs.
 | Background worker | 1     | Cron scheduling, dead-worker detection, sole table-cleanup authority |
 | Execution worker  | N     | Claims tasks; runs each in a child process / container / Pod         |
 
-Processes never talk to each other: claiming, heartbeats, cancellation polling and task logs go through PostgreSQL; data through ClickHouse. Local mode collapses the three process roles into one process (hence exactly one execution worker) on embedded chdb + SQLite.
+Processes never talk to each other: claiming, heartbeats, cancellation polling and task logs go through PostgreSQL; data through ClickHouse. Local mode collapses the three process roles into one process on embedded chdb + SQLite. Its execution workers are tasks of that process's event loop; with more than one, each task of a job runs in a child process.
 
 # Deployment Modes
 
@@ -59,9 +59,9 @@ both; these are the differences.
 
 | Concern                         | Local: chdb + SQLite                            | Distributed: ClickHouse + PostgreSQL         |
 |---------------------------------|-------------------------------------------------|----------------------------------------------|
-| Processes                       | one: `local start` runs server and both workers | server, execution workers, background worker |
+| Processes                       | one: `local start` runs server and all workers  | server, execution workers, background worker |
 | Auth                            | off: a synthetic admin, bound to `127.0.0.1`    | required: session or API token <!-- req: deploy, modes, login, admin: in local mode every caller is an admin, over REST and over MCP --> |
-| Container runners               | none: tasks run in a child process              | `AAICLICK_RUNNER=docker` or `kubernetes`     |
+| Container runners               | none: tasks run in the server or a child of it  | `AAICLICK_RUNNER=docker` or `kubernetes`     |
 | Local file paths                | read and export                                 | raise: a server would use its own disk <!-- req: deploy, modes, local files: local file paths can be read and written with chdb, and are refused with a server --> |
 | `.bz2` export                   | raises `ValueError`                             | supported <!-- req: deploy, modes, bz2: export to .bz2 is refused with chdb --> |
 | S3 `connection=` named sessions | ignored                                         | used <!-- req: deploy, modes, cloud round trip: a file exported to the cloud can be opened again on both backends --> |
@@ -72,6 +72,17 @@ chdb holds one embedded engine per process. A nested context reuses the
 outer client rather than opening a second session, <!-- req: object, context, one session: a nested orchestration context reuses the outer ClickHouse client --> and a session cannot be
 reopened in the same process after cleanup — see
 `docs/contributor/testing.md` — "chdb Session Constraint".
+
+A task child of `local start` never opens chdb. The server hands it one end of
+a pipe (`aaiclick/data/object_context/ch_pipe.py`), and a server thread runs
+each of its queries on the shared session. <!-- req: deploy, modes, local, workers, one chdb: a task child reads and writes Objects through the server's chdb session -->
+The task runner passes that hand-off as an opaque value: with a ClickHouse
+server, or none, it is empty and the child connects by itself.
+
+- Each execution worker is the same claim loop as a standalone worker, so every task is claimed once. <!-- req: deploy, modes, local, workers, claim once: with several local workers each task runs once -->
+- Stopping the server kills children still running. <!-- req: deploy, modes, local, workers, stop: stopping the local server kills task children still running -->
+- An image task is refused under any worker count. <!-- req: deploy, modes, local, workers, images: an image task is refused under any worker count -->
+- One background worker and one server process, whatever the worker count.
 
 # Execution layers
 
@@ -111,3 +122,20 @@ A `module` entrypoint runs *inside* the shim; a `shell` argv *replaces* it, bypa
 ```
 
 **Key property**: every command lives in exactly one place. The surfaces only parse input, call `internal_api.*` and render the result natively. <!-- req: api, rest, resources: jobs, tasks, workers, objects and dashboards each have their REST routes -->
+
+# Why
+
+- **One chdb owner, queries over a pipe**: chdb locks its data directory per
+  process ([clickhouse-local guide](https://clickhouse.com/docs/chdb/guides/clickhouse-local)),
+  for a read-only open too, and sharing one between processes is an open
+  request ([chdb discussion #214](https://github.com/chdb-io/chdb/discussions/214)).
+  One session does serve several threads at once (the `chdb.session.Session`
+  docstring: "Sessions are thread-safe"), so the owner answers every child
+  from its own.
+- **Children of the server, not a socket**: a pipe handed over at spawn needs
+  no discovery, stale-file handling or auth. The price: a separately started
+  process cannot join.
+- **The same claim loop N times, not one loop running N tasks**: claiming,
+  heartbeats and result handling stay the code every worker runs.
+- **Spawned, not forked**: a forked child inherits the owner's engine, and
+  chdb refuses to run in one.

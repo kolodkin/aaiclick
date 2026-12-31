@@ -4,6 +4,7 @@ from aaiclick.backend import (
     CH_NOT_SET_UP,
     get_ch_url,
     get_chdb_data_path,
+    get_local_execution_workers,
     get_sql_url,
     has_clickhouse,
     internal_db,
@@ -122,3 +123,15 @@ def test_internal_db_rejects_internal_suffix(monkeypatch):
     monkeypatch.setenv("AAICLICK_CH_URL", "clickhouse://h:8123/warehouse_internal")
     with pytest.raises(ValueError, match="_internal"):
         internal_db()
+
+
+def test_local_execution_workers_defaults_to_one(monkeypatch):
+    monkeypatch.delenv("AAICLICK_LOCAL_EXECUTION_WORKERS", raising=False)
+    assert get_local_execution_workers() == 1
+
+
+@pytest.mark.parametrize("raw", ["0", "-1", "abc", "1.5", ""])
+def test_local_execution_workers_rejects(monkeypatch, raw):
+    monkeypatch.setenv("AAICLICK_LOCAL_EXECUTION_WORKERS", raw)
+    with pytest.raises(ValueError, match="AAICLICK_LOCAL_EXECUTION_WORKERS"):
+        get_local_execution_workers()

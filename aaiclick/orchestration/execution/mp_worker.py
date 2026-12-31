@@ -42,7 +42,7 @@ from .execution_worker import (
     execution_worker_heartbeat,
     parse_task_timeout,
 )
-from .runner import ShellSpec, execute_task, serialize_task_result
+from .runner import ShellSpec, execute_task, require_container_runner, serialize_task_result
 from .runner_env import validate_worker_runner
 
 # How often the parent checks whether the child process has finished.
@@ -319,3 +319,53 @@ async def mp_worker_main_loop(
                 max_empty_polls=max_empty_polls,
                 mode_label="mp",
             )
+
+
+async def local_workers_main_loop(workers: int, stop: asyncio.Event, max_empty_polls: int | None = None) -> int:
+    """Run ``workers`` execution workers in this process, each task in a child.
+
+    For ``local start``: every worker is the shared ``_execution_worker_loop``,
+    so claiming, heartbeats and result handling are the code any worker runs.
+    The children reach ClickHouse through this process (``ch_handoff``), which
+    is what lets several run at once on chdb. Image tasks are refused, as by
+    the in-process worker.
+
+    Args:
+        workers: Number of execution workers, so of tasks running at once.
+        stop: Set to end every worker between iterations.
+        max_empty_polls: Exit a worker after N consecutive empty polls (test helper).
+
+    Returns:
+        Number of tasks successfully executed, over all workers.
+    """
+
+    async def run_in_child(task: Task, execution_worker_id: UUID) -> tuple[bool, dict | None, str | None]:
+        require_container_runner(task, None)
+        return await _run_task_in_child(task, execution_worker_id)
+
+    # A stop request for one worker sets that worker's own event, so each gets one.
+    stops = [asyncio.Event() for _ in range(workers)]
+
+    async def fan_out_stop() -> None:
+        await stop.wait()
+        for event in stops:
+            event.set()
+
+    fan_out = asyncio.create_task(fan_out_stop())
+    try:
+        async with job_cache_sweeper(), asyncio.TaskGroup() as group:
+            loops = [
+                group.create_task(
+                    _execution_worker_loop(
+                        execute_fn=run_in_child,
+                        install_signal_handlers=False,
+                        max_empty_polls=max_empty_polls,
+                        mode_label="local-mp",
+                        stop=event,
+                    )
+                )
+                for event in stops
+            ]
+        return sum(loop.result() for loop in loops)
+    finally:
+        fan_out.cancel()

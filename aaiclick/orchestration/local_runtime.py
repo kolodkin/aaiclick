@@ -3,7 +3,7 @@
 See docs/architecture/topology.md — "Topology".
 
 Used by the FastAPI lifespan in ``aaiclick.server.app`` to start the
-``BackgroundWorker`` and the execution ``execution_worker_main_loop`` for the
+``BackgroundWorker`` and the execution workers for the
 duration of a single local-mode server process.
 """
 
@@ -13,6 +13,7 @@ import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 
+from aaiclick.backend import get_local_execution_workers
 from aaiclick.cli_renderers import render_setup_result
 from aaiclick.internal_api.setup import (
     STALE_DB_REMEDY,
@@ -24,6 +25,7 @@ from aaiclick.internal_api.setup import (
 
 from .background import BackgroundWorker
 from .execution import execution_worker_main_loop
+from .execution.mp_worker import local_workers_main_loop
 from .orch_context import orch_context
 
 # Seconds a stopping worker may take to finish its iteration before it is cancelled.
@@ -32,7 +34,11 @@ STOP_GRACE_S = 5.0
 
 @asynccontextmanager
 async def local_runtime() -> AsyncIterator[None]:
-    """Run BackgroundWorker + execution worker for the duration of the block."""
+    """Run BackgroundWorker + the execution workers for the duration of the block.
+
+    One worker runs its tasks in this process; several run each in a child.
+    """
+    workers = get_local_execution_workers()
     # The marker can outlive the database it vouches for — an interrupted setup
     # or a wiped data dir leaves it beside an empty local.db. Re-running setup()
     # is idempotent (``create_all`` adds only missing tables), so treat that as
@@ -55,7 +61,11 @@ async def local_runtime() -> AsyncIterator[None]:
         try:
             # uvicorn (or the outer process) owns SIGTERM/SIGINT — the worker must not steal them.
             stop = asyncio.Event()
-            worker_task = asyncio.create_task(execution_worker_main_loop(install_signal_handlers=False, stop=stop))
+            worker_task = asyncio.create_task(
+                execution_worker_main_loop(install_signal_handlers=False, stop=stop)
+                if workers == 1
+                else local_workers_main_loop(workers, stop)
+            )
             try:
                 yield
             finally:
