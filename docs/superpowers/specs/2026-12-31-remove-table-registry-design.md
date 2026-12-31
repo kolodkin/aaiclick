@@ -75,9 +75,12 @@ obj = await open_object_scalar("x")    # ObjectScalar: await obj.data() → 5
 - **Dict or not** comes from the columns: an Object is a plain value or list
   when its only column besides `aai_id` is `value`. So `{"value": [1, 2]}`
   reads back as `[1, 2]`. `open_object_from_url` applies the same rule.
-- **More than one row**: reading an `ObjectScalar` raises `ValueError` naming
-  the table. The read fetches at most two rows to find out. Today it returns
-  the first. Opening runs no count.
+- **More than one row**: any use of an `ObjectScalar` raises `ValueError`
+  naming the table: `data()`, `copy()`, export, and as an operand of an
+  operator. One shared guard does it, before a result table is created. Today
+  `data()` returns the first row, and an operator cross-joins: `[1, 2, 3] * x`
+  over a two-row `x` of `5` gives six rows. The check is at use, not at open,
+  so rows added after opening are caught too.
 - **No rows**: a scalar reads as `None`, a scalar dict as `{}`, as today.
 - **`orient="records"`** returns a list of rows either way.
 - **`concat()` / `insert()`** on an `ObjectScalar` raise `ValueError`. Today a
@@ -175,7 +178,7 @@ Each phase leaves the tests green and is committed on its own.
    `docs/architecture/` and the user guide.
 
 Tests follow the `vmodel` skill. New ones cover: reopening `5` as each
-class, the more-than-one-row error, a named scalar created twice, a scalar crossing a task boundary, a
+class, the more-than-one-row error in `data()` and in an operator, a named scalar created twice, a scalar crossing a task boundary, a
 global Object opened after its job expired, and each cleanup row above.
 
 # Left to the Builder
