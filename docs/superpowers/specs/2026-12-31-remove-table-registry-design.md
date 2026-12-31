@@ -1,4 +1,4 @@
-Remove `table_registry`: Scalar as a Code Decision
+Remove `table_registry`: `Object` and `ObjectScalar`
 ---
 
 # Intent
@@ -10,8 +10,9 @@ the SQL `table_registry` table has no job left and is dropped.
 
 # Goals
 
-- `Schema.scalar: bool` replaces `fieldtype`. `ColumnInfo` loses its own
-  `fieldtype`, and `description`, which nothing reads.
+- Two classes, `Object` (rows) and `ObjectScalar` (one row), replace
+  `fieldtype`. `Schema` and `ColumnInfo` both lose it; `ColumnInfo` also loses
+  `description`, which nothing reads.
 - Task refs carry the schema; receiving a task input reads no metadata table.
 - `open_object()` needs only ClickHouse.
 - `table_registry`, its writer and its readers are gone. No Object metadata is
@@ -51,55 +52,62 @@ cardinality and defaults all come back from ClickHouse. The rest:
 | Move the schema JSON to a table `COMMENT` | One store, but still stores what the code already knows          |
 | **Schema in RAM and task JSON** (chosen)  | Nothing stored; reopening by name returns rows unless told not to |
 
-For the scalar marker, a separate `ObjectScalar` class was considered. `View`
-and `LazyOperator` already subclass `Object` and can each be scalar or not, so
-a second class would double them. A parameter does not.
+For the scalar marker, a `scalar: bool` on `Schema` was considered. The class
+was picked: how a table is read is the user's choice, visible in the type, and
+the schema stays a description of columns.
 
-# Scalar
+# `Object` and `ObjectScalar`
 
-`Schema.scalar: bool = False` means "exactly one row, read as single values".
-`Object.scalar` is a read-only property over it.
+`ObjectScalar` subclasses `Object`. The user picks one when opening by name:
 
 ```python
-total = await prices.sum()                      # scalar=True, set by the operator
 await create_object_from_value(5, name="x", scope="job")
 
-obj = await open_object("x")                    # await obj.data() → [5]
-obj = await open_object("x", scalar=True)       # await obj.data() → 5
+obj = await open_object("x")           # Object:       await obj.data() → [5]
+obj = await open_object_scalar("x")    # ObjectScalar: await obj.data() → 5
 ```
 
-| Columns            | `scalar=True` | `scalar=False`     |
-|--------------------|---------------|--------------------|
-| only `value`       | `5`           | `[5]`              |
-| anything else      | `{"a": 1}`    | `{"a": [1]}`       |
+| Columns       | `ObjectScalar` | `Object`     |
+|---------------|----------------|--------------|
+| only `value`  | `5`            | `[5]`        |
+| anything else | `{"a": 1}`     | `{"a": [1]}` |
 
 - **Dict or not** comes from the columns: an Object is a plain value or list
   when its only column besides `aai_id` is `value`. So `{"value": [1, 2]}`
   reads back as `[1, 2]`. `open_object_from_url` applies the same rule.
-- **More than one row**: reading a scalar raises `ValueError` naming the table.
-  The read fetches at most two rows to find out. Today it returns the first.
+- **More than one row**: reading an `ObjectScalar` raises `ValueError` naming
+  the table. The read fetches at most two rows to find out. Today it returns
+  the first. Opening runs no count.
 - **No rows**: a scalar reads as `None`, a scalar dict as `{}`, as today.
-- **Check at read, not at open**: `open_object(scalar=True)` runs no count.
 - **`orient="records"`** returns a list of rows either way.
-- **Views that reshape columns** (field selection, `rename()`,
-  `with_columns()`, `explode()`) give rows, as today, even over a scalar dict.
-  `copy()` keeps what the View reads as; today it can flip back to one row.
-- **Creating a named scalar again** replaces its value (*proposed, not yet
-  confirmed*). Today it appends a row, hidden because only the first is read; a
-  retried task would hit the new error. Named lists and dicts of lists append
-  as they do now.
-- **`concat()` / `insert()`** on any scalar raise `ValueError`. Today a dict of
-  single values is let through and then reads back only its first row.
+- **`concat()` / `insert()`** on an `ObjectScalar` raise `ValueError`. Today a
+  dict of single values is let through and then reads back only its first row.
 
-`create_object_from_value()` sets `scalar=True` for a single value and for a
-dict without column lists (`{"id": 1, "tags": ["a"]}` included). Aggregations
-and dict `count_if()` set it. Element-wise operators give a scalar only when
-every operand is one. `group_by()`, `join()` and `concat()` give rows.
+Where the code knows the shape, it picks the class:
+
+- `create_object_from_value()` returns an `ObjectScalar` for a single value and
+  for a dict without column lists (`{"id": 1, "tags": ["a"]}` included).
+- Aggregations and dict `count_if()` give an `ObjectScalar`. Element-wise
+  operators do when every operand is one. `group_by()`, `join()` and
+  `concat()` give an `Object`.
+- `LazyOperator` stays one class. It knows its result class up front, for
+  planning, and awaiting it returns that class.
+- `View` stays one class and always reads rows, also over an `ObjectScalar`.
+  `copy()` of an `ObjectScalar` is one; `copy()` of a View is an `Object`.
+
+**Creating a name twice** still appends, as today: the table name is fixed and
+create is `CREATE TABLE IF NOT EXISTS` plus an insert. What that means is up to
+the user. A retried task that saves `5` as `x` leaves two rows, and reading
+them as an `ObjectScalar` raises. `delete_persistent_object()` first avoids it.
+The user guide says so.
 
 `FIELDTYPE_*`, `Fieldtype`, `ColumnFieldtype` and `with_fieldtype()` are
 removed, public exports included. `src/api/schema.ts` is regenerated.
 
 # Task JSON
+
+An `ObjectScalar` serializes as its own ref kind, `object_scalar`, so the
+receiving task rebuilds the same class.
 
 `ObjectRef` and `ViewRef` gain a required `object_schema: Schema`, the schema
 of the underlying table. `ViewRef` keeps `view_schema`. The runner builds the
@@ -108,8 +116,8 @@ Object from it; `engine` and `order_by` are dropped as they are today, and
 
 # Opening by Name
 
-`open_object(name, scope, *, job_id=None, scalar=False)` reads `system.columns`
-and builds each `ColumnInfo` from the type (`parse_ch_type`) and the default
+`open_object()` and `open_object_scalar()` take the same arguments, read `system.columns`
+and build each `ColumnInfo` from the type (`parse_ch_type`) and the default
 expression, which `aai_id` needs. No columns means `ObjectNotFoundError`.
 
 # Listing
@@ -158,7 +166,7 @@ found by job expiry. The registry row, a second best-effort write, covered it.
 
 Each phase leaves the tests green and is committed on its own.
 
-1. `scalar` replaces `fieldtype`.
+1. `ObjectScalar` replaces `fieldtype`.
 2. Refs carry `object_schema`; the runner stops calling `read_table_schema()`.
 3. `open_object()` and listing move to ClickHouse; creation time and purge go.
 4. Cleanup moves to context refs and name prefixes.
@@ -166,8 +174,8 @@ Each phase leaves the tests green and is committed on its own.
    generate the migration with the `generate-migration` skill; update
    `docs/architecture/` and the user guide.
 
-Tests follow the `vmodel` skill. New ones cover: reopening `5` with and without
-`scalar`, the more-than-one-row error, a named scalar created twice, a scalar crossing a task boundary, a
+Tests follow the `vmodel` skill. New ones cover: reopening `5` as each
+class, the more-than-one-row error, a named scalar created twice, a scalar crossing a task boundary, a
 global Object opened after its job expired, and each cleanup row above.
 
 # Left to the Builder
