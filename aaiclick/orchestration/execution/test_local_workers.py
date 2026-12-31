@@ -64,6 +64,7 @@ async def test_two_workers_overlap_tasks(orch_ctx):
     assert await local_workers_main_loop(2, asyncio.Event(), max_empty_polls=1) == 2
 
     first, second = [(await get_task_runs((await _task(job)).id))[0] for job in jobs]
+    assert first.completed_at is not None and second.completed_at is not None
     assert first.started_at < second.completed_at
     assert second.started_at < first.completed_at
 

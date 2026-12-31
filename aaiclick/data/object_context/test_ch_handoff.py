@@ -33,7 +33,7 @@ async def test_adopted_handoff_serves_create_ch_client(ctx):
     obj = await create_object_from_value({"a": [1, 2, 3]})
     handoff = ch_handoff()
 
-    async def child_view() -> int:
+    async def child_view() -> object:
         adopt_ch_handoff(handoff.value)
         client = await create_ch_client()
         assert isinstance(client, PipeChClient)
@@ -42,5 +42,6 @@ async def test_adopted_handoff_serves_create_ch_client(ctx):
 
     assert await asyncio.create_task(child_view()) == 3
     assert not isinstance(await create_ch_client(), PipeChClient)
+    assert handoff.value is not None
     handoff.value.close()
     await asyncio.wait_for(asyncio.to_thread(handoff.release), timeout=5)
