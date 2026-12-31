@@ -368,11 +368,16 @@ class Object:
         """
         return self._schema.columns
 
+    def _ref_schema(self) -> Schema:
+        """The table's schema as a ref carries it, without what only its creation used."""
+        return self._schema.model_copy(update={"engine": None, "order_by": None})
+
     def _serialize_ref(self) -> dict:
         """Serialize this Object to a reference dict for task kwargs/results."""
         return ObjectRef(
             aaiclick_type=OBJECT_SCALAR if self.is_scalar else OBJECT,
             table=self.table,
+            object_schema=self._ref_schema(),
             persistent=True if self.persistent else None,
         ).to_dict()
 
@@ -2766,6 +2771,7 @@ class View(Object):
         """Serialize this View to a reference dict for task kwargs/results."""
         return ViewRef(
             table=self.table,
+            object_schema=self._ref_schema(),
             view_schema=self.schema,
             persistent=True if self.persistent else None,
         ).to_dict()

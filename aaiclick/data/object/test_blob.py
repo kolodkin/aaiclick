@@ -15,6 +15,7 @@ from __future__ import annotations
 import contextlib
 import copy
 import io
+import json
 import os
 import shutil
 import socket
@@ -614,6 +615,7 @@ async def test_oplog_and_registry_carry_no_account_key(ctx, container):
         url = await obj.export(container.url("open/oplog.parquet"), overwrite=True, connection=container.connection)
         opened = await open_object_from_url(url, connection=container.connection)
         assert await opened.view(where="score > 15")["score"].sum().data() == 50.25
+        assert "AccountKey" not in json.dumps(opened._serialize_ref())
 
     oplog = await get_ch_client().query(
         "SELECT count(), countIf(positionCaseInsensitive(toString(tuple(*)), 'AccountKey') > 0)"

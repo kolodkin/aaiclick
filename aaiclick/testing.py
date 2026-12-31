@@ -49,7 +49,6 @@ from aaiclick.backend import (
     is_sqlite,
     parse_ch_url,
 )
-from aaiclick.data.models import ColumnInfo, Schema
 from aaiclick.data.object_context import ChClient, get_ch_client
 from aaiclick.data.sql_utils import quote_identifier, quote_sql_literal
 from aaiclick.oplog.migrate import ch_applied_versions, ch_upgrade, ch_upgrade_standalone
@@ -257,30 +256,6 @@ async def reset_test_state(
     async with ctx:
         await per_test_reset(reset_ch=reset_ch, reset_sql=reset_sql)
         yield
-
-
-async def seed_registry_row(table: str) -> None:
-    """Insert (or upsert) a minimal ``table_registry.schema_doc`` row.
-
-    Lets tests point Object / View machinery at arbitrary table names
-    without going through ``create_object``. The emitted ``schema_doc``
-    declares a single ``value`` column.
-    """
-    schema_doc = Schema(
-        columns={"value": ColumnInfo("Int64")},
-        engine="MergeTree",
-    ).model_dump_json()
-    async with get_sql_session() as sess:
-        await sess.execute(
-            text(
-                "INSERT INTO table_registry "
-                "(table_name, created_at, schema_doc) "
-                "VALUES (:t, :now, :sd) "
-                "ON CONFLICT (table_name) DO NOTHING"
-            ),
-            {"t": table, "now": utc_now(), "sd": schema_doc},
-        )
-        await sess.commit()
 
 
 async def set_task_image_source(job_id: UUID, image_source: dict) -> None:

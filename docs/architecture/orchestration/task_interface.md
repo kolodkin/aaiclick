@@ -16,8 +16,11 @@ covers mechanics and decisions.
 Shapes and fields: [user guide, Vocabulary](../../user_guide/task_interface.md#vocabulary).
 
 - `job_id` on an `object` ref pins the table: the background worker skips it
-  until the job completes. Its schema is read back from the table registry.
-- Python return values: `None` → `null`; Object/View → ref + `job_id`;
+  until the job completes.
+- A consumer rebuilds an Object from the ref's `object_schema` alone, with no
+  lookup, so what the table does not record, such as a file's location,
+  survives the hand-off. <!-- req: task, interface, vocabulary, object schema: an Object is rebuilt from the schema in its ref -->
+- Python return values: `None` → `null`; Object/ObjectScalar/View → ref + `job_id`;
   `BaseModel` → `pydantic`; anything else → `native`.
 
 ## Returned tasks and handles

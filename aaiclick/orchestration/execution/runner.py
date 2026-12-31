@@ -62,7 +62,6 @@ from aaiclick.data.object_context import (
     get_data_lifecycle,
     register_object,
 )
-from aaiclick.data.object_context.lifecycle import read_table_schema
 from aaiclick.log_models import STDERR_STREAM, STDOUT_STREAM, LogStream
 from aaiclick.uuid7 import new_id, parse_id
 
@@ -240,8 +239,7 @@ async def _deserialize_value(value: Any, session: AsyncSession, job_id: UUID) ->
 
     if kind in (OBJECT, OBJECT_SCALAR):
         ref = ObjectRef.model_validate(value)
-        schema = await read_table_schema(ref.table)
-        obj = (ObjectScalar if kind == OBJECT_SCALAR else Object)(table=ref.table, schema=schema)
+        obj = (ObjectScalar if kind == OBJECT_SCALAR else Object)(table=ref.table, schema=ref.object_schema)
         if not ref.persistent:
             obj._register()  # enqueues INCREF
         register_object(obj)
@@ -249,8 +247,7 @@ async def _deserialize_value(value: Any, session: AsyncSession, job_id: UUID) ->
 
     if kind == VIEW:
         ref = ViewRef.model_validate(value)
-        schema = await read_table_schema(ref.table)
-        source = Object(table=ref.table, schema=schema)
+        source = Object(table=ref.table, schema=ref.object_schema)
         source._register()  # enqueues INCREF
         register_object(source)
         view = View.from_schema(source, ref.view_schema)

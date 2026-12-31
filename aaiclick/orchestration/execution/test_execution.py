@@ -16,9 +16,9 @@ from sqlalchemy import Uuid, select, text
 from sqlmodel import SQLModel, col
 
 from aaiclick import create_object_from_value
-from aaiclick.data.models import ColumnInfo, Computed, ViewSchema
+from aaiclick.data.models import ColumnInfo, Computed, Schema, ViewSchema
 from aaiclick.data.object import Object, View
-from aaiclick.data.object.refs import ViewRef, callable_ref, group_results_ref, native_ref, upstream_ref
+from aaiclick.data.object.refs import ObjectRef, ViewRef, callable_ref, group_results_ref, native_ref, upstream_ref
 from aaiclick.data.object_context import object_context
 from aaiclick.internal_api.tasks import get_task_logs
 from aaiclick.log_models import STDOUT_STREAM
@@ -76,7 +76,7 @@ from aaiclick.orchestration.models import (
 from aaiclick.orchestration.orch_context import commit_tasks, get_sql_session
 from aaiclick.orchestration.result import TaskResult, task_result, tasks_list
 from aaiclick.orchestration.runner_config import ImageBuild
-from aaiclick.testing import get_task_runs, seed_registry_row, tid, until
+from aaiclick.testing import get_task_runs, tid, until
 from aaiclick.uuid7 import new_id
 
 
@@ -179,6 +179,7 @@ async def explode_genres(obj: Object) -> list[str]:
 
 
 _VALUE_COLUMNS = {"value": ColumnInfo("Int64")}
+_VALUE_SCHEMA = Schema(columns=_VALUE_COLUMNS)
 
 _MAKE_VIEW = {
     "with_columns": lambda obj: obj.with_columns({"n": Computed("UInt64", "length(tags)")}),
@@ -528,8 +529,7 @@ async def test_deserialize_task_params_rejects_unknown_type(orch_ctx):
 # req: task, values, object
 async def test_deserialize_task_params_object(orch_ctx):
     """Test deserializing an Object parameter."""
-    await seed_registry_row("t123")
-    kwargs = {"data": {"_aaiclick_type": "object", "table": "t123"}}
+    kwargs = {"data": ObjectRef(table="t123", object_schema=_VALUE_SCHEMA).to_dict()}
 
     result = await deserialize_task_params(kwargs, job_id=tid(0))
     assert "data" in result
@@ -537,10 +537,22 @@ async def test_deserialize_task_params_object(orch_ctx):
     assert result["data"].table == "t123"
 
 
+# req: task, interface, vocabulary, object schema
+async def test_located_object_stays_read_only_after_handoff(orch_ctx):
+    """The location rides in the ref; the table itself does not say it is only a pointer."""
+    located = Object(
+        table="t_located",
+        schema=Schema(columns=_VALUE_COLUMNS, location="s3://bucket/data.parquet", format="Parquet"),
+    )
+
+    result = await deserialize_task_params({"data": located._serialize_ref()}, job_id=tid(0))
+    with pytest.raises(ValueError, match="read-only"):
+        await result["data"].insert([1])
+
+
 # req: task, values, view
 async def test_deserialize_task_params_view(orch_ctx):
     """Test deserializing a View parameter with constraints."""
-    await seed_registry_row("t456")
     schema = ViewSchema(
         columns=_VALUE_COLUMNS,
         where="value > 10",
@@ -548,7 +560,7 @@ async def test_deserialize_task_params_view(orch_ctx):
         offset=50,
         order_by="value ASC",
     )
-    kwargs = {"data": ViewRef(table="t456", view_schema=schema).to_dict()}
+    kwargs = {"data": ViewRef(table="t456", object_schema=_VALUE_SCHEMA, view_schema=schema).to_dict()}
 
     result = await deserialize_task_params(kwargs, job_id=tid(0))
     assert "data" in result
@@ -1179,6 +1191,7 @@ async def test_register_returned_tasks_pins_child_input_tables(orch_ctx):
             "nested": [
                 ViewRef(
                     table="t_view",
+                    object_schema=_VALUE_SCHEMA,
                     view_schema=ViewSchema(columns=_VALUE_COLUMNS, limit=2, offset=0),
                 ).to_dict()
             ],
