@@ -2,8 +2,8 @@
 
 Local mode runs the API server, execution worker and background worker in
 one process, so the committing session can hand the signal to the bus
-directly — no network hop, nothing to listen on. Writers outside this
-process are not observed, which the chdb file lock already rules out.
+directly — no network hop, nothing to listen on. The task processes of
+``--execution-workers N`` run under a ``RelayBus`` that passes each signal on.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ class LocalTransport:
 
     @property
     def cross_process(self) -> bool:
-        # chdb's file lock allows one process, so every writer is this one.
+        # Another process, such as a CLI waiting on a job, hears nothing.
         return False
 
     def before_commit(self, session: Session) -> None:

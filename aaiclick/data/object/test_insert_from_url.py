@@ -786,9 +786,7 @@ async def _load_via_redirect(base: str, **kwargs):
     [
         "absolute",
         "root-relative",
-        pytest.param(
-            "path-relative", marks=pytest.mark.skipif(is_chdb(), reason="chdb mis-resolves path-relative redirects")
-        ),
+        "path-relative",
     ],
 )
 async def test_url_follows_redirect(ctx, redirect_server, style):
@@ -798,19 +796,6 @@ async def test_url_follows_redirect(ctx, redirect_server, style):
     data = await obj.data()
     assert len(data["id"]) == 5
     assert data["id"][0] == 1
-
-
-@pytest.mark.skipif(not is_chdb(), reason="fixed in ClickHouse server 26.10")
-async def test_url_path_relative_redirect_unsupported(ctx, redirect_server):
-    """A path-relative ``Location`` is resolved wrong by chdb and fails.
-
-    Callers must resolve such redirects before handing the URL over — the
-    cyber_threat_feeds EPSS loader does exactly that. Pinned here so the day
-    chdb catches up, this test fails and the workaround can go.
-    """
-    _RedirectHandler.location_style = "path-relative"
-    with pytest.raises(Exception, match="[Rr]edirect"):
-        await _load_via_redirect(redirect_server, ch_settings={"max_http_get_redirects": 10})
 
 
 async def test_url_redirect_without_setting_raises(ctx, redirect_server):

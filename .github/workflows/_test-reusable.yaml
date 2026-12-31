@@ -107,7 +107,7 @@ jobs:
       matrix:
         include:
           - group: Data local
-            test-paths: "aaiclick/data/ aaiclick/snowflake/ aaiclick/data_extra_tests/"
+            test-paths: "aaiclick/data/ aaiclick/data_extra_tests/"
             extras: ""
             # One shared Azurite, so xdist workers do not each start one via npx.
             azurite: true
@@ -204,7 +204,7 @@ jobs:
           # The largest dist suite, split in two by recorded durations
           # (pytest-split, see the test-durations job).
           - group: Data dist 1/2
-            test-paths: &data-dist-paths "aaiclick/data/ aaiclick/snowflake/ aaiclick/data_extra_tests/"
+            test-paths: &data-dist-paths "aaiclick/data/ aaiclick/data_extra_tests/"
             extras: ""
             split: "1"
           - group: Data dist 2/2

@@ -30,7 +30,16 @@ export const POLL_FALLBACK_MS = 2000;
 const LIVE_KEYS = [["jobs"], ["job"], ["job-graph"], ["job-timings"], ["task"]];
 
 function invalidateLive(qc: QueryClient): void {
-  for (const queryKey of LIVE_KEYS) void qc.invalidateQueries({ queryKey });
+  for (const queryKey of LIVE_KEYS) {
+    // React Query folds an invalidation into a first load still in flight,
+    // whose answer may predate the change: refetch once that load settles.
+    for (const query of qc.getQueryCache().findAll({ queryKey, fetchStatus: "fetching" })) {
+      if (query.state.data !== undefined) continue;
+      const refetch = () => void qc.invalidateQueries({ queryKey: query.queryKey, exact: true });
+      void query.promise?.then(refetch, () => {});
+    }
+    void qc.invalidateQueries({ queryKey });
+  }
 }
 
 // How a query is kept current — what the freshness badge reports.

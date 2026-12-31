@@ -94,7 +94,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import NamedTuple, cast
 
-from aaiclick.snowflake import get_snowflake_id
+from aaiclick.uuid7 import new_id
 
 from ..models import (
     AAI_ID_COLUMN,
@@ -224,7 +224,7 @@ async def _array_join_temp(
     Raises:
         ValueError: If the two sources have different row counts.
     """
-    temp_table = f"tmp_{get_snowflake_id()}"
+    temp_table = f"tmp_{new_id().hex}"
 
     if propagate_aai_id_from is None:
         aai_id_col_def = ""

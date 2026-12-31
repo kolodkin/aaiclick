@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 
@@ -79,6 +79,17 @@ class EventBus:
             yield sub
         finally:
             self._subs.discard(sub)
+
+
+class RelayBus(EventBus):
+    """A task child's bus: its subscribers are in the server, so ``send`` takes each signal there."""
+
+    def __init__(self, send: Callable[[], None]) -> None:
+        super().__init__()
+        self._send = send
+
+    def publish(self) -> None:
+        self._send()
 
 
 # Process-wide default on purpose: the bus is the rendezvous between the

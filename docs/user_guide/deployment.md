@@ -59,15 +59,19 @@ ClickHouse.
 
 ## Local mode
 
-Single process, no infrastructure. `local start` runs the REST + MCP server
+One server process, no infrastructure. `local start` runs the REST + MCP server
 with the background and execution workers built in, <!-- req: deploy, modes, local: the local server runs the workers too --> running setup if needed:
 
 ```bash
-python -m aaiclick local start [--host HOST] [--port PORT] [--reload]
+python -m aaiclick local start [--host HOST] [--port PORT] [--execution-workers N] [--reload]
 # Stop with Ctrl+C / SIGTERM.
 ```
 
 `--host` defaults to `127.0.0.1`.
+
+`--execution-workers N` runs up to N tasks at once, each in its own process. <!-- req: deploy, modes, local, workers: local start --execution-workers N runs N tasks at the same time -->
+The default, `1`, runs one task at a time inside the server process.
+Stopping the server ends tasks still running.
 
 !!! warning "`--host 0.0.0.0` opens the server with no auth"
     Local mode has no login: anyone who can reach the port is admin. Use a
@@ -83,6 +87,7 @@ python -m aaiclick local start [--host HOST] [--port PORT] [--reload]
 | `AAICLICK_CH_URL`        | unset                                 | `chdb://` turns embedded ClickHouse on — [ClickHouse](#clickhouse)         |
 | `AAICLICK_SQL_URL`       | `sqlite+aiosqlite:///{root}/local.db` | Orchestration database file                                                |
 | `AAICLICK_ALLOWED_HOSTS` | loopback names                        | Extra `Host` values the server answers — [DNS Rebinding](dns_rebinding.md) |
+| `AAICLICK_LOCAL_EXECUTION_WORKERS` | `1`                         | Tasks run at once; `--execution-workers` sets it                           |
 
 ## Docker Compose mode
 
@@ -405,6 +410,7 @@ workers, or for workers on more than one host.
 !!! warning "chdb allows one process"
     A second process that opens the same chdb directory fails on its lock, so
     with `chdb://` use only `local start` — see [Local mode](#local-mode).
+    Its task processes are no second opener: they query through the server.
 
 The compose stack and the chart start these for you. To run a dispatching
 worker yourself, use its [image](container_images.md):

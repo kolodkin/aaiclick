@@ -153,3 +153,24 @@ test("task view separates streamed status from polled logs", async ({ page, api,
   const idle = requests.slice(seen).filter((u) => u.includes(`/tasks/${task.id}`));
   expect(idle, "task view kept fetching after the task finished").toEqual([]);
 });
+
+test("a change during a view's first load is not lost", async ({ page, api }) => {
+  // The first answer is read before the task runs and delivered after it has
+  // started and the stream is up: every signal so far fell inside that load.
+  const [, task] = await submitSlowJob(api);
+  let held = false;
+  await page.route(`**/api/v0/tasks/${task.id}`, async (route) => {
+    if (held) return route.continue();
+    held = true;
+    const response = await route.fetch();
+    const early = { ...(await response.json()), status: "PENDING", runs: 0 };
+    await page.waitForTimeout(3_000);
+    await route.fulfill({ response, json: early });
+  });
+
+  await openPage(page, `/?p=@task ${task.id}`);
+  const badges = page.getByTestId("live-status");
+  await expect(badges.nth(1), "the logs of the running task never appeared").toHaveAttribute("data-mode", "polling", {
+    timeout: 5_000,
+  });
+});
