@@ -161,7 +161,7 @@ mirrors one REST guard:
 |---------|--------------------------------------------------------------------------------------------------------------------|---------------------------|
 | `read`  | every read, including `POST /viewer/query` and dashboard runs                                                      | `require_principal` alone |
 | `write` | dashboard saves and deletes                                                                                        | `require_write`           |
-| `admin` | everything else — run / cancel jobs, register, clear tasks, delete objects        , users, workers, setup, migrate | `require_admin`           |
+| `admin` | everything else — run / cancel jobs, register, clear tasks, delete objects, users, workers, setup, migrate         | `require_admin`           |
 
 Local mode has no credential, so a synthetic admin stands in: `role="admin"`
 with `user_id=None`. That is why account routes needing a real user row answer

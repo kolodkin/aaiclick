@@ -1018,7 +1018,6 @@ async def coalesce_op(
         return result
 
     # Scalar broadcasting (array⊗scalar, scalar⊗array, scalar⊗scalar):
-
     result._stats = await execute_for_stats(
         f"""
         INSERT INTO {result.table} (value)

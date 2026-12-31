@@ -1136,8 +1136,7 @@ class Object:
                 a tuple lets you pick custom suffixes; ``None`` (the
                 default) / ``False`` make a collision raise ``ValueError``.
             name: Optional result table name. When set, the join result's table
-                  gets this name. See
-                  ``create_object`` for the naming/scoping rules.
+                  gets this name. See ``create_object`` for the naming/scoping rules.
             scope: Lifetime tier for the named result —
                   ``"temp_named"`` (default when ``name`` is set), ``"job"``,
                   or ``"global"``. Must be ``None`` when ``name`` is ``None``.
@@ -2466,8 +2465,7 @@ class GroupByQuery:
         Args:
             aggregations: Dict mapping source_column -> AggSpec
             name: Optional result table name. When set, the result's table
-                  gets this name. See
-                  ``create_object`` for the naming/scoping rules.
+                  gets this name. See ``create_object`` for the naming/scoping rules.
             scope: Lifetime tier for the named result —
                   ``"temp_named"`` (default when ``name`` is set), ``"job"``,
                   or ``"global"``. Must be ``None`` when ``name`` is ``None``.
@@ -2881,6 +2879,8 @@ class View(Object):
                 else:
                     col_parts.append(qname)
             select_cols = ", ".join(col_parts)
+        elif columns == "value" and "value" in self._inv_renames:
+            select_cols = f"{quote_identifier(self._inv_renames['value'])} AS value"
         else:
             select_cols = columns
 
@@ -2993,7 +2993,7 @@ class View(Object):
         if self.selected_fields or self.computed_columns or self._renamed_columns or self._exploded_columns:
             eff = list(self._effective_columns)
             if not is_dict_schema(eff):
-                return (await data_extraction.extract_dict_data(self, eff, ORIENT_DICT, **ext_kwargs))["value"]
+                return await data_extraction.extract_array_data(self, **ext_kwargs)
             return await data_extraction.extract_dict_data(self, eff, orient, **ext_kwargs)
 
         # Delegate to parent for normal views

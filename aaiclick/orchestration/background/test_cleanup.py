@@ -129,6 +129,7 @@ async def test_clean_task_run_then_cleanup_drops_table(bg_db):
 
 # req: object, cleanup, mode, full
 # req: job, preservation, full
+# req: worker, background, tables, full
 async def test_cleanup_full_mode_skips_drop(bg_db):
     """Tables belonging to a FULL-mode job are preserved by cleanup."""
     await insert_job(bg_db, 777, preservation_mode="FULL")
@@ -202,6 +203,7 @@ async def test_delete_job_data_leaves_a_table_another_job_uses(bg_db):
     assert any("t_shared" in str(call) for call in mock_ch().command.call_args_list)
 
 
+# req: worker, background, expired job, failed drop
 async def test_delete_job_data_keeps_job_until_every_table_drops(bg_db):
     """Job expiry forgets the dropped tables, then raises so the job is retried next cycle."""
     await insert_job(bg_db, 998, status="COMPLETED")

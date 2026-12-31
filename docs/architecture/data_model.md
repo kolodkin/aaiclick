@@ -95,5 +95,4 @@ caller opens it with `open_object()` or `open_object_scalar()`.
 # Table Naming and Scopes
 
 A table's scope is recorded only in its name ([ObjectContext — Scopes](../user_guide/object_context.md#scopes-temp-temp_named-job-global)):
-Python and SQL cleanup tell scopes apart by prefix alone, with no
-lookup (`aaiclick/data/scope.py`). <!-- req: object, scope, from name: the scope of a table is read from its name alone -->
+Python and SQL cleanup tell scopes apart by prefix alone (`aaiclick/data/scope.py`). <!-- req: object, scope, from name: the scope of a table is read from its name alone -->
