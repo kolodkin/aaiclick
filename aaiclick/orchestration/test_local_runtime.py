@@ -53,26 +53,16 @@ async def _idle_forever(*, stop: asyncio.Event, **_kwargs) -> None:
 
 def _set_up_local_db(monkeypatch) -> None:
     """Local mode with a set-up, current DB; the execution worker idles."""
-    monkeypatch.setattr(lr, "is_local", lambda: True)
     monkeypatch.setattr(lr, "is_setup_done", lambda: True)
     monkeypatch.setattr(lr, "missing_local_tables", lambda: [])
     monkeypatch.setattr(lr, "stale_local_db_reason", lambda: None)
     monkeypatch.setattr(lr, "execution_worker_main_loop", _idle_forever)
 
 
-async def test_local_runtime_rejects_distributed_mode(monkeypatch):
-    """Outside local mode the helper raises before touching any resource."""
-    monkeypatch.setattr(lr, "is_local", lambda: False)
-    with pytest.raises(RuntimeError, match="requires local mode"):
-        async with lr.local_runtime():
-            pass
-
-
 async def test_local_runtime_rejects_a_stale_local_db(monkeypatch):
     """The ``setup_done`` marker carries no schema version, so an upgrade over
     an existing install would skip ``setup()`` and start the workers against a
     database that is behind the models. The helper refuses instead."""
-    monkeypatch.setattr(lr, "is_local", lambda: True)
     monkeypatch.setattr(lr, "is_setup_done", lambda: True)
     monkeypatch.setattr(lr, "stale_local_db_reason", lambda: "stale: jobs.error")
 
@@ -86,7 +76,6 @@ async def test_local_runtime_rebuilds_when_the_marker_outlives_the_schema(monkey
     set up. ``stale_local_db_reason`` cannot see this — it compares columns of
     tables that exist — so the helper checks for missing tables and re-runs
     setup instead of starting workers that fail on the first query."""
-    monkeypatch.setattr(lr, "is_local", lambda: True)
     monkeypatch.setattr(lr, "is_setup_done", lambda: True)
     monkeypatch.setattr(lr, "missing_local_tables", lambda: ["jobs", "tasks"])
     monkeypatch.setattr(lr, "stale_local_db_reason", lambda: None)

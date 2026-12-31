@@ -4,11 +4,7 @@ See docs/architecture/topology.md — "Topology".
 
 Used by the FastAPI lifespan in ``aaiclick.server.app`` to start the
 ``BackgroundWorker`` and the execution ``execution_worker_main_loop`` for the
-duration of a single local-mode (chdb + sqlite) server process.
-
-The helper is strict: it raises ``RuntimeError`` if called outside
-local mode. Distributed-mode callers run ``worker start`` and
-``background start`` as separate processes instead.
+duration of a single local-mode server process.
 """
 
 from __future__ import annotations
@@ -17,7 +13,6 @@ import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 
-from aaiclick.backend import is_local
 from aaiclick.cli_renderers import render_setup_result
 from aaiclick.internal_api.setup import (
     STALE_DB_REMEDY,
@@ -38,12 +33,6 @@ STOP_GRACE_S = 5.0
 @asynccontextmanager
 async def local_runtime() -> AsyncIterator[None]:
     """Run BackgroundWorker + execution worker for the duration of the block."""
-    if not is_local():
-        raise RuntimeError(
-            "local_runtime() requires local mode (sqlite). "
-            "In distributed mode, run `worker start` and `background start` "
-            "as separate processes."
-        )
     # The marker can outlive the database it vouches for — an interrupted setup
     # or a wiped data dir leaves it beside an empty local.db. Re-running setup()
     # is idempotent (``create_all`` adds only missing tables), so treat that as

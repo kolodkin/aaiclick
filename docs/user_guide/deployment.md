@@ -382,8 +382,8 @@ With a cache volume set, the worker refuses to start, naming the variable, when:
 
 # Workers
 
-In distributed mode (ClickHouse + PostgreSQL) workers are independent
-processes; tasks run in child processes for isolation:
+`local start` runs both workers inside the server. Everywhere else they are
+independent processes; tasks run in child processes for isolation:
 
 ```bash
 python -m aaiclick execution-worker start [--max-tasks N]
@@ -394,11 +394,12 @@ python -m aaiclick background start
 
 - An execution worker with an unknown `AAICLICK_RUNNER` does not start. <!-- req: worker, execution, start, bad runner -->
 - The background worker runs no tasks and ignores `AAICLICK_RUNNER`. <!-- req: worker, background, start, any runner -->
+- Both start on SQLite too, after `aaiclick setup`. <!-- req: worker, start, sqlite: both standalone workers start on a SQLite database -->
 - `execution-worker stop` lets the worker end by itself, without taking new tasks. <!-- req: worker, execution, stop -->
 
-!!! warning "`execution-worker start` / `background start` require distributed backends"
-    In local mode, `local start` runs both workers inside the server — see
-    [Local mode](#local-mode).
+!!! warning "chdb allows one process"
+    A second process that opens the same chdb directory fails on its lock, so
+    with `chdb://` use only `local start` — see [Local mode](#local-mode).
 
 The compose stack and the chart start these for you. To run a dispatching
 worker yourself, use its [image](container_images.md):

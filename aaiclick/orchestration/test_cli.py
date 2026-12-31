@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import logging
 import logging.config
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from aaiclick.backend import is_sqlite
+from aaiclick.orchestration import cli
 from aaiclick.orchestration.cli import configure_logging, local_log_config
 
 WORKER_LOGGER = "aaiclick.orchestration.execution.execution_worker"
@@ -55,3 +58,24 @@ def test_local_log_config_prints_worker_info_lines(capsys, restore_aaiclick_logg
 
     logging.config.dictConfig(config)
     _assert_worker_line_on_stderr(capsys)
+
+
+# req: worker, start, sqlite
+@pytest.mark.skipif(not is_sqlite(), reason="SQLite backend only")
+async def test_standalone_workers_start_on_sqlite(orch_ctx, monkeypatch):
+    monkeypatch.delenv("AAICLICK_RUNNER", raising=False)
+    monkeypatch.setattr(cli, "configure_logging", lambda: None)
+    loop = AsyncMock()
+    monkeypatch.setattr(cli, "mp_worker_main_loop", loop)
+    await cli.start_execution_worker(max_tasks=1)
+    loop.assert_awaited_once_with(max_tasks=1)
+
+    monkeypatch.setattr(cli, "BackgroundWorker", MagicMock(side_effect=RuntimeError("worker created")))
+    with pytest.raises(RuntimeError, match="worker created"):
+        await cli.start_background()
+
+
+async def test_local_start_rejects_other_backends(monkeypatch):
+    monkeypatch.setattr(cli, "is_local", lambda: False)
+    with pytest.raises(RuntimeError, match="requires SQLite"):
+        await cli.start_local()

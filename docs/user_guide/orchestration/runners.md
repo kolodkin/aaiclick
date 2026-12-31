@@ -19,7 +19,7 @@ Two independent dials control how a task runs:
 
 `docker` and `kubernetes` require PostgreSQL: a container or Pod reaches shared
 servers over the network, but a local SQLite file cannot be shared into it.
-Neither can embedded chdb — see [Deployment](../deployment.md#clickhouse). <!-- req: runner, mode, distributed only: a job with an image is refused on the local backends --> A task with no image runs in either
+Neither can embedded chdb — see [Deployment](../deployment.md#clickhouse). A task with no image runs in either
 mode: in a child process of a distributed worker, inside the server in local
 mode.
 

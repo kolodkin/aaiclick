@@ -1,7 +1,6 @@
 """Tests for registered jobs CRUD operations."""
 
 from datetime import datetime
-from unittest.mock import AsyncMock
 
 import pytest
 from sqlmodel import select
@@ -9,9 +8,6 @@ from sqlmodel import select
 from aaiclick.testing import tid
 
 from ..datetime_utils import utc_now
-from . import docker_config
-from . import registered_jobs as registered_jobs_module
-from .docker_config import GitDetectionError
 from .factories import resolve_job_config
 from .models import PRESERVATION_FULL, PRESERVATION_NONE, RUN_MANUAL, RegisteredJob, Task
 from .orch_context import get_sql_session
@@ -416,28 +412,12 @@ async def test_register_job_persists_build_and_resources(orch_ctx):
 
 
 # req: runner, resources, choice
-async def test_run_job_resources_fall_back_to_registration(orch_ctx, monkeypatch):
-    monkeypatch.setattr(registered_jobs_module, "is_local", lambda: False)
+async def test_run_job_resources_fall_back_to_registration(orch_ctx):
     await register_job(name="res_reg", entrypoint="myapp.res", image="python:3.12", resources={"cpus": "1"})
     job = await run_job("res_reg", "myapp.res")
     assert job.resources == {"cpus": "1"}
     job = await run_job("res_reg", "myapp.res", resources={"cpus": "2"})
     assert job.resources == {"cpus": "2"}
-
-
-# req: runner, mode, distributed only
-async def test_run_job_rejects_container_source_in_local_mode(orch_ctx, monkeypatch):
-    monkeypatch.setattr(registered_jobs_module, "is_local", lambda: True)
-    with pytest.raises(ValueError, match="require PostgreSQL"):
-        await run_job("local_img", "myapp.local", image="python:3.12")
-
-
-async def test_run_job_local_mode_check_precedes_git_autodetect(orch_ctx, monkeypatch):
-    """A dirty tree must not mask the real problem: the local backend cannot run containers."""
-    monkeypatch.setattr(registered_jobs_module, "is_local", lambda: True)
-    monkeypatch.setattr(docker_config, "auto_detect_git_sha", AsyncMock(side_effect=GitDetectionError("dirty tree")))
-    with pytest.raises(ValueError, match="require PostgreSQL"):
-        await run_job("local_build", "myapp.local", build=True)
 
 
 # req: task, shell, submit

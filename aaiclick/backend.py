@@ -109,8 +109,8 @@ def is_postgres() -> bool:
 def is_local() -> bool:
     """True when running in local mode: SQLite, with chdb or no ClickHouse.
 
-    Local mode runs everything in a single process: SQLite is one file, and
-    chdb's file lock allows one process.
+    `local start` runs the server and both workers in one process, which
+    chdb's file lock requires.
     """
     return is_sqlite() and (is_chdb() or not has_clickhouse())
 
