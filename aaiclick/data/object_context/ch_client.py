@@ -105,11 +105,6 @@ def set_ch_pipe_client(client: ChClient) -> None:
     _ch_pipe_client_var.set(client)
 
 
-def has_ch_pipe() -> bool:
-    """Whether this context queries ClickHouse through its parent process."""
-    return _ch_pipe_client_var.get() is not None
-
-
 def ch_is_refused() -> bool:
     """Whether the active client refuses every call (see ``ch_refused``)."""
     client = _ch_client_var.get()

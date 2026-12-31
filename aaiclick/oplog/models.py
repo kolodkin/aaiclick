@@ -8,11 +8,14 @@ See docs/architecture/data_model.md — "operation_log (ClickHouse)".
 
 from __future__ import annotations
 
+import asyncio
+import fcntl
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from functools import lru_cache
 
-from aaiclick.backend import internal_db, is_local
+from aaiclick.backend import get_root, internal_db, is_local
 from aaiclick.data.object_context import ChClient
-from aaiclick.data.object_context.ch_client import has_ch_pipe
 from aaiclick.data.sql_utils import quote_sql_literal
 
 from .migrate import ch_pending, ch_upgrade
@@ -58,18 +61,35 @@ async def get_column_types(ch_client: ChClient, table: str) -> dict[str, str]:
     return cache[table]
 
 
+@asynccontextmanager
+async def _local_migration_lock() -> AsyncIterator[None]:
+    """A file lock under the local root, held across processes.
+
+    Taken in a thread: a second holder in this process must wait for the
+    first without blocking the event loop the first one needs.
+    """
+    root = get_root()
+    root.mkdir(parents=True, exist_ok=True)
+    with (root / "ch_migrate.lock").open("w") as lock_file:
+        await asyncio.to_thread(fcntl.flock, lock_file, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock_file, fcntl.LOCK_UN)
+
+
 async def init_oplog_tables(ch_client: ChClient) -> None:
     """Bring the internal CH schema up to date, or fail asking for a migrate.
 
     Local mode (SQLite) applies pending migrations directly —
     single-process, zero-ops, mirrors SQLite's create-on-setup. Distributed
     mode never writes: the operator runs ``aaiclick migrate upgrade``.
-    A task child that queries through its parent leaves both to the parent.
+    The task processes of one local server start together, so they migrate
+    one at a time.
     """
-    if has_ch_pipe():
-        return
     if is_local():
-        await ch_upgrade(ch_client)
+        async with _local_migration_lock():
+            await ch_upgrade(ch_client)
         return
 
     pending = await ch_pending(ch_client)

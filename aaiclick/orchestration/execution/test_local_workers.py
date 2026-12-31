@@ -6,6 +6,9 @@ and the task children reach ClickHouse through it.
 
 import asyncio
 import multiprocessing
+import os
+import subprocess
+import sys
 from contextlib import suppress
 
 import pytest
@@ -23,6 +26,27 @@ from .mp_worker import local_workers_main_loop
 pytestmark = pytest.mark.usefixtures("fast_poll")
 
 SAMPLE = "aaiclick.orchestration.fixtures.sample_tasks"
+
+# A server on a data directory nothing has migrated yet: four tasks start at once.
+_FRESH_SERVER = f"""
+import asyncio
+from aaiclick.backend import internal_table
+from aaiclick.internal_api.setup import setup
+from aaiclick.orchestration.execution.mp_worker import local_workers_main_loop
+from aaiclick.orchestration.factories import create_job
+from aaiclick.orchestration.orch_context import get_ch_client, orch_context
+
+async def main():
+    setup()
+    async with orch_context():
+        for i in range(4):
+            await create_job(f"fresh_{{i}}", "{SAMPLE}.object_task")
+        done = await local_workers_main_loop(4, asyncio.Event(), max_empty_polls=1)
+        rows = await get_ch_client().command(f"SELECT count() FROM {{internal_table('operation_log')}}")
+        print(f"done={{done}} oplog_rows={{rows}}")
+
+asyncio.run(main())
+"""
 
 
 async def _task(job: Job) -> Task:
@@ -100,3 +124,16 @@ async def test_each_loop_registers_a_worker(orch_ctx):
     await local_workers_main_loop(3, asyncio.Event(), max_empty_polls=1)
 
     assert len(await list_execution_workers()) == 3
+
+
+# req: deploy, modes, local, workers, migrate
+@pytest.mark.skipif(not is_chdb(), reason="local mode migrates its embedded ClickHouse by itself")
+def test_fresh_data_directory_is_migrated_once(tmp_path):
+    """Runs in its own process: this one's chdb directory is already migrated."""
+    env = os.environ | {"AAICLICK_LOCAL_ROOT": str(tmp_path), "AAICLICK_CH_URL": f"chdb://{tmp_path}/chdb_data"}
+    env.pop("AAICLICK_SQL_URL", None)
+
+    result = subprocess.run([sys.executable, "-c", _FRESH_SERVER], env=env, capture_output=True, text=True, timeout=120)
+
+    assert result.returncode == 0, result.stderr[-2000:]
+    assert "done=4 oplog_rows=4" in result.stdout, result.stdout + result.stderr[-2000:]

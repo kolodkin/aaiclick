@@ -6,10 +6,9 @@ import pytest
 
 from aaiclick import create_object_from_value
 from aaiclick.backend import is_chdb
-from aaiclick.oplog import models as oplog_models
 
 from . import ch_pipe
-from .ch_client import ch_refused, create_ch_client, get_ch_client, has_ch_pipe
+from .ch_client import ch_refused, create_ch_client
 from .ch_pipe import PipeChClient, adopt_ch_handoff, ch_handoff
 
 chdb_only = pytest.mark.skipif(not is_chdb(), reason="only an in-process chdb session is handed over a pipe")
@@ -36,25 +35,12 @@ async def test_adopted_handoff_serves_create_ch_client(ctx):
 
     async def child_view() -> int:
         adopt_ch_handoff(handoff.value)
-        assert has_ch_pipe()
         client = await create_ch_client()
         assert isinstance(client, PipeChClient)
         assert await create_ch_client() is client
         return await client.command(f"SELECT count() FROM {obj.table}")
 
     assert await asyncio.create_task(child_view()) == 3
-    assert not has_ch_pipe()
+    assert not isinstance(await create_ch_client(), PipeChClient)
     handoff.value.close()
     await asyncio.wait_for(asyncio.to_thread(handoff.release), timeout=5)
-
-
-@chdb_only
-async def test_piped_child_skips_migrations(ctx, monkeypatch):
-    """The owner migrates; N children applying migrations at once would race."""
-
-    async def no_upgrade(*_args: object, **_kwargs: object) -> None:
-        raise AssertionError("a piped child must not migrate")
-
-    monkeypatch.setattr(oplog_models, "has_ch_pipe", lambda: True)
-    monkeypatch.setattr(oplog_models, "ch_upgrade", no_upgrade)
-    await oplog_models.init_oplog_tables(get_ch_client())
