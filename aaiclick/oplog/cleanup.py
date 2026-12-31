@@ -15,14 +15,14 @@ logger = logging.getLogger(__name__)
 
 # A sweep gives up after this many failed drops in a row: an unreachable
 # ClickHouse would otherwise cost one connect timeout per eligible table per
-# poll. The untried tables stay registered and the next sweep picks them up.
+# poll. The untried tables keep their refs and the next sweep picks them up.
 MAX_CONSECUTIVE_DROP_FAILURES = 3
 
 
 async def drop_tables(ch_client: ChClient, table_names: Iterable[str]) -> list[str]:
     """Best-effort ``DROP TABLE IF EXISTS`` over ``table_names``; returns the names dropped.
 
-    Callers delete registry and ref rows only for the returned names, so a
+    Callers delete ref rows only for the returned names, so a
     table whose DROP failed is seen again on the next pass instead of leaking.
     The first failure of a run is logged with its traceback, later ones at debug.
     """

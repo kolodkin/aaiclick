@@ -4,15 +4,15 @@ See docs/architecture/orchestration/orchestration.md — "BackgroundWorker", "Cr
 
 BackgroundWorker polls the database for:
 1. Failed and cancelled tasks awaiting cleanup — drops their refs, settles them
-2. Tables with no run refs — drops them in ClickHouse (samples registered with job)
-3. Expired jobs — deletes all job data (CH tables, oplog, SQL metadata) + orphans
+2. Tables with no run refs — drops them in ClickHouse
+3. Expired jobs — deletes all job data (CH tables, oplog, SQL metadata) + orphaned oplog rows
 4. Dead workers — marks them STOPPED; expired task claims — marks the task PENDING_FAILURE_CLEANUP
 5. Scheduled jobs — creates Job runs when next_run_at is due
 6. Sandbox files — submits every @job of a pending sandbox file once
 
-All resource cleanup is job-driven: every CH table, sample, and oplog entry
-traces to a job_id via table_registry (SQL). Resources without a job_id
-(orphans) are cleaned up after the same TTL.
+All resource cleanup is job-driven. A ``t_*`` table traces to its job through
+the task in ``table_context_refs``, a ``j_<job_id>_*`` table by its name, and an
+oplog entry by its job_id; entries without one are pruned after the same TTL.
 
 Runs inside the caller's ``orch_context`` and uses its SQL engine and CH
 client — in local mode the server's own, so one process holds one connection
@@ -39,7 +39,8 @@ from sqlmodel import col
 
 from aaiclick.async_wait import wait_or_timeout
 from aaiclick.backend import has_clickhouse, internal_table
-from aaiclick.data.object_context.ch_client import get_ch_client
+from aaiclick.data.object_context.ch_client import get_ch_client, list_tables
+from aaiclick.data.scope import job_table_prefix
 from aaiclick.oplog.cleanup import drop_tables
 
 from ...datetime_utils import utc_now
@@ -92,13 +93,6 @@ async def _delete_table_refs(session: AsyncSession, table_names: list[str]) -> N
             )
 
 
-async def _delete_registry_rows(session: AsyncSession, table_names: list[str]) -> None:
-    """Forget dropped tables in ``table_registry``."""
-    for batch in batched(table_names):
-        ph, params = in_clause(batch, "tn")
-        await session.execute(text(f"DELETE FROM table_registry WHERE table_name IN ({ph})"), params)
-
-
 class SandboxOutcome(NamedTuple):
     """Jobs created for one sandbox file, in ``job_names`` order, and the
     first failure (``None`` when all ran)."""
@@ -113,7 +107,7 @@ class BackgroundWorker:
     Performs six operations on each poll:
     1. Cleanup passes: failed tasks (ref cleanup, retry/fail transition) and
        cancelled tasks (ref cleanup, settle to CANCELLED)
-    2. Unreferenced tables: drops CH tables with no run/pin refs (samples tracked with job)
+    2. Unreferenced tables: drops CH tables with no run/pin refs
     3. Expired jobs: deletes all data for jobs past AAICLICK_JOB_TTL_DAYS + orphans
     4. Dead workers marked STOPPED; tasks whose claim expired become PENDING_FAILURE_CLEANUP
     5. Job scheduling: creates Job runs for registered jobs whose next_run_at is due
@@ -261,16 +255,13 @@ class BackgroundWorker:
         A table is eligible when all consumers have unpinned AND no
         run_refs remain.
 
-        Joins table_registry and jobs in a single SQL query to skip
-        FULL-preservation jobs in-database.
+        A table that any task of a FULL-preservation job refers to is kept.
         """
         async with get_sql_session() as session:
             result = await session.execute(
                 text(
                     "SELECT DISTINCT tcr.table_name "
                     "FROM table_context_refs tcr "
-                    "LEFT JOIN table_registry tr ON tr.table_name = tcr.table_name "
-                    "LEFT JOIN jobs j ON j.id = tr.job_id "
                     "WHERE tcr.table_name NOT LIKE 'p\\_%' ESCAPE '\\' "
                     "AND tcr.table_name NOT LIKE 'j\\_%' ESCAPE '\\' "
                     "AND NOT EXISTS ("
@@ -281,7 +272,12 @@ class BackgroundWorker:
                     "  SELECT 1 FROM table_run_refs trr "
                     "  WHERE trr.table_name = tcr.table_name"
                     ") "
-                    "AND (j.preservation_mode IS NULL OR j.preservation_mode != :full_mode) "
+                    "AND NOT EXISTS ("
+                    "  SELECT 1 FROM table_context_refs ref "
+                    "  JOIN tasks t ON t.id = ref.context_id "
+                    "  JOIN jobs j ON j.id = t.job_id "
+                    "  WHERE ref.table_name = tcr.table_name AND j.preservation_mode = :full_mode"
+                    ") "
                     "LIMIT :limit"
                 ),
                 {"full_mode": PRESERVATION_FULL, "limit": IN_BATCH_SIZE},
@@ -292,16 +288,14 @@ class BackgroundWorker:
 
             dropped_tables = await drop_tables(get_ch_client(), table_names)
             await _delete_table_refs(session, dropped_tables)
-            await _delete_registry_rows(session, dropped_tables)
             await session.commit()
 
     async def _cleanup_expired_jobs(self) -> None:
-        """Delete all data for expired jobs and orphaned resources.
+        """Delete all data for expired jobs and orphaned oplog entries.
 
-        Job-driven cleanup: every resource traces to a job_id.
         1. Find completed/failed/cancelled jobs older than AAICLICK_JOB_TTL_DAYS
         2. For each: delete all CH tables, oplog, SQL metadata via _delete_job_data()
-        3. Clean up orphaned resources (job_id IS NULL) older than the TTL
+        3. Prune operation_log entries with no job older than the TTL
         """
         ttl_days = int(os.environ.get("AAICLICK_JOB_TTL_DAYS", "90"))
         cutoff = utc_now() - timedelta(days=ttl_days)
@@ -328,35 +322,35 @@ class BackgroundWorker:
             except Exception:
                 logger.warning("Failed to delete expired job %s", job_id, exc_info=True)
 
-        # 2. Clean up orphaned resources (no job association)
-        await self._cleanup_orphaned_resources(ttl_days)
+        await self._prune_orphaned_oplog(ttl_days)
 
     async def _delete_job_data(self, job_id: UUID) -> None:
         """Delete all CH and SQL data for a single job.
 
         User-managed ``p_*`` tables are exempt from the CH drop list: they
         outlive any single job and are only removed via
-        ``delete_persistent_object()``. Job-scoped ``j_<id>_*`` tables and
-        unnamed ``t_*`` tables belonging to this job are dropped normally.
+        ``delete_persistent_object()``. The job's ``j_<id>_*`` tables and the
+        ``t_*`` tables its tasks refer to are dropped.
         """
         async with get_sql_session() as session:
-            # 1. Find all CH tables belonging to this job from table_registry,
-            #    excluding user-managed globals (``p_*``).
+            # 1. Find the job's CH tables: t_* by its tasks' refs, j_* by name.
+            job_tasks = "SELECT id FROM tasks WHERE job_id = :job_id"
             result = await session.execute(
                 text(
-                    "SELECT DISTINCT table_name FROM table_registry "
-                    "WHERE job_id = :job_id AND table_name NOT LIKE 'p\\_%' ESCAPE '\\'"
+                    "SELECT DISTINCT table_name FROM table_context_refs "
+                    f"WHERE context_id IN ({job_tasks}) AND table_name LIKE 't\\_%' ESCAPE '\\'"
                 ),
                 {"job_id": job_id},
             )
             table_names = [row[0] for row in result.fetchall()]
+            if has_clickhouse():
+                table_names += await list_tables(get_ch_client(), job_table_prefix(job_id))
 
-            # 2. Drop all non-global CH tables (includes samples registered in
-            #    table_registry). Forget the ones that are gone; keep the job
-            #    until the rest drop, so nothing is orphaned behind a failure.
+            # 2. Drop them. Forget the ones that are gone; keep the job until
+            #    the rest drop, so nothing is orphaned behind a failure.
             dropped_tables = await drop_tables(get_ch_client(), table_names)
             if len(dropped_tables) < len(table_names):
-                await _delete_registry_rows(session, dropped_tables)
+                await _delete_table_refs(session, dropped_tables)
                 await session.commit()
                 raise RuntimeError(f"{len(table_names) - len(dropped_tables)} table(s) of job {job_id} not dropped yet")
 
@@ -372,15 +366,10 @@ class BackgroundWorker:
                     settings={"mutations_sync": 2},
                 )
 
-            # 4. Delete SQL metadata (registry rows for the exempt p_* tables too)
-            await session.execute(
-                text("DELETE FROM table_registry WHERE job_id = :job_id"),
-                {"job_id": job_id},
-            )
+            # 4. Delete SQL metadata
             await session.execute(text("DELETE FROM task_logs WHERE job_id = :job_id"), {"job_id": job_id})
             # Delete dependencies touching this job's tasks and groups, one
             # indexed end per statement (an OR of two subqueries scans the table).
-            job_tasks = "SELECT id FROM tasks WHERE job_id = :job_id"
             job_groups = "SELECT id FROM groups WHERE job_id = :job_id"
             for node_type, node_ids in (("task", job_tasks), ("group", job_groups)):
                 for end in ("previous", "next"):
@@ -415,30 +404,10 @@ class BackgroundWorker:
 
             await session.commit()
 
-    async def _cleanup_orphaned_resources(self, ttl_days: int) -> None:
-        """Clean up CH resources with no job association older than the TTL.
-
-        Handles resources that were never associated with a job (local mode,
-        pre-migration data, or failed registration). Drops CH tables named
-        in orphaned ``table_registry`` rows, deletes those rows, and deletes
-        matching orphaned ``operation_log`` entries.
-        """
-        cutoff = utc_now() - timedelta(days=ttl_days)
-
-        async with get_sql_session() as session:
-            result = await session.execute(
-                text("SELECT DISTINCT table_name FROM table_registry WHERE job_id IS NULL AND created_at < :cutoff"),
-                {"cutoff": cutoff},
-            )
-            orphan_tables = [row[0] for row in result.fetchall()]
-
-            dropped_tables = await drop_tables(get_ch_client(), orphan_tables)
-            await _delete_registry_rows(session, dropped_tables)
-            await session.commit()
-
+    async def _prune_orphaned_oplog(self, ttl_days: int) -> None:
+        """Delete ``operation_log`` entries with no job (local mode) older than the TTL."""
         if not has_clickhouse():
             return
-        # operation_log lives on CH — prune orphaned rows there.
         try:
             await get_ch_client().command(
                 f"ALTER TABLE {internal_table('operation_log')} DELETE "
