@@ -80,7 +80,7 @@ The task runner passes that hand-off as an opaque value: with a ClickHouse
 server, or none, it is empty and the child connects by itself.
 
 - Each execution worker is the same claim loop as a standalone worker, so every task is claimed once. <!-- req: deploy, modes, local, workers, claim once: with several local workers each task runs once -->
-- The children apply pending ClickHouse migrations one at a time, under a file lock in the local root. <!-- req: deploy, modes, local, workers, migrate: several tasks starting on a fresh data directory migrate it once -->
+- The children apply pending ClickHouse migrations one at a time, under a file lock beside the chdb data directory. <!-- req: deploy, modes, local, workers, migrate: several tasks starting on a fresh data directory migrate it once -->
 - Stopping the server kills children still running. <!-- req: deploy, modes, local, workers, stop: stopping the local server kills task children still running -->
 - An image task is refused under any worker count. <!-- req: deploy, modes, local, workers, images: an image task is refused under any worker count -->
 - One background worker and one server process, whatever the worker count.

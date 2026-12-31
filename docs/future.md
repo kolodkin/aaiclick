@@ -124,6 +124,20 @@ advisory lock, and is a no-op on SQLite. With `local start
 once are therefore not serialized. A lock held by the server process, which
 runs every child's query, would close that.
 
+## Gaps of Local Task Processes
+
+Limits of `local start --execution-workers N` above one worker:
+
+- **Live updates**: a task process commits outside the server, so the UI's
+  event stream sees its writes (a registered run, tasks a map expands) only at
+  the server's next own commit. The child could signal over its hand-off.
+- **A query outlives its task**: a cancelled or timed-out task's query runs on
+  in the server; chdb offers no way to stop it.
+- **A failed worker loop is not restarted**: the error is logged and the other
+  workers go on with one fewer.
+- **Snowflake IDs**: two task processes whose pids match modulo 1024 can mint
+  the same ID in one millisecond. The server could hand each child a machine id.
+
 ## Dedicated Internal ClickHouse Connection
 
 Internal tables share the data client today, qualified with

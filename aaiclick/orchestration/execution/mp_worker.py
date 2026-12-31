@@ -18,7 +18,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import multiprocessing
+import os
 import queue
+import signal
 from collections.abc import Callable
 from multiprocessing.connection import Connection
 from multiprocessing.process import BaseProcess
@@ -32,6 +34,7 @@ from aaiclick.data.object_context.ch_pipe import adopt_ch_handoff, ch_handoff
 
 from ..models import Task
 from ..orch_context import get_sql_session, orch_context
+from ..runner_config import ENTRY_SHELL
 from .cache_sweep import job_cache_sweeper
 from .execution_worker import (
     POLL_INTERVAL,
@@ -64,6 +67,17 @@ CHILD_KILL_JOIN_TIMEOUT = 5.0
 _mp_ctx = multiprocessing.get_context("spawn")
 
 
+def _kill_child(proc: BaseProcess) -> None:
+    """Kill the child and what it started (a shell task's command)."""
+    if proc.pid is None:
+        return
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        # Gone already, or it died before taking its own group.
+        proc.kill()
+
+
 # ---------------------------------------------------------------------------
 # Child process (runs in spawned process)
 # ---------------------------------------------------------------------------
@@ -77,6 +91,8 @@ def _child_process_target(
     handoff: Connection | None = None,
 ) -> None:
     """Sync entry point for the child process — bridges to async."""
+    # Its own process group: killing the child takes a shell task's command with it.
+    os.setpgrp()
     adopt_ch_handoff(handoff)
     try:
         asyncio.run(_child_run_task(task_id, job_id, result_queue, shell_spec))
@@ -180,7 +196,7 @@ class _MpVehicle(TaskVehicle["_ChildHandle", "RunnerResult"]):
         return (0 if result.success else -1), (None if result.success else result.error), result
 
     async def terminate(self, handle: _ChildHandle) -> None:
-        handle.proc.kill()
+        _kill_child(handle.proc)
 
     def collect(
         self, handle: _ChildHandle, exit_code: int, error: str | None, was_cancelled: bool, payload: RunnerResult
@@ -193,7 +209,7 @@ class _MpVehicle(TaskVehicle["_ChildHandle", "RunnerResult"]):
         """Leave no child behind: a run that unwinds early (the worker is
         stopping) still has one. The hand-off is released only after it."""
         if handle.proc.is_alive():
-            handle.proc.kill()
+            _kill_child(handle.proc)
             await asyncio.to_thread(handle.proc.join, CHILD_KILL_JOIN_TIMEOUT)
         await asyncio.to_thread(handle.release)
 
@@ -251,7 +267,7 @@ async def _poll_child(
         elapsed += poll_interval
 
         if timeout is not None and elapsed >= timeout:
-            proc.kill()
+            _kill_child(proc)
             await asyncio.to_thread(proc.join, timeout=5)
             return RunnerResult(
                 success=False,
@@ -344,7 +360,9 @@ async def local_workers_main_loop(workers: int, stop: asyncio.Event, max_empty_p
 
     async def run_in_child(task: Task, execution_worker_id: UUID) -> tuple[bool, dict | None, str | None]:
         require_container_runner(task, None)
-        return await _run_task_in_child(task, execution_worker_id)
+        # With its spec the child enforces the timeout and ends a cancelled command itself.
+        spec = ShellSpec(task.command or [], task.command_env) if task.entry_type == ENTRY_SHELL else None
+        return await _run_task_in_child(task, execution_worker_id, shell_spec=spec)
 
     # A stop request for one worker sets that worker's own event, so each gets one.
     stops = [asyncio.Event() for _ in range(workers)]

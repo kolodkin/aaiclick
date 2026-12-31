@@ -112,10 +112,13 @@ def serve_ch_pipe(conn: Connection, client_factory: Callable[[], ChClient]) -> N
         client: ChClient | None = None
         while True:
             try:
-                method, kwargs = conn.recv()
+                request = conn.recv_bytes()
             except (EOFError, OSError):
                 return
             try:
+                # Unpickled here, not by recv: a request this process cannot
+                # decode still gets its reply, so the pipe stays in step.
+                method, kwargs = pickle.loads(request)
                 if client is None:
                     client = client_factory()
                 payload = _reply(True, await getattr(client, method)(**kwargs))

@@ -21,6 +21,7 @@ from ..factories import create_job, create_task
 from ..models import TASK_COMPLETED, TASK_PENDING_FAILURE_CLEANUP, TASK_RUNNING, Job, Task
 from ..orch_context import get_sql_session
 from . import mp_worker
+from .claiming import cancel_job
 from .execution_worker import list_execution_workers
 from .mp_worker import local_workers_main_loop
 
@@ -162,3 +163,22 @@ async def test_a_failing_worker_does_not_stop_the_others(monkeypatch, caplog):
 
     assert sorted(finished) == [1, 2]
     assert "database is locked" in caplog.text
+
+
+async def test_cancelled_shell_task_stops_its_command(orch_ctx):
+    """The child itself ends a cancelled shell command; killing the child
+    alone would leave the command running."""
+    marker = "61.375"
+    job = await create_job("shell_cancel", create_task(None, entry_type="shell", command=["sleep", marker]))
+    stop = asyncio.Event()
+    loop = asyncio.create_task(local_workers_main_loop(2, stop))
+
+    def command_pids() -> str:
+        return subprocess.run(["pgrep", "-f", f"sleep {marker}"], capture_output=True, text=True).stdout.strip()
+
+    await until(command_pids, timeout=20)
+    await cancel_job(job.id)
+    await until(lambda: not command_pids(), timeout=20)
+
+    stop.set()
+    await asyncio.wait_for(loop, timeout=20)

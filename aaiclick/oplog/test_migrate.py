@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from aaiclick.backend import internal_table
+from aaiclick.backend import internal_table, is_chdb
 from aaiclick.data.object_context.ch_client import get_ch_client
 from aaiclick.oplog import models as oplog_models
 from aaiclick.oplog.migrate import (
@@ -262,3 +262,21 @@ async def test_reset_truncates_internal_tables(orch_ctx):
     )
     await drop_all_ch_tables()
     assert (await ch.query(f"SELECT count() FROM {internal_table('operation_log')}")).result_rows[0][0] == 0
+
+
+@pytest.mark.skipif(not is_chdb(), reason="the migration lock sits beside the chdb data directory")
+async def test_init_oplog_tables_needs_no_writable_local_root(orch_ctx, monkeypatch):
+    """The databases can live outside ``AAICLICK_LOCAL_ROOT`` (a container
+    with a read-only home): a task start must not create that directory."""
+    monkeypatch.setattr(oplog_models, "is_local", lambda: True)
+    monkeypatch.setenv("AAICLICK_LOCAL_ROOT", "/proc/no-such-root")
+
+    await init_oplog_tables(get_ch_client())
+
+
+async def test_init_oplog_tables_without_file_locks(orch_ctx, monkeypatch):
+    """Where the platform has no ``fcntl`` there are no local task processes to serialize."""
+    monkeypatch.setattr(oplog_models, "is_local", lambda: True)
+    monkeypatch.setattr(oplog_models, "fcntl", None)
+
+    await init_oplog_tables(get_ch_client())

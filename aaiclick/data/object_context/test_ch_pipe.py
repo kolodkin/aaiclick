@@ -178,3 +178,13 @@ def test_threads_share_one_session_for_a_fresh_directory(tmp_path):
         [sys.executable, "-c", _SESSION_RACE, str(tmp_path / "chdb")], capture_output=True, text=True, timeout=120
     )
     assert "sessions=1" in result.stdout, result.stdout + result.stderr[-2000:]
+
+
+def test_undecodable_request_gets_an_error_reply(piped):
+    """A request the owner cannot unpickle (a class only the child can import)
+    must fail that call, not leave the child waiting forever."""
+    piped.child_end.send_bytes(b"not a pickle")
+    assert piped.child_end.poll(5)
+    ok, error = piped.child_end.recv()
+    assert (ok, type(error).__name__) == (False, "UnpicklingError")
+    assert piped.thread.is_alive()

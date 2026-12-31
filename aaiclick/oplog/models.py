@@ -9,16 +9,22 @@ See docs/architecture/data_model.md — "operation_log (ClickHouse)".
 from __future__ import annotations
 
 import asyncio
-import fcntl
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from functools import lru_cache
+from pathlib import Path
 
-from aaiclick.backend import get_root, internal_db, is_local
+from aaiclick.backend import get_chdb_data_path, internal_db, is_chdb, is_local
 from aaiclick.data.object_context import ChClient
 from aaiclick.data.sql_utils import quote_sql_literal
 
 from .migrate import ch_pending, ch_upgrade
+
+try:
+    import fcntl
+except ImportError:
+    # Windows: chdb does not run there, so no local task processes share a data directory.
+    fcntl = None  # type: ignore[assignment]
 
 INTERNAL_TABLES = ("operation_log",)
 
@@ -63,14 +69,19 @@ async def get_column_types(ch_client: ChClient, table: str) -> dict[str, str]:
 
 @asynccontextmanager
 async def _local_migration_lock() -> AsyncIterator[None]:
-    """A file lock under the local root, held across processes.
+    """A file lock beside the chdb data directory, held across processes.
 
-    Taken in a thread: a second holder in this process must wait for the
-    first without blocking the event loop the first one needs.
+    Only an on-disk chdb is shared between task processes. Taken in a thread:
+    a second holder in this process must wait for the first without blocking
+    the event loop the first one needs.
     """
-    root = get_root()
-    root.mkdir(parents=True, exist_ok=True)
-    with (root / "ch_migrate.lock").open("w") as lock_file:
+    data_path = get_chdb_data_path() if is_chdb() else ":memory:"
+    if fcntl is None or data_path == ":memory:":
+        yield
+        return
+    lock_path = Path(data_path.rstrip("/") + ".migrate.lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with lock_path.open("w") as lock_file:
         await asyncio.to_thread(fcntl.flock, lock_file, fcntl.LOCK_EX)
         try:
             yield
