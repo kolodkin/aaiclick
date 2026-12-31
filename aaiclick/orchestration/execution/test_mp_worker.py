@@ -1,6 +1,7 @@
 """Tests for multiprocessing worker."""
 
 import asyncio
+from unittest.mock import Mock
 from uuid import UUID
 
 import pytest
@@ -13,7 +14,8 @@ from ..models import TASK_CANCELLED, TASK_COMPLETED, TASK_PENDING_FAILURE_CLEANU
 from ..orch_context import get_ch_client, get_sql_session
 from . import mp_worker
 from .claiming import cancel_job
-from .mp_worker import mp_worker_main_loop
+from .execution_worker import register_execution_worker
+from .mp_worker import _MpVehicle, mp_worker_main_loop
 
 pytestmark = pytest.mark.usefixtures("fast_poll")
 
@@ -124,3 +126,22 @@ async def test_mp_worker_kills_cancelled_module_task(orch_ctx_no_ch):
     assert (await _task_row(job.id)).execution_worker_id is None
     await run_cancelled_cleanup()
     assert (await _task_row(job.id)).status == TASK_CANCELLED
+
+
+async def test_cleanup_kills_live_child_and_releases(orch_ctx_no_ch):
+    """A run that unwinds while its child still runs (the worker is stopping)
+    leaves no process behind, and gives the hand-off back after the child is gone."""
+    job = await create_job(
+        "test_mp_cleanup",
+        create_task("aaiclick.orchestration.fixtures.sample_tasks.slow_task", {"seconds": 60.0, "steps": 600}),
+    )
+    worker = await register_execution_worker()
+    vehicle = _MpVehicle()
+    handle = await vehicle.launch(await _task_row(job.id), worker.id)
+    alive_at_release: list[bool] = []
+    handle = handle._replace(release=Mock(side_effect=lambda: alive_at_release.append(handle.proc.is_alive())))
+
+    await vehicle.cleanup(handle)
+
+    assert not handle.proc.is_alive()
+    assert alive_at_release == [False]

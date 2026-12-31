@@ -5,11 +5,12 @@ See docs/architecture/orchestration/task_interface.md — "Where it runs".
 
 Architecture:
 - Main process: claims tasks from SQLite, manages status, waits for child
-- Child process: sets up its own orch_context (chdb + SQLite), executes task
-- Only one child process runs at a time (chdb constraint)
+- Child process: sets up its own orch_context, executes task
+- The parent hands the child its ClickHouse access (``ch_handoff``): empty
+  under ``execution-worker start``, where the child opens ClickHouse itself and
+  only one child runs at a time (chdb constraint)
 
 SQLite is accessed from both processes (concurrent access safe with WAL mode).
-chdb runs exclusively in the child process.
 """
 
 from __future__ import annotations
@@ -17,6 +18,8 @@ from __future__ import annotations
 import asyncio
 import multiprocessing
 import queue
+from collections.abc import Callable
+from multiprocessing.connection import Connection
 from multiprocessing.process import BaseProcess
 from typing import NamedTuple
 from uuid import UUID
@@ -24,6 +27,7 @@ from uuid import UUID
 from sqlmodel import select
 
 from aaiclick.data.object_context.ch_client import ch_refused
+from aaiclick.data.object_context.ch_pipe import adopt_ch_handoff, ch_handoff
 
 from ..models import Task
 from ..orch_context import get_sql_session, orch_context
@@ -49,6 +53,9 @@ CHILD_POLL_INTERVAL = 0.5
 # parent's kill only fires when the child itself wedges.
 CHILD_TIMEOUT_GRACE = 30.0
 
+# Seconds cleanup waits for a killed child to be reaped.
+CHILD_KILL_JOIN_TIMEOUT = 5.0
+
 
 # "spawn" starts a fresh interpreter — no inherited chdb C++ singleton.
 _mp_ctx = multiprocessing.get_context("spawn")
@@ -64,8 +71,10 @@ def _child_process_target(
     job_id: UUID,
     result_queue: multiprocessing.Queue,
     shell_spec: ShellSpec | None = None,
+    handoff: Connection | None = None,
 ) -> None:
     """Sync entry point for the child process — bridges to async."""
+    adopt_ch_handoff(handoff)
     try:
         asyncio.run(_child_run_task(task_id, job_id, result_queue, shell_spec))
     except BaseException as e:
@@ -132,10 +141,11 @@ async def _child_run_task(
 
 
 class _ChildHandle(NamedTuple):
-    """The spawned child + its result queue."""
+    """The spawned child, its result queue, and what to call once it is gone."""
 
     proc: BaseProcess
     result_queue: multiprocessing.Queue
+    release: Callable[[], None]
 
 
 class _MpVehicle(TaskVehicle["_ChildHandle", "RunnerResult"]):
@@ -149,13 +159,18 @@ class _MpVehicle(TaskVehicle["_ChildHandle", "RunnerResult"]):
 
     async def launch(self, task: Task, execution_worker_id: UUID) -> _ChildHandle:
         result_queue = _mp_ctx.Queue()
+        handoff = ch_handoff()
         proc = _mp_ctx.Process(
             target=_child_process_target,
-            args=(task.id, task.job_id, result_queue, self._shell_spec),
+            args=(task.id, task.job_id, result_queue, self._shell_spec, handoff.value),
             daemon=True,
         )
-        proc.start()
-        return _ChildHandle(proc, result_queue)
+        try:
+            proc.start()
+        except BaseException:
+            handoff.release()
+            raise
+        return _ChildHandle(proc, result_queue, handoff.release)
 
     async def wait(self, handle: _ChildHandle, timeout: float | None) -> tuple[int, str | None, RunnerResult]:
         result = await _poll_child(handle.proc, handle.result_queue, timeout)
@@ -172,7 +187,12 @@ class _MpVehicle(TaskVehicle["_ChildHandle", "RunnerResult"]):
         return payload
 
     async def cleanup(self, handle: _ChildHandle) -> None:
-        pass
+        """Leave no child behind: a run that unwinds early (the worker is
+        stopping) still has one. The hand-off is released only after it."""
+        if handle.proc.is_alive():
+            handle.proc.kill()
+            await asyncio.to_thread(handle.proc.join, CHILD_KILL_JOIN_TIMEOUT)
+        await asyncio.to_thread(handle.release)
 
     async def output_argv(self, handle: _ChildHandle) -> None:
         return None  # the child captures its own output
