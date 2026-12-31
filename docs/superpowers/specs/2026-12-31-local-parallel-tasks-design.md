@@ -19,7 +19,7 @@ Local Mode Parallel Tasks
 
 # Goals
 
-- `aaiclick local start --workers N` runs up to N tasks at once.
+- `aaiclick local start --execution-workers N` runs up to N tasks at once.
 - Task children read and write the same Objects the server and viewer see.
 - `N = 1`, the default, behaves exactly as today: in-process, no child.
 
@@ -40,7 +40,7 @@ Local Mode Parallel Tasks
 - One data directory, opened by one process: only the `local start` process opens it. Children never open chdb — every query they make travels over the pipe to that process.
 - Children are spawned, not forked, as `mp_worker.py` already does: a forked child would inherit the owner's engine, and chdb refuses to run in one (`chdb/_fork.py`).
 - Arrow inserts run `SELECT * FROM Python(arrow_table)`, which reads a variable in the owner process — the table must travel to the owner.
-- `ChdbClient.command()` returns `ChdbCommandSummary`, which wraps a native result — it must cross the pipe as plain data.
+- `ChdbClient.command()` returns `ChdbCommandSummary`. It keeps only a `summary` dict of strings, so it pickles as it is.
 
 # Approaches
 
@@ -59,7 +59,7 @@ A was picked by the user: parallel tasks are the need, and outside clients are a
 **Implementation**: `aaiclick/data/object_context/chdb_pipe.py` (new)
 
 - `PipeChClient` satisfies the `ChClient` protocol over a `multiprocessing.connection.Connection`. Each call sends `(method, kwargs)` and awaits `(ok, value)`; an error re-raises in the child.
-- Wire format is the connection's own pickling. `pyarrow.Table` and `QueryResult` pickle as they are; the owner turns `ChdbCommandSummary` into its summary dict first.
+- Wire format is the connection's own pickling. `pyarrow.Table`, `ChdbQueryResult` and `ChdbCommandSummary` pickle as they are.
 - One request at a time per connection: an `asyncio.Lock` guards send and receive, and the blocking `recv` runs in `asyncio.to_thread`.
 - `serve_ch_pipe(conn)` is the owner side: a loop that receives a call, runs it on the process-wide `ChdbClient` and sends the reply, until the child closes its end. One thread per child.
 
@@ -72,7 +72,7 @@ The runner (`mp_worker.py`, `dispatch.py`, `local_runtime.py`) never names chdb,
 - With chdb the value is the child's end of a `Pipe()`, and `ch_handoff()` has started `serve_ch_pipe` on the other end. With remote ClickHouse or none it is `None`: the child builds its own client from `AAICLICK_CH_URL`, as an `execution-worker start` child does today.
 - `ch_handoff()` returns `None` inside `ch_refused`, so `mp_worker_main_loop` (`execution-worker start`) keeps its parent-holds-nothing rule and its one child at a time.
 
-So `--workers N` works on every local backend, and only the chdb case uses a pipe.
+So `--execution-workers N` works on every local backend, and only the chdb case uses a pipe.
 
 ## Lazy on both sides
 
@@ -88,18 +88,29 @@ So `--workers N` works on every local backend, and only the chdb case uses a pip
 - `local_runtime()` reads the worker count. `1` keeps `execution_worker_main_loop`. `N > 1` starts N `_execution_worker_loop` tasks, each registered as its own execution worker, so the workers list shows N.
 - One `job_cache_sweeper()` wraps all N loops. Each loop has its own stop event chained to the shutdown one, so a stop request for one worker leaves N − 1 running.
 - Each loop runs its task in a spawned child through the existing `_MpVehicle`, which gains only the hand-off argument.
-- Image tasks keep today's `local start` behavior under any N: rejected by `require_container_runner(task, None)`. `--workers` changes parallelism only.
+- Image tasks keep today's `local start` behavior under any N: rejected by `require_container_runner(task, None)`. `--execution-workers` changes parallelism only.
 
-## Shutdown
+## Processes and lifecycle
 
-- On stop, loops finish their iteration for `STOP_GRACE_S`, as today. Children still running after that are killed.
-- Serve threads are joined before the `atexit` session cleanup in `chdb_client.py`, so no query is in flight when the engine shuts down.
+| Piece                  | Count   | Lives in                    | Opens chdb          |
+|------------------------|---------|-----------------------------|---------------------|
+| uvicorn server         | 1       | the `local start` process   | yes, on first query |
+| Background worker      | 1       | same process, asyncio task  | shares that session |
+| Execution worker loops | N       | same process, asyncio tasks | never — SQL only    |
+| Task children          | up to N | one process per task        | never — pipe only   |
+
+- **One background worker, as today.** `local_runtime()` starts it once, whatever N is. It is the sole table-cleanup authority and queries the owner's session directly.
+- **uvicorn stays at one process.** `local start` never passes uvicorn's own `workers` option: a second server process would be a second chdb owner. The flag is named `--execution-workers` so it cannot be read as uvicorn's `--workers`.
+- **Start**: lifespan → setup check → background worker → N loops. chdb opens on the first query from anyone.
+- **Stop**: loops finish their iteration for `STOP_GRACE_S`, as today, then are cancelled. `drive_vehicle` already runs `cleanup` on cancel; `_MpVehicle.cleanup` kills a live child, then releases its hand-off, which joins the serve thread. Then the background worker stops. No query is in flight when the `atexit` session cleanup in `chdb_client.py` runs.
+- **`--reload`**: a stop in the old process, then a start in the new one. The old process exits before the new one's first query, so the directory lock is free.
+- **Server crash**: children are daemon processes holding no lock. Their pipe is closed, so their next query fails and the task ends. The directory can be reopened at once, and the existing dead-worker detection recovers their tasks.
 - A killed child's task is left as a cancelled in-process task is today; no new release path.
 
 ## Configuration
 
-- `aaiclick local start --workers N`, default `1`.
-- The flag sets `AAICLICK_LOCAL_WORKERS`, which the server lifespan reads — `--reload` runs the app in a child process, so an environment variable is the only value that reaches it.
+- `aaiclick local start --execution-workers N`, default `1`.
+- The flag sets `AAICLICK_LOCAL_EXECUTION_WORKERS`, which the server lifespan reads — `--reload` runs the app in a child process, so an environment variable is the only value that reaches it.
 
 # Known Limits
 
@@ -108,10 +119,9 @@ So `--workers N` works on every local backend, and only the chdb case uses a pip
 - Killing a child on cancel or timeout does not cancel its query in the owner; the query runs to completion.
 - Each task pays a Python spawn and import, but not the ~540 MB chdb warm-up.
 - Table IDs take their machine id from `pid & 1023`, so two children can in theory collide.
+- `table_insert_lock` (`aaiclick/locks.py`) is a no-op outside distributed mode, so two tasks inserting into the same persistent table at once are not serialized against each other. Not built here; it goes in `docs/future.md` when this lands.
 
 # Left to the Builder
 
-- Whether the insert lock that is a no-op off Postgres needs an owner-side equivalent once tasks overlap.
-- The exact shape of the picklable command summary.
-- Tests: an `_mp.py` module per `docs/contributor/testing.md`, proving two tasks overlap in time under `--workers 2` and that both tasks' Objects are readable from the owner.
+- Tests: a module on the plain `orch_ctx` fixture — the pytest process is the chdb owner — proving two tasks overlap in time under `--execution-workers 2` and that both tasks' Objects are readable from the owner.
 - Docs to update when it lands: `docs/architecture/topology.md`, `docs/user_guide/deployment.md`, `docs/user_guide/cli.md`, `docs/contributor/testing.md`.
