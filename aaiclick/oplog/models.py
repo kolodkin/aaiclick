@@ -12,6 +12,7 @@ from functools import lru_cache
 
 from aaiclick.backend import internal_db, is_local
 from aaiclick.data.object_context import ChClient
+from aaiclick.data.object_context.ch_client import has_ch_pipe
 from aaiclick.data.sql_utils import quote_sql_literal
 
 from .migrate import ch_pending, ch_upgrade
@@ -63,7 +64,10 @@ async def init_oplog_tables(ch_client: ChClient) -> None:
     Local mode (SQLite) applies pending migrations directly —
     single-process, zero-ops, mirrors SQLite's create-on-setup. Distributed
     mode never writes: the operator runs ``aaiclick migrate upgrade``.
+    A task child that queries through its parent leaves both to the parent.
     """
+    if has_ch_pipe():
+        return
     if is_local():
         await ch_upgrade(ch_client)
         return

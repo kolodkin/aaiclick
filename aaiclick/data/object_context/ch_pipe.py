@@ -5,20 +5,29 @@ See docs/architecture/topology.md — "Deployment Modes".
 chdb locks its data directory per process, so only the process that owns the
 session runs queries. ``PipeChClient`` sends each call down a
 ``multiprocessing`` connection; ``serve_ch_pipe`` answers them in the owner.
-This module imports no chdb, so the child never loads the engine.
+``ch_handoff`` / ``adopt_ch_handoff`` carry the pipe across a spawn as an opaque
+value, so the task runner never names ClickHouse. This module imports no chdb
+at load, so the child never loads the engine.
 """
 
 from __future__ import annotations
 
 import asyncio
 import pickle
+import threading
 from collections.abc import Callable, Sequence
+from multiprocessing import Pipe
 from multiprocessing.connection import Connection
-from typing import cast
+from typing import NamedTuple, cast
 
 import pyarrow as pa
 
-from .ch_client import ChClient, QueryResult
+from aaiclick.backend import is_chdb
+
+from .ch_client import ChClient, QueryResult, ch_is_refused, set_ch_pipe_client
+
+# Seconds ``release`` waits for a serve thread whose child has gone.
+SERVE_JOIN_TIMEOUT = 5.0
 
 
 class PipeChClient:
@@ -113,3 +122,51 @@ def serve_ch_pipe(conn: Connection, client_factory: Callable[[], ChClient]) -> N
                 return
 
     asyncio.run(serve())
+
+
+class ChHandoff(NamedTuple):
+    """What a parent gives a task child so it can reach ClickHouse.
+
+    ``value`` goes to the child as a spawn argument and into
+    ``adopt_ch_handoff``; ``release`` is called by the parent once the child
+    has exited.
+    """
+
+    value: Connection | None
+    release: Callable[[], None]
+
+
+def _create_owner_client() -> ChClient:
+    # Load chdb only in the process that owns the session.
+    from .chdb_client import create_chdb_client  # noqa: PLC0415
+
+    return create_chdb_client()
+
+
+def ch_handoff() -> ChHandoff:
+    """Prepare a child's access to this process's ClickHouse.
+
+    With chdb the child cannot open the data directory, so it gets one end of
+    a pipe that a thread here serves from the shared session. On any other
+    backend, or where this process itself must not query (``ch_refused``), the
+    hand-off is empty and the child builds its own client.
+    """
+    if not is_chdb() or ch_is_refused():
+        return ChHandoff(None, lambda: None)
+    owner_end, child_end = Pipe()
+    thread = threading.Thread(target=serve_ch_pipe, args=(owner_end, _create_owner_client), daemon=True)
+    thread.start()
+
+    def release() -> None:
+        # The serve thread leaves recv on EOF, which needs every copy of the child end closed.
+        child_end.close()
+        thread.join(SERVE_JOIN_TIMEOUT)
+        owner_end.close()
+
+    return ChHandoff(child_end, release)
+
+
+def adopt_ch_handoff(value: Connection | None) -> None:
+    """Child side: route this process's ClickHouse calls through ``value``."""
+    if value is not None:
+        set_ch_pipe_client(PipeChClient(value))

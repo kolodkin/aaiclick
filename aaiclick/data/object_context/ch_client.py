@@ -95,6 +95,26 @@ class ChClient(Protocol):
 
 
 _ch_client_var: ContextVar[ChClient | None] = ContextVar("ch_client", default=None)
+# The client a task child was handed by its parent (see ``ch_pipe``). Set once at
+# the top of the child process; every ``create_ch_client()`` then returns it.
+_ch_pipe_client_var: ContextVar[ChClient | None] = ContextVar("ch_pipe_client", default=None)
+
+
+def set_ch_pipe_client(client: ChClient) -> None:
+    """Make ``create_ch_client()`` return ``client`` in this context."""
+    _ch_pipe_client_var.set(client)
+
+
+def has_ch_pipe() -> bool:
+    """Whether this context queries ClickHouse through its parent process."""
+    return _ch_pipe_client_var.get() is not None
+
+
+def ch_is_refused() -> bool:
+    """Whether the active client refuses every call (see ``ch_refused``)."""
+    client = _ch_client_var.get()
+    return isinstance(client, LazyChClient) and client.refused
+
 
 # VS Code's debug console evaluates each `await` in a fresh Python Context, so
 # ContextVar-bound clients are invisible. Setting AAICLICK_DEBUGGER=1 enables a
@@ -279,7 +299,13 @@ async def query_text(sql: str, fmt: str | None = None, settings: dict | None = N
 
 
 async def create_ch_client() -> ChClient:
-    """Create a ClickHouse client from AAICLICK_CH_URL; raises when it is unset."""
+    """Create a ClickHouse client from AAICLICK_CH_URL; raises when it is unset.
+
+    A task child handed its parent's client gets that one, shared.
+    """
+    piped = _ch_pipe_client_var.get()
+    if piped is not None:
+        return piped
     if not has_clickhouse():
         raise ClickHouseNotSetUp()
     if is_chdb():
@@ -308,6 +334,10 @@ class LazyChClient:
         self._client: ChClient | None = None
         self._lock = asyncio.Lock()
         self._refusal = refused
+
+    @property
+    def refused(self) -> bool:
+        return self._refusal is not None
 
     async def _get(self) -> ChClient:
         if self._refusal is not None:
