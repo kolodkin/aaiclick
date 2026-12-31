@@ -19,6 +19,7 @@
 - `mp_worker_main_loop` (`execution-worker start`) keeps `ch_refused` and one child at a time.
 - uvicorn stays single-process; one `BackgroundWorker` whatever N is.
 - No change to `claim_next_task`, the DB handlers or the body of `_execution_worker_loop`: N loops call the existing code N times.
+- The worker code is shared, not copied: `local_workers_main_loop` only starts `_execution_worker_loop` N times and fans out the stop. Claiming, heartbeats, stop requests, result handling, retries (`_execution_worker_loop`), the run lifecycle (`drive_vehicle`), the child launch (`_MpVehicle`, `_run_task_in_child`) and the child entry point are the existing functions. If the new function needs more than about 30 lines, stop and raise it.
 - Repo rules (`CLAUDE.md`): imports at top (inline only with `# noqa: PLC0415` and a reason), no `global`, mutable process state in a private `ContextVar`, no `Any` shortcuts, no `__all__`.
 - Every task follows the `vmodel`, `python-testing-style` and `markdown-style` skills; `uv run pytest aaiclick/test_vmodel.py` must pass at each commit.
 - Tests that need chdb use `pytest.mark.skipif(not is_chdb(), ...)`; the suite also runs on ClickHouse + PostgreSQL.
