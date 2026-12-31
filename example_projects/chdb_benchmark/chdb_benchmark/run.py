@@ -151,8 +151,8 @@ def main():
     parser.add_argument("--runs", type=int, default=NUM_RUNS, help="Runs per operation")
     args = parser.parse_args()
 
-    # Use in-memory chdb — must be set before any Session is created
-    # (including the Snowflake ID generator). chdb allows one path per process.
+    # Use in-memory chdb — must be set before any Session is created.
+    # chdb allows one path per process.
     os.environ["AAICLICK_CH_URL"] = "chdb://:memory:"
 
     asyncio.run(run(args.rows, args.runs))

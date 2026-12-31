@@ -3,8 +3,8 @@ aaiclick.data.scope - Object scope helpers (table-name prefix scheme).
 
 Four scopes share one table-name prefix convention:
 
-- ``"temp"``       → ``t_<snowflake_id>``         — lifetime: context/task
-- ``"temp_named"`` → ``t_<name>_<snowflake_id>``  — lifetime: context/task (named)
+- ``"temp"``       → ``t_<id>``                   — lifetime: context/task
+- ``"temp_named"`` → ``t_<name>_<id>``            — lifetime: context/task (named)
 - ``"job"``        → ``j_<job_id>_<name>``        — lifetime: owning job's TTL
 - ``"global"``     → ``p_<name>``                — lifetime: forever (user-managed)
 
@@ -31,7 +31,8 @@ JOB_PREFIX = "j_"
 TEMP_PREFIX = "t_"
 JOB_ID_LEN = 32
 JOB_SCOPED_RE = re.compile(rf"^{JOB_PREFIX}[0-9a-f]{{{JOB_ID_LEN}}}_")
-TEMP_NAMED_RE = re.compile(rf"^{TEMP_PREFIX}[a-zA-Z_][a-zA-Z0-9_]*_\d+$")
+# ``\d+``: tables created before temp names carried UUIDs.
+TEMP_NAMED_RE = re.compile(rf"^{TEMP_PREFIX}[a-zA-Z_][a-zA-Z0-9_]*_(?:[0-9a-f]{{{JOB_ID_LEN}}}|\d+)$")
 
 
 def scope_of(table_name: str) -> ObjectScope:
@@ -55,8 +56,8 @@ def name_from_table(table_name: str) -> str:
 
     - ``p_<name>``                → ``<name>``
     - ``j_<job_id>_<name>``       → ``<name>``
-    - ``t_<name>_<snowflake>``    → ``<name>``
-    - ``t_<snowflake>`` (unnamed) → the table name itself
+    - ``t_<name>_<id>``           → ``<name>``
+    - ``t_<id>`` (unnamed)        → the table name itself
     """
     scope = scope_of(table_name)
     if scope == SCOPE_GLOBAL:
@@ -78,7 +79,7 @@ def make_scoped_table_name(
     scope: NamedScope,
     name: str,
     job_id: UUID | None = None,
-    snowid: int | None = None,
+    temp_id: UUID | None = None,
 ) -> str:
     """Build the full CH table name for a scoped named object.
 
@@ -86,14 +87,14 @@ def make_scoped_table_name(
         scope: ``"temp_named"``, ``"job"``, or ``"global"``.
         name: Validated persistent name (without prefix).
         job_id: Required when ``scope="job"``.
-        snowid: Required when ``scope="temp_named"``.
+        temp_id: Required when ``scope="temp_named"``.
     """
     if scope == SCOPE_GLOBAL:
         return f"{GLOBAL_PREFIX}{name}"
     if scope == SCOPE_TEMP_NAMED:
-        if snowid is None:
-            raise ValueError("scope='temp_named' requires a snowid")
-        return f"{TEMP_PREFIX}{name}_{snowid}"
+        if temp_id is None:
+            raise ValueError("scope='temp_named' requires a temp_id")
+        return f"{TEMP_PREFIX}{name}_{temp_id.hex}"
     if job_id is None:
         raise ValueError(
             "scope='job' requires a job_id; create_object_from_value(scope='job') "

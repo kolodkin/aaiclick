@@ -255,7 +255,7 @@ jobs:
       matrix:
         include: &package-test-matrix
           - group: data
-            pyargs: aaiclick.data aaiclick.snowflake
+            pyargs: aaiclick.data
           - group: orch
             pyargs: aaiclick.orchestration aaiclick.oplog
 

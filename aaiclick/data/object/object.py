@@ -16,7 +16,7 @@ from enum import Enum
 from typing import Any, NamedTuple, Self, TypedDict, Union
 
 from aaiclick.backend import is_chdb
-from aaiclick.snowflake import get_snowflake_id
+from aaiclick.uuid7 import new_id
 
 from ..formats import format_for_extension, validate_format_name
 from ..models import (
@@ -181,13 +181,13 @@ class Object:
 
         Args:
             table: Optional table name. If not provided, generates unique table name
-                  using Snowflake ID prefixed with 't' for ClickHouse compatibility
+                  using a UUIDv7 prefixed with 't' for ClickHouse compatibility
             schema: Optional Schema with column types (cached for internal use)
             order_by: Optional list of column names for the table ORDER BY clause.
                       Empty input yields ``tuple()`` (ClickHouse no-sort form).
                       Example: ``order_by=['date']`` → ``ORDER BY (date)``
         """
-        table_name = table if table is not None else f"t_{get_snowflake_id()}"
+        table_name = table if table is not None else f"t_{new_id().hex}"
         if schema is None:
             schema = Schema(fieldtype=FIELDTYPE_SCALAR, columns={})
         replace_kw: dict = {"table": table_name}

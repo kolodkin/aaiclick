@@ -59,11 +59,11 @@ def _ch_client_with_real_parser(rows, column_names=None):
 # The four scope shapes, built through their real producers. The guard reads
 # table position from the parse tree rather than matching names, so these are
 # regression cases for the shape-blind hole rather than the mechanism itself.
-OUT_OF_SCOPE_ID = 7502577539063427072
+OUT_OF_SCOPE_ID = tid(8)
 OUT_OF_SCOPE_TABLES: dict[str, str] = {
     # The unnamed-temp form has no factory; aaiclick/data/object/object.py builds it.
-    "temp": f"t_{OUT_OF_SCOPE_ID}",
-    "temp-named": make_scoped_table_name(SCOPE_TEMP_NAMED, "orders", snowid=OUT_OF_SCOPE_ID),
+    "temp": f"t_{OUT_OF_SCOPE_ID.hex}",
+    "temp-named": make_scoped_table_name(SCOPE_TEMP_NAMED, "orders", temp_id=OUT_OF_SCOPE_ID),
     "job": make_scoped_table_name(SCOPE_JOB, "payroll", job_id=tid(7)),
     "global": make_scoped_table_name(SCOPE_GLOBAL, "sales"),
 }

@@ -19,7 +19,7 @@ from typing import Protocol, cast
 import pyarrow as pa
 
 from aaiclick.backend import ClickHouseNotSetUp, has_clickhouse, is_chdb
-from aaiclick.snowflake import get_snowflake_id
+from aaiclick.uuid7 import new_id
 
 from ..blob_sql import AZURE_CONNECTION_ENV, DEFAULT_AZURE_CONNECTION, blob_function
 from ..models import QueryStats
@@ -174,7 +174,7 @@ async def export_query_to_file(query: str, path: str, fmt: str, settings: dict[s
     # Written beside the target and swapped in, so a failed export — or one
     # reading the target itself — leaves the existing file intact. The name
     # keeps its suffixes: ClickHouse picks the compression from them.
-    partial = target.with_name(f".{get_snowflake_id()}-{target.name}")
+    partial = target.with_name(f".{new_id().hex}-{target.name}")
     try:
         await get_ch_client().command(
             f"INSERT INTO FUNCTION file({quote_sql_literal(str(partial))}, '{fmt}') {query}", settings=settings

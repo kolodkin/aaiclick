@@ -84,7 +84,6 @@ server, or none, it is empty and the child connects by itself.
 - Stopping the server kills children still running. <!-- req: deploy, modes, local, workers, stop: stopping the local server kills task children still running -->
 - Killing a child kills what it started, so a cancelled shell task's command stops too. <!-- req: deploy, modes, local, workers, shell cancel: cancelling a shell task stops its command -->
 - A cancelled or timed-out task ends once its running query has returned, as if the query ran inside the task; a stopping server waits 5 seconds at most. <!-- req: deploy, modes, local, workers, query end: a cancelled task ends after its running query returns -->
-- The server gives each child a number no other running child has, and it goes into every temporary table name, so two tasks never share one. <!-- req: deploy, modes, local, workers, unique ids: tasks running at once mint different table IDs -->
 - A worker that fails is logged and stops alone; the others go on. <!-- req: deploy, modes, local, workers, worker failure: one failing local worker does not stop the others -->
 - An image task is refused under any worker count. <!-- req: deploy, modes, local, workers, images: an image task is refused under any worker count -->
 - One background worker and one server process, whatever the worker count.

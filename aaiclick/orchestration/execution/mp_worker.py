@@ -22,6 +22,7 @@ import os
 import queue
 import signal
 from collections.abc import Callable
+from multiprocessing.connection import Connection
 from multiprocessing.process import BaseProcess
 from typing import NamedTuple, cast
 from uuid import UUID
@@ -29,7 +30,7 @@ from uuid import UUID
 from sqlmodel import select
 
 from aaiclick.data.object_context.ch_client import ch_refused
-from aaiclick.data.object_context.ch_pipe import SERVE_JOIN_TIMEOUT, ChildAccess, adopt_ch_handoff, ch_handoff
+from aaiclick.data.object_context.ch_pipe import SERVE_JOIN_TIMEOUT, adopt_ch_handoff, ch_handoff
 
 from ..models import Task
 from ..orch_context import get_sql_session, orch_context
@@ -90,7 +91,7 @@ def _child_process_target(
     job_id: UUID,
     result_queue: multiprocessing.Queue,
     shell_spec: ShellSpec | None = None,
-    handoff: ChildAccess | None = None,
+    handoff: Connection | None = None,
 ) -> None:
     """Sync entry point for the child process — bridges to async."""
     # Its own process group: killing the child takes a shell task's command with it.
