@@ -12,6 +12,12 @@ from aaiclick.backend import LOCAL_EXECUTION_WORKERS_ENV, get_local_execution_wo
 from aaiclick.orchestration import cli
 
 
+@pytest.fixture(autouse=True)
+def local_mode(monkeypatch):
+    """``local start`` refuses the distributed backend these tests also run on."""
+    monkeypatch.setattr(cli, "is_local", lambda: True)
+
+
 async def test_local_start_exports_the_worker_count(monkeypatch):
     """The server's lifespan reads the count from the environment: under
     ``--reload`` it runs in a child process that an argument cannot reach."""
