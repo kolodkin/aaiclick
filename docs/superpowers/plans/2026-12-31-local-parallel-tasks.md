@@ -18,6 +18,7 @@
 - `N = 1` (the default) keeps `execution_worker_main_loop`, in-process, unchanged.
 - `mp_worker_main_loop` (`execution-worker start`) keeps `ch_refused` and one child at a time.
 - uvicorn stays single-process; one `BackgroundWorker` whatever N is.
+- No change to `claim_next_task`, the DB handlers or the body of `_execution_worker_loop`: N loops call the existing code N times.
 - Repo rules (`CLAUDE.md`): imports at top (inline only with `# noqa: PLC0415` and a reason), no `global`, mutable process state in a private `ContextVar`, no `Any` shortcuts, no `__all__`.
 - Every task follows the `vmodel`, `python-testing-style` and `markdown-style` skills; `uv run pytest aaiclick/test_vmodel.py` must pass at each commit.
 - Tests that need chdb use `pytest.mark.skipif(not is_chdb(), ...)`; the suite also runs on ClickHouse + PostgreSQL.
@@ -252,6 +253,10 @@ async def test_stop_kills_running_children(orch_ctx):
 # req: deploy, modes, local, workers, images
 async def test_image_task_is_refused(orch_ctx):
     # a task with image_source set fails with require_container_runner's message; the loop goes on
+
+async def test_each_task_is_claimed_once(orch_ctx):
+    # 12 jobs of sample_tasks.simple_task under workers=4, max_empty_polls=1: the loop returns 12,
+    # every task is TASK_COMPLETED and has exactly one run row
 
 async def test_each_loop_registers_a_worker(orch_ctx):
     # workers=3, no tasks, max_empty_polls=1: three execution-worker rows were registered
