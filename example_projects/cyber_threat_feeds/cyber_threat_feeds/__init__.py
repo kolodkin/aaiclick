@@ -46,7 +46,7 @@ END_DATE = "2026-01-01"
 
 
 @job("cyber_threat_feeds")
-def cyber_threat_pipeline(shodan_limit: int = 5000):
+def cyber_threat_pipeline(shodan_limit: int = 1000):
     r"""
     Cyber Threat Feeds Pipeline.
 

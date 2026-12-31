@@ -23,7 +23,7 @@ SHODAN_COLUMNS = {
 }
 
 
-_PAGE_SIZE = 5000
+_PAGE_SIZE = 1000  # Shodan CVEDB rejects limit > 1000 with HTTP 422
 
 
 @task
@@ -32,7 +32,7 @@ async def load_shodan_kev_cves() -> Object:
 
     Fetches all CVEs that Shodan marks as in the CISA KEV catalog with no
     date filter — KEV entries span the full vulnerability history. Pages
-    through all results (5000 per page) until the last partial page.
+    through all results (1000 per page) until the last partial page.
     """
     result = None
     skip = 0
@@ -53,7 +53,7 @@ async def load_shodan_kev_cves() -> Object:
 
 
 @task
-async def load_shodan_general_cves(start_date: str, end_date: str, limit: int = 5000) -> Object:
+async def load_shodan_general_cves(start_date: str, end_date: str, limit: int = 1000) -> Object:
     """Load non-KEV CVEs from Shodan CVEDB.
 
     Uses is_kev=false to fetch general CVEs that are not in CISA KEV,
