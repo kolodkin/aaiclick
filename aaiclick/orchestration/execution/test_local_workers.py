@@ -30,6 +30,7 @@ async def _task(job: Job) -> Task:
         return (await session.execute(select(Task).where(Task.job_id == job.id))).scalar_one()
 
 
+# req: deploy, modes, local, workers
 async def test_two_workers_overlap_tasks(orch_ctx):
     jobs = [await create_job(f"overlap_{i}", create_task(f"{SAMPLE}.slow_task", {"seconds": 3.0})) for i in range(2)]
 
