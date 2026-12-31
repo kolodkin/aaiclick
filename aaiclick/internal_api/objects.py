@@ -14,6 +14,7 @@ target the ``global`` tier only.
 from __future__ import annotations
 
 from typing import NamedTuple
+from uuid import UUID
 
 from sqlmodel import col, select
 
@@ -81,27 +82,27 @@ async def _list_tables(where: str, prefix: str | None, limit: int) -> _TablePage
         f"ORDER BY object_name, name LIMIT {limit}"
     )
     rows = result.result_rows
-    items = [
-        ObjectView(
-            name=name,
-            table=table,
-            scope=scope_of(table),
-            persistent=True,
-            job_id=job_id_of(table),
-            row_count=row_count,
-            size_bytes=size_bytes,
-        )
-        for name, table, row_count, size_bytes, _ in rows
-    ]
-    job_ids = {item.job_id for item in items if item.job_id is not None}
+    job_ids = {job_id for _, table, *_ in rows if (job_id := job_id_of(table)) is not None}
+    job_names: dict[UUID, str] = {}
     if job_ids:
         async with get_sql_session() as session:
-            names = dict(
-                (await session.execute(select(Job.id, Job.name).where(col(Job.id).in_(job_ids)))).tuples().all()
+            result = await session.execute(select(Job.id, Job.name).where(col(Job.id).in_(job_ids)))
+            job_names = dict(result.tuples().all())
+    items = []
+    for name, table, row_count, size_bytes, _ in rows:
+        job_id = job_id_of(table)
+        items.append(
+            ObjectView(
+                name=name,
+                table=table,
+                scope=scope_of(table),
+                persistent=True,
+                job_id=job_id,
+                job_name=job_names.get(job_id) if job_id else None,
+                row_count=row_count,
+                size_bytes=size_bytes,
             )
-        for item in items:
-            if item.job_id is not None:
-                item.job_name = names.get(item.job_id)
+        )
     return _TablePage(items, rows[0][-1] if rows else 0)
 
 
