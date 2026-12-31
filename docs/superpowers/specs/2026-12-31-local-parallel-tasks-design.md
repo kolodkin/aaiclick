@@ -37,7 +37,8 @@ Local Mode Parallel Tasks
 
 # Constraints
 
-- chdb is single-engine per process and its fork support is fail-fast only (`chdb/_fork.py`), so children are spawned, as `mp_worker.py` already does.
+- One data directory, opened by one process: only the `local start` process opens it. Children never open chdb — every query they make travels over the pipe to that process.
+- Children are spawned, not forked, as `mp_worker.py` already does: a forked child would inherit the owner's engine, and chdb refuses to run in one (`chdb/_fork.py`).
 - Arrow inserts run `SELECT * FROM Python(arrow_table)`, which reads a variable in the owner process — the table must travel to the owner.
 - `ChdbClient.command()` returns `ChdbCommandSummary`, which wraps a native result — it must cross the pipe as plain data.
 
