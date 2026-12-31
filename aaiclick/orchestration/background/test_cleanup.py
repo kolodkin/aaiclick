@@ -129,7 +129,6 @@ async def test_clean_task_run_then_cleanup_drops_table(bg_db):
 
 # req: object, cleanup, mode, full
 # req: job, preservation, full
-# req: worker, background, tables, full
 async def test_cleanup_full_mode_skips_drop(bg_db):
     """Tables belonging to a FULL-mode job are preserved by cleanup."""
     await insert_job(bg_db, 777, preservation_mode="FULL")
