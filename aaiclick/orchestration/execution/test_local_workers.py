@@ -146,6 +146,7 @@ def test_fresh_data_directory_is_migrated_once(tmp_path):
     assert "done=4 oplog_rows=4" in result.stdout, result.stdout + result.stderr[-2000:]
 
 
+# req: deploy, modes, local, workers, worker failure
 async def test_a_failing_worker_does_not_stop_the_others(monkeypatch, caplog):
     """Failure path no real run reaches cheaply: one loop dies on a database
     error while its siblings are mid-task. They finish; the error is logged at
@@ -170,6 +171,7 @@ async def test_a_failing_worker_does_not_stop_the_others(monkeypatch, caplog):
     assert "database is locked" in caplog.text
 
 
+# req: deploy, modes, local, workers, shell cancel
 async def test_cancelled_shell_task_stops_its_command(orch_ctx):
     """The child itself ends a cancelled shell command; killing the child
     alone would leave the command running."""
