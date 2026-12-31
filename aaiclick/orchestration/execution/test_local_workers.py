@@ -17,7 +17,7 @@ from sqlmodel import select
 from aaiclick.backend import is_chdb
 from aaiclick.testing import get_task_runs, until
 
-from ..events import EventBus, event_bus
+from ..events import STATE_LISTENING, EventBus, event_bus, get_transport
 from ..factories import create_job, create_task
 from ..models import TASK_COMPLETED, TASK_PENDING_FAILURE_CLEANUP, TASK_RUNNING, Job, Task
 from ..orch_context import get_sql_session
@@ -101,6 +101,15 @@ async def test_a_running_childs_writes_signal_the_server(orch_ctx):
     job = await create_job("signalled", create_task(f"{SAMPLE}.slow_task", {"seconds": 3.0}))
     bus = EventBus()
     seen: list[tuple[str, int]] = []
+
+    # As the server does; only Postgres has a feed that takes a moment to connect.
+    transport, stop = get_transport(), asyncio.Event()
+    feed = asyncio.create_task(transport.feed(bus, stop=stop))
+
+    async def listening() -> bool:
+        return transport.state == STATE_LISTENING
+
+    await until(listening, timeout=15)
     with event_bus(bus), bus.subscription() as signals:
         loop = asyncio.create_task(local_workers_main_loop(2, asyncio.Event(), max_empty_polls=1))
         loop.add_done_callback(lambda _: bus.close())
@@ -108,6 +117,8 @@ async def test_a_running_childs_writes_signal_the_server(orch_ctx):
             task = await _task(job)
             seen.append((task.status, len(await get_task_runs(task.id))))
         assert await loop == 1
+    stop.set()
+    await feed
 
     assert (TASK_RUNNING, 1) in seen
 
