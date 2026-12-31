@@ -69,7 +69,8 @@ _mp_ctx = multiprocessing.get_context("spawn")
 
 def _kill_child(proc: BaseProcess) -> None:
     """Kill the child and what it started (a shell task's command)."""
-    if proc.pid is None:
+    # A reaped child's pid may already name another process group.
+    if proc.pid is None or not proc.is_alive():
         return
     try:
         os.killpg(proc.pid, signal.SIGKILL)
@@ -360,7 +361,7 @@ async def local_workers_main_loop(workers: int, stop: asyncio.Event, max_empty_p
 
     async def run_in_child(task: Task, execution_worker_id: UUID) -> tuple[bool, dict | None, str | None]:
         require_container_runner(task, None)
-        # With its spec the child enforces the timeout and ends a cancelled command itself.
+        # With its spec the child enforces the task timeout itself.
         spec = ShellSpec(task.command or [], task.command_env) if task.entry_type == ENTRY_SHELL else None
         return await _run_task_in_child(task, execution_worker_id, shell_spec=spec)
 
