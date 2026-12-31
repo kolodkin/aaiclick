@@ -17,6 +17,7 @@ from sqlmodel import select
 from aaiclick.backend import is_chdb
 from aaiclick.testing import get_task_runs, until
 
+from ..events import EventBus, event_bus
 from ..factories import create_job, create_task
 from ..models import TASK_COMPLETED, TASK_PENDING_FAILURE_CLEANUP, TASK_RUNNING, Job, Task
 from ..orch_context import get_sql_session
@@ -91,6 +92,24 @@ async def test_each_task_is_claimed_once(orch_ctx):
         task = await _task(job)
         assert task.status == TASK_COMPLETED
         assert len(await get_task_runs(task.id)) == 1
+
+
+# req: deploy, modes, local, workers, live updates
+async def test_a_running_childs_writes_signal_the_server(orch_ctx):
+    """An open page re-reads the task on each signal. The run is registered by
+    the child, so only its own signal can show it before the task ends."""
+    job = await create_job("signalled", create_task(f"{SAMPLE}.slow_task", {"seconds": 3.0}))
+    bus = EventBus()
+    seen: list[tuple[str, int]] = []
+    with event_bus(bus), bus.subscription() as signals:
+        loop = asyncio.create_task(local_workers_main_loop(2, asyncio.Event(), max_empty_polls=1))
+        loop.add_done_callback(lambda _: bus.close())
+        async for _ in signals:
+            task = await _task(job)
+            seen.append((task.status, len(await get_task_runs(task.id))))
+        assert await loop == 1
+
+    assert (TASK_RUNNING, 1) in seen
 
 
 # req: deploy, modes, local, workers, stop

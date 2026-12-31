@@ -32,6 +32,7 @@ from sqlmodel import select
 from aaiclick.data.object_context.ch_client import ch_refused
 from aaiclick.data.object_context.ch_pipe import SERVE_JOIN_TIMEOUT, adopt_ch_handoff, ch_handoff
 
+from ..events import RelayBus, event_bus, get_event_bus
 from ..models import Task
 from ..orch_context import get_sql_session, orch_context
 from ..runner_config import ENTRY_SHELL
@@ -50,6 +51,9 @@ from .runner import ShellSpec, execute_task, require_container_runner, serialize
 from .runner_env import validate_worker_runner
 
 logger = logging.getLogger(__name__)
+
+# What a child puts on its result queue: a change signal for live views, or its result.
+CHANGED = None
 
 # How often the parent checks whether the child process has finished.
 # Smaller than POLL_INTERVAL because this polls a local queue, not a database.
@@ -98,7 +102,8 @@ def _child_process_target(
     os.setpgrp()
     adopt_ch_handoff(handoff)
     try:
-        asyncio.run(_child_run_task(task_id, job_id, result_queue, shell_spec))
+        with event_bus(RelayBus(lambda: result_queue.put(CHANGED))):
+            asyncio.run(_child_run_task(task_id, job_id, result_queue, shell_spec))
     except BaseException as e:
         result_queue.put(
             RunnerResult(
@@ -263,42 +268,35 @@ async def _poll_child(
     result_queue: multiprocessing.Queue,
     timeout: float | None,
 ) -> RunnerResult:
-    """Poll queue for child result, enforce timeout, detect crashes."""
-    poll_interval = CHILD_POLL_INTERVAL
-    elapsed = 0.0
+    """Wait for the child's result, passing on its change signals; enforce timeout, detect crashes."""
+    clock = asyncio.get_running_loop().time
+    deadline = None if timeout is None else clock() + timeout
 
     while True:
+        # Read before the queue: all that a dead child sent is there by now.
+        alive = proc.is_alive()
         try:
-            result = await asyncio.to_thread(
-                result_queue.get,
-                timeout=poll_interval,
-            )
-            await asyncio.to_thread(proc.join)
-            return result
+            message = await asyncio.to_thread(result_queue.get, timeout=CHILD_POLL_INTERVAL)
         except queue.Empty:
-            pass
+            if not alive:
+                return RunnerResult(
+                    success=False,
+                    result_ref=None,
+                    error=f"Child process exited with code {proc.exitcode}",
+                )
+        else:
+            if message is not CHANGED:
+                await asyncio.to_thread(proc.join)
+                return message
+            get_event_bus().publish()
 
-        elapsed += poll_interval
-
-        if timeout is not None and elapsed >= timeout:
+        if deadline is not None and clock() >= deadline:
             _kill_child(proc)
             await asyncio.to_thread(proc.join, CHILD_KILL_JOIN_TIMEOUT)
             return RunnerResult(
                 success=False,
                 result_ref=None,
                 error=f"Task timed out after {timeout}s",
-            )
-
-        if not proc.is_alive():
-            # The child may have put its result and exited after the last get timed out.
-            try:
-                return result_queue.get_nowait()
-            except queue.Empty:
-                pass
-            return RunnerResult(
-                success=False,
-                result_ref=None,
-                error=f"Child process exited with code {proc.exitcode}",
             )
 
 
