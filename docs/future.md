@@ -128,8 +128,6 @@ Limits of `local start --execution-workers N` above one worker:
 - **Same-table inserts**: `table_insert_lock` is a PostgreSQL advisory lock and a
   no-op on SQLite, so two tasks appending to one persistent Object are not
   serialized. A lock in the server, which runs every child's query, would close that.
-- **Snowflake IDs**: two task processes whose pids match modulo 1024 can mint
-  the same ID in one millisecond. The server could hand each child a machine id.
 
 ## Dedicated Internal ClickHouse Connection
 

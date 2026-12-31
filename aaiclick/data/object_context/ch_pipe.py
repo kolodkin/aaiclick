@@ -23,11 +23,16 @@ from typing import NamedTuple, cast
 import pyarrow as pa
 
 from aaiclick.backend import is_chdb
+from aaiclick.snowflake import MACHINE_IDS, get_machine_id, set_machine_id
 
 from .ch_client import ChClient, QueryResult, ch_is_refused, set_ch_pipe_client
 
 # Seconds ``release`` waits, by default, for a serve thread whose child has gone.
 SERVE_JOIN_TIMEOUT = 5.0
+
+# Snowflake machine numbers of the children alive now. Not a ContextVar: every
+# worker of this process must see the numbers the others gave out.
+_child_machine_ids: set[int] = set()
 
 
 class PipeChClient:
@@ -132,6 +137,13 @@ def serve_ch_pipe(conn: Connection, client_factory: Callable[[], ChClient]) -> N
     asyncio.run(serve())
 
 
+class ChildAccess(NamedTuple):
+    """The child's end of the pipe, and the number its Snowflake IDs carry."""
+
+    conn: Connection
+    machine_id: int
+
+
 class ChHandoff(NamedTuple):
     """What a parent gives a task child so it can reach ClickHouse.
 
@@ -141,7 +153,7 @@ class ChHandoff(NamedTuple):
     the call may be repeated.
     """
 
-    value: Connection | None
+    value: ChildAccess | None
     release: Callable[[float], bool]
 
 
@@ -156,12 +168,16 @@ def ch_handoff() -> ChHandoff:
     """Prepare a child's access to this process's ClickHouse.
 
     With chdb the child cannot open the data directory, so it gets one end of
-    a pipe that a thread here serves from the shared session. On any other
+    a pipe that a thread here serves from the shared session, and a machine
+    number that neither this process nor another live child uses: the IDs it
+    mints name tables in that shared session. On any other
     backend, or where this process itself must not query (``ch_refused``), the
     hand-off is empty and the child builds its own client.
     """
     if not is_chdb() or ch_is_refused():
         return ChHandoff(None, lambda timeout: True)
+    machine_id = next(n for n in MACHINE_IDS if n != get_machine_id() and n not in _child_machine_ids)
+    _child_machine_ids.add(machine_id)
     owner_end, child_end = Pipe()
     thread = threading.Thread(target=serve_ch_pipe, args=(owner_end, _create_owner_client), daemon=True)
     thread.start()
@@ -173,12 +189,14 @@ def ch_handoff() -> ChHandoff:
         if thread.is_alive():
             return False
         owner_end.close()
+        _child_machine_ids.discard(machine_id)
         return True
 
-    return ChHandoff(child_end, release)
+    return ChHandoff(ChildAccess(child_end, machine_id), release)
 
 
-def adopt_ch_handoff(value: Connection | None) -> None:
+def adopt_ch_handoff(value: ChildAccess | None) -> None:
     """Child side: route this process's ClickHouse calls through ``value``."""
     if value is not None:
-        set_ch_pipe_client(PipeChClient(value))
+        set_ch_pipe_client(PipeChClient(value.conn))
+        set_machine_id(value.machine_id)

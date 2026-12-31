@@ -24,6 +24,7 @@ import os
 import threading
 import time
 from collections import deque
+from contextvars import ContextVar
 
 from ..backend import CH_DRIVER_MISSING, has_clickhouse, is_chdb, parse_ch_url
 
@@ -38,6 +39,9 @@ MAX_SEQUENCE = (1 << SEQUENCE_BITS) - 1  # 4095
 TIMESTAMP_SHIFT = MACHINE_ID_BITS + SEQUENCE_BITS  # 22
 MACHINE_ID_SHIFT = SEQUENCE_BITS  # 12
 
+# Machine numbers an ID can carry.
+MACHINE_IDS = range(1 << MACHINE_ID_BITS)
+
 # Default batch size for pre-fetching IDs from ClickHouse
 _BUFFER_SIZE = 100
 
@@ -45,10 +49,24 @@ _BUFFER_SIZE = 100
 # every SnowflakeGenerator instance and every thread so the (timestamp,
 # sequence) pair stays monotonic for the lifetime of the process.
 # Not a ContextVar: a per-context sequence would issue duplicate IDs.
-_IN_MEMORY_MACHINE_ID = os.getpid() & ((1 << MACHINE_ID_BITS) - 1)
 _in_memory_lock = threading.Lock()
 _in_memory_last_ms = 0
 _in_memory_sequence = -1
+
+# The number a task child was handed by its parent; None derives one from the pid,
+# which two processes alive at once can share.
+_machine_id_var: ContextVar[int | None] = ContextVar("snowflake_machine_id", default=None)
+
+
+def get_machine_id() -> int:
+    """The machine number in the IDs this process mints in memory."""
+    machine_id = _machine_id_var.get()
+    return os.getpid() % len(MACHINE_IDS) if machine_id is None else machine_id
+
+
+def set_machine_id(machine_id: int) -> None:
+    """Mint in-memory IDs under ``machine_id`` in this context."""
+    _machine_id_var.set(machine_id)
 
 
 def _generate_in_memory(count: int) -> list[int]:
@@ -59,6 +77,7 @@ def _generate_in_memory(count: int) -> list[int]:
     """
     # Module global: one process-wide ID sequence shared by every context.
     global _in_memory_last_ms, _in_memory_sequence  # noqa: PLW0603
+    machine_id = get_machine_id()
     out: list[int] = []
     with _in_memory_lock:
         for _ in range(count):
@@ -72,11 +91,7 @@ def _generate_in_memory(count: int) -> list[int]:
                     # Sequence overflow inside one ms — borrow from next ms.
                     _in_memory_last_ms += 1
                     _in_memory_sequence = 0
-            out.append(
-                (_in_memory_last_ms << TIMESTAMP_SHIFT)
-                | (_IN_MEMORY_MACHINE_ID << MACHINE_ID_SHIFT)
-                | _in_memory_sequence
-            )
+            out.append((_in_memory_last_ms << TIMESTAMP_SHIFT) | (machine_id << MACHINE_ID_SHIFT) | _in_memory_sequence)
     return out
 
 
