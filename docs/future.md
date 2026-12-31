@@ -116,16 +116,6 @@ or neither.
 **When to revisit**: when re-running a single task of a finished job,
 without re-running its upstream, becomes a supported workflow.
 
-## Gaps of Local Task Processes
-
-Limits of `local start --execution-workers N` above one worker:
-
-- **A failed worker loop is not restarted**: the error is logged and the other
-  workers go on with one fewer.
-- **Same-table inserts**: `table_insert_lock` is a PostgreSQL advisory lock and a
-  no-op on SQLite, so two tasks appending to one persistent Object are not
-  serialized. A lock in the server, which runs every child's query, would close that.
-
 ## Dedicated Internal ClickHouse Connection
 
 Internal tables share the data client today, qualified with
