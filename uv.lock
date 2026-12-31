@@ -104,7 +104,7 @@ requires-dist = [
     { name = "asyncpg", specifier = ">=0.31.0" },
     { name = "azure-storage-blob", marker = "extra == 'test'", specifier = ">=12.20" },
     { name = "bcrypt", specifier = ">=4.2.0" },
-    { name = "chdb", marker = "extra == 'chdb'", specifier = ">=4.4.0" },
+    { name = "chdb", marker = "extra == 'chdb'", specifier = ">=4.6.0" },
     { name = "clickhouse-connect", marker = "extra == 'clickhouse'", specifier = ">=1.0.1" },
     { name = "croniter", specifier = ">=6.0.0" },
     { name = "fastapi", marker = "extra == 'server'", specifier = ">=0.115.0" },
@@ -819,7 +819,7 @@ wheels = [
 
 [[package]]
 name = "chdb"
-version = "4.4.0"
+version = "4.6.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "chdb-core" },
@@ -827,22 +827,23 @@ dependencies = [
     { name = "pyarrow" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5a/41/45159ab43d461ff3eff32611c5c9b8396ff5b89d71c5acfa7749b82f66aa/chdb-4.4.0-py3-none-any.whl", hash = "sha256:b9d1159b19a101a650e72e085631dcc3a0879c31faf7c098bff3ea51dbba2daf", size = 1689158, upload-time = "2026-09-11T09:48:18.87Z" },
+    { url = "https://files.pythonhosted.org/packages/1e/99/f3fbdc7dc08261d95700c10c62d51be8db92be4f3dc51298593f40a447d0/chdb-4.6.0-py3-none-any.whl", hash = "sha256:372052a5598eac4d6f8d18c3f23d54fd827fd36e11c767c8044d566f466ae0a8", size = 1875298, upload-time = "2026-12-21T11:18:09.394Z" },
 ]
 
 [[package]]
 name = "chdb-core"
-version = "26.9.0"
+version = "26.12.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pandas" },
     { name = "pyarrow" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9b/1d/66071789c0b550ec32ba493f28ef43398ecb52931874d92c040d4ab70788/chdb_core-26.9.0-cp39-abi3-macosx_10_15_x86_64.whl", hash = "sha256:0d24d78969f7ab41d5303c148b7cf64880fa017507bbed9c9b8799b29c26723f", size = 133441224, upload-time = "2026-09-28T14:49:56.5Z" },
-    { url = "https://files.pythonhosted.org/packages/68/c4/b68a3c3dd2de33a7cbe64b718af5c1143e9ed127550dac180495b1174a20/chdb_core-26.9.0-cp39-abi3-macosx_11_0_arm64.whl", hash = "sha256:bc2d2baedc038ba04be59d97d9ded4f87a3fbe05c3820f93d90e508b1e541ad0", size = 115400237, upload-time = "2026-09-29T06:25:14.87Z" },
-    { url = "https://files.pythonhosted.org/packages/9c/43/3f1b4e3c0eb9e5960b2273ba35d1a8291ead5bb109af79523ac5b950c65b/chdb_core-26.9.0-cp39-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:46148d3fc1edd6d6f701922be0f18e2aa6e60349e418b430e69bbb87ab6b95a9", size = 161109244, upload-time = "2026-09-28T13:21:13.918Z" },
-    { url = "https://files.pythonhosted.org/packages/e2/60/543811d41d856a8a42b665d0e966d6ee518bc0b3cb487345acf812131ff0/chdb_core-26.9.0-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:707e2ec3fe0f7953bac97942eaeb7a1ed1d66b1e56ecef3f0aa2130f61f6e735", size = 181534334, upload-time = "2026-09-28T12:24:50.563Z" },
+    { url = "https://files.pythonhosted.org/packages/34/4e/3b53dafdbc976e525936a691f9d4e30cccaf54c92a69261713ab901fd8ec/chdb_core-26.12.0-cp39-abi3-macosx_10_15_x86_64.whl", hash = "sha256:4edcda67145d3f6f87d6c986862ab9d0ac677216be6e06ad43af986f178f2793", size = 122469266, upload-time = "2026-12-21T04:37:14.918Z" },
+    { url = "https://files.pythonhosted.org/packages/62/0e/1cce92cc76d4ec5eb37b82912554195767b6f3c94f7c1b1422dd518a4b42/chdb_core-26.12.0-cp39-abi3-macosx_11_0_arm64.whl", hash = "sha256:61bed7f1c3daa4e338c4d77e0efaf7295080a645e31d261be6d1a08793e54c8b", size = 105277150, upload-time = "2026-12-21T04:08:26.298Z" },
+    { url = "https://files.pythonhosted.org/packages/d6/d8/702d73bbed34fd97d26c5882ba5e2c92cd722ac9fde8a9caa741f574b3f4/chdb_core-26.12.0-cp39-abi3-manylinux1_x86_64.manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_5_x86_64.whl", hash = "sha256:018fd6d957fa9c3d70f1aa93cad9c0aa944a38187eb57a7273b6c6d0a8539e4d", size = 166721851, upload-time = "2026-12-21T01:49:41.646Z" },
+    { url = "https://files.pythonhosted.org/packages/22/3b/218045622c20628e0861df9828385b9d5cec8388913e55023eb38e64d576/chdb_core-26.12.0-cp39-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:7a0b954c2f5407bc3bf985fb5bdb864ae6c6baae11308bb5ebed05849dd82625", size = 149051919, upload-time = "2026-12-21T02:44:33.684Z" },
+    { url = "https://files.pythonhosted.org/packages/f7/c3/ba7c30eb40622f6f44d856fa500a8c0a4c1977b775ab5730b1775223fc56/chdb_core-26.12.0-cp39-abi3-win_amd64.whl", hash = "sha256:9bf1c30e1142c1615dd36f039a52efbff5e819fa300b053f0f4055bd8dde965c", size = 127858117, upload-time = "2026-12-20T23:43:30.244Z" },
 ]
 
 [[package]]

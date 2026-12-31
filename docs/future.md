@@ -123,8 +123,8 @@ Limits of `local start --execution-workers N` above one worker:
 - **Live updates**: a task process commits outside the server, so the UI's
   event stream sees its writes (a registered run, tasks a map expands) only at
   the server's next own commit. The child could signal over its hand-off.
-- **A query outlives its task**: a cancelled or timed-out task's query runs on
-  in the server; chdb offers no way to stop it.
+- **A cancelled task's query runs to its end**: the worker waits for it. The
+  server could stop it sooner with `KILL QUERY`, which chdb 4.6 honours.
 - **A failed worker loop is not restarted**: the error is logged and the other
   workers go on with one fewer.
 - **Same-table inserts**: `table_insert_lock` is a PostgreSQL advisory lock and a

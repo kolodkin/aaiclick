@@ -30,7 +30,7 @@ from uuid import UUID
 from sqlmodel import select
 
 from aaiclick.data.object_context.ch_client import ch_refused
-from aaiclick.data.object_context.ch_pipe import adopt_ch_handoff, ch_handoff
+from aaiclick.data.object_context.ch_pipe import SERVE_JOIN_TIMEOUT, adopt_ch_handoff, ch_handoff
 
 from ..models import Task
 from ..orch_context import get_sql_session, orch_context
@@ -61,6 +61,8 @@ CHILD_TIMEOUT_GRACE = 30.0
 
 # Seconds cleanup waits for a killed child to be reaped.
 CHILD_KILL_JOIN_TIMEOUT = 5.0
+# How long one wait for a killed child's running query lasts.
+RELEASE_POLL_INTERVAL = 0.5
 
 
 # "spawn" starts a fresh interpreter — no inherited chdb C++ singleton.
@@ -165,7 +167,7 @@ class _ChildHandle(NamedTuple):
 
     proc: BaseProcess
     result_queue: multiprocessing.Queue
-    release: Callable[[], None]
+    release: Callable[[float], bool]
 
 
 class _MpVehicle(TaskVehicle["_ChildHandle", "RunnerResult"]):
@@ -188,7 +190,7 @@ class _MpVehicle(TaskVehicle["_ChildHandle", "RunnerResult"]):
         try:
             proc.start()
         except BaseException:
-            handoff.release()
+            handoff.release(SERVE_JOIN_TIMEOUT)
             raise
         return _ChildHandle(proc, result_queue, handoff.release)
 
@@ -208,11 +210,22 @@ class _MpVehicle(TaskVehicle["_ChildHandle", "RunnerResult"]):
 
     async def cleanup(self, handle: _ChildHandle) -> None:
         """Leave no child behind: a run that unwinds early (the worker is
-        stopping) still has one. The hand-off is released only after it."""
+        stopping) still has one. The hand-off is released only after it.
+
+        A killed child's last query still runs in this process and cannot be
+        stopped, so the run ends when it returns — as if it had run inside the
+        task. A stopping worker waits ``SERVE_JOIN_TIMEOUT`` at most.
+        """
         if handle.proc.is_alive():
             _kill_child(handle.proc)
             await asyncio.to_thread(handle.proc.join, CHILD_KILL_JOIN_TIMEOUT)
-        await asyncio.to_thread(handle.release)
+        current = asyncio.current_task()
+        if current is not None and current.cancelling():
+            await asyncio.to_thread(handle.release, SERVE_JOIN_TIMEOUT)
+            return
+        # Short waits, so a stop request can interrupt between them.
+        while not await asyncio.to_thread(handle.release, RELEASE_POLL_INTERVAL):
+            pass
 
     async def output_argv(self, handle: _ChildHandle) -> None:
         return None  # the child captures its own output

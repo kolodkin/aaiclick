@@ -26,7 +26,7 @@ from aaiclick.backend import is_chdb
 
 from .ch_client import ChClient, QueryResult, ch_is_refused, set_ch_pipe_client
 
-# Seconds ``release`` waits for a serve thread whose child has gone.
+# Seconds ``release`` waits, by default, for a serve thread whose child has gone.
 SERVE_JOIN_TIMEOUT = 5.0
 
 
@@ -136,12 +136,13 @@ class ChHandoff(NamedTuple):
     """What a parent gives a task child so it can reach ClickHouse.
 
     ``value`` goes to the child as a spawn argument and into
-    ``adopt_ch_handoff``; ``release`` is called by the parent once the child
-    has exited.
+    ``adopt_ch_handoff``. The parent calls ``release(timeout)`` once the child
+    has exited: False means the child's last query is still running here, and
+    the call may be repeated.
     """
 
     value: Connection | None
-    release: Callable[[], None]
+    release: Callable[[float], bool]
 
 
 def _create_owner_client() -> ChClient:
@@ -160,16 +161,19 @@ def ch_handoff() -> ChHandoff:
     hand-off is empty and the child builds its own client.
     """
     if not is_chdb() or ch_is_refused():
-        return ChHandoff(None, lambda: None)
+        return ChHandoff(None, lambda timeout: True)
     owner_end, child_end = Pipe()
     thread = threading.Thread(target=serve_ch_pipe, args=(owner_end, _create_owner_client), daemon=True)
     thread.start()
 
-    def release() -> None:
+    def release(timeout: float) -> bool:
         # The serve thread leaves recv on EOF, which needs every copy of the child end closed.
         child_end.close()
-        thread.join(SERVE_JOIN_TIMEOUT)
+        thread.join(timeout)
+        if thread.is_alive():
+            return False
         owner_end.close()
+        return True
 
     return ChHandoff(child_end, release)
 

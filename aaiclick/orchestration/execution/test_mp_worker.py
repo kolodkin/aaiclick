@@ -15,7 +15,7 @@ from ..orch_context import get_ch_client, get_sql_session
 from . import mp_worker
 from .claiming import cancel_job
 from .execution_worker import register_execution_worker
-from .mp_worker import _MpVehicle, mp_worker_main_loop
+from .mp_worker import _ChildHandle, _MpVehicle, mp_worker_main_loop
 
 pytestmark = pytest.mark.usefixtures("fast_poll")
 
@@ -139,9 +139,49 @@ async def test_cleanup_kills_live_child_and_releases(orch_ctx_no_ch):
     vehicle = _MpVehicle()
     handle = await vehicle.launch(await _task_row(job.id), worker.id)
     alive_at_release: list[bool] = []
-    handle = handle._replace(release=Mock(side_effect=lambda: alive_at_release.append(handle.proc.is_alive())))
+    handle = handle._replace(
+        release=Mock(side_effect=lambda _timeout: alive_at_release.append(handle.proc.is_alive()) or True)
+    )
 
     await vehicle.cleanup(handle)
 
     assert not handle.proc.is_alive()
     assert alive_at_release == [False]
+
+
+async def _finished_child_handle(release: Mock) -> _ChildHandle:
+    job = await create_job("test_mp_release", "aaiclick.orchestration.fixtures.sample_tasks.simple_task")
+    handle = await _MpVehicle().launch(await _task_row(job.id), (await register_execution_worker()).id)
+    await asyncio.to_thread(handle.proc.join, 30)
+    return handle._replace(release=release)
+
+
+# req: deploy, modes, local, workers, query end
+async def test_cleanup_waits_for_the_childs_running_query(orch_ctx_no_ch):
+    """A cancelled task ends only once its last query has returned, as if the
+    query ran inside the task: nothing is written after the task is reported."""
+    release = Mock(side_effect=[False, False, True])
+
+    await _MpVehicle().cleanup(await _finished_child_handle(release))
+
+    assert release.call_count == 3
+
+
+async def test_cleanup_of_a_stopping_worker_does_not_wait_for_the_query(orch_ctx_no_ch):
+    """Failure path: the server is stopping, so a long query must not hold it."""
+    release = Mock(return_value=False)
+    handle = await _finished_child_handle(release)
+
+    async def stopping() -> None:
+        try:
+            await asyncio.Event().wait()
+        finally:
+            await _MpVehicle().cleanup(handle)
+
+    task = asyncio.create_task(stopping())
+    await asyncio.sleep(0)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(task, timeout=10)
+
+    release.assert_called_once()
