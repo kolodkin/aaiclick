@@ -355,3 +355,22 @@ would skip the Python-list round trip on both backends.
 struct, for example — raises `UnicodeDecodeError` on read. `eurosat_landcover` works around it
 with `base64Encode(...)` in a `Computed` column. A binary-safe read (a per-column `bytes` option,
 or returning `bytes` for non-UTF-8 values) would drop the round trip.
+
+## Matrix Broadcast in `array_map`
+
+Deferred until a workload needs it. ClickHouse has no matrix type and no broadcasting: native `+`
+works only on same-shape arrays, `*` only by a scalar (checked on chdb 26.12).
+
+Extend `array_map` to rank 2: an M×N Object is M rows of an `Array(T)` column, and an N-vector or
+scalar operand applies per row through the existing `ARRAYMAP_EXPRESSIONS` lambda.
+
+```sql
+-- m ⊗ v, element-wise
+arrayMap((x, y) -> x * y, value, v)
+-- m · v, matrix-vector product
+dotProduct(value, v)
+```
+
+- To define: schema preview for `Array(T)` results, nullable elements, length-mismatch errors, and
+  the order of a vector operand that is a row Object.
+- Out of scope: a `Matrix` type, matrix multiply, inverse, decompositions — run NumPy in a task.
