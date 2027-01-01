@@ -143,7 +143,7 @@ async def test_mixed_chained_ops(ctx, arr_a, arr_b, arr_c, op1, op2, expected):
 
 
 async def test_mixed_statistics_after_operation(ctx):
-    """Test statistics on result of mixed type operations. Returns Objects, use .data() to extract values."""
+    """Test statistics on result of mixed type operations. Returns Objects, use .scalar() to extract values."""
     a = await create_object_from_value([10, 20, 30, 40], aai_id=True)
     b = await create_object_from_value([0.5, 1.5, 2.5, 3.5], aai_id=True)
 
@@ -151,15 +151,15 @@ async def test_mixed_statistics_after_operation(ctx):
 
     expected_values = np.array([10.5, 21.5, 32.5, 43.5])
 
-    assert abs(await result.min().array() - np.min(expected_values)) < THRESHOLD
-    assert abs(await result.max().array() - np.max(expected_values)) < THRESHOLD
-    assert abs(await result.sum().array() - np.sum(expected_values)) < THRESHOLD
-    assert abs(await result.mean().array() - np.mean(expected_values)) < THRESHOLD
-    assert abs(await result.std().array() - np.std(expected_values, ddof=0)) < THRESHOLD
+    assert abs(await result.min().scalar() - np.min(expected_values)) < THRESHOLD
+    assert abs(await result.max().scalar() - np.max(expected_values)) < THRESHOLD
+    assert abs(await result.sum().scalar() - np.sum(expected_values)) < THRESHOLD
+    assert abs(await result.mean().scalar() - np.mean(expected_values)) < THRESHOLD
+    assert abs(await result.std().scalar() - np.std(expected_values, ddof=0)) < THRESHOLD
 
 
 async def test_mixed_min_max_after_subtraction(ctx):
-    """Test min/max on result of mixed type subtraction. Returns Objects, use .data() to extract values."""
+    """Test min/max on result of mixed type subtraction. Returns Objects, use .scalar() to extract values."""
     a = await create_object_from_value([100, 200, 300], aai_id=True)
     b = await create_object_from_value([0.1, 0.2, 0.3], aai_id=True)
 
@@ -170,7 +170,7 @@ async def test_mixed_min_max_after_subtraction(ctx):
 
 
 async def test_mixed_sum_mean_precision(ctx):
-    """Test sum and mean with mixed types requiring precision. Returns Objects, use .data() to extract values."""
+    """Test sum and mean with mixed types requiring precision. Returns Objects, use .scalar() to extract values."""
     # Create arrays where int + float requires precision
     a = await create_object_from_value([1, 2, 3, 4, 5], aai_id=True)
     b = await create_object_from_value([0.1, 0.2, 0.3, 0.4, 0.5], aai_id=True)
@@ -181,8 +181,8 @@ async def test_mixed_sum_mean_precision(ctx):
     expected_sum = np.sum(expected_values)
     expected_mean = np.mean(expected_values)
 
-    assert abs(await result.sum().array() - expected_sum) < THRESHOLD
-    assert abs(await result.mean().array() - expected_mean) < THRESHOLD
+    assert abs(await result.sum().scalar() - expected_sum) < THRESHOLD
+    assert abs(await result.mean().scalar() - expected_mean) < THRESHOLD
 
 
 # =============================================================================

@@ -46,7 +46,7 @@ NUM_ITEMS = 10000
     ],
 )
 async def test_array_min(ctx, values, expected_result):
-    """Test min() on arrays across numeric types. Returns Object, use .data() to extract value."""
+    """Test min() on arrays across numeric types. Returns Object, use .scalar() to extract value."""
     obj = await create_object_from_value(values)
 
     result_obj = await obj.min()
@@ -82,7 +82,7 @@ async def test_array_min(ctx, values, expected_result):
     ],
 )
 async def test_array_max(ctx, values, expected_result):
-    """Test max() on arrays across numeric types. Returns Object, use .data() to extract value."""
+    """Test max() on arrays across numeric types. Returns Object, use .scalar() to extract value."""
     obj = await create_object_from_value(values)
 
     result_obj = await obj.max()
@@ -118,7 +118,7 @@ async def test_array_max(ctx, values, expected_result):
     ],
 )
 async def test_array_sum(ctx, values, expected_result):
-    """Test sum() on arrays across numeric types. Returns Object, use .data() to extract value."""
+    """Test sum() on arrays across numeric types. Returns Object, use .scalar() to extract value."""
     obj = await create_object_from_value(values)
 
     result_obj = await obj.sum()
@@ -152,7 +152,7 @@ async def test_array_sum(ctx, values, expected_result):
     ],
 )
 async def test_array_mean(ctx, values, expected_result):
-    """Test mean() on arrays across numeric types. Returns Object, use .data() to extract value."""
+    """Test mean() on arrays across numeric types. Returns Object, use .scalar() to extract value."""
     obj = await create_object_from_value(values)
 
     result_obj = await obj.mean()
@@ -186,11 +186,11 @@ async def test_array_mean(ctx, values, expected_result):
     ],
 )
 async def test_array_std(ctx, values):
-    """Test std() on arrays across numeric types. Returns Object, use .data() to extract value."""
+    """Test std() on arrays across numeric types. Returns Object, use .scalar() to extract value."""
     obj = await create_object_from_value(values)
 
     result_obj = await obj.std()
-    result = await result_obj.array()
+    result = await result_obj.scalar()
     expected = np.std(values, ddof=0)
 
     assert abs(result - expected) < THRESHOLD
@@ -215,7 +215,7 @@ async def test_array_std(ctx, values):
     ],
 )
 async def test_statistics_after_operation(ctx, array_a, array_b, op):
-    """Test statistics on result of arithmetic operations. Returns Objects, use .data() to extract values."""
+    """Test statistics on result of arithmetic operations. Returns Objects, use .scalar() to extract values."""
     obj_a = await create_object_from_value(array_a, aai_id=True)
     obj_b = await create_object_from_value(array_b, aai_id=True)
 
@@ -281,7 +281,7 @@ async def test_statistics(ctx, values):
     ],
 )
 async def test_array_count(ctx, values, expected_count):
-    """Test count() on arrays across numeric types. Returns Object, use .data() to extract value."""
+    """Test count() on arrays across numeric types. Returns Object, use .scalar() to extract value."""
     obj = await create_object_from_value(values)
 
     result_obj = await obj.count()
@@ -315,11 +315,11 @@ async def test_array_count(ctx, values, expected_count):
     ],
 )
 async def test_array_var(ctx, values):
-    """Test var() on arrays across numeric types. Returns Object, use .data() to extract value."""
+    """Test var() on arrays across numeric types. Returns Object, use .scalar() to extract value."""
     obj = await create_object_from_value(values)
 
     result_obj = await obj.var()
-    result = await result_obj.array()
+    result = await result_obj.scalar()
     expected = np.var(values, ddof=0)
 
     assert abs(result - expected) < THRESHOLD
