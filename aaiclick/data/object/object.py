@@ -115,6 +115,9 @@ def _require_explicit_order_for_cross_table(a: QueryInfo, b: QueryInfo) -> None:
     )
 
 
+# Carries a View's row order into the query that pairs it with another Object.
+ROW_ORDER_COLUMN = "__row_order"
+
 # UInt64 max: ClickHouse rejects a bare OFFSET right after LIMIT ... BY, so it gets this LIMIT in front.
 _NO_ROW_LIMIT = 18446744073709551615
 
@@ -426,14 +429,15 @@ class Object:
                 parts.append(f"{connector} ({condition})")
         return " ".join(parts)
 
-    def _select_head(self, columns: str, *, all_fields: bool = False) -> str:
+    def _select_head(self, columns: str, *, all_fields: bool = False, extra: str = "") -> str:
         """SELECT head (projection + FROM, before WHERE).
 
         View overrides this to apply field selection, renames, computed
         columns, and ARRAY JOIN; the WHERE/ORDER BY/LIMIT/OFFSET tail in
-        ``_build_select`` is shared. ``all_fields`` drops the field selection.
+        ``_build_select`` is shared. ``all_fields`` drops the field selection;
+        ``extra`` is SQL appended to the projection.
         """
-        return f"SELECT {columns} FROM {self.table}"
+        return f"SELECT {columns}{extra} FROM {self.table}"
 
     def _build_select(
         self,
@@ -445,6 +449,7 @@ class Object:
         limit: LimitArg | None | _Unset = _UNSET,
         offset: int | None | _Unset = _UNSET,
         all_fields: bool = False,
+        number_rows: bool = False,
     ) -> str:
         """
         Build a SELECT query with view constraints applied.
@@ -460,6 +465,9 @@ class Object:
                 View it's called on without mutating the View itself.
             all_fields: If True, project every column (renames, computed and
                 exploded columns included) instead of the selected fields.
+            number_rows: If True, add a ``ROW_ORDER_COLUMN`` that increases in
+                row order. It is computed here because a wrapping query no
+                longer sees the columns that a field selection drops.
 
         Returns:
             str: SELECT query string with WHERE/LIMIT/OFFSET/ORDER BY applied
@@ -482,7 +490,8 @@ class Object:
         if eff_limit is not None or eff_offset is not None or eff_limit_by is not None:
             skip_order_by = False
 
-        query = self._select_head(columns, all_fields=all_fields)
+        extra = f", row_number() OVER (ORDER BY {eff_order_by}) AS {ROW_ORDER_COLUMN}" if number_rows else ""
+        query = self._select_head(columns, all_fields=all_fields, extra=extra)
         where = self._build_where()
         if where:
             query += f" WHERE {where}"
@@ -524,6 +533,12 @@ class Object:
 
         row_source = f"({self._build_select(all_fields=True)})" if self.has_row_constraints else self.table
 
+        if self.has_constraints and self.order_by:
+            pair_source = f"({self._build_select(skip_order_by=True, number_rows=True)})"
+            pair_order = ROW_ORDER_COLUMN
+        else:
+            pair_source, pair_order = source, self.order_by or ""
+
         return QueryInfo(
             source=source,
             base_table=self.table,
@@ -532,6 +547,8 @@ class Object:
             nullable=col_def.nullable,
             row_source=row_source,
             order_by=self.order_by,
+            pair_source=pair_source,
+            pair_order=pair_order,
             aai_id_info=self._schema.columns.get(AAI_ID_COLUMN),
         )
 
@@ -2786,7 +2803,7 @@ class View(Object):
         selected = [*self._selected_fields, *columns] if self._selected_fields else None
         return View(self, computed_columns=merged, selected_fields=selected)
 
-    def _select_head(self, columns: str, *, all_fields: bool = False) -> str:
+    def _select_head(self, columns: str, *, all_fields: bool = False, extra: str = "") -> str:
         """SELECT head with View projections applied (before the shared tail).
 
         For single-field selection, renames the field as 'value' for array compatibility.
@@ -2795,7 +2812,8 @@ class View(Object):
         Computed columns are appended as ``expr AS name`` aliases.
         Renamed columns are emitted as ``old_name AS new_name`` aliases.
         Exploded columns append an ARRAY JOIN clause.
-        ``all_fields`` ignores the field selection.
+        ``all_fields`` ignores the field selection; ``extra`` is SQL appended
+        to the projection.
         """
         if self.selected_fields and not all_fields:
             # Carry aai_id through field-selected subqueries so binary
@@ -2852,7 +2870,7 @@ class View(Object):
             ]
             select_cols += ", " + ", ".join(computed_parts)
 
-        query = f"SELECT {select_cols} FROM {self.table}"
+        query = f"SELECT {select_cols}{extra} FROM {self.table}"
         if self._exploded_columns:
             join_type = "LEFT ARRAY JOIN" if self._left_explode else "ARRAY JOIN"
             join_parts = []

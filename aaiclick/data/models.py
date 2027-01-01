@@ -281,7 +281,9 @@ class QueryInfo:
     value_type: str
     nullable: bool = False
     row_source: str = ""  # Table or "(SELECT ...)" of the rows with every column projected (no field selection)
-    order_by: str | None = None  # Populated from View._order_by — cross-table row_number() uses it
+    order_by: str | None = None  # Row order, None when there is none — a cross-table op needs one on both sides
+    pair_source: str = ""  # What a cross-table op numbers its rows from: ``source`` plus the order, see pair_order
+    pair_order: str = ""  # ORDER BY over ``pair_source`` giving the row order
     aai_id_info: Optional["ColumnInfo"] = None  # Source's aai_id ColumnInfo when present — operators propagate it
     broadcast: bool = False  # One row, which applies to every row of the other operand
 

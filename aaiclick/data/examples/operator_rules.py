@@ -66,10 +66,16 @@ async def example():
     # Two columns of one dict share their rows
     print(f"d['x'] + d['y']: {await (d['x'] + d['y']).array()}")  # → [5, 7, 9]
 
-    # A column of another dict needs a row order, like two arrays; a picked column is called "value"
+    # A column of another dict needs a row order, like two arrays
     print(f"d['x'] + other['z']: {await error_of(lambda: d['x'] + other['z'])}")  # → TypeError: ...
-    ordered = d["x"].view(order_by="value") + other["z"].view(order_by="value")
+    ordered = d.view(order_by="x")["x"] + other.view(order_by="z")["z"]
     print(f"Both ordered: {await ordered.array(order_by='value')}")  # → [8, 10, 12]
+
+    # Order by any column, such as a date, to pair the rows of the same day
+    sales = await create_object_from_value({"day": ["2026-01-02", "2026-01-01"], "amount": [20, 10]})
+    costs = await create_object_from_value({"day": ["2026-01-01", "2026-01-02"], "amount": [4, 5]})
+    profit = sales.view(order_by="day")["amount"] - costs.view(order_by="day")["amount"]
+    print(f"Profit per day: {await profit.array(order_by='value')}")  # → [6, 15]
 
     # A dict with one column needs no picking, and count() counts rows
     print(f"other * 2: {await (other * 2).array()}")  # → [14, 16, 18]

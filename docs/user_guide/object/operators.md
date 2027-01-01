@@ -84,6 +84,18 @@ result = await (a.view(order_by="value") + b.view(order_by="value"))
 print(await result.array(order_by="value"))  # → [11, 22, 33]
 ```
 
+`order_by` can name any column, not only the one you pick, so rows pair by a shared key such as a date. <!-- req: object, order, cross table, any column -->
+
+```python
+sales = await create_object_from_value({"day": [2, 1], "amount": [20, 10]})
+costs = await create_object_from_value({"day": [1, 2], "amount": [4, 5]})
+
+profit = sales.view(order_by="day")["amount"] - costs.view(order_by="day")["amount"]
+print(await profit.array(order_by="value"))  # → [6, 15]
+```
+
+Rows pair by position in that order, so both sides need the same days. To match rows by key, use [`join()`](join.md).
+
 Where no pairing is needed, no `order_by` is either:
 
 - Ops over the same rows (`a + a`, `v['x'] + v['y']`) pair without `order_by`. <!-- req: object, order, same rows -->

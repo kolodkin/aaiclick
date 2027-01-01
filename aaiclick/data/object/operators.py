@@ -230,7 +230,7 @@ async def _array_join_temp(
         source_b: SQL source for right operand
         type_b: ClickHouse value type of right operand
         ch_client: ClickHouse async client
-        order_a: ORDER BY expression for left source — from ``View._order_by``.
+        order_a: ORDER BY expression for left source — ``QueryInfo.pair_order``.
         order_b: ORDER BY expression for right source.
         propagate_aai_id_from: ``"a"`` or ``"b"`` to copy that side's
             ``aai_id`` column into the temp table as ``aai_id Nullable(UInt64)``;
@@ -400,8 +400,8 @@ async def _apply_operator_db(
         inner_b = proj.inner if aai_id_alias == "b" else ""
         query = (
             f"SELECT {expression} AS value{proj.aliased} "
-            f"FROM (SELECT row_number() OVER (ORDER BY {info_a.order_by}) AS rn, value{inner_a} FROM {info_a.source}) AS a "
-            f"INNER JOIN (SELECT row_number() OVER (ORDER BY {info_b.order_by}) AS rn, value{inner_b} FROM {info_b.source}) AS b "
+            f"FROM (SELECT row_number() OVER (ORDER BY {info_a.pair_order}) AS rn, value{inner_a} FROM {info_a.pair_source}) AS a "
+            f"INNER JOIN (SELECT row_number() OVER (ORDER BY {info_b.pair_order}) AS rn, value{inner_b} FROM {info_b.pair_source}) AS b "
             "ON a.rn = b.rn"
         )
         if not (info_a.source.startswith("(") or info_b.source.startswith("(")):
@@ -412,13 +412,13 @@ async def _apply_operator_db(
         # exit; ``query`` stays the recorded lineage SQL over live sources.
         temp_expr = expression.replace("a.value", "a_value").replace("b.value", "b_value")
         async with _array_join_temp(
-            info_a.source,
+            info_a.pair_source,
             info_a.value_type,
-            info_b.source,
+            info_b.pair_source,
             info_b.value_type,
             ch_client,
-            order_a=info_a.order_by,
-            order_b=info_b.order_by,
+            order_a=info_a.pair_order,
+            order_b=info_b.pair_order,
             propagate_aai_id_from=aai_id_side,
         ) as temp_table:
             return await emit_result(
@@ -999,13 +999,13 @@ async def coalesce_op(
 
         if either_is_view:
             async with _array_join_temp(
-                info_a.source,
+                info_a.pair_source,
                 info_a.value_type,
-                info_b.source,
+                info_b.pair_source,
                 info_b.value_type,
                 ch_client,
-                order_a=info_a.order_by,
-                order_b=info_b.order_by,
+                order_a=info_a.pair_order,
+                order_b=info_b.pair_order,
             ) as temp_table:
                 result._stats = await execute_for_stats(
                     f"""
@@ -1020,8 +1020,8 @@ async def coalesce_op(
                 f"""
                 INSERT INTO {result.table} (value)
                 SELECT coalesce(a.value, b.value) AS value
-                FROM (SELECT row_number() OVER (ORDER BY {info_a.order_by}) AS rn, value FROM {info_a.source}) AS a
-                INNER JOIN (SELECT row_number() OVER (ORDER BY {info_b.order_by}) AS rn, value FROM {info_b.source}) AS b
+                FROM (SELECT row_number() OVER (ORDER BY {info_a.pair_order}) AS rn, value FROM {info_a.pair_source}) AS a
+                INNER JOIN (SELECT row_number() OVER (ORDER BY {info_b.pair_order}) AS rn, value FROM {info_b.pair_source}) AS b
                 ON a.rn = b.rn
             """,
                 client=ch_client,

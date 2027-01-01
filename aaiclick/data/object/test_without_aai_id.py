@@ -62,6 +62,57 @@ async def test_partial_aai_id_one_sided_still_requires_order_by(ctx):
     assert "aai_id" in result.schema.columns
 
 
+# req: object, order, cross table, any column
+@pytest.mark.parametrize(
+    "pick_a, pick_b, expected",
+    [
+        pytest.param(
+            lambda a: a.view(order_by="day")["x"], lambda b: b.view(order_by="day")["z"], [32, 13, 21], id="view-first"
+        ),
+        pytest.param(
+            lambda a: a["x"].view(order_by="day"), lambda b: b["z"].view(order_by="day"), [32, 13, 21], id="pick-first"
+        ),
+        pytest.param(
+            lambda a: a.view(order_by="x")["x"], lambda b: b.view(order_by="z")["z"], [11, 22, 33], id="picked-column"
+        ),
+        pytest.param(
+            lambda a: a["x"].view(order_by="value"), lambda b: b["z"].view(order_by="value"), [11, 22, 33], id="value"
+        ),
+        pytest.param(
+            lambda a: a.view(order_by="day DESC", limit=2)["x"],
+            lambda b: b.view(order_by="day DESC", limit=2)["z"],
+            [13, 21],
+            id="descending-limit",
+        ),
+        pytest.param(
+            lambda a: a.view(order_by="day", offset=1)["x"],
+            lambda b: b.view(order_by="day", limit=2)["z"],
+            [33, 11],
+            id="offset",
+        ),
+        pytest.param(
+            lambda a: a.view(order_by="day")["x"],
+            lambda b: b.with_columns({"back": Computed("Int64", "-day")}).view(order_by="back DESC")["z"],
+            [32, 13, 21],
+            id="computed-column",
+        ),
+    ],
+)
+async def test_cross_table_op_pairs_by_any_column(ctx, pick_a, pick_b, expected):
+    """day 1, 2, 3 holds x = 2, 3, 1 on one side and z = 30, 10, 20 on the other."""
+    a = await create_object_from_value({"x": [1, 2, 3], "day": [3, 1, 2]})
+    b = await create_object_from_value({"z": [10, 20, 30], "day": [2, 3, 1]})
+    assert sorted(await (pick_a(a) + pick_b(b)).array()) == sorted(expected)
+
+
+# req: object, order, cross table, any column
+async def test_coalesce_pairs_by_any_column(ctx):
+    a = await create_object_from_value({"x": [1, 2, 3], "day": [3, 1, 2]})
+    b = await create_object_from_value({"z": [10, 20, 30], "day": [2, 3, 1]})
+    by_day = a.with_columns({"n": Computed("Nullable(Int64)", "nullIf(x, 2)")}).view(order_by="day")["n"]
+    assert sorted(await by_day.coalesce(b.view(order_by="day")["z"]).array()) == [1, 3, 30]
+
+
 # req: object, order, order by
 async def test_view_order_by_value_recovers_value_order(ctx):
     """Without aai_id, callers can still recover sorted-by-value order."""
