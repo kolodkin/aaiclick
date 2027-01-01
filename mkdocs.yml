@@ -124,6 +124,7 @@ nav:
   - Examples:
     - Data:
       - Basic Operators: examples/basic_operators.md
+      - Operator Rules: examples/operator_rules.md
       - Array Operators: examples/array_operators.md
       - Transforms: examples/transforms.md
       - Statistics: examples/statistics.md

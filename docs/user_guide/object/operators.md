@@ -3,8 +3,8 @@ Operators
 
 # Operator Support
 
-All operators work element-wise and create new Object tables. <!-- req: object, operators --> Full script:
-[Examples: Basic Operators](../../examples/basic_operators.md).
+All operators work element-wise and create new Object tables. <!-- req: object, operators --> Full scripts:
+[Basic Operators](../../examples/basic_operators.md), and [Operator Rules](../../examples/operator_rules.md) for what works and what raises.
 
 - An operator works on an Object with one column, whatever the column is called; `aai_id` does not count. <!-- req: object, operators, one column -->
 - With more than one column it raises `ValueError`; pick one with `["col"]`. <!-- req: object, operators, one column, several -->
