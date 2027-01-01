@@ -197,14 +197,16 @@ print(use(config=Config()).kwargs["config"]["type"])
 
 
 # req: task, values, model class, script
-def test_model_defined_in_the_submitting_script_is_stored_by_module(tmp_path):
-    """Needs a real ``__main__``: the stored path is what a worker process imports."""
+def test_model_defined_in_the_submitting_script_is_importable_by_a_worker(tmp_path):
+    """Needs a real ``__main__``, and a second process to import the stored path as a worker does."""
     script = tmp_path / "submit_script.py"
     script.write_text(SCRIPT)
-    done = subprocess.run(
-        [sys.executable, str(script)],
-        capture_output=True,
-        text=True,
-        env={**os.environ, "PYTHONPATH": os.getcwd()},
-    )
-    assert done.stdout.strip() == "submit_script.Config", done.stderr
+    # Both entries: a worker does not get the script's folder for free, and the cwd may contain it (a longer, valid path).
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(tmp_path), os.getcwd()])}
+    submitted = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, env=env)
+    assert submitted.returncode == 0, submitted.stderr
+
+    module, _, name = submitted.stdout.strip().rpartition(".")
+    load = f"import importlib; getattr(importlib.import_module({module!r}), {name!r})"
+    loaded = subprocess.run([sys.executable, "-c", load], capture_output=True, text=True, env=env)
+    assert loaded.returncode == 0, loaded.stderr
