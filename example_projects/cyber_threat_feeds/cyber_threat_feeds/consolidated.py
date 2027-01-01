@@ -35,23 +35,21 @@ CONSOLIDATED_COLUMNS = {
 }
 
 MERGED_COLUMNS = {
-    "cve_id": ColumnInfo("String", description="CVE identifier (GROUP BY key)"),
-    "sources": ColumnInfo("String", array=True, description="Contributing feeds, e.g. ['kev','shodan','epss']"),
-    "is_kev": ColumnInfo(
-        "Bool", nullable=True, description="True if CVE is in the CISA KEV catalog (from source data)"
-    ),
-    "vendor": ColumnInfo("String", nullable=True, description="Vendor name (any() aggregated)"),
-    "product": ColumnInfo("String", nullable=True, description="Product name (any() aggregated)"),
-    "vulnerability_name": ColumnInfo("String", nullable=True, description="Vulnerability title from KEV"),
-    "short_description": ColumnInfo("String", nullable=True, description="Brief description from KEV"),
-    "date_added": ColumnInfo("Date", nullable=True, description="Date added to KEV catalog"),
-    "known_ransomware": ColumnInfo("String", nullable=True, description="Ransomware campaign linkage"),
-    "cvss": ColumnInfo("Float64", nullable=True, description="Combined CVSS score"),
-    "cvss_v2": ColumnInfo("Float64", nullable=True, description="CVSS v2.0 base score"),
-    "cvss_v3": ColumnInfo("Float64", nullable=True, description="CVSS v3.x base score"),
-    "epss": ColumnInfo("Float64", nullable=True, description="EPSS exploitation probability 0-1"),
-    "ranking_epss": ColumnInfo("Float64", nullable=True, description="EPSS percentile ranking 0-1"),
-    "summary": ColumnInfo("String", nullable=True, description="Vulnerability description from Shodan"),
+    "cve_id": ColumnInfo("String"),  # CVE identifier (GROUP BY key)
+    "sources": ColumnInfo("String", array=True),  # Contributing feeds, e.g. ['kev','shodan','epss']
+    "is_kev": ColumnInfo("Bool", nullable=True),  # True if CVE is in the CISA KEV catalog (from source data)
+    "vendor": ColumnInfo("String", nullable=True),  # Vendor name (any() aggregated)
+    "product": ColumnInfo("String", nullable=True),  # Product name (any() aggregated)
+    "vulnerability_name": ColumnInfo("String", nullable=True),  # Vulnerability title from KEV
+    "short_description": ColumnInfo("String", nullable=True),  # Brief description from KEV
+    "date_added": ColumnInfo("Date", nullable=True),  # Date added to KEV catalog
+    "known_ransomware": ColumnInfo("String", nullable=True),  # Ransomware campaign linkage
+    "cvss": ColumnInfo("Float64", nullable=True),  # Combined CVSS score
+    "cvss_v2": ColumnInfo("Float64", nullable=True),  # CVSS v2.0 base score
+    "cvss_v3": ColumnInfo("Float64", nullable=True),  # CVSS v3.x base score
+    "epss": ColumnInfo("Float64", nullable=True),  # EPSS exploitation probability 0-1
+    "ranking_epss": ColumnInfo("Float64", nullable=True),  # EPSS percentile ranking 0-1
+    "summary": ColumnInfo("String", nullable=True),  # Vulnerability description from Shodan
 }
 
 

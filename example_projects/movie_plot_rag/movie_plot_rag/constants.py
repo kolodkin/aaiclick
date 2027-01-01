@@ -35,25 +35,25 @@ QUERIES = [
 ]
 
 POOL_COLUMNS = {
-    "tconst": ColumnInfo("String", description="IMDb title id (join key)"),
-    "title": ColumnInfo("String", nullable=True, description="Movie title"),
-    "release_date": ColumnInfo("String", nullable=True, description="TMDB release date (YYYY-MM-DD)"),
-    "genres": ColumnInfo("String", nullable=True, description="Comma-separated genre list"),
-    "overview": ColumnInfo("String", nullable=True, description="TMDB plot synopsis"),
-    "numVotes": ColumnInfo("Int64", nullable=True, description="IMDb vote count (popularity proxy)"),
-    "averageRating": ColumnInfo("Float64", nullable=True, description="IMDb average rating"),
+    "tconst": ColumnInfo("String"),  # IMDb title id (join key)
+    "title": ColumnInfo("String", nullable=True),  # Movie title
+    "release_date": ColumnInfo("String", nullable=True),  # TMDB release date (YYYY-MM-DD)
+    "genres": ColumnInfo("String", nullable=True),  # Comma-separated genre list
+    "overview": ColumnInfo("String", nullable=True),  # TMDB plot synopsis
+    "numVotes": ColumnInfo("Int64", nullable=True),  # IMDb vote count (popularity proxy)
+    "averageRating": ColumnInfo("Float64", nullable=True),  # IMDb average rating
 }
 
 CORPUS_COLUMNS = {
-    "tconst": ColumnInfo("String", description="IMDb title id"),
-    "title": ColumnInfo("String", description="Movie title"),
-    "year": ColumnInfo("UInt16", description="Release year"),
-    "genres": ColumnInfo("String", description="Comma-separated genre list"),
-    "plot": ColumnInfo("String", description="TMDB plot synopsis"),
-    "numVotes": ColumnInfo("Int64", description="IMDb vote count"),
+    "tconst": ColumnInfo("String"),  # IMDb title id
+    "title": ColumnInfo("String"),  # Movie title
+    "year": ColumnInfo("UInt16"),  # Release year
+    "genres": ColumnInfo("String"),  # Comma-separated genre list
+    "plot": ColumnInfo("String"),  # TMDB plot synopsis
+    "numVotes": ColumnInfo("Int64"),  # IMDb vote count
 }
 
 EMBEDDED_COLUMNS = {
     **CORPUS_COLUMNS,
-    "embedding": ColumnInfo("Float32", array=1, description="384-dim MiniLM sentence embedding"),
+    "embedding": ColumnInfo("Float32", array=1),  # 384-dim MiniLM sentence embedding
 }
