@@ -16,11 +16,19 @@ Data Retrieval
 | `ORIENT_DICT`    | `'dict'`    | Dict with arrays as values (default) <!-- req: object, read, data, dict, orient dict: orient='dict', the default, returns a dict of arrays --> |
 | `ORIENT_RECORDS` | `'records'` | List of dicts (one per row) <!-- req: object, read, data, dict, orient records: orient='records' returns one dict per row --> |
 
-```python
-[total] = await prices.sum().data()  # unpack the one value
-```
-
 An Object whose only column is `value` reads as plain values, not as a dict. <!-- req: object, read, data, value column -->
+
+## scalar()
+
+Returns the one value of an Object as a plain Python value. <!-- req: object, read, scalar -->
+
+- It raises `ValueError` unless the Object has exactly one row. <!-- req: object, read, scalar, one row -->
+- It raises `ValueError` when the Object has more than one column; pick one with `["col"]`. <!-- req: object, read, scalar, one column -->
+
+```python
+total = await prices.sum().scalar()  # 60
+total = await prices.sum().data()    # [60]
+```
 
 ## markdown()
 

@@ -13,7 +13,7 @@ Covers:
 import pytest
 
 from aaiclick import create_object_from_value
-from aaiclick.data.models import ORIENT_DICT, ORIENT_RECORDS
+from aaiclick.data.models import ORIENT_DICT, ORIENT_RECORDS, FieldSpec
 
 # =============================================================================
 # Return type by Object type (default orient)
@@ -185,3 +185,61 @@ async def test_view_attrs_used_when_kwargs_absent(ctx):
     obj = await create_object_from_value([3, 1, 2])
     v = obj.view(order_by="value")
     assert await v.data() == [1, 2, 3]
+
+
+# =============================================================================
+# scalar()
+# =============================================================================
+
+
+# req: object, read, scalar
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        pytest.param(42, 42, id="int"),
+        pytest.param("hello", "hello", id="str"),
+        pytest.param([7], 7, id="one-item-list"),
+        pytest.param({"total": 7}, 7, id="one-column-dict"),
+        pytest.param({"stats": {"total": 7}}, 7, id="nested-column"),
+    ],
+)
+async def test_scalar_returns_the_one_value(ctx, value, expected):
+    obj = await create_object_from_value(value)
+    assert await obj.scalar() == expected
+
+
+# req: object, read, scalar
+async def test_scalar_reads_an_unawaited_aggregation(ctx):
+    obj = await create_object_from_value([10, 20, 30])
+    assert await obj.sum().scalar() == 60
+
+
+# req: object, read, scalar
+async def test_scalar_returns_a_stored_null(ctx):
+    obj = await create_object_from_value([None, 1], fields={"value": FieldSpec(nullable=True)})
+    assert await obj.view(where="value IS NULL").scalar() is None
+
+
+# req: object, read, scalar, one row
+async def test_scalar_counts_the_rows_a_view_returns(ctx):
+    obj = await create_object_from_value([10, 20, 30])
+    assert await obj.view(order_by="value DESC", limit=1).scalar() == 30
+
+
+# req: object, read, scalar, one row
+@pytest.mark.parametrize(
+    "where",
+    [pytest.param("value > 99", id="no-rows"), pytest.param("value > 10", id="two-rows")],
+)
+async def test_scalar_rejects_other_row_counts(ctx, where):
+    obj = await create_object_from_value([10, 20, 30])
+    with pytest.raises(ValueError, match="exactly one row"):
+        await obj.view(where=where).scalar()
+
+
+# req: object, read, scalar, one column
+async def test_scalar_needs_one_column(ctx):
+    obj = await create_object_from_value({"x": 1, "y": 2})
+    with pytest.raises(ValueError, match="one column"):
+        await obj.scalar()
+    assert await obj["y"].scalar() == 2

@@ -634,6 +634,24 @@ class Object:
             limit=eff_limit,
         )
 
+    async def scalar(self) -> Any:
+        """Return the one value of the Object, such as the result of ``sum()``.
+
+        Raises:
+            ValueError: If the Object has more than one column, or not exactly
+                one row.
+        """
+        self.checkstale()
+        columns = [name for name in self.materialized_schema.columns if name != AAI_ID_COLUMN]
+        if len(columns) != 1:
+            raise ValueError(f"scalar() needs one column, got {columns}; pick one with ['col']")
+        source = self[columns[0]] if is_dict_schema(columns) else self
+        # Two rows are enough to refuse; a View's own limit decides which rows it has.
+        values = await (source.data(limit=2) if self.limit is None else source.data())
+        if len(values) != 1:
+            raise ValueError("scalar() needs exactly one row, got " + ("none" if not values else "more than one"))
+        return values[0]
+
     async def markdown(self, truncate: dict[str, int] | None = None) -> str:
         """Return the object's data formatted as a markdown table.
 
@@ -3269,6 +3287,9 @@ class LazyOperator(Object):
 
     async def data(self, *args, **kwargs):
         return await (await self._materialize()).data(*args, **kwargs)
+
+    async def scalar(self) -> Any:
+        return await (await self._materialize()).scalar()
 
     async def result(self, *args, **kwargs):
         return await (await self._materialize()).result(*args, **kwargs)

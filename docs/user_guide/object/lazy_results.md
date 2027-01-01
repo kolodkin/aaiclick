@@ -21,7 +21,7 @@ total = a.sum()                                    # also a LazyOperator
 
 # 2. Read rows — async methods auto-materialize
 rows = await (a + b).data()                        # creates t_<id>, reads rows
-value = await a.sum().data()                       # one await — materialize + read
+value = await a.sum().scalar()                     # one await — materialize + read
 
 # 3. Get the materialized Object (for .table, legacy APIs, etc.)
 obj = await (a + b)                                # table = t_<id>

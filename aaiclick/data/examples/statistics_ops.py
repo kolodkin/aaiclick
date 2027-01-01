@@ -22,11 +22,11 @@ async def example():
     print(f"Created object: {obj}")
     print(f"Data: {data}\n")
 
-    [min_val] = await obj.min().data()
-    [max_val] = await obj.max().data()
-    [sum_val] = await obj.sum().data()
-    [mean_val] = await obj.mean().data()
-    [std_val] = await obj.std().data()
+    min_val = await obj.min().scalar()
+    max_val = await obj.max().scalar()
+    sum_val = await obj.sum().scalar()
+    mean_val = await obj.mean().scalar()
+    std_val = await obj.std().scalar()
 
     print(f"Minimum:          {min_val}")  # → 10.0
     print(f"Maximum:          {max_val}")  # → 50.0
@@ -83,10 +83,10 @@ async def example():
 
     print(f"Daily temperatures (°F): {temperatures}\n")
 
-    [min_temp] = await obj_temp.min().data()
-    [max_temp] = await obj_temp.max().data()
-    [avg_temp] = await obj_temp.mean().data()
-    [std_temp] = await obj_temp.std().data()
+    min_temp = await obj_temp.min().scalar()
+    max_temp = await obj_temp.max().scalar()
+    avg_temp = await obj_temp.mean().scalar()
+    std_temp = await obj_temp.std().scalar()
 
     print("Temperature Analysis:")
     print(f"  Minimum:          {min_temp:.1f}°F")  # → 68.3°F

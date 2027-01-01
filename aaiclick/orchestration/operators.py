@@ -133,7 +133,7 @@ async def _expand_map(
     output that ``_finalize`` returns; without it there is no output and
     ``_finalize`` returns ``None``.
     """
-    [row_count] = await obj.count().data()
+    row_count = await obj.count().scalar()
 
     out = await create_object(obj.materialized_schema) if collect else None
 
@@ -285,7 +285,7 @@ async def _expand_reduce(
     children and, as data, the ``_finalize`` task that hands on the final
     Object once the last layer is done.
     """
-    [count] = await obj.count().data()
+    count = await obj.count().scalar()
 
     if count == 0:
         raise TypeError("reduce() of empty sequence with no initial value")

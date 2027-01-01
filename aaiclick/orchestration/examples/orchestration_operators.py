@@ -63,7 +63,7 @@ async def sum_partition(partition: Object, output: Object) -> None:
 @task
 async def show_total(total: Object) -> None:
     """Consumer of reduce(): runs after every layer, so the Object is filled."""
-    print(f"Reduced total: {(await total.data())[0]}")  # → 15
+    print(f"Reduced total: {await total.scalar()}")  # → 15
 
 
 @job("reduce_example")

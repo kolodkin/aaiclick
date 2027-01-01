@@ -121,10 +121,10 @@ def _group_of_reference() -> Computed:
 async def report_inference(scene_predictions: Object, scenes: Object, tiles: Object) -> Object:
     """Class share per scene and the ESA WorldCover check."""
     listed = (await scenes.data(orient=ORIENT_DICT))["scene"]
-    [total] = await scene_predictions["row"].count().data()
-    [mean_confidence] = await scene_predictions["confidence"].mean().data()
+    total = await scene_predictions["row"].count().scalar()
+    mean_confidence = await scene_predictions["confidence"].mean().scalar()
     lines = ["## Inference on Sentinel-2 scenes", ""]
-    [n_tiles] = await tiles["row"].count().data()
+    n_tiles = await tiles["row"].count().scalar()
     skipped = n_tiles - total
     lines += [
         f"- Scenes: {', '.join(listed)}",
@@ -157,7 +157,7 @@ async def report_inference(scene_predictions: Object, scenes: Object, tiles: Obj
     checked = grouped.view(where="reference_group != 'other'").with_columns(
         {"agree": Computed("UInt8", "predicted_group = reference_group")}
     )
-    [n_checked] = await checked["row"].count().data()
+    n_checked = await checked["row"].count().scalar()
     lines += ["", "### WorldCover check", ""]
     lines += [
         "Predicted classes grouped into ESA WorldCover 2021 groups and compared with the majority WorldCover class "
@@ -166,7 +166,7 @@ async def report_inference(scene_predictions: Object, scenes: Object, tiles: Obj
         f"- Tiles under other WorldCover classes (shrub, bare, snow, wetland, mangroves, moss, no data): {total - n_checked:,}",
     ]
     if n_checked:
-        [agreement] = await checked["agree"].mean().data()
+        agreement = await checked["agree"].mean().scalar()
         lines.append(f"- Agreement on {n_checked:,} tiles: {agreement:.1%}")
         recall = (await checked.group_by("reference_group").agg({"row": "count", "agree": "mean"})).rename(
             {"reference_group": "group", "row": "tiles", "agree": "r"}

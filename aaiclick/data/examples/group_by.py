@@ -187,7 +187,7 @@ async def example():
 
     # Further aggregation on result
     total = await amounts.sum()
-    print(f"  Total across all groups: ${(await total.data())[0]}")  # → $1230
+    print(f"  Total across all groups: ${await total.scalar()}")  # → $1230
 
     # Orient as records
     records = await result.data(orient="records")
