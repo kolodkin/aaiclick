@@ -7,8 +7,7 @@ conftests import the pytest fixtures defined here (``orch_module_ctx``,
 recognises imported fixtures by identity, so the same fixture re-exported
 from multiple conftests still runs once per scope. Keeping the
 implementations here avoids copy-paste across
-``aaiclick/data/conftest.py``, ``aaiclick/orchestration/conftest.py``,
-and ``aaiclick/oplog/conftest.py``.
+``aaiclick/data/conftest.py`` and ``aaiclick/orchestration/conftest.py``.
 """
 
 from __future__ import annotations
@@ -51,8 +50,7 @@ from aaiclick.backend import (
 )
 from aaiclick.data.object_context import ChClient, get_ch_client
 from aaiclick.data.sql_utils import quote_identifier, quote_sql_literal
-from aaiclick.oplog.migrate import ch_applied_versions, ch_upgrade, ch_upgrade_standalone
-from aaiclick.oplog.models import clear_schema_cache
+from aaiclick.orchestration.ch_migrate import ch_applied_versions, ch_upgrade, ch_upgrade_standalone
 from aaiclick.orchestration.migrate import get_alembic_config
 from aaiclick.orchestration.models import TASK_COMPLETED, TASK_RUNNING, JobStatus, SQLModel, Task, TaskRun, TaskStatus
 from aaiclick.orchestration.orch_context import get_sql_session, orch_context, task_scope
@@ -217,9 +215,6 @@ async def drop_all_ch_tables() -> None:
         await ch_upgrade(ch)
         _migrated_schema.tables = await _all_table_ddl(ch)
         _migrated_schema.versions = await ch_applied_versions(ch)
-    # Column types cached from the dropped tables must not leak into the
-    # next test (which may recreate them with a different shape).
-    clear_schema_cache()
 
 
 async def per_test_reset(*, reset_ch: bool = True, reset_sql: bool = True) -> None:
@@ -317,7 +312,7 @@ def worker_ch_database() -> Iterator[None]:
     processes that need the schema at startup (the web e2e server and
     workers). chdb is migrated in a throwaway subprocess so the parent holds
     no session until a test needs one — except in local mode, where
-    ``init_oplog_tables`` migrates on first use.
+    ``ch_ensure_schema`` migrates on first use.
     """
     if is_chdb():
         with pytest.MonkeyPatch.context() as mp:
@@ -437,7 +432,7 @@ def _ch_upgrade_in_subprocess() -> None:
     """Migrate the chdb directory ``AAICLICK_CH_URL`` points at in a throwaway
     process: chdb allows one data path per process, so doing it here would pin
     the parent's Session to that directory."""
-    script = "from aaiclick.oplog.migrate import ch_upgrade_standalone; ch_upgrade_standalone()"
+    script = "from aaiclick.orchestration.ch_migrate import ch_upgrade_standalone; ch_upgrade_standalone()"
     subprocess.run([sys.executable, "-c", script], check=True)
 
 
@@ -474,7 +469,7 @@ def _mp_chdb_dir() -> Iterator[None]:
     """A migrated per-module chdb tempdir that ``AAICLICK_CH_URL`` points at.
 
     Migrated up front: with a non-SQLite SQL backend the child's
-    ``init_oplog_tables`` only checks for pending migrations.
+    ``ch_ensure_schema`` only checks for pending migrations.
     """
     with _worker_tempdir("chdb_mp") as tmp_dir, pytest.MonkeyPatch.context() as mp:
         mp.setenv("AAICLICK_CH_URL", f"chdb://{tmp_dir}")
@@ -506,7 +501,7 @@ async def orch_ctx(orch_module_ctx):
     chdb orch context.
 
     The task_scope activates OrchLifecycleHandler, so ``create_object`` tracks
-    its tables and writes the operation log.
+    its tables.
     """
     await per_test_reset(reset_ch=True, reset_sql=True)
     async with synthetic_task_scope():

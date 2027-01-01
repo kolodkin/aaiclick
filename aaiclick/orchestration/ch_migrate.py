@@ -1,8 +1,8 @@
 """
-aaiclick.oplog.migrate - dbmate-inspired forward-only migration runner for
+aaiclick.orchestration.ch_migrate - dbmate-inspired forward-only migration runner for
 aaiclick's internal ClickHouse tables.
 
-Migration scripts live in ``aaiclick/oplog/migrations/NNNN_description.sql``
+Migration scripts live in ``aaiclick/orchestration/ch_migrations/NNNN_description.sql``
 and are applied in version order; applied versions are recorded in the
 ``schema_migrations`` ClickHouse table. All three live in the internal
 database (:func:`aaiclick.backend.internal_db`); scripts name it as
@@ -17,14 +17,14 @@ import re
 from pathlib import Path
 from typing import NamedTuple
 
-from aaiclick.backend import has_clickhouse, internal_db, internal_table
+from aaiclick.backend import has_clickhouse, internal_db, internal_table, is_local
 from aaiclick.data.object_context import ChClient
 from aaiclick.data.object_context.ch_client import create_ch_client
 from aaiclick.data.sql_utils import quote_identifier
 
 logger = logging.getLogger(__name__)
 
-MIGRATIONS_DIR = Path(__file__).parent / "migrations"
+MIGRATIONS_DIR = Path(__file__).parent / "ch_migrations"
 
 _FILENAME_RE = re.compile(r"^(\d{4})_[a-z0-9_]+\.sql$")
 _COMMENT_RE = re.compile(r"--.*$", re.MULTILINE)
@@ -161,6 +161,24 @@ async def ch_upgrade(
             parameters={"version": version},
         )
     return pending
+
+
+async def ch_ensure_schema(ch_client: ChClient) -> None:
+    """Bring the internal CH schema up to date, or fail asking for a migrate.
+
+    Local mode (SQLite) applies pending migrations directly —
+    single-process, zero-ops, mirrors SQLite's create-on-setup. Distributed
+    mode never writes: the operator runs ``aaiclick migrate upgrade``.
+    """
+    if is_local():
+        await ch_upgrade(ch_client)
+        return
+
+    pending = await ch_pending(ch_client)
+    if pending:
+        raise RuntimeError(
+            f"ClickHouse schema is behind (pending: {', '.join(pending)}). Run: aaiclick migrate upgrade"
+        )
 
 
 class ChVersionState(NamedTuple):

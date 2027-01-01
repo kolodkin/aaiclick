@@ -8,14 +8,14 @@ build-backend = "setuptools.build_meta"
 # installs this with the `server` extra and forwards those two.
 name = "aaiclick-client"
 dynamic = ["version"]
-description = "Data orchestration framework on ClickHouse: plain-Python pipelines, dynamic task graphs, containerized runs, lineage over MCP"
+description = "Data orchestration framework on ClickHouse: plain-Python pipelines, dynamic task graphs, containerized runs, an MCP server for agents"
 readme = "README.md"
 requires-python = ">=3.11"
 license = {text = "MIT"}
 authors = [
     {name = "aaiclick Contributors"}
 ]
-keywords = ["clickhouse", "orchestration", "pipeline", "lineage", "mcp", "big data", "analytics", "data processing"]
+keywords = ["clickhouse", "orchestration", "pipeline", "mcp", "big data", "analytics", "data processing"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
@@ -92,10 +92,9 @@ include = ["aaiclick*"]
 
 [tool.setuptools.package-data]
 aaiclick = ["py.typed"]
-"aaiclick.orchestration" = ["alembic.ini"]
+"aaiclick.orchestration" = ["alembic.ini", "ch_migrations/*.sql"]
 "aaiclick.orchestration.migrations" = ["script.py.mako"]
 "aaiclick.orchestration.execution" = ["sql/*.sql"]
-"aaiclick.oplog" = ["migrations/*.sql"]
 # Sample files served over HTTP by the test_insert_from_url fixture. The
 # packaged test suite runs from site-packages, so they must ship in the
 # wheel; a bare glob keeps a newly generated sample format from silently

@@ -3,8 +3,7 @@
 Shared fixtures (per-worker databases, the ``orch_ctx`` family) are
 registered in ``aaiclick/conftest.py`` from ``aaiclick.testing``. This conftest adds the data-specific ``ctx``
 fixture — an ``orch_context`` + ``task_scope`` wrapper that gives data
-tests a SQL session and an ``OrchLifecycleHandler``, so persistent objects
-and the operation log work.
+tests a SQL session and an ``OrchLifecycleHandler``, so persistent objects work.
 """
 
 import pytest
@@ -22,7 +21,7 @@ async def ctx():
 
     Wraps ``orch_context() + task_scope()`` so data tests get:
     - SQL engine (insert locks of persistent objects)
-    - ``OrchLifecycleHandler`` (table refs, operation log)
+    - ``OrchLifecycleHandler`` (table refs)
 
     The orch context defaults the table engine to MergeTree; data tests
     expect the historical Memory default, so we override it here. Synthetic

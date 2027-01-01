@@ -17,6 +17,7 @@ from sqlmodel import select
 from aaiclick.backend import is_chdb
 from aaiclick.testing import get_task_runs, until
 
+from ..ch_migrate import MIGRATIONS_DIR, list_migration_files
 from ..events import STATE_LISTENING, EventBus, event_bus, get_transport
 from ..factories import create_job, create_task
 from ..models import TASK_COMPLETED, TASK_PENDING_FAILURE_CLEANUP, TASK_RUNNING, Job, Task
@@ -46,8 +47,8 @@ async def main():
         jobs = [await create_job(f"fresh_{{i}}", "{SAMPLE}.object_task") for i in range(4)]
         while not all([(await get_job(job.id)).status == "COMPLETED" for job in jobs]):
             await asyncio.sleep(0.2)
-        rows = await get_ch_client().command(f"SELECT count() FROM {{internal_table('operation_log')}}")
-        print(f"done={{len(jobs)}} oplog_rows={{rows}}")
+        rows = await get_ch_client().command(f"SELECT count() FROM {{internal_table('schema_migrations')}}")
+        print(f"done={{len(jobs)}} migrations={{rows}}")
 
 asyncio.run(main())
 """
@@ -174,7 +175,8 @@ def test_fresh_data_directory_is_migrated_once(tmp_path):
     result = subprocess.run([sys.executable, "-c", _FRESH_SERVER], env=env, capture_output=True, text=True, timeout=120)
 
     assert result.returncode == 0, result.stderr[-2000:]
-    assert "done=4 oplog_rows=4" in result.stdout, result.stdout + result.stderr[-2000:]
+    applied_once = len(list_migration_files(MIGRATIONS_DIR))
+    assert f"done=4 migrations={applied_once}" in result.stdout, result.stdout + result.stderr[-2000:]
 
 
 # req: deploy, modes, local, workers, worker failure

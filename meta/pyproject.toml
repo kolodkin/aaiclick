@@ -8,7 +8,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "aaiclick"
 version = "0.0.0"
-description = "Data orchestration framework on ClickHouse: plain-Python pipelines, dynamic task graphs, containerized runs, lineage over MCP"
+description = "Data orchestration framework on ClickHouse: plain-Python pipelines, dynamic task graphs, containerized runs, an MCP server for agents"
 readme = "README.md"
 requires-python = ">=3.11"
 license = {text = "MIT"}

@@ -7,7 +7,7 @@ unless that conftest happens to be at pytest's rootdir, which breaks when
 tests are collected via ``--pyargs`` from a working directory outside the
 repo (e.g. the release-pipeline smoke test).
 
-Subpackage conftests (``data/``, ``orchestration/``, ``oplog/``)
+Subpackage conftests (``data/``, ``orchestration/``)
 may additionally import the per-test/per-module fixtures they need
 (``orch_ctx``, ``orch_ctx_no_ch``, ``ctx``) from ``aaiclick.testing``.
 """

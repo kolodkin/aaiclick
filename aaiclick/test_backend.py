@@ -110,12 +110,12 @@ def test_url_helpers_raise_without_clickhouse(monkeypatch, helper):
 def test_internal_db(monkeypatch, url, expected):
     monkeypatch.setenv("AAICLICK_CH_URL", url)
     assert internal_db() == expected
-    assert internal_table("operation_log") == f"`{expected}`.`operation_log`"
+    assert internal_table("schema_migrations") == f"`{expected}`.`schema_migrations`"
 
 
 def test_internal_table_escapes_backticks(monkeypatch):
     monkeypatch.setenv("AAICLICK_CH_URL", "clickhouse://h:8123/we`ird")
-    assert internal_table("operation_log") == "`we``ird_internal`.`operation_log`"
+    assert internal_table("schema_migrations") == "`we``ird_internal`.`schema_migrations`"
 
 
 # req: deploy, modes, internal database, name

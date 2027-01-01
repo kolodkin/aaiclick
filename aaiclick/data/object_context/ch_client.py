@@ -209,8 +209,7 @@ async def ensure_azure_connection(connection: str | None) -> str:
 
     A server needs an operator-defined collection named. On chdb it is
     (re)defined from AZURE_STORAGE_CONNECTION_STRING once per client and key;
-    those statements carry the key, are never oplog-recorded, and chdb saves
-    them to disk.
+    those statements carry the key, and chdb saves them to disk.
     """
     if not is_chdb():
         if connection is None:

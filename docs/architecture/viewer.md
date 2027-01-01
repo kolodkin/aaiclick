@@ -55,8 +55,8 @@ URL, dashboards and CLI flags:
 
 A job scope resolves like `get_job`: an id names one run, a name the latest
 run with that name. Dashboards store the key as given, so
-`job:nightly_etl` follows each new run while `job:123` stays pinned. Temp and
-oplog tables never appear. The tables come from ClickHouse's `system.tables`;
+`job:nightly_etl` follows each new run while `job:123` stays pinned. Temp
+tables never appear. The tables come from ClickHouse's `system.tables`;
 without ClickHouse a listing has no objects and still shows task values. <!-- req: viewer, query, no clickhouse: without ClickHouse a listing has no objects and keeps the task values --> `all` is a listing scope only
 (`GET /objects?scope=all`); each item carries its own `job_id` / `job_name`.
 The SPA does not use it.
@@ -72,10 +72,10 @@ Object API, so the table name is produced inside `aaiclick/data` like for
 every other consumer; the SPA, MCP and CLI never see one.
 
 The `where` expression is the one free-text input. Its guard
-(`aaiclick/data/sql_utils.py`, shared with the lineage sandbox) rejects
+(`aaiclick/data/sql_utils.py`) rejects
 comments, unbalanced parentheses, statement separators, DDL/DML keywords and
 `SELECT` / `FROM` / `JOIN` / `UNION` / `WITH`, so it cannot leave its
-`WHERE (...)`. The built SELECT then passes the lineage sandbox's scope check
+`WHERE (...)`. The built SELECT then passes a scope check (`aaiclick/data/query_sandbox.py`)
 against the object's own table (catching `x IN other_table` and table
 functions) and runs with `readonly=2`. Columns come from the object's
 schema, so there is no `DESCRIBE` step. Free-form SQL across
@@ -190,8 +190,7 @@ panel whose selector is unchosen is held back. `save_dashboard` rejects
   `GET|PUT|DELETE /dashboards[/{name}]`, `POST /dashboards/{name}:run`,
   `POST /runqueries`. <!-- req: viewer, dashboard, rest: objects can be queried and dashboards saved and run over REST --> Any user may read and run; members and
   admins save; nothing here drops data.
-- **MCP**: one tool per verb, each opening `orch_context()`. <!-- req: viewer, dashboard, mcp: an agent can query an object with a tool --> The
-  lineage-scoped `lineage_query` stays as is.
+- **MCP**: one tool per verb, each opening `orch_context()`. <!-- req: viewer, dashboard, mcp: an agent can query an object with a tool -->
 - **CLI**: `data query <object> [--scope job:<ref>] [--where EXPR] [--fields
   a,b] [--order-by col:desc]`, `data export <object> [--format F] [-o PATH]`
   ([Object Export](#object-export)), `view dashboards list|get|save|delete|run`.

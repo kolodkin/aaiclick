@@ -10,7 +10,7 @@ Process roles, deployment modes and where task code runs.
 | Component         | Count | Role                                                                 |
 |-------------------|-------|----------------------------------------------------------------------|
 | PostgreSQL        | 1     | Orchestration + user state: jobs, tasks, `task_logs`, workers, auth  |
-| ClickHouse        | 1     | Data factory: Object tables, oplog                                   |
+| ClickHouse        | 1     | Data factory: Object tables                                          |
 | API server        | 1     | Combined REST + MCP FastAPI app                                      |
 | Background worker | 1     | Cron scheduling, dead-worker detection, sole table-cleanup authority |
 | Execution worker  | N     | Claims tasks; runs each in a child process / container / Pod         |

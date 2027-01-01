@@ -130,10 +130,10 @@ async def test_flush_raises_when_lifecycle_loop_is_gone():
 
 
 async def test_task_scope_starts_no_lifecycle_loop_when_setup_fails():
-    """A failing oplog init must not leave a lifecycle consumer running with nobody to stop it."""
+    """A failing schema check must not leave a lifecycle consumer running with nobody to stop it."""
     async with orch_context():
         with (
-            patch.object(_orch_module, "init_oplog_tables", side_effect=RuntimeError("ch down")),
+            patch.object(_orch_module, "ch_ensure_schema", side_effect=RuntimeError("ch down")),
             patch.object(OrchLifecycleHandler, "start", autospec=True) as start_spy,
         ):
             with pytest.raises(RuntimeError, match="ch down"):

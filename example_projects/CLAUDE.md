@@ -105,7 +105,7 @@ Projects can be copied out of the monorepo and run independently:
 
 Prefer the single-await idiom — `await obj.sum().scalar()`, not `await (await obj.sum()).scalar()`. Every value-column operator — binary, aggregation, unary transform, string/regex, `isin`, null check, `array_map` — returns a `LazyOperator` whose `.data()` auto-materializes. Read one value with `total = await obj.sum().scalar()`.
 
-Name materialized results only when they cross task boundaries or you'd want to open them during lineage / oplog inspection — otherwise the default `t_<id>` is fine. Use `scope="job"` so the table outlives the producing task but is cleaned up with the job; `scope="global"` is for results that should survive past the job (rare in example projects).
+Name materialized results only when they cross task boundaries or you'd want to open them afterwards — otherwise the default `t_<id>` is fine. Use `scope="job"` so the table outlives the producing task but is cleaned up with the job; `scope="global"` is for results that should survive past the job (rare in example projects).
 
 API summary in `docs/user_guide/object/lazy_results.md` "Lazy Operator Results" (`.as_()` for operators/aggregations; `name=` / `scope=` kwargs on `copy` / `concat` / `join` / `group_by(...).agg`). Canonical examples: `docs/user_guide/object/lazy_results.md` "Control the table name — use .as_()" and `cyber_threat_feeds/consolidated.py` (`group_by(...).agg(..., name=..., scope="job")`).
 

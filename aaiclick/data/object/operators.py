@@ -313,15 +313,6 @@ class _AaiIdProj(NamedTuple):
     aliased: str  # ", <alias>.aai_id AS aai_id" — table-qualified projection
 
 
-def _operand_tables(**operands: str) -> dict[str, str]:
-    """oplog kwargs naming an operator's operand tables.
-
-    A literal operand has no table (``QueryInfo.base_table`` is empty) and is
-    left out, so the lineage graph only ever references real tables.
-    """
-    return {role: table for role, table in operands.items() if table}
-
-
 def _aai_id_proj(propagate: bool, alias: str = "a") -> _AaiIdProj:
     if not propagate:
         return _AaiIdProj("(value)", "", "")
@@ -376,8 +367,6 @@ async def _apply_operator_db(
         "insert_cols": proj.insert_cols.strip("()"),
         "name": name,
         "scope": scope,
-        "oplog_op": operator,
-        "oplog_kwargs": _operand_tables(left=info_a.base_table, right=info_b.base_table),
     }
 
     if not info_a.broadcast and not info_b.broadcast:
@@ -408,8 +397,7 @@ async def _apply_operator_db(
             await _validate_array_lengths(info_a.source, info_b.source, ch_client)
             return await emit_result(schema, query, ch_client, **emit)
 
-        # Same join, materialized through a temp table that is dropped on
-        # exit; ``query`` stays the recorded lineage SQL over live sources.
+        # Same join, materialized through a temp table that is dropped on exit.
         temp_expr = expression.replace("a.value", "a_value").replace("b.value", "b_value")
         async with _array_join_temp(
             info_a.pair_source,
@@ -425,7 +413,6 @@ async def _apply_operator_db(
                 schema,
                 f"SELECT {temp_expr} AS value{proj.inner} FROM {temp_table}",
                 ch_client,
-                oplog_sql=query,
                 **emit,
             )
 
@@ -480,8 +467,6 @@ async def _apply_aggregation(
         ch_client,
         name=name,
         scope=scope,
-        oplog_op=agg_func,
-        oplog_kwargs={"source": info.base_table},
     )
 
 
@@ -649,8 +634,6 @@ async def nunique_agg(
         ch_client,
         name=name,
         scope=scope,
-        oplog_op="nunique",
-        oplog_kwargs={"source": info.base_table},
     )
 
 
@@ -834,8 +817,6 @@ async def group_by_agg(
         ch_client,
         name=name,
         scope=scope,
-        oplog_op="group_by",
-        oplog_kwargs={"source": info.base_table},
     )
 
 
@@ -908,8 +889,6 @@ async def isin_op(
         ch_client,
         name=name,
         scope=scope,
-        oplog_op="isin",
-        oplog_kwargs=_operand_tables(source=info.base_table, other=other_info.base_table),
     )
 
 

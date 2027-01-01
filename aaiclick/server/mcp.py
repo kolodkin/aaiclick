@@ -1,10 +1,8 @@
 """FastMCP tool surface over ``aaiclick.internal_api``.
 
 See docs/architecture/auth.md — "MCP Surface".
-See docs/architecture/lineage.md — "Tier 1 -- Static Reasoning".
 
-Every ``internal_api`` function is exposed as an MCP tool (most also have
-a CLI verb; the lineage primitives do not). Each tool is a thin wrapper that opens the context its underlying
+Every ``internal_api`` function is exposed as an MCP tool. Each tool is a thin wrapper that opens the context its underlying
 ``internal_api`` function needs (``orch_context()``) — the same
 scope the HTTP routers in ``server/routers/`` open per request — and
 returns the pydantic view model directly. FastMCP derives the tool input
@@ -45,15 +43,12 @@ from pydantic import Field
 from aaiclick.data.view_models import ObjectDetail, ObjectView
 from aaiclick.internal_api import execution_workers as execution_workers_api
 from aaiclick.internal_api import jobs as jobs_api
-from aaiclick.internal_api import lineage as lineage_api
 from aaiclick.internal_api import objects as objects_api
 from aaiclick.internal_api import registered_jobs as rj_api
 from aaiclick.internal_api import setup as setup_api
 from aaiclick.internal_api import tasks as tasks_api
 from aaiclick.internal_api import viewer as viewer_api
 from aaiclick.log_models import MAX_TASK_LOG_LINES
-from aaiclick.oplog.lineage import DEFAULT_MAX_DEPTH, GraphNode, LineageDirection, OplogGraph
-from aaiclick.oplog.query_sandbox import DEFAULT_ROW_LIMIT, QueryResult, TableSchema
 from aaiclick.orchestration.orch_context import orch_context
 from aaiclick.orchestration.view_models import (
     ClearTaskView,
@@ -116,7 +111,7 @@ mcp: FastMCP = FastMCP(
     instructions=(
         "aaiclick: data orchestration on ClickHouse. Tools mirror the CLI verbs and the "
         "REST surface under /api/v0. Before using them, read the skill resource "
-        f"{SKILL_URI}: how to use each tool family and the lineage triage method."
+        f"{SKILL_URI}: how to use each tool family."
     ),
     lifespan=_mcp_lifespan,
     middleware=[McpRbacMiddleware()],
@@ -269,66 +264,6 @@ async def delete_object(name: str) -> Deleted:
     """Drop a global-scope persistent object by name (idempotent)."""
     async with orch_context():
         return await objects_api.delete_object(name)
-
-
-# --- lineage primitives -----------------------------------------------
-# The calling agent composes these itself; see the server instructions.
-
-
-@mcp.tool(tags={TAG_READ})
-async def lineage_graph(
-    target_table: str,
-    direction: LineageDirection = "backward",
-    max_depth: int = DEFAULT_MAX_DEPTH,
-) -> OplogGraph:
-    """Return the lineage graph for ``target_table`` (backward or forward)."""
-    async with orch_context():
-        return await lineage_api.oplog_subgraph(target_table, direction=direction, max_depth=max_depth)
-
-
-@mcp.tool(tags={TAG_READ})
-async def lineage_nodes(
-    target_table: str,
-    direction: LineageDirection = "backward",
-    max_depth: int = DEFAULT_MAX_DEPTH,
-) -> list[GraphNode]:
-    """Every table in ``target_table``'s lineage graph with its kind and whether it is still live."""
-    async with orch_context():
-        return await lineage_api.list_graph_nodes(target_table, direction=direction, max_depth=max_depth)
-
-
-@mcp.tool(tags={TAG_READ})
-async def lineage_query(
-    sql: str,
-    target_table: str,
-    row_limit: int = DEFAULT_ROW_LIMIT,
-    direction: LineageDirection = "backward",
-    max_depth: int = DEFAULT_MAX_DEPTH,
-) -> QueryResult:
-    """Run a sandboxed read-only SELECT against the lineage graph of ``target_table``.
-
-    The scope is the graph ``lineage_graph`` returns for the same arguments;
-    it is looked up server-side. Rejects DDL/DML, SETTINGS clauses, table
-    functions, and any table outside the graph. Write a CTE as a subquery in
-    FROM, and use has(column, value) rather than IN for an array column.
-    Results are capped at ``row_limit`` rows.
-    """
-    async with orch_context():
-        return await lineage_api.query_table(
-            sql, target_table, row_limit=row_limit, direction=direction, max_depth=max_depth
-        )
-
-
-@mcp.tool(tags={TAG_READ})
-async def lineage_schema(
-    table: str,
-    target_table: str,
-    direction: LineageDirection = "backward",
-    max_depth: int = DEFAULT_MAX_DEPTH,
-) -> TableSchema:
-    """Return columns and types for ``table``, a table in ``target_table``'s lineage graph."""
-    async with orch_context():
-        return await lineage_api.get_table_schema(table, target_table, direction=direction, max_depth=max_depth)
 
 
 # --- setup ------------------------------------------------------------

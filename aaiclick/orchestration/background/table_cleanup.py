@@ -1,5 +1,5 @@
 """
-aaiclick.oplog.cleanup - Table cleanup helpers.
+aaiclick.orchestration.background.table_cleanup - Table cleanup helpers.
 
 See docs/architecture/data_model.md — "Table Lifecycle & Cleanup".
 """

@@ -175,8 +175,8 @@ def internal_db_for(data_db: str) -> str:
 def internal_db() -> str:
     """Database holding aaiclick's internal CH tables, beside the data database.
 
-    ``<data_db>_internal`` keeps ``operation_log`` /
-    ``schema_migrations`` out of the user-object database. chdb's data
+    ``<data_db>_internal`` keeps ``schema_migrations`` out of the
+    user-object database. chdb's data
     database is always ``default``.
     """
     return internal_db_for("default" if is_chdb() else parse_ch_url()["database"])

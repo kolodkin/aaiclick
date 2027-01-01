@@ -39,7 +39,7 @@ def literal_query_info(value: ValueScalarType | list) -> QueryInfo | None:
     else:
         source = f"(SELECT CAST({sql_literal(value)} AS {value_type}) AS value)"
     # A literal has no table: ``base_table`` and ``row_source`` stay empty, so
-    # ``same_rows_as`` never matches it and oplog lineage leaves it out.
+    # ``same_rows_as`` never matches it.
     return QueryInfo(
         source=source,
         base_table="",

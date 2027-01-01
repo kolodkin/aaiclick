@@ -27,10 +27,10 @@ from aaiclick.data.object_context.ch_client import (
     JSON_COMPACT_SETTINGS,
     query_bytes,
 )
+from aaiclick.data.query_sandbox import READONLY_SETTINGS, SandboxError, validate_scope
 from aaiclick.data.sql_utils import quote_identifier, validate_where_expression
 from aaiclick.data.view_models import ColumnSchema
 from aaiclick.datetime_utils import utc_now
-from aaiclick.oplog.query_sandbox import READONLY_SETTINGS, SandboxError, validate_scope
 from aaiclick.orchestration.sql_context import get_sql_session
 from aaiclick.uuid7 import new_id
 from aaiclick.view_models import Deleted, Page

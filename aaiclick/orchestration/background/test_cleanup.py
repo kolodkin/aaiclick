@@ -15,8 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from aaiclick import create_object_from_value, open_object
-from aaiclick.backend import internal_table
-from aaiclick.data.object_context import ChClient, get_ch_client, get_data_lifecycle
+from aaiclick.data.object_context import get_ch_client, get_data_lifecycle
 from aaiclick.log_models import STDOUT_STREAM, LogLine
 from aaiclick.orchestration.background.handler import BackgroundHandler
 from aaiclick.orchestration.background.sqlite_handler import SqliteBackgroundHandler
@@ -311,60 +310,22 @@ async def test_delete_job_data_exempts_persistent_tables(orch_ctx, bg_db):
     assert await _table_names(bg_db, "table_context_refs") == {"p_user_catalog", "t_other"}
 
 
-async def _log_job_ids(ch: ChClient, table: str) -> set[int]:
-    result = await ch.query(f"SELECT DISTINCT job_id FROM {internal_table(table)}")
-    return {row[0] for row in result.result_rows}
-
-
 # req: task, logs, retention
 # req: worker, background, expired job
-async def test_delete_job_data_purges_log_tables(orch_ctx, bg_db):
-    """``_delete_job_data`` deletes the job's operation_log and task_logs rows, and no other job's."""
+async def test_delete_job_data_purges_task_logs(orch_ctx, bg_db):
+    """``_delete_job_data`` deletes the job's task_logs rows, and no other job's."""
     job_id, other_job_id = tid(556), tid(557)
     await insert_job(bg_db, job_id, preservation_mode="NONE")
-    ch = get_ch_client()
     for jid in (job_id, other_job_id):
-        await ch.command(
-            f"INSERT INTO {internal_table('operation_log')} (result_table, operation, kwargs, job_id, created_at) "
-            f"VALUES ('t_{jid.hex}', 'create', map(), '{jid}', now64(3))"
-        )
         await flush_task_logs(jid, jid, jid, [LogLine(stream=STDOUT_STREAM, text="hello")])
 
     worker = make_worker()
 
     await worker._delete_job_data(job_id)
 
-    assert await _log_job_ids(ch, "operation_log") == {other_job_id}
     async with AsyncSession(bg_db) as session:
         remaining = (await session.execute(text("SELECT DISTINCT job_id FROM task_logs"))).scalars().all()
     assert {UUID(str(r)) for r in remaining} == {other_job_id}
-
-
-async def test_delete_job_data_keeps_job_when_log_purge_fails(orch_ctx, bg_db):
-    """A log-purge mutation that fails while running keeps the job's SQL rows for the next cycle.
-
-    The ``throwIf`` alias raises only when the mutation executes, which a
-    ClickHouse server does after the ALTER has returned.
-    """
-    job_id = tid(558)
-    await insert_job(bg_db, job_id, status="COMPLETED")
-    ch = get_ch_client()
-    await ch.command(f"DROP TABLE {internal_table('operation_log')}")
-    await ch.command(
-        f"CREATE TABLE {internal_table('operation_log')} (raw UUID, job_id UUID ALIAS if(throwIf(raw = toUUID('{job_id}'), 'purge failed') = 0, raw, raw)) "
-        "ENGINE = MergeTree ORDER BY raw"
-    )
-    await ch.command(f"INSERT INTO {internal_table('operation_log')} (raw) VALUES ('{job_id}')")
-
-    worker = make_worker()
-
-    with pytest.raises(Exception, match="purge failed"):
-        await worker._delete_job_data(job_id)
-
-    async with AsyncSession(bg_db) as session:
-        assert (
-            await session.execute(text("SELECT count(*) FROM jobs WHERE id = :id"), {"id": job_id})
-        ).scalar_one() == 1
 
 
 # req: worker, background, failing pass
@@ -399,7 +360,7 @@ async def test_global_object_opens_after_its_job_expired(orch_ctx):
 
 # req: deploy, modes, no clickhouse, cleanup
 async def test_delete_job_data_without_clickhouse_deletes_the_job(bg_db, monkeypatch):
-    """With ClickHouse off there is no oplog to purge: the job goes, and nothing is sent."""
+    """With ClickHouse off the job goes, and nothing is sent to it."""
     monkeypatch.delenv("AAICLICK_CH_URL")
     await insert_job(bg_db, 998, status="COMPLETED")
 

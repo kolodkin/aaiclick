@@ -112,7 +112,7 @@ jobs:
             # One shared Azurite, so xdist workers do not each start one via npx.
             azurite: true
           - group: Orch local
-            test-paths: "aaiclick/orchestration/ aaiclick/oplog/"
+            test-paths: "aaiclick/orchestration/"
             extras: ""
           - group: Internal API local
             test-paths: "aaiclick/internal_api/ aaiclick/auth/"
@@ -212,7 +212,7 @@ jobs:
             extras: ""
             split: "2"
           - group: Orch dist
-            test-paths: "aaiclick/orchestration/ aaiclick/oplog/"
+            test-paths: "aaiclick/orchestration/"
             extras: ""
           - group: Internal API dist
             test-paths: "aaiclick/internal_api/ aaiclick/auth/"

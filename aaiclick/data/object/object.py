@@ -1018,10 +1018,8 @@ class Object:
         self.checkstale()
         copy_info = self._get_copy_info()
         if copy_info.selected_fields:
-            return await ingest.copy_db_selected_fields(
-                copy_info, self.ch_client, name=name, scope=scope, source_table=self.table
-            )
-        return await ingest.copy_db(copy_info, self.ch_client, name=name, scope=scope, source_table=self.table)
+            return await ingest.copy_db_selected_fields(copy_info, self.ch_client, name=name, scope=scope)
+        return await ingest.copy_db(copy_info, self.ch_client, name=name, scope=scope)
 
     async def concat(
         self,

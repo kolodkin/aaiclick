@@ -121,7 +121,7 @@ The REST API docs are at <http://127.0.0.1:5255/api/v0/docs>.
 ## 6. Connect your agent
 
 Register `http://127.0.0.1:5255/mcp` with your coding agent to run jobs, query
-data and trace lineage from it — see [MCP Server](user_guide/mcp.md).
+data from it — see [MCP Server](user_guide/mcp.md).
 
 # Next Steps
 

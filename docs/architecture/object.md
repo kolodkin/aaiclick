@@ -20,9 +20,6 @@ resource lives in its own module, so it can be read without importing
 | Table engine      | default engine for new tables | `object_context.py` |
 | Object registry   | weak refs to live Objects     | `object_context.py` |
 
-Oplog recording rides the lifecycle handler:
-[Lineage — Recording](lineage.md#recording).
-
 # Arrow Ingest
 
 Ingest inserts are Arrow-native: `create_object_from_value()` builds a
@@ -64,7 +61,7 @@ FROM (
 Self search (`other=None`) reads `self` on both sides and drops pairs with equal `__aai_row`. Read
 order differs between two reads, so both sides number rows by value —
 `row_number() OVER (ORDER BY <every column>)` — which depends only on the data. Identical rows
-get interchangeable numbers. <!-- req: object, nearest, self search, row number: a self search numbers rows by value on both sides, so two reads agree --> The statement that runs is the one the oplog records.
+get interchangeable numbers.
 
 ## Why
 

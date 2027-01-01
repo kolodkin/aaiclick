@@ -10,8 +10,8 @@ from sqlalchemy import text as sa_text
 from sqlmodel import SQLModel
 
 from aaiclick.data.object_context import chdb_client
-from aaiclick.oplog import migrate as ch_migrate
-from aaiclick.oplog.migrate import ChVersionState
+from aaiclick.orchestration import ch_migrate
+from aaiclick.orchestration.ch_migrate import ChVersionState
 from aaiclick.view_models import (
     MIGRATE_CURRENT,
     MIGRATE_DOWNGRADE,

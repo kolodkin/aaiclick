@@ -4,8 +4,7 @@ aaiclick.orchestration.db_lifecycle - Database models for distributed lifecycle 
 See docs/architecture/data_model.md — "Table Lifecycle & Cleanup".
 
 DBLifecycleOp, DBLifecycleMessage, and TableContextRef define the data structures
-used by OrchLifecycleHandler (in context.py) for distributed table reference counting
-and oplog recording.
+used by OrchLifecycleHandler (in context.py) for distributed table reference counting.
 """
 
 from __future__ import annotations
@@ -27,22 +26,8 @@ class DBLifecycleOp(Enum):
     DECREF = auto()
     PIN = auto()
     RELEASE_PINS = auto()
-    OPLOG_RECORD = auto()
     FLUSH = auto()
     SHUTDOWN = auto()
-
-
-@dataclass
-class OplogPayload:
-    """Payload for OPLOG_RECORD messages."""
-
-    result_table: str
-    operation: str
-    kwargs: dict[str, str]
-    sql: str | None = None
-    task_id: UUID | None = None
-    job_id: UUID | None = None
-    run_id: UUID | None = None
 
 
 @dataclass
@@ -52,7 +37,6 @@ class DBLifecycleMessage:
     op: DBLifecycleOp
     table_name: str = ""
     pin_task_id: UUID | None = None
-    oplog: OplogPayload | None = None
     flush_event: asyncio.Event | None = None  # signalled after FLUSH reaches here
 
 

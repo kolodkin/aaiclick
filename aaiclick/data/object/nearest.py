@@ -127,19 +127,10 @@ async def nearest_objects_db(
     else:
         right_cols = _payload_columns(other.columns, on, "other")
     jschema = build_nearest_schema(left_cols, right_cols, suffixes)
-    oplog_kwargs = {
-        "left": query.base_table,
-        "right": (other or query).base_table,
-        "on": on,
-        "k": str(k),
-        "metric": metric,
-    }
     emit = {
         "insert_cols": ", ".join(map(quote_identifier, jschema.schema.columns)),
         "name": name,
         "scope": scope,
-        "oplog_op": "nearest",
-        "oplog_kwargs": oplog_kwargs,
     }
     select = partial(_nearest_select, jschema=jschema, on=on, k=k, metric=metric)
 

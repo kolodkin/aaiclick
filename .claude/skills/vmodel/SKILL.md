@@ -48,7 +48,7 @@ TypeScript), one statement a line, directly above the test function.
   - User: a public signature, a CLI flag, an operator's result, a UI screen.
   - Architecture and design: table naming, a wire contract (REST, MCP, CLI to
     internal API), a role ceiling, what a backend supports; how tasks are
-    claimed, how the oplog records, how the viewer queries an object.
+    claimed, how the viewer queries an object.
 - **Go up.**
   - the touched test files: `uv run pytest <path>` (chdb + SQLite, no
     infrastructure), `npm test` for `src/`;

@@ -67,7 +67,7 @@ def test_data_list_single_vs_multiple():
 
 ## Don't test specific DB migrations
 
-Don't write tests for what one migration produces (an Alembic revision or `aaiclick/oplog/migrations/NNNN_*.sql`), such as "after 0002 the column is X". Test the migration runner, not individual scripts. When a migration breaks an existing test, update that test.
+Don't write tests for what one migration produces (an Alembic revision or `aaiclick/orchestration/ch_migrations/NNNN_*.sql`), such as "after 0002 the column is X". Test the migration runner, not individual scripts. When a migration breaks an existing test, update that test.
 
 ## Avoid internal tests — prefer end-to-end
 

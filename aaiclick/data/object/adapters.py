@@ -21,7 +21,6 @@ def object_to_detail(
     job_name: str | None = None,
     row_count: int | None = None,
     size_bytes: int | None = None,
-    lineage_summary: str | None = None,
 ) -> ObjectDetail:
     """Adapt an :class:`Object` to a detail-form view.
 
@@ -38,5 +37,4 @@ def object_to_detail(
         row_count=row_count,
         size_bytes=size_bytes,
         table_schema=obj.schema,
-        lineage_summary=lineage_summary,
     )

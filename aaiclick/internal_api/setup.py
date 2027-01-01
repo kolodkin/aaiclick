@@ -34,7 +34,7 @@ from aaiclick.backend import (
     is_sqlite,
     redact_url,
 )
-from aaiclick.oplog.migrate import ch_status_standalone, ch_upgrade_standalone
+from aaiclick.orchestration.ch_migrate import ch_status_standalone, ch_upgrade_standalone
 from aaiclick.orchestration.env import get_db_url
 from aaiclick.orchestration.migrate import get_alembic_config
 from aaiclick.orchestration.models import SQLModel

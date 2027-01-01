@@ -86,7 +86,7 @@ lock. They use `orch_ctx_no_ch` in dedicated modules, and
 `orch_module_ctx_no_ch` swaps `AAICLICK_CH_URL` to a per-module tempdir
 so the spawned child opens a fresh chdb file. A throwaway subprocess
 migrates that tempdir first — with chdb + Postgres the child's
-`init_oplog_tables` only checks for pending migrations, never applies them.
+`ch_ensure_schema` only checks for pending migrations, never applies them.
 
 !!! tip "Don't mix `orch_ctx` and `orch_ctx_no_ch` in one module"
     The two module-scoped fixtures require conflicting chdb setups.
@@ -114,9 +114,9 @@ servers.
 
 `drop_all_ch_tables` truncates the migration-created tables while their
 DDL and applied versions match the snapshot taken after the last full
-rebuild. Any drift (e.g. `oplog/test_migrate.py` dropping them) triggers a
+rebuild. Any drift (e.g. `orchestration/test_ch_migrate.py` dropping them) triggers a
 full drop + `ch_upgrade` — needed in distributed mode, where
-`init_oplog_tables` never creates them.
+`ch_ensure_schema` never creates them.
 
 # Foreign Keys on SQLite
 
@@ -191,7 +191,7 @@ Set in `omit` under `[tool.coverage.run]` in `pyproject.toml`:
 | `test_*.py`, `conftest.py`                         | Tests sit beside the code under `aaiclick/`.                                     |
 | `orchestration/migrations/env.py`, `versions/*.py` | Alembic glue and generated revisions; we test the runner, not single migrations. |
 
-The migration runners (`orchestration/migrate.py`, `oplog/migrate.py`) stay in:
+The migration runners (`orchestration/migrate.py`, `orchestration/ch_migrate.py`) stay in:
 they are our logic and the suite runs them. Exclude only code a test should not
 reach; code that is merely untested stays in the total.
 

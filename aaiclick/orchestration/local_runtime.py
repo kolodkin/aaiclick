@@ -22,9 +22,9 @@ from aaiclick.internal_api.setup import (
     setup,
     stale_local_db_reason,
 )
-from aaiclick.oplog.models import init_oplog_tables
 
 from .background import BackgroundWorker
+from .ch_migrate import ch_ensure_schema
 from .execution import execution_worker_main_loop
 from .execution.mp_worker import local_workers_main_loop
 from .orch_context import get_ch_client, orch_context
@@ -60,7 +60,7 @@ async def local_runtime() -> AsyncIterator[None]:
         if workers > 1 and has_clickhouse():
             # Task processes starting together on a fresh data directory would
             # each apply the ClickHouse migrations; here they find none pending.
-            await init_oplog_tables(get_ch_client())
+            await ch_ensure_schema(get_ch_client())
         background = BackgroundWorker()
         await background.start()
         try:
