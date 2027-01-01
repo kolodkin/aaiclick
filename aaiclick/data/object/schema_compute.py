@@ -76,8 +76,6 @@ def _result_value_type(operator: str, type_a: str, type_b: str) -> str:
 
 def _compute_operator_schema(
     *,
-    scalar_a: bool,
-    scalar_b: bool,
     type_a: str,
     type_b: str,
     nullable_a: bool,
@@ -85,13 +83,16 @@ def _compute_operator_schema(
     aai_id_a: ColumnInfo | None,
     aai_id_b: ColumnInfo | None,
     operator: str,
+    broadcast_a: bool = False,
+    broadcast_b: bool = False,
 ) -> tuple[Schema, str | None]:
     """Compute the result Schema for a binary operator and the side ("a" or
     "b") whose ``aai_id`` column propagates — or ``None`` when neither does.
 
     Single source of truth for type/nullable promotion and aai_id
     routing, shared between ``_plan_operator`` (sync pre-materialize preview)
-    and ``_apply_operator_db`` (materialize-time).
+    and ``_apply_operator_db`` (materialize-time). Only the latter knows which
+    side broadcasts; that side's one ``aai_id`` would repeat, so it is dropped.
     """
     value_type = _result_value_type(operator, type_a, type_b)
     result_nullable = nullable_a or nullable_b
@@ -102,10 +103,10 @@ def _compute_operator_schema(
 
     aai_id_side: str | None = None
     aai_id_source: ColumnInfo | None = None
-    if not scalar_a and aai_id_a is not None:
+    if not broadcast_a and aai_id_a is not None:
         aai_id_source = aai_id_a
         aai_id_side = "a"
-    elif not scalar_b and aai_id_b is not None:
+    elif not broadcast_b and aai_id_b is not None:
         aai_id_source = aai_id_b
         aai_id_side = "b"
 
@@ -188,10 +189,10 @@ def _preview_fixed_type_schema(result_type: str) -> Schema:
 
 
 def _preview_agg_schema(input_value_type: str, agg_func: str) -> Schema:
-    """Sync preview of the scalar Schema ``operators._apply_aggregation`` will produce.
+    """Sync preview of the Schema ``operators._apply_aggregation`` will produce.
 
     All seven simple aggregations (min/max/sum/mean/std/var/count) produce a
-    scalar, non-nullable result. The value type follows ClickHouse promotion
+    one-row, non-nullable result. The value type follows ClickHouse promotion
     rules encoded in ``_determine_agg_result_type``.
     """
     value_type = _determine_agg_result_type(agg_func, input_value_type)
@@ -201,7 +202,7 @@ def _preview_agg_schema(input_value_type: str, agg_func: str) -> Schema:
 def _preview_count_if_schema(condition: str | dict[str, str]) -> Schema:
     """Sync preview of ``operators.count_if_agg``'s result Schema.
 
-    A ``str`` condition produces a scalar UInt64. A ``dict`` produces a dict
+    A ``str`` condition produces one UInt64 value. A ``dict`` produces a dict
     Object with one UInt64 column per entry, names taken from the dict keys.
     """
     if isinstance(condition, str):

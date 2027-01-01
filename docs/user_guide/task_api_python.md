@@ -16,7 +16,6 @@ The `aaiclick.orchestration` package, layered on the
 | `native`         | any JSON-serializable value              |
 | `callable`       | a `@task` function passed as a value <!-- req: task, values, argument, callable: a @task function passed as a value is stored as a callable ref --> |
 | `object`         | `Object`                                 |
-| `object_scalar`  | `ObjectScalar`                           |
 | `view`           | `View`                                   |
 | `pydantic`       | a `BaseModel` instance                   |
 

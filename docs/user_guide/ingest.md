@@ -13,7 +13,6 @@ Unions any number of sources (`obj.concat(a, b, c)`, or standalone `concat(a, b,
 - A source can be a list. <!-- req: object, concat, source, list -->
 - A source can be a View; only the rows it shows are added. <!-- req: object, concat, source, view -->
 - One call takes several sources, of mixed kinds. <!-- req: object, concat, source, many -->
-- A scalar `self` raises `ValueError`. <!-- req: object, concat, scalar self -->
 
 - **Union**: every row is kept, in no promised order (see [Row Order](object/operators.md#row-order)). <!-- req: object, concat, all rows: concat() keeps every row, in no promised order -->
 - `concat(obj, obj)` keeps both copies of each row, and duplicates ids. <!-- req: object, concat, same source -->
@@ -31,7 +30,6 @@ Inserts any number of sources (`obj.insert(a, b, c)`) into an existing Object, o
 - A source can be a scalar. <!-- req: object, insert, source, scalar -->
 - A source can be a list. <!-- req: object, insert, source, list -->
 - One call takes several sources, of mixed kinds. <!-- req: object, insert, source, many -->
-- A scalar target raises `ValueError`. <!-- req: object, insert, scalar target -->
 
 - **Union**: same row-order and `aai_id` rules as `concat()`; inserting a source twice adds its rows twice. <!-- req: object, insert, same source: inserting a source twice adds its rows twice -->
 - **Subset columns**: a target column the source lacks gets NULL if it is nullable. <!-- req: object, insert, columns, missing nullable -->
@@ -151,7 +149,7 @@ Every depth reads back as it was given. <!-- req: object, nested, stars, round t
 ```python
 obj = await create_object_from_value({"x": {"y": {"z": 1}}})
 # → column x.y.z (Int64)
-await obj.data()            # {"x": {"y": {"z": 1}}}
+await obj.data()            # {"x": [{"y": {"z": 1}}]} — one row
 
 obj = await create_object_from_value({"b": [{"c": [1, 2], "d": 5}]})
 # → columns b.*.c (Array(Array(Int64))), b.*.d (Array(Int64))

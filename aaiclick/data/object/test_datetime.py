@@ -31,23 +31,23 @@ DT_MILLIS = datetime(2024, 3, 10, 8, 15, 30, 123000, tzinfo=UTC)
 
 # req: object, create, datetime
 @pytest.mark.parametrize(
-    "value",
+    "value, expected",
     [
         # Datetime scalar is auto-detected
-        pytest.param(DT_2024, id="scalar"),
+        pytest.param(DT_2024, [DT_2024], id="scalar"),
         # Millisecond precision is preserved
-        pytest.param(DT_MILLIS, id="scalar-millis"),
-        pytest.param(DT_EPOCH, id="scalar-epoch"),
+        pytest.param(DT_MILLIS, [DT_MILLIS], id="scalar-millis"),
+        pytest.param(DT_EPOCH, [DT_EPOCH], id="scalar-epoch"),
         # List of datetimes is auto-detected and preserves order
-        pytest.param([DT_2024, DT_2025, DT_EPOCH], id="array"),
-        pytest.param([DT_MILLIS, DT_2024], id="array-millis"),
-        pytest.param([DT_2024], id="array-single"),
+        pytest.param([DT_2024, DT_2025, DT_EPOCH], [DT_2024, DT_2025, DT_EPOCH], id="array"),
+        pytest.param([DT_MILLIS, DT_2024], [DT_MILLIS, DT_2024], id="array-millis"),
+        pytest.param([DT_2024], [DT_2024], id="array-single"),
     ],
 )
-async def test_datetime_round_trip(ctx, value):
+async def test_datetime_round_trip(ctx, value, expected):
     """Datetime scalars and lists round-trip through create_object_from_value."""
     obj = await create_object_from_value(value, aai_id=True)
-    assert await obj.data() == value
+    assert await obj.data() == expected
 
 
 # =============================================================================
@@ -75,8 +75,8 @@ async def test_dict_of_datetime_scalars(ctx):
     }
     obj = await create_object_from_value(val, aai_id=True)
     data = await obj.data()
-    assert data["created_at"] == DT_2024
-    assert data["name"] == "test"
+    assert data["created_at"] == [DT_2024]
+    assert data["name"] == ["test"]
 
 
 # =============================================================================

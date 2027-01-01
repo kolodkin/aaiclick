@@ -1385,25 +1385,23 @@ async def test_chain_pipeline_execution(orch_ctx):
             assert t.status == TASK_COMPLETED
 
 
-# req: object, scalar, task
 @pytest.mark.parametrize(
-    "value",
+    "value, expected",
     [
-        pytest.param({"x": [1, 2, 3], "y": ["a", "b", "c"]}, id="dict"),
-        pytest.param([10, 20, 30], id="array"),
-        pytest.param([10], id="one-row-array"),
-        pytest.param(10, id="scalar"),
-        pytest.param({"x": 1, "tags": ["a"]}, id="dict-scalar"),
+        pytest.param({"x": [1, 2, 3], "y": ["a", "b", "c"]}, {"x": [1, 2, 3], "y": ["a", "b", "c"]}, id="dict"),
+        pytest.param([10, 20, 30], [10, 20, 30], id="array"),
+        pytest.param(10, [10], id="one-value"),
+        pytest.param({"x": 1, "tags": ["a"]}, {"x": [1], "tags": [["a"]]}, id="one-row-dict"),
     ],
 )
-async def test_object_reads_the_same_after_handoff(orch_ctx, value):
-    """An Object or ObjectScalar handed to a downstream task reads as it did upstream."""
+async def test_object_reads_the_same_after_handoff(orch_ctx, value, expected):
+    """An Object handed to a downstream task reads as it did upstream."""
     job = await object_handoff_job(value=value)
     await ajob_test(job)
 
     assert job.status == JOB_COMPLETED, job.error
     async with object_context():
-        assert await get_job_result(job) == value
+        assert await get_job_result(job) == expected
 
 
 async def test_dict_object_explode_works_after_handoff(orch_ctx):

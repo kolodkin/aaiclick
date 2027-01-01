@@ -345,7 +345,7 @@ async def test_csv_round_trip(ctx, store, format, expected):
 # req: object, blob, open, in place
 async def test_located_object_filters_and_aggregates_in_place(ctx, store, sample_url):
     opened = await open_object_from_url(sample_url, connection=store.connection)
-    assert await opened.view(where="score > 15")["score"].sum().data() == 50.25
+    assert await opened.view(where="score > 15")["score"].sum().data() == [50.25]
 
 
 # req: object, blob, schema, columns
@@ -612,7 +612,7 @@ async def test_oplog_and_task_ref_carry_no_account_key(ctx, container):
         obj = await create_object_from_value(SAMPLE_TABLE)
         url = await obj.export(container.url("open/oplog.parquet"), overwrite=True, connection=container.connection)
         opened = await open_object_from_url(url, connection=container.connection)
-        assert await opened.view(where="score > 15")["score"].sum().data() == 50.25
+        assert await opened.view(where="score > 15")["score"].sum().data() == [50.25]
         assert "AccountKey" not in json.dumps(opened._serialize_ref())
 
     oplog = await get_ch_client().query(

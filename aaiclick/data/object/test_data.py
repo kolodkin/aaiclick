@@ -1,8 +1,8 @@
 """
-Tests for Object.data() — return types, orient modes, and keyword-only kwargs.
+Tests for Object.data() — return shapes, orient modes, and keyword-only kwargs.
 
 Covers:
-- the Python type data() returns for scalar, array, and dict Objects
+- the Python type data() returns for array and dict Objects
 - ``orient="dict"`` / ``orient="records"`` on Objects and Views
 - ``limit=1000`` safety default for array reads
 - ``order_by``, ``offset``, ``limit`` keyword-only args
@@ -20,7 +20,7 @@ from aaiclick.data.models import ORIENT_DICT, ORIENT_RECORDS
 # =============================================================================
 
 
-# req: object, read, data, scalar
+# req: object, read, data, one row
 @pytest.mark.parametrize(
     "value",
     [
@@ -30,10 +30,30 @@ from aaiclick.data.models import ORIENT_DICT, ORIENT_RECORDS
         pytest.param("hello", id="str-scalar"),
     ],
 )
-async def test_scalar_returns_value(ctx, value):
-    """Scalar Object.data() returns the bare Python value."""
+async def test_one_row_returns_one_item_list(ctx, value):
+    """An Object created from one value reads as a list of that value."""
     obj = await create_object_from_value(value)
-    assert await obj.data() == value
+    assert await obj.data() == [value]
+
+
+# req: object, read, data, one row
+async def test_aggregation_returns_one_item_list(ctx):
+    obj = await create_object_from_value([1, 2, 3])
+    assert await obj.sum().data() == [6]
+
+
+# req: object, read, data, value column
+async def test_only_a_value_column_reads_as_plain_values(ctx):
+    obj = await create_object_from_value({"value": [1, 2]})
+    assert await obj.data() == [1, 2]
+
+
+# req: object, read, data, value column
+async def test_view_with_only_a_value_column_reads_like_its_copy(ctx):
+    obj = await create_object_from_value({"id": [1, 2]})
+    view = obj.rename({"id": "value"})
+    assert await view.data() == [1, 2]
+    assert await (await view.copy()).data() == [1, 2]
 
 
 # req: object, read, data, array
@@ -152,11 +172,6 @@ async def test_data_without_order_by_does_not_raise(ctx):
     obj = await create_object_from_value([1, 2, 3])
     rows = await obj.data()
     assert sorted(rows) == [1, 2, 3]
-
-
-async def test_scalar_data_ignores_kwargs(ctx):
-    s = await create_object_from_value(42)
-    assert await s.data(order_by="value", offset=5, limit=3) == 42
 
 
 async def test_view_kwargs_override_view_attrs(ctx):

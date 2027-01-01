@@ -44,11 +44,6 @@ _SCHEMA = Schema(columns={"value": ColumnInfo("Int64")})
             {"_aaiclick_type": "object", "table": "t_1", "object_schema": _SCHEMA.model_dump()},
             id="persistent-false-still-omits",
         ),
-        pytest.param(
-            ObjectRef(aaiclick_type="object_scalar", table="t_1", object_schema=_SCHEMA),
-            {"_aaiclick_type": "object_scalar", "table": "t_1", "object_schema": _SCHEMA.model_dump()},
-            id="scalar",
-        ),
     ],
 )
 def test_object_ref_to_dict(ref, expected):

@@ -5,8 +5,8 @@ Data Retrieval
 
 ## data()
 
-- An `ObjectScalar` returns a bare Python value. <!-- req: object, read, data, scalar -->
 - An array Object returns a list. <!-- req: object, read, data, array -->
+- One row reads as a list of one value, such as the result of `sum()` or an Object created from `5`. <!-- req: object, read, data, one row -->
 - A dict Object returns a dict or a list of dicts, chosen by `orient`. <!-- req: object, read, data, dict -->
 
 **Orient** (dict Objects):
@@ -16,23 +16,8 @@ Data Retrieval
 | `ORIENT_DICT`    | `'dict'`    | Dict with arrays as values (default) <!-- req: object, read, data, dict, orient dict: orient='dict', the default, returns a dict of arrays --> |
 | `ORIENT_RECORDS` | `'records'` | List of dicts (one per row) <!-- req: object, read, data, dict, orient records: orient='records' returns one dict per row --> |
 
-## Scalars
-
-`ObjectScalar` is an Object of one row, read as a value instead of a list.
-
-- `create_object_from_value()` returns one for a single value, and for a dict that is not made of lists only. <!-- req: object, scalar, create -->
-- An aggregation such as `sum()` returns one; operators do when every operand is one. <!-- req: object, scalar, operator -->
-- One with named columns returns a dict of values. <!-- req: object, scalar, dict -->
-- A table with more than one row raises `ValueError` wherever the scalar is used, as in `data()`, `copy()`, `export()` or an operator. <!-- req: object, scalar, one row -->
-- A View of one reads rows, like any View: `where()`, `with_columns()`, `rename()` and picking a column all return lists. <!-- req: object, scalar, view -->
-- A task that receives one gets an `ObjectScalar`. <!-- req: object, scalar, task -->
-
-So take one value of a dict scalar from `data()`, not from the Object:
-
 ```python
-counts = await obj.count_if({"n": "value > 1"})
-await counts["n"].data()       # [2] — a View
-(await counts.data())["n"]     # 2
+[total] = await prices.sum().data()  # unpack the one value
 ```
 
 An Object whose only column is `value` reads as plain values, not as a dict. <!-- req: object, read, data, value column -->
@@ -41,7 +26,7 @@ An Object whose only column is `value` reads as plain values, not as a dict. <!-
 
 Returns the data as a plain-text markdown table with auto-sized columns. <!-- req: object, read, markdown -->
 
-- Scalar, array and dict Objects all render, one row per line. <!-- req: object, read, markdown, table -->
+- Array and dict Objects both render, one row per line. <!-- req: object, read, markdown, table -->
 - `truncate={"col": n}` caps the width of the named column. <!-- req: object, read, markdown, truncate -->
 - Floats show 2 decimals and `None` shows as `N/A`. <!-- req: object, read, markdown, formats -->
 

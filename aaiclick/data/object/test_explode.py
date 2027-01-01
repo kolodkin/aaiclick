@@ -93,7 +93,7 @@ async def test_explode_scalar_max(ctx):
         ]
     )
     result_obj = await obj.explode("scores")["scores"].max()
-    assert await result_obj.data() == 95
+    assert await result_obj.data() == [95]
 
 
 # req: object, view, explode, aggregation
@@ -106,7 +106,7 @@ async def test_explode_scalar_sum(ctx):
         ]
     )
     result_obj = await obj.explode("vals")["vals"].sum()
-    assert await result_obj.data() == 10
+    assert await result_obj.data() == [10]
 
 
 # =============================================================================

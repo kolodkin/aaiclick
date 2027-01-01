@@ -27,11 +27,7 @@ async def test_nested_single_record(ctx):
 
     data = await obj.data()
 
-    assert data["a"] == 2
-    assert data["b"] == [
-        {"c": [1, 2, 3], "d": 5},
-        {"c": [4, 5, 6], "d": 10},
-    ]
+    assert data == {"a": [2], "b": [[{"c": [1, 2, 3], "d": 5}, {"c": [4, 5, 6], "d": 10}]]}
 
 
 # req: object, nested, list column
@@ -124,7 +120,7 @@ async def test_nested_sub_fields_round_trip(ctx, value):
 
     data = await obj.data()
 
-    assert data == value
+    assert data == {key: [item] for key, item in value.items()}
 
 
 async def test_nested_many_elements(ctx):
@@ -134,8 +130,9 @@ async def test_nested_many_elements(ctx):
 
     data = await obj.data()
 
-    assert len(data["data"]) == 10
-    for i, item in enumerate(data["data"]):
+    [read] = data["data"]
+    assert len(read) == 10
+    for i, item in enumerate(read):
         assert item["val"] == i
         assert item["doubled"] == i * 2
 
@@ -183,12 +180,13 @@ async def test_deep_nested_two_levels(ctx):
 
     data = await obj.data()
 
-    assert data["root"] == 1
-    assert len(data["level1"]) == 2
-    assert data["level1"][0]["name"] == "first"
-    assert data["level1"][0]["level2"] == [{"val": 10}, {"val": 20}]
-    assert data["level1"][1]["name"] == "second"
-    assert data["level1"][1]["level2"] == [{"val": 30}]
+    assert data["root"] == [1]
+    assert data["level1"] == [
+        [
+            {"name": "first", "level2": [{"val": 10}, {"val": 20}]},
+            {"name": "second", "level2": [{"val": 30}]},
+        ]
+    ]
 
 
 # req: object, nested, stars, round trip
@@ -211,7 +209,7 @@ async def test_multi_level_lists_of_dicts_round_trip(ctx, value):
 
     data = await obj.data()
 
-    assert data == value
+    assert data == {key: [item] for key, item in value.items()}
 
 
 # req: object, nested, stars, schema

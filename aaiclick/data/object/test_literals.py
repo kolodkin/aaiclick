@@ -44,7 +44,7 @@ def test_literal_query_info_scalar(value, expected_source, expected_type):
     info = literal_query_info(value)
     assert info is not None
     assert info.source == expected_source
-    assert info.scalar
+    assert info.broadcast
     assert info.value_type == expected_type
     assert info.base_table == ""
 
@@ -66,7 +66,7 @@ def test_literal_query_info_list(value, expected_source, expected_type):
     info = literal_query_info(value)
     assert info is not None
     assert info.source == expected_source
-    assert not info.scalar
+    assert not info.broadcast
     assert info.value_type == expected_type
 
 

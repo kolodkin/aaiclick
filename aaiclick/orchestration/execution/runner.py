@@ -24,7 +24,7 @@ from sqlalchemy import Uuid, func, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
-from aaiclick.data.object import LazyOperator, Object, ObjectScalar, View
+from aaiclick.data.object import LazyOperator, Object, View
 from aaiclick.data.object.refs import (
     AAICLICK_TYPE,
     CALLABLE,
@@ -37,7 +37,6 @@ from aaiclick.data.object.refs import (
     HANDLE,
     NATIVE,
     OBJECT,
-    OBJECT_SCALAR,
     PERSISTENT,
     PYDANTIC,
     PYDANTIC_CLASS,
@@ -238,9 +237,9 @@ async def _deserialize_value(value: Any, session: AsyncSession, job_id: UUID) ->
         cls = _import_class(value[PYDANTIC_CLASS])
         return load_pydantic(cls, value[PYDANTIC_DATA])
 
-    if kind in (OBJECT, OBJECT_SCALAR):
+    if kind == OBJECT:
         ref = ObjectRef.model_validate(value)
-        obj = (ObjectScalar if kind == OBJECT_SCALAR else Object)(table=ref.table, schema=ref.object_schema)
+        obj = Object(table=ref.table, schema=ref.object_schema)
         if not ref.persistent:
             obj._register()  # enqueues INCREF
         register_object(obj)

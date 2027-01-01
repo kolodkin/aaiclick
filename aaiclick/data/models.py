@@ -272,19 +272,18 @@ class QueryInfo:
         source: Data source - either a table name or a wrapped subquery like "(SELECT ...)"
         base_table: Base table name (always a simple table name)
         value_column: Column name containing the value ("value" or a dict field name)
-        scalar: Whether the source is one row that broadcasts, not rows to pair up
         value_type: ClickHouse type of the value column (e.g., 'Int64', 'Float64')
     """
 
     source: str
     base_table: str
     value_column: str
-    scalar: bool
     value_type: str
     nullable: bool = False
     row_source: str = ""  # Table or "(SELECT ...)" of the rows with every column projected (no field selection)
     order_by: str | None = None  # Populated from View._order_by — cross-table row_number() uses it
     aai_id_info: Optional["ColumnInfo"] = None  # Source's aai_id ColumnInfo when present — operators propagate it
+    broadcast: bool = False  # One row, which applies to every row of the other operand
 
     def same_rows_as(self, other: "QueryInfo") -> bool:
         """True when both operands read the same rows through the same projection.
@@ -317,7 +316,6 @@ class CopyInfo:
         columns: Column name to ClickHouse type mapping (from cached schema)
         selected_fields: Fields to select from dict (None for base copy)
         is_single_field: True if single field selection
-        scalar: Whether the copy is an ``ObjectScalar``, like its source
     """
 
     source_query: str
@@ -325,7 +323,6 @@ class CopyInfo:
     selected_fields: list[str] | None = None
     is_single_field: bool = False
     order_by: str | None = None
-    scalar: bool = False
 
     def target_schema(self) -> "Schema":
         """Schema of the table a copy fills: a single field becomes an array

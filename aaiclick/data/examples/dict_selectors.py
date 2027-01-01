@@ -90,7 +90,7 @@ async def example():
 
     # Sum of totals
     total_sum = await totals.sum()
-    print(f"Sum of totals: {await total_sum.data()}")  # → 370
+    print(f"Sum of totals: {await total_sum.data()}")  # → [370]
     # --8<-- [end:select_operate]
 
     section("Example 6: Aggregations on selected fields")
@@ -113,11 +113,11 @@ async def example():
     mean_val = await values.mean()
     count_val = await values.count()
 
-    print(f"  min: {await min_val.data()}")  # → 4
-    print(f"  max: {await max_val.data()}")  # → 50
-    print(f"  sum: {await sum_val.data()}")  # → 233
-    print(f"  mean: {await mean_val.data()}")  # → 23.3
-    print(f"  count: {await count_val.data()}")  # → 10
+    print(f"  min: {await min_val.data()}")  # → [4]
+    print(f"  max: {await max_val.data()}")  # → [50]
+    print(f"  sum: {await sum_val.data()}")  # → [233]
+    print(f"  mean: {await mean_val.data()}")  # → [23.3]
+    print(f"  count: {await count_val.data()}")  # → [10]
 
     section("Cleanup: All context-created objects will be cleaned up automatically")
 

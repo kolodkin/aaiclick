@@ -29,7 +29,6 @@ from .data import (
     LazyOperator,
     Object,
     ObjectNotFoundError,
-    ObjectScalar,
     QueryStats,
     Schema,
     ValueListType,
@@ -46,6 +45,5 @@ from .data import (
     object_context,
     open_object,
     open_object_from_url,
-    open_object_scalar,
     split_by_char,
 )

@@ -25,7 +25,6 @@ async def emit_result(
     insert_cols: str | None = None,
     name: str | None = None,
     scope: NamedScope | None = None,
-    scalar: bool = False,
     oplog_op: str | None = None,
     oplog_kwargs: dict | None = None,
     oplog_sql: str | None = None,
@@ -39,7 +38,6 @@ async def emit_result(
         insert_cols: Explicit insert column list; defaults to ``schema.columns``.
         name: Optional result table name (forwarded to ``create_object``).
         scope: Optional result table scope (forwarded to ``create_object``).
-        scalar: Whether the result is an ``ObjectScalar`` (forwarded to ``create_object``).
         oplog_op: When set, record an oplog sample for the result under this op.
         oplog_kwargs: kwargs for the oplog sample.
         oplog_sql: SQL to record instead of ``select_sql`` when the executed
@@ -48,7 +46,7 @@ async def emit_result(
     Returns:
         The new Object, with ``_stats`` populated from the INSERT.
     """
-    result = await create_object(schema, name=name, scope=scope, scalar=scalar)
+    result = await create_object(schema, name=name, scope=scope)
     cols = insert_cols if insert_cols is not None else ", ".join(schema.columns)
     result._stats = await execute_for_stats(f"INSERT INTO {result.table} ({cols}) {select_sql}", client=ch_client)
     if oplog_op is not None:

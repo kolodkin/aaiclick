@@ -43,7 +43,7 @@ async def example():
     count = tags.isin(popular).sum()
     print(f"Tags:    {await tags.data()}")
     print(f"Popular: {await popular.data()}")
-    print(f"Matches: {await count.data()}")  # → 4
+    print(f"Matches: {await count.data()}")  # → [4]
 
     section("Example 4: isin() on a dict column")
 

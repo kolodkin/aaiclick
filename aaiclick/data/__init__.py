@@ -12,7 +12,6 @@ from .object import (
     GroupByQuery,
     LazyOperator,
     Object,
-    ObjectScalar,
     View,
     cast,
     create_object_from_url,
@@ -78,7 +77,6 @@ from .object_context import (
     list_persistent_objects,
     object_context,
     open_object,
-    open_object_scalar,
     register_object,
 )
 from .scope import NamedScope, ObjectScope

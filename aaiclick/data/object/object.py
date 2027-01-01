@@ -67,7 +67,7 @@ from . import join as join_module
 from . import nearest as nearest_module
 from ._url_retry import DEFAULT_BACKOFF_FACTOR, DEFAULT_RETRIES, with_url_retry
 from .literals import literal_query_info, operand_type
-from .refs import OBJECT, OBJECT_SCALAR, ObjectRef, ViewRef
+from .refs import ObjectRef, ViewRef
 from .schema_compute import (
     STRING_OPS,
     UNARY_TRANSFORMS,
@@ -100,13 +100,9 @@ def _require_explicit_order_for_cross_table(a: QueryInfo, b: QueryInfo) -> None:
     Binary elementwise ops between two array Objects from different tables
     need an explicit row order on both sides — otherwise the JOIN
     ``row_number() OVER ()`` pairs rows arbitrarily. Operands over the same
-    rows and scalar broadcast skip the check (they have a natural alignment).
-
-    Takes the operands' ``QueryInfo`` — what the operator SQL consumes — so
-    the check at plan time and at materialize time (where a Python operand
-    is a literal subquery, not an Object) read the same shape.
+    rows and a broadcast row skip the check (they have a natural alignment).
     """
-    if a.scalar or b.scalar:
+    if a.broadcast or b.broadcast:
         return
     if a.same_rows_as(b):
         return
@@ -159,14 +155,11 @@ class Object:
     Supports 14 operators: arithmetic (+, -, *, /, //, %, **), comparison
     (==, !=, <, <=, >, >=), and bitwise (&, |, ^).
 
-    All operators work element-wise on both scalar and array data types.
+    All operators work element-wise on the rows of their operands.
 
     For detailed operator documentation, examples, and Python-to-ClickHouse
     operator mapping, see docs/user_guide/object/operators.md.
     """
-
-    # Whether this reads as one row, not as rows — see ``ObjectScalar``.
-    is_scalar: bool = False
 
     def __init__(
         self,
@@ -207,17 +200,6 @@ class Object:
         (mirroring ``.data()``).
         """
         return self._stats
-
-    async def _check_readable(self) -> None:
-        """Raise when stale, or when a scalar's table holds more than one row.
-
-        Only a named table can: creating the same name again adds a row to it.
-        ``data()`` checks the rows it fetched instead.
-        """
-        self.checkstale()
-        if self.is_scalar and self.persistent:
-            result = await self.ch_client.query(self._build_select(limit=2))
-            data_extraction.require_single_row(self.table, len(result.result_rows))
 
     @property
     def scope(self) -> ObjectScope:
@@ -372,7 +354,6 @@ class Object:
     def _serialize_ref(self) -> dict:
         """Serialize this Object to a reference dict for task kwargs/results."""
         return ObjectRef(
-            aaiclick_type=OBJECT_SCALAR if self.is_scalar else OBJECT,
             table=self.table,
             object_schema=self._ref_schema(),
             persistent=True if self.persistent else None,
@@ -548,7 +529,6 @@ class Object:
             source=source,
             base_table=self.table,
             value_column=value_column,
-            scalar=self.is_scalar,
             value_type=col_def.type,
             nullable=col_def.nullable,
             row_source=row_source,
@@ -578,7 +558,6 @@ class Object:
         return CopyInfo(
             source_query=source_query,
             columns=self._schema.columns,
-            scalar=self.is_scalar,
         )
 
     async def result(self):
@@ -607,30 +586,22 @@ class Object:
         Get the data from the object's table.
 
         An Object returns a list, or a dict of lists when it has named columns.
-        An ``ObjectScalar`` returns the value itself, or a dict of values, and
-        raises ``ValueError`` when its table holds more than one row.
 
         Args:
             orient: Output format for dict data — ``"dict"`` (default) or
                 ``"records"``.
             order_by: Optional ``ORDER BY`` clause. When omitted on a View,
-                inherits the View's stored ``order_by``. Scalar reads ignore.
+                inherits the View's stored ``order_by``.
             offset: Optional row offset. Same View-inheritance rule as above.
             limit: Row cap. Defaults to 1000 as a safety rail when called on a
                 base Object; pass ``None`` to fetch all rows. On a View, defers
                 to the View's ``limit`` when omitted (which may itself be 1000
-                or None — the View's choice wins). Scalar / single-row reads
-                ignore.
+                or None — the View's choice wins).
         """
         self.checkstale()
 
         column_names = list(self._schema.columns)
         is_dict = is_dict_schema(column_names)
-        if self.is_scalar:
-            if is_dict:
-                return await data_extraction.extract_dict_data(self, column_names, orient, scalar=True)
-            return await data_extraction.extract_scalar_data(self)
-
         if limit is not _UNSET and isinstance(_as_limit(limit), LimitBy):
             # Per-group override: read through a View so the row cap still applies on top.
             return await self.view(limit=limit).data(orient, order_by=order_by, offset=offset)
@@ -681,14 +652,13 @@ class Object:
         raw = await self.data()
         trunc = truncate or {}
 
-        # For scalar / array data wrap into a single-column dict
         if not isinstance(raw, dict):
-            raw = {"value": raw if isinstance(raw, list) else [raw]}
+            raw = {"value": raw}
 
         columns = list(raw)
         if not columns:
             return ""
-        n_rows = len(raw[columns[0]]) if isinstance(raw[columns[0]], list) else 1
+        n_rows = len(raw[columns[0]])
 
         def _cell(val: object, col: str) -> str:
             if val is None:
@@ -711,7 +681,7 @@ class Object:
 
         widths: dict[str, int] = {}
         for col in columns:
-            max_val = max((len(_cell(_get(col, i), col)) for i in range(n_rows)), default=0)
+            max_val = max((len(_cell(raw[col][i], col)) for i in range(n_rows)), default=0)
             cap = trunc.get(col)
             w = max(len(col), max_val)
             widths[col] = min(w, cap) if cap is not None else w
@@ -722,7 +692,7 @@ class Object:
         lines.append(header)
         lines.append(sep)
         for i in range(n_rows):
-            row = "| " + " | ".join(f"{_cell(_get(col, i), col):<{widths[col]}s}" for col in columns) + " |"
+            row = "| " + " | ".join(f"{_cell(raw[col][i], col):<{widths[col]}s}" for col in columns) + " |"
             lines.append(row)
         return "\n".join(lines)
 
@@ -778,7 +748,6 @@ class Object:
         # The chdb build has no bzip2 writer; its own error names neither the suffix nor the path.
         if is_chdb() and path.lower().endswith(".bz2"):
             raise ValueError("chdb cannot write .bz2 files; use .gz, .xz, .zst, .br, .lz4 or .snappy")
-        await self._check_readable()
         select_sql = self._build_select(columns="*")
         if is_url(path):
             return await export_query_to_url(select_sql, path, fmt, overwrite, ch_settings, connection)
@@ -811,8 +780,8 @@ class Object:
         select_sql = self._build_select(order_by=order_by, limit=limit, offset=offset)
         return await execute_for_stats(f"{select_sql} FORMAT Null")
 
-    def _peek_op_metadata(self) -> tuple[bool, str, bool, ColumnInfo | None]:
-        """Return (scalar, value_type, nullable, aai_id_info) the operator will see.
+    def _peek_op_metadata(self) -> tuple[str, bool, ColumnInfo | None]:
+        """Return (value_type, nullable, aai_id_info) the operator will see.
 
         Uses ``_get_query_info`` so View field-selection cases agree with what
         ``_apply_operator_db`` consumes at materialize time.
@@ -820,33 +789,16 @@ class Object:
         (LazyOperator has no table pre-materialize).
         """
         info = self._get_query_info()
-        return info.scalar, info.value_type, info.nullable, info.aai_id_info
-
-    def _require_order_for_planned_operands(self, other: Object | ValueScalarType, *, reverse: bool = False) -> None:
-        """Apply the cross-table row-order contract at plan time, when both
-        operands are real tables.
-
-        An unmaterialized ``LazyOperator`` has no ``.table`` yet, so it is
-        skipped here — ``LazyOperator._materialize`` re-checks once both
-        operands have resolved. ``reverse`` swaps operand order for the
-        reflected dunders.
-        """
-        if not isinstance(other, Object) or _is_unmaterialized_lazy(self) or _is_unmaterialized_lazy(other):
-            return
-        a, b = (other, self) if reverse else (self, other)
-        _require_explicit_order_for_cross_table(a._get_query_info(), b._get_query_info())
+        return info.value_type, info.nullable, info.aai_id_info
 
     def _plan_operator(self, other: Object | ValueScalarType, operator: str) -> LazyOperator:
         """Synchronously plan ``self op other`` — returns a LazyOperator that
         materializes on await. Schema is precomputed; no DB call.
         """
         self.checkstale()
-        self._require_order_for_planned_operands(other)
-        a_scalar, a_t, a_n, a_aai = self._peek_op_metadata()
-        b_scalar, b_t, b_n, b_aai = _peek_other_metadata(other)
+        a_t, a_n, a_aai = self._peek_op_metadata()
+        b_t, b_n, b_aai = _peek_other_metadata(other)
         schema_preview, _ = _compute_operator_schema(
-            scalar_a=a_scalar,
-            scalar_b=b_scalar,
             type_a=a_t,
             type_b=b_t,
             nullable_a=a_n,
@@ -855,19 +807,14 @@ class Object:
             aai_id_b=b_aai,
             operator=operator,
         )
-        return LazyOperator(
-            lhs=self, rhs=other, operator=operator, schema_preview=schema_preview, scalar=a_scalar and b_scalar
-        )
+        return LazyOperator(lhs=self, rhs=other, operator=operator, schema_preview=schema_preview)
 
     def _plan_operator_reverse(self, other: Object | ValueScalarType, operator: str) -> LazyOperator:
         """Synchronously plan ``other op self`` — used by __radd__ etc."""
         self.checkstale()
-        self._require_order_for_planned_operands(other, reverse=True)
-        b_scalar, b_t, b_n, b_aai = self._peek_op_metadata()
-        a_scalar, a_t, a_n, a_aai = _peek_other_metadata(other)
+        b_t, b_n, b_aai = self._peek_op_metadata()
+        a_t, a_n, a_aai = _peek_other_metadata(other)
         schema_preview, _ = _compute_operator_schema(
-            scalar_a=a_scalar,
-            scalar_b=b_scalar,
             type_a=a_t,
             type_b=b_t,
             nullable_a=a_n,
@@ -876,9 +823,7 @@ class Object:
             aai_id_b=b_aai,
             operator=operator,
         )
-        return LazyOperator(
-            lhs=other, rhs=self, operator=operator, schema_preview=schema_preview, scalar=a_scalar and b_scalar
-        )
+        return LazyOperator(lhs=other, rhs=self, operator=operator, schema_preview=schema_preview)
 
     # __eq__ override on a class zeroes the default __hash__. Restore it
     # explicitly so Objects remain hashable (set/dict keys, etc.).
@@ -886,7 +831,7 @@ class Object:
 
     def __add__(self, other: Object | ValueScalarType) -> LazyOperator:
         """Add: self + other. Returns a LazyOperator that materializes on ``await``.
-        Supports scalar broadcast."""
+        An operand of one row applies to every row of the other."""
         return self._plan_operator(other, "+")
 
     def __radd__(self, other: Object | ValueScalarType) -> LazyOperator:
@@ -974,7 +919,7 @@ class Object:
         Copy this object to a new object and table.
 
         Creates a new Object with a copy of all data from this object.
-        Preserves all column metadata; a scalar copies to an ``ObjectScalar``.
+        Preserves all column metadata.
         Also works for Views, handling field selection and constraints.
 
         Args:
@@ -1000,7 +945,7 @@ class Object:
             >>> arr = await obj['x'].copy()  # Creates new array Object
             >>> await arr.data()  # Returns [1, 2]
         """
-        await self._check_readable()
+        self.checkstale()
         copy_info = self._get_copy_info()
         if copy_info.selected_fields:
             return await ingest.copy_db_selected_fields(
@@ -1024,9 +969,9 @@ class Object:
         ``aai_id`` is copied like any other column — no regeneration, no
         insert-time sort, and the result's ``aai_id`` key gives reads the
         rows' original (creation-time) order; concatenating an object with
-        itself duplicates ids. Self must not be an ``ObjectScalar``.
+        itself duplicates ids.
         Each arg can be:
-        - An Object (array or scalar)
+        - An Object
         - A ValueType (scalar or list)
 
         Args:
@@ -1042,7 +987,6 @@ class Object:
 
         Raises:
             ValueError: If no arguments provided
-            ValueError: If self is an ``ObjectScalar``
 
         Examples:
             >>> # Concatenate with another Object
@@ -1082,7 +1026,7 @@ class Object:
 
         for arg in args:
             if isinstance(arg, Object):
-                await arg._check_readable()
+                arg.checkstale()
                 query_infos.append(arg._get_ingest_query_info())
             else:
                 # Skip empty lists to avoid type conflicts
@@ -1149,8 +1093,8 @@ class Object:
                 key types, non-key column collision without ``suffixes``, or
                 unknown ``how``.
         """
-        await self._check_readable()
-        await other._check_readable()
+        self.checkstale()
+        other.checkstale()
 
         keys = join_module.resolve_join_keys(on=on, left_on=left_on, right_on=right_on, how=how)
         return await join_module.join_objects_db(
@@ -1200,10 +1144,10 @@ class Object:
                 ``metric``, column collision, or a source column named
                 ``rank`` / ``distance``.
         """
-        await self._check_readable()
+        self.checkstale()
         query = self
         if other is not None:
-            await other._check_readable()
+            other.checkstale()
         elif (self.limit, self.offset, self.limit_by) != (None, None, None):
             # Self search reads the rows twice; a LIMIT may pick different rows each time, so fix them first.
             query = await self.copy()
@@ -1224,8 +1168,8 @@ class Object:
         Insert multiple objects or values into this object in place.
 
         Modifies self's table directly by appending data from all args.
-        Self must not be an ``ObjectScalar``. Each arg can be:
-        - An Object (array or scalar)
+        Each arg can be:
+        - An Object
         - A ValueType (scalar or list)
 
         Unlike concat, this method modifies the table in place without creating a new object.
@@ -1235,7 +1179,6 @@ class Object:
 
         Raises:
             ValueError: If no arguments provided
-            ValueError: If self is an ``ObjectScalar``
             ValueError: If any arg type is incompatible
 
         Examples:
@@ -1261,7 +1204,7 @@ class Object:
 
         for arg in args:
             if isinstance(arg, Object):
-                await arg._check_readable()
+                arg.checkstale()
                 query_infos.append(arg._get_ingest_query_info())
             else:
                 # Skip empty lists
@@ -1372,18 +1315,18 @@ class Object:
     def _plan_aggregation(self, agg_func: str) -> LazyOperator:
         """Synchronously plan a simple aggregation (min/max/sum/mean/std/var/count).
 
-        Returns a LazyOperator with the precomputed scalar result schema; the
+        Returns a LazyOperator with the precomputed result schema; the
         underlying ``operators._apply_aggregation`` call runs on await.
         """
         self.checkstale()
-        _, value_type, _, _ = self._peek_op_metadata()
+        value_type, _, _ = self._peek_op_metadata()
         schema_preview = _preview_agg_schema(value_type, agg_func)
-        return LazyOperator(lhs=self, rhs=None, operator=agg_func, schema_preview=schema_preview, scalar=True)
+        return LazyOperator(lhs=self, rhs=None, operator=agg_func, schema_preview=schema_preview)
 
     def min(self) -> LazyOperator:
         """Calculate the minimum value from the object's table.
 
-        Returns a ``LazyOperator`` that materializes on ``await`` into a scalar
+        Returns a ``LazyOperator`` that materializes on ``await`` into a one-row
         Object. Use ``.as_(name, scope=...)`` to control the result table name.
 
         Examples:
@@ -1394,33 +1337,33 @@ class Object:
         return self._plan_aggregation("min")
 
     def max(self) -> LazyOperator:
-        """Calculate the maximum value. Returns a LazyOperator (scalar)."""
+        """Calculate the maximum value. Returns a LazyOperator (one value)."""
         return self._plan_aggregation("max")
 
     def sum(self) -> LazyOperator:
-        """Calculate the sum. Returns a LazyOperator (scalar)."""
+        """Calculate the sum. Returns a LazyOperator (one value)."""
         return self._plan_aggregation("sum")
 
     def mean(self) -> LazyOperator:
-        """Calculate the mean (average). Returns a LazyOperator (scalar)."""
+        """Calculate the mean (average). Returns a LazyOperator (one value)."""
         return self._plan_aggregation("mean")
 
     def std(self) -> LazyOperator:
-        """Calculate the standard deviation (population). Returns a LazyOperator (scalar)."""
+        """Calculate the standard deviation (population). Returns a LazyOperator (one value)."""
         return self._plan_aggregation("std")
 
     def var(self) -> LazyOperator:
-        """Calculate the variance (population). Returns a LazyOperator (scalar)."""
+        """Calculate the variance (population). Returns a LazyOperator (one value)."""
         return self._plan_aggregation("var")
 
     def count(self) -> LazyOperator:
-        """Count the number of values. Returns a LazyOperator (scalar UInt64)."""
+        """Count the number of values. Returns a LazyOperator (one UInt64 value)."""
         return self._plan_aggregation("count")
 
     def count_if(self, condition: str | dict[str, str]) -> LazyOperator:
         """Count rows matching condition(s) using countIf().
 
-        When condition is a str, materializes to a scalar Object.
+        When condition is a str, materializes to one value.
         When condition is a dict ``{name: condition_str}``, materializes to a
         dict Object with one UInt64 column per entry, computed in one scan.
 
@@ -1433,12 +1376,11 @@ class Object:
             rhs=None,
             operator="count_if",
             schema_preview=schema_preview,
-            scalar=True,
             params={"condition": condition},
         )
 
     def quantile(self, q: float) -> LazyOperator:
-        """Calculate the quantile. Returns a LazyOperator (scalar Float64).
+        """Calculate the quantile. Returns a LazyOperator (one Float64 value).
 
         Args:
             q: Quantile level between 0 and 1 (e.g., 0.5 for median).
@@ -1450,7 +1392,6 @@ class Object:
             rhs=None,
             operator="quantile",
             schema_preview=schema_preview,
-            scalar=True,
             params={"q": q},
         )
 
@@ -1461,33 +1402,31 @@ class Object:
         Order is not guaranteed.
         """
         self.checkstale()
-        _, value_type, nullable, _ = self._peek_op_metadata()
+        value_type, nullable, _ = self._peek_op_metadata()
         schema_preview = _preview_unique_schema(value_type, nullable)
-        return LazyOperator(lhs=self, rhs=None, operator="unique", schema_preview=schema_preview, scalar=False)
+        return LazyOperator(lhs=self, rhs=None, operator="unique", schema_preview=schema_preview)
 
     def nunique(self) -> LazyOperator:
-        """Count distinct values. Returns a LazyOperator (scalar UInt64).
+        """Count distinct values. Returns a LazyOperator (one UInt64 value).
 
         Fused equivalent of ``obj.unique().count()`` — single query:
         ``SELECT count() FROM (... GROUP BY value)``.
         """
         self.checkstale()
         schema_preview = _preview_fixed_type_schema("UInt64")
-        return LazyOperator(lhs=self, rhs=None, operator="nunique", schema_preview=schema_preview, scalar=True)
+        return LazyOperator(lhs=self, rhs=None, operator="nunique", schema_preview=schema_preview)
 
     # Unary Transform Operators
 
     def _plan_unary_transform(self, transform: str) -> LazyOperator:
         """Synchronously plan a unary transform from ``UNARY_TRANSFORMS``."""
         self.checkstale()
-        scalar, _, _, _ = self._peek_op_metadata()
         _, result_type = UNARY_TRANSFORMS[transform]
         return LazyOperator(
             lhs=self,
             rhs=None,
             operator=transform,
             schema_preview=_preview_fixed_type_schema(result_type),
-            scalar=scalar,
         )
 
     def year(self) -> LazyOperator:
@@ -1539,7 +1478,6 @@ class Object:
         and are SQL-escaped at materialize time by ``_apply_string_op_db``.
         """
         self.checkstale()
-        scalar, _, _, _ = self._peek_op_metadata()
         params = {"pattern": pattern}
         if replacement is not None:
             params["replacement"] = replacement
@@ -1548,7 +1486,6 @@ class Object:
             rhs=None,
             operator=op_name,
             schema_preview=_preview_fixed_type_schema(STRING_OPS[op_name].result_type),
-            scalar=scalar,
             params=params,
         )
 
@@ -1672,13 +1609,11 @@ class Object:
         self.checkstale()
         if isinstance(other, Object):
             other.checkstale()
-        scalar, _, _, _ = self._peek_op_metadata()
         return LazyOperator(
             lhs=self,
             rhs=other,
             operator="isin",
             schema_preview=_preview_fixed_type_schema("UInt8"),
-            scalar=scalar,
         )
 
     def is_null(self) -> LazyOperator:
@@ -1713,17 +1648,14 @@ class Object:
             ``await``. The result is nullable only when both operands are.
         """
         self.checkstale()
-        self._require_order_for_planned_operands(other)
-        a_scalar, a_t, a_n, _ = self._peek_op_metadata()
-        b_scalar, _, b_n, _ = _peek_other_metadata(other)
+        a_t, a_n, _ = self._peek_op_metadata()
+        _, b_n, _ = _peek_other_metadata(other)
         schema_preview = _compute_coalesce_schema(
             type_a=a_t,
             nullable_a=a_n,
             nullable_b=b_n,
         )
-        return LazyOperator(
-            lhs=self, rhs=other, operator="coalesce", schema_preview=schema_preview, scalar=a_scalar and b_scalar
-        )
+        return LazyOperator(lhs=self, rhs=other, operator="coalesce", schema_preview=schema_preview)
 
     # arrayMap Operator
 
@@ -1732,7 +1664,8 @@ class Object:
         Apply an element-wise operation using ClickHouse's arrayMap function.
 
         Uses ClickHouse's arrayMap function for element-wise operations.
-        Raises an error when array sizes don't match.
+        Raises an error when array sizes don't match, unless one operand has
+        one row, which applies to every row of the other.
 
         Args:
             other: Another Object or Python scalar to operate with
@@ -1744,8 +1677,8 @@ class Object:
 
         Raises:
             ValueError: If the operator is not supported
-            DB::Exception: On ``await``, if both operands are arrays with
-                different sizes
+            DB::Exception: On ``await``, if the operands hold different
+                numbers of rows and neither holds one
 
         Examples:
             >>> a = await create_object_from_value([1, 2, 3])
@@ -1766,8 +1699,8 @@ class Object:
             raise ValueError(f"Unsupported operator for array_map: {operator!r}")
         if isinstance(other, Object):
             other.checkstale()
-        _, a_t, a_n, _ = self._peek_op_metadata()
-        _, b_t, b_n, _ = _peek_other_metadata(other)
+        a_t, a_n, _ = self._peek_op_metadata()
+        b_t, b_n, _ = _peek_other_metadata(other)
         schema_preview = _compute_array_map_schema(
             operator=operator,
             type_a=a_t,
@@ -1780,7 +1713,6 @@ class Object:
             rhs=other,
             operator="array_map",
             schema_preview=schema_preview,
-            scalar=False,
             params={"operator": operator},
         )
 
@@ -2481,7 +2413,6 @@ class GroupByQuery:
             ...     {'amount': "sum"}, name="daily_totals", scope="job"
             ... )
         """
-        await self._source._check_readable()
         info = self._get_group_by_info()
         return await operators.group_by_agg(info, aggregations, self.ch_client, name=name, scope=scope)
 
@@ -2553,19 +2484,6 @@ def _remap_order_by(order_by: str | None, renames: dict[str, str]) -> str | None
             return order_by
         terms.append(matched)
     return ", ".join(f"{quote_identifier(renames.get(t.group(1), t.group(1)))}{t.group(2) or ''}" for t in terms)
-
-
-class ObjectScalar(Object):
-    """An Object of one row, read as a value instead of a list.
-
-    ``data()`` returns ``5``, or ``{"a": 1}`` when it has named columns. The
-    class is the caller's choice, not stored with the table, so a table that
-    holds more than one row raises ``ValueError`` wherever it is used.
-
-    See docs/user_guide/object/data_retrieval.md — "Scalars".
-    """
-
-    is_scalar = True
 
 
 class View(Object):
@@ -3059,21 +2977,14 @@ class View(Object):
 OperandType = Union["Object", ValueScalarType, list]
 
 
-def _is_unmaterialized_lazy(value) -> bool:
-    """True when ``value`` is a LazyOperator that hasn't materialized yet —
-    sync checks that read ``.table`` must skip these (the table doesn't exist)."""
-    return isinstance(value, LazyOperator) and value._materialized is None
-
-
-def _peek_other_metadata(value) -> tuple[bool, str, bool, ColumnInfo | None]:
+def _peek_other_metadata(value) -> tuple[str, bool, ColumnInfo | None]:
     """Same shape as ``Object._peek_op_metadata`` but for an arbitrary RHS
     operand (Object / LazyOperator / Python scalar). Used by the planners to
     derive the operator's result schema without materializing.
     """
     if isinstance(value, Object):
         return value._peek_op_metadata()
-    scalar, value_type = operand_type(value)
-    return scalar, value_type, False, None
+    return operand_type(value), False, None
 
 
 class _ResolvedOperand(NamedTuple):
@@ -3099,7 +3010,7 @@ async def _resolve_operand(value: OperandType | None) -> _ResolvedOperand | None
     if isinstance(value, LazyOperator):
         value = await value._materialize()
     if isinstance(value, Object):
-        await value._check_readable()
+        value.checkstale()
         return _ResolvedOperand(value._get_query_info(), None)
     info = literal_query_info(value)
     if info is not None:
@@ -3115,7 +3026,7 @@ class _Emit(TypedDict):
     scope: NamedScope | None
 
 
-# Aggregations that reduce to a scalar through ``_apply_aggregation``.
+# Aggregations that reduce to one row through ``_apply_aggregation``.
 _SIMPLE_AGGREGATIONS = frozenset({"min", "max", "sum", "mean", "std", "var", "count"})
 
 # Binary operators that pair operands by something other than row position —
@@ -3237,7 +3148,6 @@ class LazyOperator(Object):
             ``{"condition": ...}`` for ``count_if``, ``{"pattern": ...}`` for
             the string/regex operators, ``{"operator": "+"}`` for
             ``array_map``.
-        is_scalar: Whether awaiting this gives an ``ObjectScalar``.
     """
 
     def __init__(
@@ -3246,8 +3156,6 @@ class LazyOperator(Object):
         rhs: OperandType | None,
         operator: str,
         schema_preview: Schema,
-        *,
-        scalar: bool,
         params: dict | None = None,
     ):
         # NB: do NOT call Object.__init__ — we have no table yet. Set up the
@@ -3258,7 +3166,6 @@ class LazyOperator(Object):
         self.operator = operator
         self.params = params or {}
         self._schema = schema_preview
-        self.is_scalar = scalar
         self._name: str | None = None
         self._scope: NamedScope | None = None
         self._materialized: Object | None = None
@@ -3283,7 +3190,6 @@ class LazyOperator(Object):
             rhs=self.rhs,
             operator=self.operator,
             schema_preview=self._schema,
-            scalar=self.is_scalar,
             params=self.params,
         )
         new._name = name
@@ -3308,14 +3214,13 @@ class LazyOperator(Object):
             )
         return self._materialized.table
 
-    def _peek_op_metadata(self) -> tuple[bool, str, bool, ColumnInfo | None]:
+    def _peek_op_metadata(self) -> tuple[str, bool, ColumnInfo | None]:
         """Read the precomputed result schema — no _get_query_info() call,
         since LazyOperator has no table pre-materialize.
         """
         s = self._schema
         col = s.columns.get("value")
         return (
-            self.is_scalar,
             col.type if col is not None else "Float64",
             col.nullable if col is not None else False,
             s.columns.get(AAI_ID_COLUMN),
@@ -3346,9 +3251,12 @@ class LazyOperator(Object):
                 raise RuntimeError(f"LazyOperator: unknown unary operator {op!r}")
             result = await unary(lhs.info, self, ch_client)
         else:
+            info_a, info_b = lhs.info, rhs.info
+            if op != "isin":
+                info_a, info_b = await operators.mark_broadcast(info_a, info_b, ch_client)
             if op not in _ORDER_FREE_BINARY_OPS:
-                _require_explicit_order_for_cross_table(lhs.info, rhs.info)
-            result = await _BINARY_MATERIALIZERS[op](lhs.info, rhs.info, self, ch_client)
+                _require_explicit_order_for_cross_table(info_a, info_b)
+            result = await _BINARY_MATERIALIZERS[op](info_a, info_b, self, ch_client)
         self._materialized = result
         return result
 

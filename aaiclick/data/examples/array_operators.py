@@ -113,19 +113,19 @@ async def example():
     print(f"a: {await a.data()}\n")
 
     total = await a.sum()
-    print(f"sum:  {await total.data()}")  # → 150
+    print(f"sum:  {await total.data()}")  # → [150]
 
     avg = await a.mean()
-    print(f"mean: {await avg.data()}")  # → 30.0
+    print(f"mean: {await avg.data()}")  # → [30.0]
 
     mn = await a.min()
-    print(f"min:  {await mn.data()}")  # → 10
+    print(f"min:  {await mn.data()}")  # → [10]
 
     mx = await a.max()
-    print(f"max:  {await mx.data()}")  # → 50
+    print(f"max:  {await mx.data()}")  # → [50]
 
     sd = await a.std()
-    print(f"std:  {await sd.data()}")  # → 14.142135623730951
+    print(f"std:  {await sd.data()}")  # → [14.142135623730951]
 
     # Chained operations
     section("Chained operations")
@@ -134,13 +134,13 @@ async def example():
     print(f"a: {await a.data()}\n")
 
     total = await a.sum()
-    normalized = a / total
+    normalized = a / total  # the one row of total applies to every row of a
     print(f"normalized (a / sum(a)): {await normalized.data()}")  # → [0.0666..., 0.1333..., 0.2, 0.2666..., 0.3333...]
 
     b = await create_object_from_value([10, 20, 30, 40, 50], aai_id=True)
     diff = b - a
     mean_diff = await diff.mean()
-    print(f"mean(b - a): {await mean_diff.data()}")  # → 27.0
+    print(f"mean(b - a): {await mean_diff.data()}")  # → [27.0]
 
     # Size mismatch
     section("Size mismatch raises ValueError")

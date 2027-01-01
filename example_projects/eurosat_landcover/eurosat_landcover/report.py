@@ -13,7 +13,8 @@ from .constants import CLASS_NAMES, CLIP_MODEL, CONFIDENT, ROLE_INFER, ROLE_TEST
 
 
 async def _count(obj: Object) -> int:
-    return await obj["filename"].count().data()
+    [count] = await obj["filename"].count().data()
+    return count
 
 
 async def _class_names(key: str, column: str) -> Object:
@@ -41,7 +42,8 @@ async def _most_mistaken_for(test: Object) -> Object:
 
 async def _test_section(test: Object) -> None:
     correct = test.with_columns({"correct": Computed("UInt8", "predicted = label")})
-    hits, total = await correct["correct"].sum().data(), await _count(test)
+    [hits] = await correct["correct"].sum().data()
+    total = await _count(test)
 
     # Recall: share of a class's tiles predicted right. Precision: share of a class's predictions that are right.
     by_class = await correct.group_by("label").agg({"filename": "count", "correct": "mean"})

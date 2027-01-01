@@ -23,23 +23,23 @@ THRESHOLD = 1e-5
 @pytest.mark.parametrize(
     "val_a,val_b,op,expected",
     [
-        pytest.param(100, 50.5, operator.add, 150.5, id="int-plus-float"),
-        pytest.param(100.5, 50, operator.add, 150.5, id="float-plus-int"),
-        pytest.param(100, 30.5, operator.sub, 69.5, id="int-minus-float"),
-        pytest.param(100.5, 30, operator.sub, 70.5, id="float-minus-int"),
-        pytest.param(0, 3.14159, operator.add, 3.14159, id="int-zero-plus-float"),
-        pytest.param(0.0, 42, operator.add, 42.0, id="float-zero-plus-int"),
+        pytest.param(100, 50.5, operator.add, [150.5], id="int-plus-float"),
+        pytest.param(100.5, 50, operator.add, [150.5], id="float-plus-int"),
+        pytest.param(100, 30.5, operator.sub, [69.5], id="int-minus-float"),
+        pytest.param(100.5, 30, operator.sub, [70.5], id="float-minus-int"),
+        pytest.param(0, 3.14159, operator.add, [3.14159], id="int-zero-plus-float"),
+        pytest.param(0.0, 42, operator.add, [42.0], id="float-zero-plus-int"),
     ],
 )
 async def test_mixed_scalar_ops(ctx, val_a, val_b, op, expected):
-    """Test mixed int/float scalar arithmetic — scalar+scalar yields scalar."""
+    """Test mixed int/float arithmetic on one-row Objects."""
     a = await create_object_from_value(val_a)
     b = await create_object_from_value(val_b)
 
     result = op(a, b)
     data = await result.data()
 
-    assert abs(data - expected) < THRESHOLD
+    assert data == pytest.approx(expected, abs=THRESHOLD)
 
 
 # =============================================================================
@@ -165,8 +165,8 @@ async def test_mixed_min_max_after_subtraction(ctx):
 
     result = a.view(order_by="value") - b.view(order_by="value")
 
-    assert abs(await result.min().data() - 99.9) < THRESHOLD
-    assert abs(await result.max().data() - 299.7) < THRESHOLD
+    assert await result.min().data() == pytest.approx([99.9], abs=THRESHOLD)
+    assert await result.max().data() == pytest.approx([299.7], abs=THRESHOLD)
 
 
 async def test_mixed_sum_mean_precision(ctx):

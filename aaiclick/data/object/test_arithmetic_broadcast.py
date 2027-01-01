@@ -1,15 +1,16 @@
 """
-Tests for scalar broadcast operators.
+Tests for broadcast operators.
 
-Verifies that Object operators work with Python scalar operands (int, float)
-on both left and right sides, for both scalar and array Objects.
+Verifies that a Python scalar or a one-row Object, on either side of an
+operator, applies to every row of the other operand.
 """
 
 import operator
 
 import pytest
 
-from aaiclick import create_object_from_value
+from aaiclick import create_object, create_object_from_value
+from aaiclick.data.models import ColumnInfo, Schema
 
 THRESHOLD = 1e-5
 
@@ -23,13 +24,13 @@ THRESHOLD = 1e-5
 @pytest.mark.parametrize(
     "obj_val,scalar,op,expected",
     [
-        pytest.param(10, 5, operator.add, 15, id="scalar-add"),
-        pytest.param(10, 3, operator.sub, 7, id="scalar-sub"),
-        pytest.param(10, 3, operator.mul, 30, id="scalar-mul"),
-        pytest.param(10.0, 4.0, operator.truediv, 2.5, id="scalar-div"),
-        pytest.param(10, 3, operator.floordiv, 3, id="scalar-floordiv"),
-        pytest.param(10, 3, operator.mod, 1, id="scalar-mod"),
-        pytest.param(2.0, 3.0, operator.pow, 8.0, id="scalar-pow"),
+        pytest.param(10, 5, operator.add, [15], id="scalar-add"),
+        pytest.param(10, 3, operator.sub, [7], id="scalar-sub"),
+        pytest.param(10, 3, operator.mul, [30], id="scalar-mul"),
+        pytest.param(10.0, 4.0, operator.truediv, [2.5], id="scalar-div"),
+        pytest.param(10, 3, operator.floordiv, [3], id="scalar-floordiv"),
+        pytest.param(10, 3, operator.mod, [1], id="scalar-mod"),
+        pytest.param(2.0, 3.0, operator.pow, [8.0], id="scalar-pow"),
         pytest.param([1, 2, 3], 10, operator.add, [11, 12, 13], id="array-add"),
         pytest.param([10, 20, 30], 5, operator.sub, [5, 15, 25], id="array-sub"),
         pytest.param([1, 2, 3], 10, operator.mul, [10, 20, 30], id="array-mul"),
@@ -57,13 +58,13 @@ async def test_obj_op_scalar(ctx, obj_val, scalar, op, expected):
 @pytest.mark.parametrize(
     "scalar,obj_val,op,expected",
     [
-        pytest.param(5, 10, operator.add, 15, id="scalar-radd"),
-        pytest.param(20, 7, operator.sub, 13, id="scalar-rsub"),
-        pytest.param(3, 10, operator.mul, 30, id="scalar-rmul"),
-        pytest.param(10.0, 4.0, operator.truediv, 2.5, id="scalar-rtruediv"),
-        pytest.param(10, 3, operator.floordiv, 3, id="scalar-rfloordiv"),
-        pytest.param(10, 3, operator.mod, 1, id="scalar-rmod"),
-        pytest.param(2.0, 3.0, operator.pow, 8.0, id="scalar-rpow"),
+        pytest.param(5, 10, operator.add, [15], id="scalar-radd"),
+        pytest.param(20, 7, operator.sub, [13], id="scalar-rsub"),
+        pytest.param(3, 10, operator.mul, [30], id="scalar-rmul"),
+        pytest.param(10.0, 4.0, operator.truediv, [2.5], id="scalar-rtruediv"),
+        pytest.param(10, 3, operator.floordiv, [3], id="scalar-rfloordiv"),
+        pytest.param(10, 3, operator.mod, [1], id="scalar-rmod"),
+        pytest.param(2.0, 3.0, operator.pow, [8.0], id="scalar-rpow"),
         pytest.param(10, [1, 2, 3], operator.add, [11, 12, 13], id="array-radd"),
         pytest.param(100, [10, 20, 30], operator.sub, [90, 80, 70], id="array-rsub"),
         pytest.param(10, [1, 2, 3], operator.mul, [10, 20, 30], id="array-rmul"),
@@ -141,7 +142,7 @@ async def test_cross_table_add_without_views_raises(ctx):
     a = await create_object_from_value([1, 2, 3])
     b = await create_object_from_value([10, 20, 30])
     with pytest.raises(TypeError, match="explicit row order"):
-        _ = a + b
+        await (a + b)
 
 
 async def test_cross_table_add_with_one_view_raises(ctx):
@@ -150,7 +151,7 @@ async def test_cross_table_add_with_one_view_raises(ctx):
     b = await create_object_from_value([10, 20, 30])
     a_view = a.view(order_by="value")
     with pytest.raises(TypeError, match="explicit row order"):
-        _ = a_view + b
+        await (a_view + b)
 
 
 async def test_cross_table_add_with_two_views_succeeds(ctx):
@@ -168,9 +169,72 @@ async def test_same_table_add_no_views_still_works(ctx):
     assert sorted(await result.data(order_by="value")) == [2, 4, 6]
 
 
-async def test_scalar_broadcast_no_views_still_works(ctx):
-    """Scalar broadcast skips the contract check."""
-    a = await create_object_from_value([1, 2, 3], aai_id=True)
-    s = await create_object_from_value(10, aai_id=True)
-    result = a + s
-    assert sorted(await result.data(order_by="value")) == [11, 12, 13]
+# =============================================================================
+# One-row operand <op> Object
+# =============================================================================
+
+
+# req: object, order, broadcast
+# req: object, broadcast, right
+# req: object, broadcast, left
+# req: object, broadcast, view
+# req: object, broadcast, methods
+@pytest.mark.parametrize(
+    "build, expected",
+    [
+        pytest.param(lambda a: a - a.mean(), [-10.0, 0.0, 10.0], id="right"),
+        pytest.param(lambda a: a.max() - a, [20, 10, 0], id="left"),
+        pytest.param(lambda a: a + 1, [11, 21, 31], id="python-scalar"),
+        pytest.param(lambda a: a * [2], [20, 40, 60], id="one-item-list"),
+        pytest.param(lambda a: a + a.where("value = 20"), [30, 40, 50], id="view-right"),
+        pytest.param(lambda a: a.where("value = 20") - a, [10, 0, -10], id="view-left"),
+        pytest.param(lambda a: a.view(order_by="value") - a.min(), [0, 10, 20], id="ordered-view"),
+        pytest.param(lambda a: a.sum() / a.count(), [20.0], id="both-one-row"),
+        pytest.param(lambda a: a.array_map(a.max(), "-"), [-20, -10, 0], id="array-map-right"),
+        pytest.param(lambda a: a.max().array_map(a, "-"), [20, 10, 0], id="array-map-left"),
+        pytest.param(lambda a: a.coalesce(a.max()), [10, 20, 30], id="coalesce"),
+    ],
+)
+async def test_one_row_operand_broadcasts(ctx, build, expected):
+    a = await create_object_from_value([10, 20, 30])
+    assert sorted(await build(a).data()) == sorted(expected)
+
+
+# req: object, broadcast, column names
+async def test_broadcast_between_columns_of_different_names(ctx):
+    orders = await create_object_from_value({"price": [10, 20], "qty": [1, 2]})
+    rates = await create_object_from_value({"country": ["US", "DE"], "tax": [0.5, 0.25]})
+    result = orders["price"] * rates.where("country = 'US'")["tax"]
+    assert sorted(await result.data()) == [5.0, 10.0]
+
+
+# req: object, broadcast, empty
+@pytest.mark.parametrize("op", [operator.add, lambda a, b: b + a], ids=["right", "left"])
+async def test_empty_operand_does_not_broadcast(ctx, op):
+    a = await create_object_from_value([1, 2, 3])
+    with pytest.raises(TypeError, match="explicit row order"):
+        await op(a, a.where("value > 9"))
+
+
+async def test_broadcast_keeps_aai_id_of_the_rows(ctx):
+    """The result carries the many-row side's ``aai_id``, never the one row's repeated."""
+    rows = await create_object_from_value([10, 20, 30], aai_id=True)
+    one = await create_object_from_value([1], aai_id=True)
+    for result in (await (rows + one), await (one + rows)):
+        ids = await result.ch_client.query(f"SELECT value, aai_id FROM {result.table} ORDER BY value")
+        source = await rows.ch_client.query(f"SELECT value + 1, aai_id FROM {rows.table} ORDER BY value")
+        assert ids.result_rows == source.result_rows
+
+
+async def test_broadcast_leaves_out_aai_id_only_the_one_row_has(ctx):
+    rows = await create_object_from_value([10, 20, 30])
+    one = await create_object_from_value([1], aai_id=True)
+    for result in (await (rows + one), await (one + rows)):
+        assert list(result.schema.columns) == ["value"]
+        assert sorted(await result.data()) == [11, 21, 31]
+
+
+async def test_coalesce_falls_back_to_one_row(ctx):
+    obj = await create_object(Schema(columns={"value": ColumnInfo("Int64", nullable=True)}))
+    await obj.ch_client.command(f"INSERT INTO {obj.table} (value) VALUES (1), (NULL), (3)")
+    assert sorted(await obj.coalesce(obj.max()).data()) == [1, 3, 3]

@@ -1,6 +1,6 @@
 """Shodan CVEDB data loading and analysis."""
 
-from aaiclick import create_object_from_url
+from aaiclick import ORIENT_RECORDS, create_object_from_url
 from aaiclick.data.models import ColumnInfo
 from aaiclick.data.object import Object
 from aaiclick.orchestration import task
@@ -45,7 +45,7 @@ async def load_shodan_kev_cves() -> Object:
             json_path="cves",
             json_columns=SHODAN_COLUMNS,
         )
-        count = await page["cve_id"].count().data()
+        [count] = await page["cve_id"].count().data()
         result = page if result is None else await result.concat(page)
         if count < _PAGE_SIZE:
             break
@@ -83,21 +83,21 @@ async def _cvss_distribution(cves: Object) -> dict:
     """Compute CVSS score distribution statistics."""
     cvss = cves["cvss"]
 
-    avg_cvss = await cvss.mean().data()
-    std_cvss = await cvss.std().data()
-    median_cvss = await cvss.quantile(0.5).data()
-    p90_cvss = await cvss.quantile(0.9).data()
-    p99_cvss = await cvss.quantile(0.99).data()
-    min_cvss = await cvss.min().data()
-    max_cvss = await cvss.max().data()
+    [avg_cvss] = await cvss.mean().data()
+    [std_cvss] = await cvss.std().data()
+    [median_cvss] = await cvss.quantile(0.5).data()
+    [p90_cvss] = await cvss.quantile(0.9).data()
+    [p99_cvss] = await cvss.quantile(0.99).data()
+    [min_cvss] = await cvss.min().data()
+    [max_cvss] = await cvss.max().data()
 
     # Comparison operators on Nullable(Float64) produce Float64-typed results,
     # so we use arithmetic: mean of (cvss >= threshold) gives the fraction.
     gte9 = cvss >= 9.0
-    critical_pct = (await gte9.mean().data()) * 100
+    critical_pct = (await gte9.mean().data())[0] * 100
 
     gte7 = cvss >= 7.0
-    gte7_pct = (await gte7.mean().data()) * 100
+    gte7_pct = (await gte7.mean().data())[0] * 100
     high_pct = gte7_pct - critical_pct
 
     return {
@@ -117,13 +117,13 @@ async def _epss_distribution(cves: Object) -> dict:
     """Compute EPSS score distribution statistics."""
     epss = cves["epss"]
 
-    avg_epss = await epss.mean().data()
-    median_epss = await epss.quantile(0.5).data()
-    p90_epss = await epss.quantile(0.9).data()
-    p99_epss = await epss.quantile(0.99).data()
+    [avg_epss] = await epss.mean().data()
+    [median_epss] = await epss.quantile(0.5).data()
+    [p90_epss] = await epss.quantile(0.9).data()
+    [p99_epss] = await epss.quantile(0.99).data()
 
     high_prob = epss > 0.5
-    high_prob_pct = (await high_prob.mean().data()) * 100
+    high_prob_pct = (await high_prob.mean().data())[0] * 100
 
     return {
         "avg": avg_epss,
@@ -141,7 +141,7 @@ async def _high_risk_cves(cves: Object) -> dict:
     table scan, avoiding cross-table operations between derived results.
     """
     counts = await cves.count_if({"high_risk": "cvss >= 9.0 AND epss > 0.5", "total": "1"})
-    data = await counts.data()
+    [data] = await counts.data(orient=ORIENT_RECORDS)
     high_risk_count = data["high_risk"]
     total_count = data["total"]
 

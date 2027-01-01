@@ -41,10 +41,6 @@ a string *handle* naming a sibling ``task`` dict in the same return value::
     {"_aaiclick_type": "object", "table": "p_foo", "object_schema": {...}, "persistent": true}
     {"_aaiclick_type": "object", "table": "t_12345", "object_schema": {...}}
 
-**Scalar Object** — the same fields; it reads as one value, not as rows::
-
-    {"_aaiclick_type": "object_scalar", "table": "t_12345", "object_schema": {...}}
-
 **View** — a view over an Object; ``view_schema`` is the serialized
 ``ViewSchema``::
 
@@ -111,7 +107,6 @@ UPSTREAM = "upstream"
 GROUP_RESULTS = "group_results"
 CALLABLE = "callable"
 OBJECT = "object"
-OBJECT_SCALAR = "object_scalar"
 VIEW = "view"
 NATIVE = "native"
 PYDANTIC = "pydantic"
@@ -124,7 +119,6 @@ RefKind = Literal[
     "group_results",
     "callable",
     "object",
-    "object_scalar",
     "view",
     "native",
     "pydantic",
@@ -137,7 +131,6 @@ REF_KINDS: list[RefKind] = [
     GROUP_RESULTS,
     CALLABLE,
     OBJECT,
-    OBJECT_SCALAR,
     VIEW,
     NATIVE,
     PYDANTIC,
@@ -146,7 +139,7 @@ REF_KINDS: list[RefKind] = [
     TASK_RESULT,
 ]
 # Refs that name a ClickHouse table.
-TABLE_REF_KINDS: list[RefKind] = [OBJECT, OBJECT_SCALAR, VIEW]
+TABLE_REF_KINDS: list[RefKind] = [OBJECT, VIEW]
 
 
 # --- Pydantic models ---------------------------------------------------
@@ -225,7 +218,7 @@ def _drop_optional_metadata(wire: dict[str, Any]) -> dict[str, Any]:
 
 
 class ObjectRef(_FrozenRef):
-    """Reference to an aaiclick ``Object`` or ``ObjectScalar`` — a ClickHouse table.
+    """Reference to an aaiclick ``Object`` — a ClickHouse table.
 
     ``object_schema`` is what the consumer rebuilds the Object from; the table
     alone does not say what a located Object reads.
@@ -234,7 +227,7 @@ class ObjectRef(_FrozenRef):
     ``False`` so the on-disk shape stays minimal for ephemeral tables.
     """
 
-    aaiclick_type: Literal["object", "object_scalar"] = Field(default=OBJECT, alias=AAICLICK_TYPE)
+    aaiclick_type: Literal["object"] = Field(default=OBJECT, alias=AAICLICK_TYPE)
     table: str
     object_schema: Schema
     persistent: bool | None = None
@@ -373,7 +366,7 @@ def is_persistent_object_ref(value: Any) -> bool:
     """True iff ``value`` is a serialized persistent Object reference."""
     return (
         isinstance(value, dict)
-        and value.get(AAICLICK_TYPE) in (OBJECT, OBJECT_SCALAR)
+        and value.get(AAICLICK_TYPE) == OBJECT
         and value.get(PERSISTENT) is True
         and isinstance(value.get(TABLE), str)
     )

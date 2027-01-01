@@ -45,8 +45,8 @@ async def double(data: Object) -> Object:
 async def compute_sum(data: Object) -> dict:
     """Read the chain's final values and reduce to a scalar so the test
     can assert the Objects flowed through ClickHouse correctly."""
-    summed = await data.sum()
-    return {"total": await summed.data()}
+    [total] = await data.sum().data()
+    return {"total": total}
 
 
 @task

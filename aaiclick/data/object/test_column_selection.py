@@ -122,7 +122,7 @@ async def test_dict_selector_sum(ctx):
     view = obj["numbers"]
     result = await view.sum()
 
-    assert await result.data() == 15
+    assert await result.data() == [15]
 
 
 async def test_dict_selector_mean(ctx):
@@ -132,7 +132,7 @@ async def test_dict_selector_mean(ctx):
     view = obj["numbers"]
     result = await view.mean()
 
-    assert await result.data() == 25.0
+    assert await result.data() == [25.0]
 
 
 async def test_dict_selector_min_max(ctx):
@@ -144,8 +144,8 @@ async def test_dict_selector_min_max(ctx):
     min_result = await view.min()
     max_result = await view.max()
 
-    assert await min_result.data() == 1
-    assert await max_result.data() == 9
+    assert await min_result.data() == [1]
+    assert await max_result.data() == [9]
 
 
 # =============================================================================

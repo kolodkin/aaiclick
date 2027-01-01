@@ -97,7 +97,7 @@ async def test_view_where_getitem_count(ctx):
     )
     high = obj.where("score >= 30")
     count = await high["name"].count().data()
-    assert count == 3
+    assert count == [3]
 
 
 async def test_view_or_where_with_group_by(ctx):

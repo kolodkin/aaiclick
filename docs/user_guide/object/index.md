@@ -3,7 +3,7 @@ Object
 
 # Overview
 
-An `Object` wraps one ClickHouse table holding a scalar, an array, or a dict.
+An `Object` wraps one ClickHouse table holding an array or a dict.
 Arithmetic, comparison, and bitwise operators work element-wise and write results
 to new tables. Structure is immutable: `insert()` appends data but never changes
 the schema.
@@ -18,7 +18,7 @@ See [ObjectContext](../object_context.md) for lifecycle, schemas, and deployment
 | `+`, `-`, `*`, `/`, `//`, `%`, `**`             | Arithmetic       | Element-wise arithmetic                                                | [Operator Support](operators.md#operator-support)                                |
 | `==`, `!=`, `<`, `<=`, `>`, `>=`                | Comparison       | Element-wise comparison                                                | [Operator Support](operators.md#operator-support)                                |
 | `&`, `\|`, `^`                                  | Bitwise          | Bitwise AND / OR / XOR                                                 | [Operator Support](operators.md#operator-support)                                |
-| `.min()`, `.max()`, `.sum()`, `.mean()`         | Aggregation      | Reduce array to scalar                                                 | [Aggregation Operators](operators.md#aggregation-operators)                      |
+| `.min()`, `.max()`, `.sum()`, `.mean()`         | Aggregation      | Reduce array to one row                                                | [Aggregation Operators](operators.md#aggregation-operators)                      |
 | `.std()`, `.var()`, `.count()`, `.quantile(q)`  | Aggregation      | Statistical reduction                                                  | [Aggregation Operators](operators.md#aggregation-operators)                      |
 | `.count_if(condition)`                          | Aggregation      | Count rows matching condition(s)                                       | [Aggregation Operators](operators.md#aggregation-operators)                      |
 | `.unique()`                                     | Unique           | Deduplicate values via GROUP BY                                        | [Unique](operators.md#unique)                                                    |
@@ -51,7 +51,7 @@ See [ObjectContext](../object_context.md) for lifecycle, schemas, and deployment
 | `.concat(*sources)` / `concat(a, b, …)`         | Ingest           | Concatenate sources into a new Object                                  | [concat()](../ingest.md#concat)                                         |
 | `.join(other, on, how)`                         | Join             | Join two Objects on key columns → dict Object                          | [join()](join.md#join)                                                  |
 | `.nearest(other, on, k, metric)`                | Nearest          | k closest rows of another Object per row → dict                        | [nearest()](nearest.md#nearest)                                         |
-| `.data(orient=…)`                               | Data Retrieval   | Fetch results to Python (scalar / list / dict)                         | [data()](data_retrieval.md#data)                                                      |
+| `.data(orient=…)`                               | Data Retrieval   | Fetch results to Python (list / dict)                                  | [data()](data_retrieval.md#data)                                                      |
 | `.markdown(truncate=…)`                         | Data Retrieval   | Render data as markdown table                                          | [markdown()](data_retrieval.md#markdown)                                              |
 | `.execute(order_by, limit, offset)`             | Data Retrieval   | Run full query, discard rows → `QueryStats`                            | [execute()](data_retrieval.md#execute)                                                |
 | `await .stats()`                                | Data Retrieval   | `QueryStats` of the query that made this Object                        | [stats()](data_retrieval.md#stats)                                                    |

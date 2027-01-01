@@ -21,23 +21,23 @@ THRESHOLD = 1e-5
     "input_value,expected_output",
     [
         # Integer scalars
-        pytest.param(42, 42, id="int-positive"),
-        pytest.param(0, 0, id="int-zero"),
-        pytest.param(-100, -100, id="int-negative"),
-        pytest.param(1000000, 1000000, id="int-large"),
+        pytest.param(42, [42], id="int-positive"),
+        pytest.param(0, [0], id="int-zero"),
+        pytest.param(-100, [-100], id="int-negative"),
+        pytest.param(1000000, [1000000], id="int-large"),
         # Float scalars
-        pytest.param(3.14159, 3.14159, id="float-pi"),
-        pytest.param(0.0, 0.0, id="float-zero"),
-        pytest.param(-10.5, -10.5, id="float-negative"),
-        pytest.param(1.5, 1.5, id="float-small"),
+        pytest.param(3.14159, [3.14159], id="float-pi"),
+        pytest.param(0.0, [0.0], id="float-zero"),
+        pytest.param(-10.5, [-10.5], id="float-negative"),
+        pytest.param(1.5, [1.5], id="float-small"),
         # Boolean scalars (stored as UInt8)
-        pytest.param(True, 1, id="bool-true"),
-        pytest.param(False, 0, id="bool-false"),
+        pytest.param(True, [1], id="bool-true"),
+        pytest.param(False, [0], id="bool-false"),
         # String scalars
-        pytest.param("hello", "hello", id="str-simple"),
-        pytest.param("", "", id="str-empty"),
-        pytest.param("hello world", "hello world", id="str-spaces"),
-        pytest.param("こんにちは", "こんにちは", id="str-unicode"),
+        pytest.param("hello", ["hello"], id="str-simple"),
+        pytest.param("", [""], id="str-empty"),
+        pytest.param("hello world", ["hello world"], id="str-spaces"),
+        pytest.param("こんにちは", ["こんにちは"], id="str-unicode"),
     ],
 )
 async def test_scalar_copy(ctx, input_value, expected_output):

@@ -1,6 +1,6 @@
 """CISA KEV (Known Exploited Vulnerabilities) data loading and analysis."""
 
-from aaiclick import create_object_from_url
+from aaiclick import ORIENT_RECORDS, create_object_from_url
 from aaiclick.data.models import ColumnInfo
 from aaiclick.data.object import Object
 from aaiclick.orchestration import task
@@ -55,7 +55,7 @@ async def _kev_ransomware(kev: Object) -> dict:
             "ransomware_linked": "knownRansomwareCampaignUse = 'Known'",
         }
     )
-    data = await counts.data()
+    [data] = await counts.data(orient=ORIENT_RECORDS)
     total = data["total_kev"]
     linked = data["ransomware_linked"]
     return {

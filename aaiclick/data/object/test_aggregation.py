@@ -52,7 +52,7 @@ async def test_array_min(ctx, values, expected_result):
     result_obj = await obj.min()
     result = await result_obj.data()
 
-    assert result == pytest.approx(expected_result, abs=THRESHOLD)
+    assert result == pytest.approx([expected_result], abs=THRESHOLD)
 
 
 # =============================================================================
@@ -88,7 +88,7 @@ async def test_array_max(ctx, values, expected_result):
     result_obj = await obj.max()
     result = await result_obj.data()
 
-    assert result == pytest.approx(expected_result, abs=THRESHOLD)
+    assert result == pytest.approx([expected_result], abs=THRESHOLD)
 
 
 # =============================================================================
@@ -124,7 +124,7 @@ async def test_array_sum(ctx, values, expected_result):
     result_obj = await obj.sum()
     result = await result_obj.data()
 
-    assert result == pytest.approx(expected_result, abs=THRESHOLD)
+    assert result == pytest.approx([expected_result], abs=THRESHOLD)
 
 
 # =============================================================================
@@ -158,7 +158,7 @@ async def test_array_mean(ctx, values, expected_result):
     result_obj = await obj.mean()
     result = await result_obj.data()
 
-    assert abs(result - expected_result) < THRESHOLD
+    assert result == pytest.approx([expected_result], abs=THRESHOLD)
 
 
 # =============================================================================
@@ -287,7 +287,7 @@ async def test_array_count(ctx, values, expected_count):
     result_obj = await obj.count()
     result = await result_obj.data()
 
-    assert result == expected_count
+    assert result == [expected_count]
 
 
 # =============================================================================
@@ -330,8 +330,8 @@ async def test_var_equals_std_squared(ctx):
     values = [2, 4, 6, 8, 10]
     obj = await create_object_from_value(values)
 
-    std_result = await obj.std().data()
-    var_result = await obj.var().data()
+    [std_result] = await obj.std().data()
+    [var_result] = await obj.var().data()
 
     assert abs(var_result - std_result**2) < THRESHOLD
 
@@ -368,7 +368,7 @@ async def test_array_quantile(ctx, values, quantile_level, expected_approx):
     result = await result_obj.data()
 
     # ClickHouse quantile uses approximate algorithm, allow larger threshold
-    assert abs(result - expected_approx) < 1.0
+    assert result == pytest.approx([expected_approx], abs=1.0)
 
 
 async def test_quantile_invalid_level(ctx):
@@ -389,7 +389,7 @@ async def test_sum_of_comparison_does_not_wrap(ctx):
     obj_a = await create_object_from_value(values, aai_id=True)
     obj_b = await create_object_from_value(values, aai_id=True)
 
-    assert await (await (obj_a == obj_b).sum()).data() == 300
+    assert await (await (obj_a == obj_b).sum()).data() == [300]
 
 
 # =============================================================================
@@ -416,4 +416,4 @@ async def test_large_array_aggregation(ctx, values, agg, expected):
 
     result = await agg(obj)
 
-    assert await result.data() == pytest.approx(expected)
+    assert await result.data() == pytest.approx([expected])

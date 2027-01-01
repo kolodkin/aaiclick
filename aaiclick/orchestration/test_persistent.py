@@ -57,6 +57,16 @@ async def test_scope_global_explicit(orch_ctx):
         await delete_persistent_object("explicit_global", scope="global")
 
 
+# req: object, persistent, create twice
+async def test_creating_a_name_again_adds_rows(orch_ctx):
+    for _ in range(2):
+        await create_object_from_value(5, name="created_twice", scope="global")
+    try:
+        assert await (await open_object("created_twice", scope="global")).data() == [5, 5]
+    finally:
+        await delete_persistent_object("created_twice", scope="global")
+
+
 # req: object, persistent, open, global
 async def test_open_object_round_trip_global(orch_ctx):
     """``open_object`` rehydrates schema and data for a ``scope='global'`` table."""

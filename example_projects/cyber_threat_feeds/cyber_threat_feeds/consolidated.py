@@ -1,6 +1,6 @@
 """Consolidated AggregatingMergeTree table — merges KEV and Shodan sources."""
 
-from aaiclick import literal
+from aaiclick import ORIENT_RECORDS, literal
 from aaiclick.data.models import (
     ENGINE_AGGREGATING_MERGE_TREE,
     GB_ANY,
@@ -145,4 +145,5 @@ async def analyze_consolidated(consolidated: Object) -> dict:
             "kev_with_epss": f"{_HAS_KEV} AND {_HAS_EPSS}",
         }
     )
-    return await stats.data()
+    [counts] = await stats.data(orient=ORIENT_RECORDS)
+    return counts

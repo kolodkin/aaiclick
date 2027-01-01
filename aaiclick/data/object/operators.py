@@ -62,7 +62,7 @@ Operator to ClickHouse function/operator mapping with official documentation lin
 | ^        | bitXor(a, b)           | https://clickhouse.com/docs/sql-reference/functions/bit-functions#bitxora-b |
 +----------+------------------------+---------------------------------------------------------------+
 
-Aggregation Functions (reduce to scalar):
+Aggregation Functions (reduce to one row):
 +------------+------------------------+---------------------------------------------------------------+
 | Python     | ClickHouse             | Reference                                                     |
 +------------+------------------------+---------------------------------------------------------------+
@@ -92,6 +92,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from typing import NamedTuple, cast
 
 from aaiclick.uuid7 import new_id
@@ -182,6 +183,26 @@ async def _validate_array_lengths(source_a, source_b, ch_client):
     cnt_a, cnt_b = result.result_rows[0]
     if cnt_a != cnt_b:
         raise ValueError(f"Operand length mismatch: left has {cnt_a} elements, right has {cnt_b} elements")
+
+
+async def mark_broadcast(info_a: QueryInfo, info_b: QueryInfo, ch_client) -> tuple[QueryInfo, QueryInfo]:
+    """Find the operand that has one row, and so applies to every row of the other.
+
+    A Python value is marked already, and operands over the same rows pair up,
+    so neither needs a count. At most one side is marked: when both have one
+    row, the side whose ``aai_id`` the result can do without.
+    """
+    if info_a.broadcast or info_b.broadcast or info_a.same_rows_as(info_b):
+        return info_a, info_b
+    # LIMIT 2: telling one row from more needs no full scan.
+    counts = ", ".join(f"(SELECT count() FROM (SELECT 1 FROM {i.source} LIMIT 2))" for i in (info_a, info_b))
+    result = await ch_client.query(f"SELECT {counts}")
+    one_a, one_b = (count == 1 for count in result.result_rows[0])
+    if one_b and not (one_a and info_a.aai_id_info is None):
+        return info_a, replace(info_b, broadcast=True)
+    if one_a:
+        return replace(info_a, broadcast=True), info_b
+    return info_a, info_b
 
 
 @asynccontextmanager
@@ -284,7 +305,7 @@ class _AaiIdProj(NamedTuple):
     All fields are empty strings when no propagation occurs so call sites can
     interpolate them unconditionally without inline ternaries. ``alias``
     selects the side ``aliased`` references — "a" for LHS-driven paths,
-    "b" for scalar broadcast with array RHS or array×array RHS-only aai_id.
+    "b" for a broadcast LHS or array×array RHS-only aai_id.
     """
 
     insert_cols: str  # "(value, aai_id)" or "(value)"
@@ -324,8 +345,8 @@ async def _apply_operator_db(
     Apply an operator on two tables at the database level.
 
     Args:
-        info_a: QueryInfo for first operand (contains source, scalar, value_type)
-        info_b: QueryInfo for second operand (contains source, scalar, value_type)
+        info_a: QueryInfo for first operand (contains source, broadcast, value_type)
+        info_b: QueryInfo for second operand (contains source, broadcast, value_type)
         operator: Operator symbol (e.g., '+', '-', '**', '==', '&')
         ch_client: ClickHouse client instance
         name: Optional result table name (forwarded to ``create_object``).
@@ -339,8 +360,8 @@ async def _apply_operator_db(
     expression = OPERATOR_EXPRESSIONS[operator]
 
     schema, aai_id_side = _compute_operator_schema(
-        scalar_a=info_a.scalar,
-        scalar_b=info_b.scalar,
+        broadcast_a=info_a.broadcast,
+        broadcast_b=info_b.broadcast,
         type_a=info_a.value_type,
         type_b=info_b.value_type,
         nullable_a=info_a.nullable,
@@ -355,13 +376,11 @@ async def _apply_operator_db(
         "insert_cols": proj.insert_cols.strip("()"),
         "name": name,
         "scope": scope,
-        "scalar": info_a.scalar and info_b.scalar,
         "oplog_op": operator,
         "oplog_kwargs": _operand_tables(left=info_a.base_table, right=info_b.base_table),
     }
 
-    # Insert data based on which operands are scalars
-    if not info_a.scalar and not info_b.scalar:
+    if not info_a.broadcast and not info_b.broadcast:
         # Operands over the same rows (same filters, renames, computed and
         # exploded columns) pair in a single SELECT instead of the expensive
         # INNER JOIN on row_number().
@@ -410,8 +429,7 @@ async def _apply_operator_db(
                 **emit,
             )
 
-    # Scalar broadcasting (array⊗scalar, scalar⊗array, scalar⊗scalar):
-    # Cross-join works for all cases. Row order follows ClickHouse's natural
+    # Broadcasting: a cross join repeats the one row. Row order follows ClickHouse's natural
     # source order; callers wanting determinism apply .view(order_by=...).
     query = f"SELECT {expression} AS value{proj.aliased} FROM {info_a.source} AS a, {info_b.source} AS b"
     return await emit_result(schema, query, ch_client, **emit)
@@ -433,7 +451,7 @@ async def _apply_aggregation(
     """
     Apply an aggregation function on a table at the database level.
 
-    Creates a new Object with a scalar result containing the aggregated value.
+    Creates a new Object with one row containing the aggregated value.
     All computation happens within ClickHouse - no data round-trips to Python.
 
     Args:
@@ -442,7 +460,7 @@ async def _apply_aggregation(
         ch_client: ClickHouse client instance
 
     Returns:
-        New Object instance pointing to result table (scalar type)
+        New Object instance pointing to result table
     """
     sql_func = AGGREGATION_FUNCTIONS[agg_func]
 
@@ -462,7 +480,6 @@ async def _apply_aggregation(
         ch_client,
         name=name,
         scope=scope,
-        scalar=True,
         oplog_op=agg_func,
         oplog_kwargs={"source": info.base_table},
     )
@@ -484,7 +501,7 @@ async def count_if_agg(
 
     Reference: https://clickhouse.com/docs/sql-reference/aggregate-functions/combinators#-if
 
-    When condition is a str, returns a scalar Object (single countIf).
+    When condition is a str, returns one value (single countIf).
     When condition is a dict {name: condition}, returns a dict Object with
     one UInt64 column per entry, computed in a single table scan.
 
@@ -495,7 +512,7 @@ async def count_if_agg(
         ch_client: ClickHouse client instance
 
     Returns:
-        Scalar Object (str condition) or dict Object (dict condition)
+        One-value Object (str condition) or dict Object (dict condition)
     """
     if isinstance(condition, str):
         schema = _preview_fixed_type_schema("UInt64")
@@ -505,7 +522,6 @@ async def count_if_agg(
             ch_client,
             name=name,
             scope=scope,
-            scalar=True,
         )
 
     columns = {}
@@ -523,7 +539,6 @@ async def count_if_agg(
         insert_cols=", ".join(condition.keys()),
         name=name,
         scope=scope,
-        scalar=True,
     )
 
 
@@ -546,7 +561,7 @@ async def quantile_agg(
         ch_client: ClickHouse client instance
 
     Returns:
-        New Object instance with scalar quantile value
+        New Object instance with the quantile value
     """
     if not 0 <= q <= 1:
         raise ValueError(f"Quantile level must be between 0 and 1, got {q}")
@@ -559,7 +574,6 @@ async def quantile_agg(
         ch_client,
         name=name,
         scope=scope,
-        scalar=True,
     )
 
 
@@ -626,7 +640,7 @@ async def nunique_agg(
         ch_client: ClickHouse client instance
 
     Returns:
-        New Object with scalar count of distinct values (UInt64)
+        New Object with the count of distinct values (UInt64)
     """
     schema = _preview_fixed_type_schema("UInt64")
     return await emit_result(
@@ -635,7 +649,6 @@ async def nunique_agg(
         ch_client,
         name=name,
         scope=scope,
-        scalar=True,
         oplog_op="nunique",
         oplog_kwargs={"source": info.base_table},
     )
@@ -660,16 +673,17 @@ async def array_map_db(
     Collects both sources into arrays (preserving Snowflake ID order),
     applies arrayMap with a lambda, then expands back into rows via arrayJoin.
 
-    Like _apply_operator_db, this raises an error when array sizes don't match.
+    Like _apply_operator_db, this raises an error when array sizes don't match,
+    unless one side has one row, which applies to every row of the other.
 
     Args:
-        info_a: QueryInfo for first operand (read as rows)
-        info_b: QueryInfo for second operand (rows or a scalar)
+        info_a: QueryInfo for first operand
+        info_b: QueryInfo for second operand
         operator: Operator symbol (e.g., '+', '-', '**', '==', '&')
         ch_client: ClickHouse client instance
 
     Returns:
-        New Object instance pointing to result table (rows)
+        New Object instance pointing to result table
 
     Raises:
         KeyError: If operator is not in ARRAYMAP_EXPRESSIONS. ``Object.array_map``
@@ -686,14 +700,16 @@ async def array_map_db(
         nullable_b=info_b.nullable,
     )
 
-    if info_b.scalar:
-        # arrayMap with single array + scalar as subquery in lambda body
-        scalar_expr = expression.replace("y", f"(SELECT value FROM {info_b.source})")
+    if info_a.broadcast or info_b.broadcast:
+        # The one row goes into the lambda body as a subquery.
+        rows, one = (info_b, info_a) if info_a.broadcast else (info_a, info_b)
+        arg, one_arg = ("y", "x") if info_a.broadcast else ("x", "y")
+        body = expression.replace(one_arg, f"(SELECT value FROM {one.source})")
         select_query = f"""
         SELECT arrayJoin(
             arrayMap(
-                x -> {scalar_expr},
-                (SELECT groupArray(value) FROM (SELECT value FROM {info_a.source}))
+                {arg} -> {body},
+                (SELECT groupArray(value) FROM (SELECT value FROM {rows.source}))
             )
         ) AS value
         """
@@ -866,7 +882,6 @@ async def _apply_string_op_db(
         ch_client,
         name=name,
         scope=scope,
-        scalar=info.scalar,
     )
 
 
@@ -893,7 +908,6 @@ async def isin_op(
         ch_client,
         name=name,
         scope=scope,
-        scalar=info.scalar,
         oplog_op="isin",
         oplog_kwargs=_operand_tables(source=info.base_table, other=other_info.base_table),
     )
@@ -926,7 +940,7 @@ async def unary_transform(
         ch_client: ClickHouse client instance
 
     Returns:
-        New Object with transformed values (a scalar stays a scalar)
+        New Object with transformed values
     """
     ch_func, result_type = UNARY_TRANSFORMS[transform]
 
@@ -936,7 +950,6 @@ async def unary_transform(
         ch_client,
         name=name,
         scope=scope,
-        scalar=info.scalar,
     )
 
 
@@ -962,10 +975,9 @@ async def coalesce_op(
         nullable_a=info_a.nullable,
         nullable_b=info_b.nullable,
     )
-    scalar = info_a.scalar and info_b.scalar
-    result = await create_object(schema, name=name, scope=scope, scalar=scalar)
+    result = await create_object(schema, name=name, scope=scope)
 
-    if not info_a.scalar and not info_b.scalar:
+    if not info_a.broadcast and not info_b.broadcast:
         if info_a.same_rows_as(info_b):
             col_a = quote_identifier(info_a.value_column)
             col_b = quote_identifier(info_b.value_column)
@@ -1017,7 +1029,7 @@ async def coalesce_op(
 
         return result
 
-    # Scalar broadcasting (array⊗scalar, scalar⊗array, scalar⊗scalar):
+    # Broadcasting: a cross join repeats the one row.
     result._stats = await execute_for_stats(
         f"""
         INSERT INTO {result.table} (value)

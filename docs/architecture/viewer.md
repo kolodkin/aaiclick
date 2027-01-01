@@ -106,7 +106,6 @@ open:
 | `_aaiclick_type` | `ref_type` | `preview`                                                              | `target`                                |
 |------------------|------------|------------------------------------------------------------------------|-----------------------------------------|
 | `object`         | `object`   | the object's name                                                      | that object, if this job's              |
-| `object_scalar`  | `object`   | the object's name                                                      | that object, if this job's              |
 | `view`           | `view`     | its source object's name                                               | that object, if this job's              |
 | `upstream`       | `task`     | `<task_name>.result`                                                   | that task's result row, once it has one |
 | `group_results`  | `group`    | `group <id> results`, plus `(<n> tasks)` when direct members are found | —                                       |

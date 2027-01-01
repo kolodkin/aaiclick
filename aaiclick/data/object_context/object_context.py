@@ -309,17 +309,11 @@ def _build_scoped_table(name: str, scope: NamedScope, *, job_id: UUID | None = N
     return make_scoped_table_name(scope, name, job_id=job_id)
 
 
-def _object_class(scalar: bool) -> type[object_module.Object]:
-    return object_module.ObjectScalar if scalar else object_module.Object
-
-
 async def create_object(
     schema: Schema,
     engine: EngineType | None = None,
     name: str | None = None,
     scope: NamedScope | None = None,
-    *,
-    scalar: bool = False,
 ) -> object_module.Object:
     """Create a new Object with a ClickHouse table using the specified schema.
 
@@ -336,7 +330,6 @@ async def create_object(
               (lives only as long as the active orch job; raises if no job is
               active). ``"global"`` → ``p_<name>`` (user-managed, removed only
               by ``delete_persistent_object()``).
-        scalar: ``True`` returns an ``ObjectScalar``: the table will hold one row.
 
     Returns:
         Object: New Object instance with created table
@@ -365,7 +358,7 @@ async def create_object(
         table_name = _build_scoped_table(name, effective_scope)
     else:
         table_name = None
-    obj = _object_class(scalar)(table=table_name, schema=schema)
+    obj = object_module.Object(table=table_name, schema=schema)
 
     def _column_ddl(col_name: str, col_def: ColumnInfo) -> str:
         ddl = f"{quote_identifier(col_name)} {col_def.ch_type()}"
@@ -646,7 +639,7 @@ async def create_object_from_value(
             columns = _maybe_add_aai_id(_apply_field_specs(columns, fields))
             col_map = struct_array_to_columns(struct_arr, _nullable_column_keys(columns))
             schema = Schema(columns=columns, order_by=order_by_clause)
-            obj = await create_object(schema, name=name, scope=scope, scalar=True)
+            obj = await create_object(schema, name=name, scope=scope)
 
             await _insert_columns(obj.table, columns, col_map)
 
@@ -680,7 +673,7 @@ async def create_object_from_value(
         columns = {"value": col_def}
         columns = _apply_field_specs(columns, fields)
         schema = Schema(columns=columns, order_by=order_by_clause)
-        obj = await create_object(schema, name=name, scope=scope, scalar=True)
+        obj = await create_object(schema, name=name, scope=scope)
 
         await _insert_columns(obj.table, columns, {"value": [val]})
 
@@ -699,9 +692,7 @@ class ObjectNotFoundError(RuntimeError):
 async def open_object(
     name: str, scope: PersistentScope = SCOPE_JOB, *, job_id: UUID | None = None
 ) -> object_module.Object:
-    """Open an existing persistent Object by name, to read its rows.
-
-    Use :func:`open_object_scalar` when it holds one value.
+    """Open an existing persistent Object by name.
 
     Args:
         name: Persistent name (without prefix).
@@ -719,28 +710,11 @@ async def open_object(
         ValueError: If name is invalid.
         ObjectNotFoundError: If the table does not exist.
     """
-    return await _open(name, scope, job_id, scalar=False)
-
-
-async def open_object_scalar(
-    name: str, scope: PersistentScope = SCOPE_JOB, *, job_id: UUID | None = None
-) -> object_module.ObjectScalar:
-    """Open an existing persistent Object by name, to read its one row as a value.
-
-    Takes the arguments of :func:`open_object`. The row count is checked when
-    the value is used, not here: ``ValueError`` when there is more than one.
-    """
-    obj = await _open(name, scope, job_id, scalar=True)
-    assert isinstance(obj, object_module.ObjectScalar)
-    return obj
-
-
-async def _open(name: str, scope: PersistentScope, job_id: UUID | None, *, scalar: bool) -> object_module.Object:
     table_name = _build_scoped_table(name, scope, job_id=job_id)
     columns = await read_columns(table_name)
     if not columns:
         raise ObjectNotFoundError(f"Persistent object '{name}' does not exist (table {table_name})")
-    obj = _object_class(scalar)(table=table_name, schema=Schema(columns=columns))
+    obj = object_module.Object(table=table_name, schema=Schema(columns=columns))
     register_object(obj)
     return obj
 

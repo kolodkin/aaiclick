@@ -19,8 +19,8 @@ from aaiclick import ORIENT_RECORDS, create_object_from_value
     [
         pytest.param(["a", "b", "c", "d"], ["a", "c"], [1, 0, 1, 0], id="array-strings"),
         pytest.param([1, 2, 3, 4, 5], [2, 4], [0, 1, 0, 1, 0], id="array-ints"),
-        pytest.param(42, [10, 42, 99], 1, id="scalar-found"),
-        pytest.param(7, [1, 2, 3], 0, id="scalar-not-found"),
+        pytest.param(42, [10, 42, 99], [1], id="scalar-found"),
+        pytest.param(7, [1, 2, 3], [0], id="scalar-not-found"),
         pytest.param(["x", "y", "z"], ["a", "b"], [0, 0, 0], id="no-matches"),
         pytest.param([1, 2, 3], [1, 2, 3, 4, 5], [1, 1, 1], id="all-matches"),
     ],
@@ -69,7 +69,7 @@ async def test_isin_result_chainable(ctx):
     allowed = await create_object_from_value(["a", "b"])
     mask = await obj.isin(allowed)
     total = await mask.sum()
-    assert await total.data() == 4
+    assert await total.data() == [4]
 
 
 async def test_isin_with_view_source(ctx):

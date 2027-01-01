@@ -20,15 +20,15 @@ async def example():
     # --8<-- [start:create_scalar]
     obj_scalar_int = await create_object_from_value(42)
     print(f"Created from int: {obj_scalar_int}")
-    print(f"Value: {await obj_scalar_int.data()}\n")  # → 42
+    print(f"Value: {await obj_scalar_int.data()}\n")  # → [42]
 
     obj_scalar_float = await create_object_from_value(3.14)
     print(f"Created from float: {obj_scalar_float}")
-    print(f"Value: {await obj_scalar_float.data()}\n")  # → 3.14
+    print(f"Value: {await obj_scalar_float.data()}\n")  # → [3.14]
 
     obj_scalar_str = await create_object_from_value("Hello, ClickHouse!")
     print(f"Created from string: {obj_scalar_str}")
-    print(f"Value: {await obj_scalar_str.data()}")  # → Hello, ClickHouse!
+    print(f"Value: {await obj_scalar_str.data()}")  # → ['Hello, ClickHouse!']
     # --8<-- [end:create_scalar]
 
     section("Example 2: Creating objects from lists (numpy infers dtype)")
@@ -53,7 +53,7 @@ async def example():
     # Dict of scalars (single row)
     obj_dict = await create_object_from_value({"id": 1, "name": "Alice", "age": 30, "score": 95.5})
     print(f"Created from dict of scalars: {obj_dict}")
-    print(f"Values: {await obj_dict.data()}\n")  # → {'age': 30, 'id': 1, 'name': 'Alice', 'score': 95.5}
+    print(f"Values: {await obj_dict.data()}\n")  # → {'age': [30], 'id': [1], 'name': ['Alice'], 'score': [95.5]}
 
     # Dict of arrays (multiple rows)
     obj_dict_arrays = await create_object_from_value(
@@ -178,7 +178,7 @@ async def example():
     # Scalar datetime
     dt_scalar = await create_object_from_value(datetime(2024, 1, 15, 10, 30, 0, tzinfo=UTC))
     print(f"Created from datetime scalar: {dt_scalar}")
-    print(f"Value: {await dt_scalar.data()}\n")  # → 2024-01-15 10:30:00+00:00
+    print(f"Value: {await dt_scalar.data()}\n")  # → [datetime.datetime(2024, 1, 15, 10, 30, ...)]
 
     # Array of datetimes
     dt_array = await create_object_from_value(

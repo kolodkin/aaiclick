@@ -187,7 +187,7 @@ async def test_computed_field_with_other_projection_needs_row_order(ctx):
     v = obj.with_columns({"d": Computed("Int64", "x * 100")})
 
     with pytest.raises(TypeError, match="explicit row order"):
-        _ = v["d"] + obj["y"]
+        await (v["d"] + obj["y"])
 
 
 # req: object, view, rename, keeps where

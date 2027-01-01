@@ -72,13 +72,13 @@ async def example():
     print(f"Unique years: {sorted(await unique_years.data())}")  # → [2024, 2025]
 
     year_sum = await years.sum()
-    print(f"Sum of years: {await year_sum.data()}")  # → 6073
+    print(f"Sum of years: {await year_sum.data()}")  # → [6073]
 
     words = ["apple", "banana", "cherry", "date"]
     obj = await create_object_from_value(words)
     lengths = await obj.length()
     max_len = await lengths.max()
-    print(f"Longest word length: {await max_len.data()}")  # → 6
+    print(f"Longest word length: {await max_len.data()}")  # → [6]
 
     section("Example 5: literal() helper")
 

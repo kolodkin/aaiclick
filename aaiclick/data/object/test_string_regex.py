@@ -19,7 +19,7 @@ from aaiclick import create_object_from_value
     "value, pattern, expected",
     [
         pytest.param(["apple", "banana", "avocado"], "^a", [1, 0, 1], id="array-basic"),
-        pytest.param("hello", "ell", 1, id="scalar"),
+        pytest.param("hello", "ell", [1], id="scalar"),
         pytest.param(["abc", "def"], "xyz", [0, 0], id="no-match"),
         pytest.param(["abc", "abcdef"], "abc", [1, 1], id="all-match"),
     ],
@@ -42,7 +42,7 @@ async def test_match(ctx, value, pattern, expected):
         pytest.param(["apple", "banana", "avocado"], "a%", [1, 0, 1], id="array-prefix"),
         pytest.param(["apple", "banana", "avocado"], "%a", [0, 1, 0], id="array-suffix"),
         pytest.param(["apple", "banana", "cherry"], "%an%", [0, 1, 0], id="array-contains"),
-        pytest.param("hello", "h%", 1, id="scalar"),
+        pytest.param("hello", "h%", [1], id="scalar"),
         pytest.param(["cat", "cut", "cot"], "c_t", [1, 1, 1], id="underscore-wildcard"),
     ],
 )
@@ -62,7 +62,7 @@ async def test_like(ctx, value, pattern, expected):
     "value, pattern, expected",
     [
         pytest.param(["Apple", "BANANA", "avocado"], "a%", [1, 0, 1], id="case-insensitive"),
-        pytest.param("Hello", "h%", 1, id="scalar"),
+        pytest.param("Hello", "h%", [1], id="scalar"),
     ],
 )
 async def test_ilike(ctx, value, pattern, expected):
@@ -82,7 +82,7 @@ async def test_ilike(ctx, value, pattern, expected):
     [
         pytest.param(["user_123", "user_456", "admin_789"], "(\\d+)", ["123", "456", "789"], id="digits"),
         pytest.param(["abc", "def"], "(\\d+)", ["", ""], id="no-match"),
-        pytest.param("hello_123", "(\\d+)", "123", id="scalar"),
+        pytest.param("hello_123", "(\\d+)", ["123"], id="scalar"),
     ],
 )
 async def test_extract(ctx, value, pattern, expected):
@@ -103,7 +103,7 @@ async def test_extract(ctx, value, pattern, expected):
         pytest.param(["hello world", "foo bar"], " ", "_", ["hello_world", "foo_bar"], id="basic"),
         pytest.param(["a1b2c3", "x9y8z7"], "\\d", "", ["abc", "xyz"], id="regex"),
         pytest.param(["aaa", "bbb"], "a", "x", ["xxx", "bbb"], id="all-occurrences"),
-        pytest.param("hello world", "world", "there", "hello there", id="scalar"),
+        pytest.param("hello world", "world", "there", ["hello there"], id="scalar"),
     ],
 )
 async def test_replace(ctx, value, pattern, replacement, expected):
@@ -122,7 +122,7 @@ async def test_match_result_used_in_sum(ctx):
     obj = await create_object_from_value(["apple", "banana", "avocado", "apricot"])
     matches = await obj.match("^a")
     total = await matches.sum()
-    assert await total.data() == 3
+    assert await total.data() == [3]
 
 
 # req: object, strings, chain

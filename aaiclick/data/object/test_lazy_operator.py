@@ -10,7 +10,7 @@ import pytest
 
 import aaiclick
 from aaiclick import Object, create_object_from_value, delete_persistent_object
-from aaiclick.data.object import LazyOperator, ObjectScalar
+from aaiclick.data.object import LazyOperator
 
 BINARY_OPERATORS = [
     pytest.param(operator.add, id="+"),
@@ -33,13 +33,12 @@ BINARY_OPERATORS = [
 
 
 async def assert_preview_matches_materialized(lazy):
-    """Core LazyOperator contract: the plan-time schema and class are the materialized result's.
+    """Core LazyOperator contract: the plan-time schema is the materialized result's.
 
     Compares only columns; table name and engine come from create_object.
     """
     preview = lazy.schema
     materialized = await lazy
-    assert lazy.is_scalar == isinstance(materialized, ObjectScalar)
     assert set(preview.columns) == set(materialized.schema.columns)
     for col in preview.columns:
         assert preview.columns[col].type == materialized.schema.columns[col].type
@@ -327,7 +326,7 @@ async def test_aggregation_as_named_temp(ctx):
     result = await obj.sum().as_("daily_total")
     assert result.table.startswith("t_daily_total_")
     assert result.scope == "temp_named"
-    assert await result.data() == 100
+    assert await result.data() == [100]
 
 
 # req: object, lazy, as, job
@@ -338,7 +337,7 @@ async def test_aggregation_as_scope_job(ctx):
     assert result.table.startswith("j_")
     assert result.table.endswith("_avg")
     assert result.persistent is True
-    assert await result.data() == 25.0
+    assert await result.data() == [25.0]
 
 
 # req: object, lazy, read, data
@@ -346,7 +345,7 @@ async def test_aggregation_data_auto_materializes(ctx):
     """The user's request: ``await obj.sum().data()`` works directly — no
     double-await needed (LazyOperator.data() materializes then reads)."""
     obj = await create_object_from_value([1, 2, 3, 4, 5])
-    assert await obj.sum().data() == 15
+    assert await obj.sum().data() == [15]
 
 
 async def test_double_await_pattern_still_works(ctx):
@@ -355,7 +354,7 @@ async def test_double_await_pattern_still_works(ctx):
     obj = await create_object_from_value([1, 2, 3, 4, 5])
     materialized = await obj.sum()
     assert materialized.table.startswith("t_")
-    assert await materialized.data() == 15
+    assert await materialized.data() == [15]
 
 
 # req: object, lazy, chain, aggregation
@@ -369,7 +368,7 @@ async def test_aggregation_on_lazy_chain(ctx):
     assert chain.operator == "sum"
     assert isinstance(chain.lhs, LazyOperator)
     assert chain.lhs.operator == "+"
-    assert await chain.data() == 66
+    assert await chain.data() == [66]
 
 
 # req: object, lazy, chain, as
@@ -381,7 +380,7 @@ async def test_aggregation_on_lazy_chain_named(ctx):
     result = await (obj_a + obj_b).sum().as_("total", scope="job")
     assert result.table.startswith("j_")
     assert result.table.endswith("_total")
-    assert await result.data() == 66
+    assert await result.data() == [66]
 
 
 # req: object, lazy, transform
@@ -424,7 +423,7 @@ async def test_count_if_str_returns_lazy(ctx):
     assert isinstance(lazy, LazyOperator)
     assert lazy.operator == "count_if"
     assert lazy.params == {"condition": "value > 3"}
-    assert await lazy.data() == 2
+    assert await lazy.data() == [2]
 
 
 # req: object, lazy, aggregation
@@ -435,14 +434,14 @@ async def test_count_if_dict_returns_lazy_dict(ctx):
     # Schema preview should already reflect the dict columns.
     assert set(lazy.schema.columns) == {"small", "large"}
     rows = await lazy.data()
-    assert rows == {"small": 2, "large": 2}
+    assert rows == {"small": [2], "large": [2]}
 
 
 async def test_count_if_as_named(ctx):
     obj = await create_object_from_value([1, 2, 3, 4, 5])
     result = await obj.count_if("value > 3").as_("big_count")
     assert result.table.startswith("t_big_count_")
-    assert await result.data() == 2
+    assert await result.data() == [2]
 
 
 # req: object, lazy, aggregation
@@ -452,7 +451,7 @@ async def test_quantile_returns_lazy(ctx):
     assert isinstance(lazy, LazyOperator)
     assert lazy.operator == "quantile"
     assert lazy.params == {"q": 0.5}
-    assert await lazy.data() == 5.5
+    assert await lazy.data() == [5.5]
 
 
 async def test_quantile_as_named(ctx):
@@ -467,7 +466,6 @@ async def test_unique_returns_lazy(ctx):
     lazy = obj.unique()
     assert isinstance(lazy, LazyOperator)
     assert lazy.operator == "unique"
-    assert not lazy.is_scalar
     assert sorted(await lazy.data()) == [1, 2, 3, 4]
 
 
@@ -485,15 +483,14 @@ async def test_nunique_returns_lazy(ctx):
     lazy = obj.nunique()
     assert isinstance(lazy, LazyOperator)
     assert lazy.operator == "nunique"
-    assert lazy.is_scalar
-    assert await lazy.data() == 4
+    assert await lazy.data() == [4]
 
 
 async def test_nunique_as_named(ctx):
     obj = await create_object_from_value([1, 2, 2, 3, 3, 3, 4])
     result = await obj.nunique().as_("n_distinct")
     assert result.table.startswith("t_n_distinct_")
-    assert await result.data() == 4
+    assert await result.data() == [4]
 
 
 # req: object, lazy, chain, aggregation
@@ -505,7 +502,7 @@ async def test_chained_unary_then_aggregation(ctx):
     assert chain.operator == "sum"
     assert isinstance(chain.lhs, LazyOperator)
     assert chain.lhs.operator == "abs"
-    assert await chain.data() == 10.0
+    assert await chain.data() == [10.0]
 
 
 @pytest.mark.parametrize("method", SIMPLE_AGG_METHODS)
@@ -527,7 +524,7 @@ async def test_aggregation_on_explode_view_matches_preview(ctx):
     result = await lazy
     assert lazy.schema.columns["value"].type == "Int64"
     assert result.schema.columns["value"].type == "Int64"
-    assert await result.data() == 10
+    assert await result.data() == [10]
 
 
 @pytest.mark.parametrize("method", UNARY_NUMERIC_METHODS)
@@ -694,7 +691,7 @@ async def test_markdown_and_chains_need_no_intermediate_await(ctx):
     """Reading a lazy as markdown, or chaining off it, needs no ``await`` of the intermediate."""
     a = await create_object_from_value([-1, 2, -3], aai_id=True)
     assert "| value |" in await (a * 2).markdown()
-    assert await a.abs().sum().data() == 6
+    assert await a.abs().sum().data() == [6]
     assert await ((a + a) + a).data() == [-3, 6, -9]
 
 

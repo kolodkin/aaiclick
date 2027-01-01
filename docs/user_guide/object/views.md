@@ -68,7 +68,7 @@ await obj[["x", "y"]].with_columns(s).data()  # {'x': [...], 'y': [...], 's': [.
 
 - Synchronous (no `await`), and the original Object is unchanged. <!-- req: object, view, computed, new view -->
 - On a View it keeps the existing `where` and `limit`. <!-- req: object, view, computed, constraints -->
-- Always returns a dict-like View: array and scalar sources promote to dict; an empty mapping raises `ValueError`. <!-- req: object, view, computed, sources: with_columns() rejects an empty mapping -->
+- Always returns a dict-like View: an array source promotes to dict; an empty mapping raises `ValueError`. <!-- req: object, view, computed, sources: with_columns() rejects an empty mapping -->
 - Adds, never replaces — a column name collision raises `ValueError`. <!-- req: object, view, computed, collision -->
 - Expressions pass verbatim to ClickHouse; one with a semicolon or a `SELECT` is rejected. <!-- req: object, view, computed, validation --> Type mismatches surface from ClickHouse at query time.
 - A further `with_columns()` adds to the earlier one. <!-- req: object, view, computed, chain -->
@@ -186,7 +186,7 @@ await consolidated.insert(kev_view)
 
 Full data copy → new Object. Works on both Objects and Views. <!-- req: object, copy -->
 
-- A scalar Object copies with its value and type. <!-- req: object, copy, scalar -->
+- A one-value Object copies with its value and type. <!-- req: object, copy, scalar -->
 - An array Object copies with all its values. <!-- req: object, copy, array -->
 - Each copy is a table of its own. <!-- req: object, copy, new table -->
 - A View with `order_by` and `limit` copies the rows it shows, not any `n` rows. <!-- req: object, copy, ordered view -->

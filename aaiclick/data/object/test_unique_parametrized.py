@@ -107,11 +107,11 @@ async def test_unique_chained_with_aggregation(ctx):
 
     # Sum of unique values: 1 + 2 + 3 + 4 = 10
     sum_obj = await unique_obj.sum()
-    assert await sum_obj.data() == 10
+    assert await sum_obj.data() == [10]
 
     # Mean of unique values: 10 / 4 = 2.5
     mean_obj = await unique_obj.mean()
-    assert await mean_obj.data() == 2.5
+    assert await mean_obj.data() == [2.5]
 
 
 async def test_unique_large_dataset(ctx):

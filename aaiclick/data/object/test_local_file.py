@@ -48,7 +48,7 @@ async def test_open_local_glob_aggregates_in_place(ctx, tmp_path):
     for part in (1, 2):
         await (await create_object_from_value([part])).export(str(tmp_path / f"part-{part}.parquet"))
     opened = await open_object_from_url(str(tmp_path / "part-*.parquet"))
-    assert await opened.sum().data() == 3
+    assert await opened.sum().data() == [3]
 
 
 # req: object, blob, format, detected

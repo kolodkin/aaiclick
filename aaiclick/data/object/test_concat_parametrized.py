@@ -93,23 +93,12 @@ async def test_array_concat_with_list_value(ctx, array, list_value, expected_res
 # =============================================================================
 
 
-# req: object, concat, scalar self
-@pytest.mark.parametrize(
-    "scalar_value,array_value",
-    [
-        pytest.param(42, [1, 2, 3], id="int"),
-        pytest.param(3.14, [1.0, 2.0], id="float"),
-        pytest.param(True, [1, 2, 3], id="bool"),
-        pytest.param("hello", ["a", "b"], id="str"),
-    ],
-)
-async def test_scalar_concat_fails(ctx, scalar_value, array_value):
-    """Test that concat method on scalar fails."""
-    scalar_obj = await create_object_from_value(scalar_value)
-    array_obj = await create_object_from_value(array_value)
-
-    with pytest.raises(ValueError, match="got an ObjectScalar"):
-        await scalar_obj.concat(array_obj)
+# req: object, concat, source, list
+async def test_concat_to_one_value(ctx):
+    """An Object created from one value takes more rows like any other."""
+    obj = await create_object_from_value(42)
+    result = await obj.concat([1, 2])
+    assert sorted(await result.data()) == [1, 2, 42]
 
 
 # =============================================================================

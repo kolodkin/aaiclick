@@ -263,7 +263,7 @@ async def test_group_by_result_further_aggregation(ctx):
     # Further aggregation on result field
     total = await result["amount"].sum()
     total_data = await total.data()
-    assert total_data == 100
+    assert total_data == [100]
 
 
 async def test_group_by_orient_records(ctx):

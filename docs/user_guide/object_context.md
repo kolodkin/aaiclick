@@ -9,7 +9,7 @@ ClickHouse client, tracks Objects and manages table lifecycle.
 ```python
 async with object_context():
     obj = await create_object_from_value([1, 2, 3])
-    print(await obj.sum().data())  # 6
+    print(await obj.sum().data())  # [6]
 # obj is now stale — using it raises RuntimeError
 ```
 
@@ -20,7 +20,7 @@ As a decorator it wraps a whole async function <!-- req: object, context, decora
 @object_context()
 async def main():
     obj = await create_object_from_value([1, 2, 3])
-    print(await obj.sum().data())  # 6
+    print(await obj.sum().data())  # [6]
 ```
 
 # Deployment Modes

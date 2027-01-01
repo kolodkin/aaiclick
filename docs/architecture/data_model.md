@@ -84,8 +84,7 @@ tables, oplog entries, SQL metadata.
 An Object's `Schema` lives on the instance, and in its ref when it crosses to
 another task ([Task Interface](orchestration/task_interface.md#vocabulary)).
 Reopening by name reads the columns from ClickHouse's `system.columns`, so no
-SQL table describes Objects. Whether an Object is one value is not stored: the
-caller opens it with `open_object()` or `open_object_scalar()`.
+SQL table describes Objects.
 
 `Schema` = "what a table is" and `ViewSchema` = "how to read it":
 `create_object()` rejects a `ViewSchema`. <!-- req: object, create, view schema: create_object() rejects a View's schema --> View operators (`where`, `rename`,

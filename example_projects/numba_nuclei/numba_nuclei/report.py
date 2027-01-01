@@ -30,8 +30,9 @@ def _save_picture(photo: np.ndarray, labels: np.ndarray) -> None:
 
 
 async def _accuracy_section(photos: Object) -> None:
-    experts, found = await photos["experts"].sum().data(), await photos["found"].sum().data()
-    matched = await photos["matched"].sum().data()
+    [experts] = await photos["experts"].sum().data()
+    [found] = await photos["found"].sum().data()
+    [matched] = await photos["matched"].sum().data()
     print("### Accuracy\n")
     print(f"- **Nuclei found**: {found:,}; outlined by experts: {experts:,}; matched: {matched:,}")
     print(f"- **Precision**: {matched / found:.1%} of the found nuclei are real")
@@ -44,8 +45,10 @@ async def _accuracy_section(photos: Object) -> None:
 
 async def _nuclei_section(nuclei: Object) -> None:
     print("\n### Measured nuclei\n")
-    print(f"- **Median area**: {await nuclei['area'].quantile(0.5).data():,.0f} px")
-    print(f"- **Median brightness above background**: {await nuclei['brightness'].quantile(0.5).data():,.0f}")
+    [area] = await nuclei["area"].quantile(0.5).data()
+    [brightness] = await nuclei["brightness"].quantile(0.5).data()
+    print(f"- **Median area**: {area:,.0f} px")
+    print(f"- **Median brightness above background**: {brightness:,.0f}")
 
 
 async def _speed_section(batches: Object, prepared: Prepared, speedup: Speedup) -> None:
@@ -58,7 +61,8 @@ async def _speed_section(batches: Object, prepared: Prepared, speedup: Speedup) 
             f"- **{name}**: {python * 1000:,.0f} ms in Python, {numba * 1000:,.1f} ms with numba ({python / numba:.0f}x)"
         )
 
-    tasks, cached = await batches["batch"].count().data(), await batches.view(where="kernel = 'cached'").count().data()
+    [tasks] = await batches["batch"].count().data()
+    [cached] = await batches.view(where="kernel = 'cached'").count().data()
     print("\n### Kernel cache\n")
     print(f"- **Prepared**: {'loaded' if prepared.cache_hit else 'compiled'} in {prepared.seconds * 1000:,.0f} ms")
     print(f"- **Batch tasks**: {tasks}, of which {cached} loaded the kernel from the cache\n")
@@ -75,8 +79,9 @@ async def generate_report(
     photo = load_photo(Path(photos_dir), crowded)
     _save_picture(photo, find_nuclei(photo, load_kernel(prepared.kernel_dir).grow_nuclei).labels)
 
+    [n_photos] = await photos["photo"].count().data()
     print("## Numba Nuclei\n")
-    print(f"- **Photos**: {await photos['photo'].count().data()}")
+    print(f"- **Photos**: {n_photos}")
     print(f"- **Picture**: photo `{crowded}` with its nuclei coloured in, saved to `{PICTURE.resolve()}`\n")
     await _accuracy_section(photos)
     await _nuclei_section(nuclei)

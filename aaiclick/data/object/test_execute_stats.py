@@ -143,7 +143,7 @@ async def test_lazy_stats_triggers_materialization(ctx):
 async def test_lazy_aggregation_stats(ctx):
     obj = await create_object_from_value(list(range(10)))
     result = await obj.sum()
-    assert await result.data() == 45
+    assert await result.data() == [45]
     rs = await result.stats()
     assert rs is not None
     _assert_scanned(rs, 10)

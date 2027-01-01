@@ -87,20 +87,20 @@ async def test_create_nullable_column(ctx):
     assert None in data
 
 
-async def test_create_nullable_scalar(ctx):
-    """Create a scalar nullable column with NULL value."""
+async def test_create_nullable_one_row(ctx):
+    """A nullable column holding one NULL reads back as one None."""
     schema = Schema(
         columns={
             "value": ColumnInfo("String", nullable=True),
         },
     )
-    obj = await create_object(schema, scalar=True)
+    obj = await create_object(schema)
     ch = get_ch_client()
 
     await ch.command(f"INSERT INTO {obj.table} (value) VALUES (NULL)")
 
     data = await obj.data()
-    assert data is None
+    assert data == [None]
 
 
 async def test_nullable_dict_columns(ctx):
@@ -193,7 +193,7 @@ async def test_nullable_sum_skips_nulls(ctx):
     await ch.command(f"INSERT INTO {obj.table} (value) VALUES (1), (NULL), (3)")
 
     total = await obj.sum()
-    assert await total.data() == 4
+    assert await total.data() == [4]
 
 
 async def test_nullable_count_counts_all_rows(ctx):
@@ -209,7 +209,7 @@ async def test_nullable_count_counts_all_rows(ctx):
 
     cnt = await obj.count()
     # count() uses count() without args, so it counts all rows
-    assert await cnt.data() == 3
+    assert await cnt.data() == [3]
 
 
 async def test_nullable_mean_skips_nulls(ctx):
@@ -224,7 +224,7 @@ async def test_nullable_mean_skips_nulls(ctx):
     await ch.command(f"INSERT INTO {obj.table} (value) VALUES (2), (NULL), (4)")
 
     avg = await obj.mean()
-    assert await avg.data() == 3.0
+    assert await avg.data() == [3.0]
 
 
 # --- Null-specific operations ---

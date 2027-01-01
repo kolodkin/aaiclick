@@ -94,8 +94,8 @@ def web() -> Iterator[str]:
 # req: object, blob, public url, in place
 async def test_public_url_is_queried_in_place(ctx, web):
     opened = await open_object_from_url(f"{web}/sample.parquet")
-    assert await (await opened.count()).data() == _NUM_ROWS
-    assert await (await opened.view(where="id <= 3").count()).data() == 3
+    assert await (await opened.count()).data() == [_NUM_ROWS]
+    assert await (await opened.view(where="id <= 3").count()).data() == [3]
     grouped = await (await opened.view(where="id <= 4").group_by("name").count()).data()
     assert sorted(grouped["name"]) == ["item_1", "item_2", "item_3", "item_4"]
 
@@ -110,7 +110,7 @@ async def test_public_url_selected_columns(ctx, web):
 async def test_public_url_without_extension(ctx, web):
     """No extension: ClickHouse detects the format from the content."""
     opened = await open_object_from_url(f"{web}/sample")
-    assert await (await opened.count()).data() == _NUM_ROWS
+    assert await (await opened.count()).data() == [_NUM_ROWS]
 
 
 # req: object, blob, schema, column types
@@ -119,7 +119,7 @@ async def test_public_url_column_types_skip_inference(ctx, web):
     before = _WebHandler.requests
     opened = await open_object_from_url(f"{web}/sample.parquet", column_types={"id": ColumnInfo("Int64")})
     assert _WebHandler.requests == before
-    assert await (await opened["id"].sum()).data() == _ID_SUM
+    assert await (await opened["id"].sum()).data() == [_ID_SUM]
 
 
 async def test_public_url_inference_reads_the_file(ctx, web):
@@ -153,9 +153,9 @@ async def test_public_url_column_name_with_quote(ctx, web):
 # req: object, blob, public url, settings
 async def test_public_url_follows_redirect_with_ch_settings(ctx, web):
     opened = await open_object_from_url(f"{web}/redirect.parquet", ch_settings=_REDIRECTS)
-    assert await (await opened.count()).data() == _NUM_ROWS
+    assert await (await opened.count()).data() == [_NUM_ROWS]
     # A second read: the setting travels with the Object, not with the call.
-    assert await (await opened["id"].sum()).data() == _ID_SUM
+    assert await (await opened["id"].sum()).data() == [_ID_SUM]
 
 
 # req: object, blob, public url, redirect
@@ -187,7 +187,7 @@ async def test_public_url_survives_a_task_boundary(ctx, web):
     params = await deserialize_task_params({"data": opened._serialize_ref()}, job_id=tid(0))
     rehydrated = params["data"]
     assert rehydrated.schema.ch_settings == _REDIRECTS
-    assert await (await rehydrated["id"].sum()).data() == _ID_SUM
+    assert await (await rehydrated["id"].sum()).data() == [_ID_SUM]
     with pytest.raises(ValueError, match="read-only"):
         await rehydrated.insert({"id": [1]})
 

@@ -103,7 +103,6 @@ async def copy_db(
         insert_cols=cols_str,
         name=name,
         scope=scope,
-        scalar=copy_info.scalar,
         oplog_op="copy",
         oplog_kwargs={"source": source_table},
     )
@@ -216,14 +215,11 @@ async def concat_objects_db(
 
     Raises:
         ValueError: If less than 2 query_infos provided
-        ValueError: If first source is a scalar
     """
     if len(query_infos) < 2:
         raise ValueError("concat requires at least 2 sources")
 
     first_info = query_infos[0]
-    if first_info.scalar:
-        raise ValueError("concat requires its first source to hold rows, got an ObjectScalar")
 
     # Validate all sources have compatible schemas and promote nullable
     first_columns = first_info.columns
@@ -293,20 +289,16 @@ async def insert_objects_db(
     include computed columns from Views (via with_columns).
 
     Args:
-        target_info: QueryInfo for the target (must not be a scalar)
+        target_info: QueryInfo for the target
         source_infos: List of QueryInfo for sources
         ch_client: ClickHouse client instance
 
     Raises:
-        ValueError: If target is a scalar
         ValueError: If any source has columns not in target
         ValueError: If any source value types are incompatible with target
     """
     if not source_infos:
         return
-
-    if target_info.scalar:
-        raise ValueError("insert requires a target that holds rows, got an ObjectScalar")
 
     target_columns = target_info.columns
 

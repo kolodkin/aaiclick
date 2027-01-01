@@ -212,7 +212,7 @@ async def test_url_aggregation_on_result(ctx, fileserver):
     )
     total = await obj.sum()
     total_data = await total.data()
-    assert total_data == pytest.approx(82.5, abs=0.1)
+    assert total_data == pytest.approx([82.5], abs=0.1)
 
 
 # =============================================================================

@@ -21,6 +21,5 @@ from .object_context import (
     list_persistent_tables,
     object_context,
     open_object,
-    open_object_scalar,
     register_object,
 )

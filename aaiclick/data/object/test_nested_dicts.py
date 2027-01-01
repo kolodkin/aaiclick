@@ -72,7 +72,7 @@ async def test_nested_dict_round_trip(ctx, value):
 
     data = await obj.data()
 
-    assert data == value
+    assert data == {key: [item] for key, item in value.items()}
 
 
 # req: object, nested, round trip
@@ -135,13 +135,13 @@ async def test_explicit_schema_dotted_column_round_trip(ctx):
             "a.b": ColumnInfo("Int64"),
         },
     )
-    obj = await create_object(schema, scalar=True)
+    obj = await create_object(schema)
     ch = obj.ch_client
     await ch.command(f"INSERT INTO {obj.table} (`a.b`) VALUES (1)")
 
     data = await obj.data()
 
-    assert data == {"a": {"b": 1}}
+    assert data == {"a": [{"b": 1}]}
 
 
 # req: object, nested, by name, view
@@ -187,7 +187,7 @@ async def test_all_none_value_round_trips_as_none(ctx):
 
     data = await obj.data()
 
-    assert data == {"a": None, "b": 1}
+    assert data == {"a": [None], "b": [1]}
     assert obj.schema.columns["a"].nullable is True
 
 

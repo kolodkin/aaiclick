@@ -11,8 +11,6 @@ import pytest
 
 from aaiclick import (
     ColumnInfo,
-    Object,
-    ObjectScalar,
     Schema,
     create_object,
     create_object_from_value,
@@ -199,20 +197,19 @@ async def test_copied_view_schema(ctx):
 # req: object, create, scalar
 # req: object, create, list
 @pytest.mark.parametrize(
-    "value,expected_class,expected_type",
+    "value,expected_type",
     [
-        pytest.param(["hello", "world"], Object, "String", id="string-array"),
-        pytest.param("hello", ObjectScalar, "String", id="string-scalar"),
-        pytest.param([1.1, 2.2, 3.3], Object, "Float64", id="float-array"),
-        pytest.param(3.14, ObjectScalar, "Float64", id="float-scalar"),
-        pytest.param(42, ObjectScalar, "Int64", id="int-scalar"),
+        pytest.param(["hello", "world"], "String", id="string-array"),
+        pytest.param("hello", "String", id="string-scalar"),
+        pytest.param([1.1, 2.2, 3.3], "Float64", id="float-array"),
+        pytest.param(3.14, "Float64", id="float-scalar"),
+        pytest.param(42, "Int64", id="int-scalar"),
     ],
 )
-async def test_schema_value_types(ctx, value, expected_class, expected_type):
-    """A value gives an ObjectScalar, a list an Object, each with the inferred column type."""
+async def test_schema_value_types(ctx, value, expected_type):
+    """A value and a list both give a value column of the inferred type."""
     obj = await create_object_from_value(value)
 
-    assert type(obj) is expected_class
     assert obj.schema.columns["value"].type == expected_type
 
 
