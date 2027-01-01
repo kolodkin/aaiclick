@@ -397,7 +397,7 @@ async def open_object_from_url(
     Examples:
         >>> url = await daily.export("s3://lake/reports/daily.parquet")
         >>> daily = await open_object_from_url(url)
-        >>> await daily.view(where="country = 'US'")["revenue"].sum().data()
+        >>> await daily.view(where="country = 'US'")["revenue"].sum().scalar()
     """
     if not is_url(url):
         url = str(Path(url).resolve())

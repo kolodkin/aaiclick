@@ -33,7 +33,7 @@ async def test_array_concat(ctx, array_a, array_b, expected_result):
     obj_b = await create_object_from_value(array_b)
 
     result = await obj_a.concat(obj_b)
-    data = await result.data()
+    data = await result.array()
 
     assert sorted(data) == pytest.approx(sorted(expected_result), abs=THRESHOLD)
 
@@ -57,7 +57,7 @@ async def test_array_concat_with_scalar_value(ctx, array, scalar_value, expected
     obj = await create_object_from_value(array)
 
     result = await obj.concat(scalar_value)
-    data = await result.data()
+    data = await result.array()
 
     assert sorted(data) == pytest.approx(sorted(expected_result), abs=THRESHOLD)
 
@@ -83,7 +83,7 @@ async def test_array_concat_with_list_value(ctx, array, list_value, expected_res
     obj = await create_object_from_value(array)
 
     result = await obj.concat(list_value)
-    data = await result.data()
+    data = await result.array()
 
     assert sorted(data) == pytest.approx(sorted(expected_result), abs=THRESHOLD)
 
@@ -98,7 +98,7 @@ async def test_concat_to_one_value(ctx):
     """An Object created from one value takes more rows like any other."""
     obj = await create_object_from_value(42)
     result = await obj.concat([1, 2])
-    assert sorted(await result.data()) == [1, 2, 42]
+    assert sorted(await result.array()) == [1, 2, 42]
 
 
 # =============================================================================
@@ -112,7 +112,7 @@ async def test_array_concat_mixed_types(ctx):
     obj = await create_object_from_value([1, 2])
 
     result = await obj.concat(3, 4, [5, 6])
-    data = await result.data()
+    data = await result.array()
 
     assert sorted(data) == [1, 2, 3, 4, 5, 6]
 
@@ -124,7 +124,7 @@ async def test_array_concat_many_arguments(ctx):
     others = [await create_object_from_value([v]) for v in [3, 4, 5, 6]]
 
     result = await obj_a.concat(*others)
-    data = await result.data()
+    data = await result.array()
 
     assert sorted(data) == [1, 2, 3, 4, 5, 6]
 
@@ -141,7 +141,7 @@ async def test_concat_view_with_where(ctx):
     obj_b = await create_object_from_value([10, 20, 30, 40])
 
     result = await obj_a.concat(obj_b.where("value > 25"))
-    data = await result.data()
+    data = await result.array()
 
     assert sorted(data) == [1, 2, 3, 30, 40]
 
@@ -153,7 +153,7 @@ async def test_concat_view_with_limit(ctx):
     obj_b = await create_object_from_value([10, 20, 30])
 
     result = await obj_a.concat(obj_b.view(limit=2))
-    data = await result.data()
+    data = await result.array()
 
     assert len(data) == 4
     assert 1 in data and 2 in data
@@ -171,7 +171,7 @@ async def test_concat_view_field_selection(ctx):
     )
 
     result = await obj_a.concat(obj_b["x"])
-    data = await result.data()
+    data = await result.array()
 
     assert sorted(data) == [1, 2, 10, 20]
 
@@ -211,7 +211,7 @@ async def test_concat_view_with_offset(ctx):
     obj_b = await create_object_from_value([10, 20, 30])
 
     result = await obj_a.concat(obj_b.view(offset=1))
-    data = await result.data()
+    data = await result.array()
 
     assert sorted(data) == [1, 2, 20, 30]
 
@@ -223,7 +223,7 @@ async def test_concat_view_with_order_by(ctx):
     obj_b = await create_object_from_value([30, 10, 20])
 
     result = await obj_a.concat(obj_b.view(order_by="value ASC", limit=2))
-    data = await result.data()
+    data = await result.array()
 
     assert sorted(data) == [10, 20, 100]
 
@@ -235,7 +235,7 @@ async def test_concat_view_chained_where(ctx):
     obj_b = await create_object_from_value([5, 10, 15, 20, 25])
 
     result = await obj_a.concat(obj_b.where("value > 5").where("value < 25"))
-    data = await result.data()
+    data = await result.array()
 
     assert sorted(data) == [1, 10, 15, 20]
 
@@ -261,7 +261,7 @@ async def test_concat_with_name_global_scope(ctx):
     result = await a.concat(b, name="concat_named_global", scope="global")
     try:
         assert result.table == "p_concat_named_global"
-        assert sorted(await result.data()) == [1, 2, 3, 4]
+        assert sorted(await result.array()) == [1, 2, 3, 4]
     finally:
         await delete_persistent_object("concat_named_global", scope="global")
 
@@ -275,7 +275,7 @@ async def test_concat_with_name_temp_scope(ctx):
     result = await a.concat(b, name="concat_named_temp")
 
     assert result.table.startswith("t_concat_named_temp_")
-    assert sorted(await result.data()) == [1, 2, 3, 4]
+    assert sorted(await result.array()) == [1, 2, 3, 4]
 
 
 # =============================================================================
@@ -339,7 +339,7 @@ async def test_multiple_concat_keeps_all_rows(ctx):
 
     result = await obj1.concat(obj2)
     result = await result.concat(obj3)
-    data = await result.data()
+    data = await result.array()
     assert sorted(data) == [1, 2, 3, 4, 5, 6]
 
 
@@ -351,7 +351,7 @@ async def test_concat_multi_arg_row_set(ctx):
     obj3 = await create_object_from_value([5, 6])
 
     result = await obj3.concat(obj1, obj2)
-    data = await result.data()
+    data = await result.array()
     assert sorted(data) == [1, 2, 3, 4, 5, 6]
 
 
@@ -361,7 +361,7 @@ async def test_concat_same_source_twice_preserves_all_rows(ctx):
     obj = await create_object_from_value([1, 2])
 
     result = await obj.concat(obj)
-    data = await result.data()
+    data = await result.array()
     assert sorted(data) == [1, 1, 2, 2]
 
 
@@ -373,4 +373,4 @@ async def test_concat_copies_aai_id_reads_in_creation_order(ctx):
     obj_b = await create_object_from_value([3, 4], aai_id=True)
 
     result = await obj_b.concat(obj_a)
-    assert await result.data() == [1, 2, 3, 4]
+    assert await result.array() == [1, 2, 3, 4]

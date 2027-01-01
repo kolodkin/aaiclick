@@ -19,7 +19,7 @@ async def test_array_array_same_length(ctx):
     a = await create_object_from_value([1, 2, 3])
     b = await create_object_from_value([10, 20, 30])
     result = a.view(order_by="value") + b.view(order_by="value")
-    assert sorted(await result.data(order_by="value")) == [11, 22, 33]
+    assert sorted(await result.array(order_by="value")) == [11, 22, 33]
 
 
 async def test_array_array_length_mismatch_raises(ctx):
@@ -65,7 +65,7 @@ async def test_view_same_length_works(ctx):
     view_a = a.view(where="value >= 3", order_by="value")  # [3, 4, 5]
     view_b = b.view(limit=3, order_by="value")  # [10, 20, 30]
     result = view_a + view_b
-    assert sorted(await result.data(order_by="value")) == [13, 24, 35]
+    assert sorted(await result.array(order_by="value")) == [13, 24, 35]
 
 
 async def test_coalesce_length_mismatch_raises(ctx):
@@ -107,4 +107,53 @@ async def test_object_view_same_length_works(ctx):
     b = await create_object_from_value([10, 20, 30, 40, 50])
     view_b = b.view(limit=3, order_by="value")  # [10, 20, 30]
     result = a + view_b
-    assert sorted(await result.data(order_by="value")) == [11, 22, 33]
+    assert sorted(await result.array(order_by="value")) == [11, 22, 33]
+
+
+_ONE_COLUMN_OPS = [
+    pytest.param(lambda t: t + 1, [2, 3], id="scalar-right"),
+    pytest.param(lambda t: 10 - t, [9, 8], id="scalar-left"),
+    pytest.param(lambda t: t * t, [1, 4], id="itself"),
+    pytest.param(lambda t: t - t.min(), [0, 1], id="broadcast"),
+    pytest.param(lambda t: t.sum(), [3], id="sum"),
+    pytest.param(lambda t: t.quantile(1), [2.0], id="quantile"),
+    pytest.param(lambda t: t.nunique(), [2], id="nunique"),
+    pytest.param(lambda t: t.isin([2]), [0, 1], id="isin"),
+    pytest.param(lambda t: t.coalesce(0), [1, 2], id="coalesce"),
+]
+
+
+# req: object, operators, one column
+@pytest.mark.parametrize("op, expected", _ONE_COLUMN_OPS)
+@pytest.mark.parametrize("aai_id", [False, True])
+async def test_operators_take_one_column_of_any_name(ctx, op, expected, aai_id):
+    table = await create_object_from_value({"x": [1, 2]}, aai_id=aai_id)
+    assert sorted(await op(table).array()) == sorted(expected)
+
+
+# req: object, operators, one column
+async def test_operator_keeps_the_type_of_a_named_column(ctx):
+    table = await create_object_from_value({"x": [1, 2]})
+    assert (await (table + 1)).schema.columns["value"].type == "Int64"
+
+
+# req: object, operators, one column, several
+@pytest.mark.parametrize("op, expected", _ONE_COLUMN_OPS)
+async def test_operators_reject_several_columns(ctx, op, expected):
+    table = await create_object_from_value({"x": [1, 2], "y": [3, 4]})
+    with pytest.raises(ValueError, match="needs one column"):
+        op(table)
+
+
+# req: object, operators, one column, several
+async def test_right_operand_needs_one_column(ctx):
+    table = await create_object_from_value({"x": [1, 2], "y": [3, 4]})
+    with pytest.raises(ValueError, match="needs one column"):
+        table["x"] + table
+
+
+# req: object, operators, one column, counting
+async def test_counts_take_several_columns(ctx):
+    table = await create_object_from_value({"x": [1, 2], "y": [3, 4]})
+    assert await table.count().scalar() == 2
+    assert await table.count_if("y > 3").scalar() == 1

@@ -32,7 +32,7 @@ asyncio.run(main())
 --8<-- "aaiclick/data/examples/basic_operators.py:create_scalar"
 ```
 
-`await obj.data()` pulls the value back into Python.
+`await obj.array()` pulls the values back into Python.
 
 !!! warning "Always `await` operation results"
     Object methods are coroutines. Forgetting `await` surfaces as a confusing

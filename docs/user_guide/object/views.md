@@ -44,7 +44,7 @@ Select columns from a dict Object → View (same table, restricted SELECT).
 obj = await create_object_from_value({"x": [1, 2, 3], "y": [10, 20, 30]})
 
 # Single column — returns array-like View
-await obj["x"].data()              # [1, 2, 3]
+await obj["x"].array()             # [1, 2, 3]
 arr = await obj["x"].copy()        # new array Object
 
 # Multiple columns — returns dict-like View

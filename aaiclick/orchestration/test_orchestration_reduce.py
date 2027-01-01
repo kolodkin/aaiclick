@@ -16,7 +16,7 @@ from aaiclick.orchestration.operators import reduce
 @task
 async def sum_reduce(partition: Object, output: Object) -> None:
     """Sum all values in the partition and insert result into output."""
-    values = await partition.data()
+    values = await partition.array()
     await output.insert(int(sum(values)))
 
 
@@ -60,7 +60,7 @@ def reduce_single_row():
 
 @task
 async def read_total(total: Object) -> list:
-    return await total.data()
+    return await total.array()
 
 
 def _reduce_then_read(data, partition: int):
@@ -109,7 +109,7 @@ async def test_reduce(orch_ctx, pipeline, pipeline_kwargs, expected):
     assert j.status == JOB_COMPLETED, f"Job failed: {j.error}"
     async with object_context():
         result_obj = await get_job_result(j)
-        assert (await result_obj.data())[0] == expected
+        assert (await result_obj.array())[0] == expected
 
 
 # req: task, parallel, reduce, empty

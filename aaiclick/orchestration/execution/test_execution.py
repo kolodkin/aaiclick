@@ -588,7 +588,7 @@ async def test_task_object_result_round_trips(orch_ctx):
     assert job.status == JOB_COMPLETED, job.error
     async with object_context():
         result = await get_job_result(job)
-        assert await result.data() == [10, 20, 30]
+        assert await result.array() == [10, 20, 30]
 
 
 # req: object, view, lifecycle, across tasks
@@ -636,7 +636,7 @@ async def test_task_lazy_result_is_materialized(orch_ctx, pipeline):
     assert job.status == JOB_COMPLETED, job.error
     async with object_context():
         result = await get_job_result(job)
-        assert await result.data() == [11, 22, 33]
+        assert await result.array() == [11, 22, 33]
 
 
 # req: task, define, returns, value
@@ -1389,8 +1389,8 @@ async def test_chain_pipeline_execution(orch_ctx):
     "value, expected",
     [
         pytest.param({"x": [1, 2, 3], "y": ["a", "b", "c"]}, {"x": [1, 2, 3], "y": ["a", "b", "c"]}, id="dict"),
-        pytest.param([10, 20, 30], [10, 20, 30], id="array"),
-        pytest.param(10, [10], id="one-value"),
+        pytest.param([10, 20, 30], {"value": [10, 20, 30]}, id="array"),
+        pytest.param(10, {"value": [10]}, id="one-value"),
         pytest.param({"x": 1, "tags": ["a"]}, {"x": [1], "tags": [["a"]]}, id="one-row-dict"),
     ],
 )

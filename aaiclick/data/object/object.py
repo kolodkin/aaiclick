@@ -47,7 +47,6 @@ from ..models import (
     ValueType,
     ViewSchema,
     build_order_by_clause,
-    is_dict_schema,
     parse_ch_type,
     select_fields,
 )
@@ -583,55 +582,46 @@ class Object:
         limit: LimitArg | None | _Unset = _UNSET,
     ) -> Any:
         """
-        Get the data from the object's table.
-
-        An Object returns a list, or a dict of lists when it has named columns.
+        Get the rows, keyed by column name.
 
         Args:
-            orient: Output format for dict data — ``"dict"`` (default) or
-                ``"records"``.
+            orient: ``"dict"`` (default) for a dict of lists, or ``"records"``
+                for a list with one dict per row.
             order_by: Optional ``ORDER BY`` clause. When omitted on a View,
                 inherits the View's stored ``order_by``.
             offset: Optional row offset. Same View-inheritance rule as above.
             limit: Row cap. Defaults to 1000 as a safety rail when called on a
                 base Object; pass ``None`` to fetch all rows. On a View, defers
-                to the View's ``limit`` when omitted (which may itself be 1000
-                or None — the View's choice wins).
+                to the View's ``limit`` when omitted.
         """
         self.checkstale()
-
-        column_names = list(self._schema.columns)
-        is_dict = is_dict_schema(column_names)
         if limit is not _UNSET and isinstance(_as_limit(limit), LimitBy):
             # Per-group override: read through a View so the row cap still applies on top.
             return await self.view(limit=limit).data(orient, order_by=order_by, offset=offset)
+        return await data_extraction.extract_dict_data(
+            self, self._read_columns, orient, **self._read_modifiers(order_by, offset, limit)
+        )
 
-        # Resolve override kwargs against View state (or apply 1000 safety cap
-        # for base Objects). _UNSET means "caller didn't pass"; explicit None
-        # means "no value" (e.g. limit=None to disable the cap).
-        eff_order_by = order_by if order_by is not _UNSET else self.order_by
-        eff_offset = offset if offset is not _UNSET else self.offset
-        if limit is not _UNSET:
-            eff_limit = limit
-        elif self.limit is not None:
-            eff_limit = self.limit
-        else:
-            eff_limit = 1000
+    async def array(
+        self,
+        *,
+        order_by: str | None | _Unset = _UNSET,
+        offset: int | None | _Unset = _UNSET,
+        limit: LimitArg | None | _Unset = _UNSET,
+    ) -> list[Any]:
+        """Get the values of the one column as a list.
 
-        if is_dict:
-            return await data_extraction.extract_dict_data(
-                self,
-                column_names,
-                orient,
-                order_by=eff_order_by,
-                offset=eff_offset,
-                limit=eff_limit,
-            )
+        ``aai_id`` does not count as a column. ``order_by``, ``offset`` and
+        ``limit`` work as in ``data()``.
+
+        Raises:
+            ValueError: If the Object has more than one column.
+        """
+        self.checkstale()
+        if limit is not _UNSET and isinstance(_as_limit(limit), LimitBy):
+            return await self.view(limit=limit).array(order_by=order_by, offset=offset)
         return await data_extraction.extract_array_data(
-            self,
-            order_by=eff_order_by,
-            offset=eff_offset,
-            limit=eff_limit,
+            self._one_column(), **self._read_modifiers(order_by, offset, limit)
         )
 
     async def scalar(self) -> Any:
@@ -641,16 +631,45 @@ class Object:
             ValueError: If the Object has more than one column, or not exactly
                 one row.
         """
-        self.checkstale()
-        columns = [name for name in self.materialized_schema.columns if name != AAI_ID_COLUMN]
-        if len(columns) != 1:
-            raise ValueError(f"scalar() needs one column, got {columns}; pick one with ['col']")
-        source = self[columns[0]] if is_dict_schema(columns) else self
         # Two rows are enough to refuse; a View's own limit decides which rows it has.
-        values = await (source.data(limit=2) if self.limit is None else source.data())
+        values = await (self.array(limit=2) if self.limit is None else self.array())
         if len(values) != 1:
             raise ValueError("scalar() needs exactly one row, got " + ("none" if not values else "more than one"))
         return values[0]
+
+    def _one_column(self) -> Object:
+        """This object read as its one column, which then surfaces as ``value``.
+
+        Raises:
+            ValueError: If there is more than one column besides ``aai_id``.
+        """
+        columns = [name for name in self._read_columns if name != AAI_ID_COLUMN]
+        if len(columns) != 1:
+            raise ValueError(f"This needs one column, got {columns}; pick one with ['col']")
+        return self if self.is_single_field or columns == ["value"] else self[columns[0]]
+
+    @property
+    def _read_columns(self) -> list[str]:
+        """Names of the columns ``data()`` returns, in SELECT order."""
+        return list(self._schema.columns)
+
+    @property
+    def _default_read_limit(self) -> int | None:
+        """Row cap of a read that names no limit."""
+        return 1000
+
+    def _read_modifiers(
+        self,
+        order_by: str | None | _Unset,
+        offset: int | None | _Unset,
+        limit: LimitArg | None | _Unset,
+    ) -> dict[str, Any]:
+        """Per-call read overrides; an omitted one falls back to this object's own."""
+        return {
+            "order_by": self.order_by if order_by is _UNSET else order_by,
+            "offset": self.offset if offset is _UNSET else offset,
+            "limit": self._default_read_limit if limit is _UNSET else limit,
+        }
 
     async def markdown(self, truncate: dict[str, int] | None = None) -> str:
         """Return the object's data formatted as a markdown table.
@@ -669,9 +688,6 @@ class Object:
         """
         raw = await self.data()
         trunc = truncate or {}
-
-        if not isinstance(raw, dict):
-            raw = {"value": raw}
 
         columns = list(raw)
         if not columns:
@@ -806,7 +822,7 @@ class Object:
         Overridden in ``LazyOperator`` to read the precomputed result schema instead
         (LazyOperator has no table pre-materialize).
         """
-        info = self._get_query_info()
+        info = self._one_column()._get_query_info()
         return info.value_type, info.nullable, info.aai_id_info
 
     def _plan_operator(self, other: Object | ValueScalarType, operator: str) -> LazyOperator:
@@ -953,7 +969,7 @@ class Object:
         Examples:
             >>> obj_a = await ctx.create_object_from_value([1, 2, 3])
             >>> obj_copy = await obj_a.copy()
-            >>> await obj_copy.data()  # Returns [1, 2, 3]
+            >>> await obj_copy.array()  # Returns [1, 2, 3]
             >>>
             >>> # Snapshot under a stable global name
             >>> await obj_a.copy(name="snapshot_2024", scope="global")
@@ -961,7 +977,7 @@ class Object:
             >>> # Also works for views with field selection
             >>> obj = await create_object_from_value({'x': [1, 2], 'y': [3, 4]})
             >>> arr = await obj['x'].copy()  # Creates new array Object
-            >>> await arr.data()  # Returns [1, 2]
+            >>> await arr.array()  # Returns [1, 2]
         """
         self.checkstale()
         copy_info = self._get_copy_info()
@@ -1011,15 +1027,15 @@ class Object:
             >>> obj_a = await ctx.create_object_from_value([1, 2, 3])
             >>> obj_b = await ctx.create_object_from_value([4, 5, 6])
             >>> result = await obj_a.concat(obj_b)
-            >>> sorted(await result.data())  # Returns [1, 2, 3, 4, 5, 6]
+            >>> sorted(await result.array())  # Returns [1, 2, 3, 4, 5, 6]
             >>>
             >>> # Concatenate with multiple objects
             >>> result = await obj_a.concat(obj_b, obj_c, obj_d)
-            >>> await result.data()  # Returns all rows (order undefined)
+            >>> await result.array()  # Returns all rows (order undefined)
             >>>
             >>> # Concatenate with mixed types
             >>> result = await obj_a.concat(42, [7, 8], obj_b)
-            >>> await result.data()  # Returns all rows (order undefined)
+            >>> await result.array()  # Returns all rows (order undefined)
             >>>
             >>> # Persist the merged result under a stable job-scoped name
             >>> await obj_a.concat(obj_b, name="merged", scope="job")
@@ -1204,11 +1220,11 @@ class Object:
             >>> obj_a = await ctx.create_object_from_value([1, 2, 3])
             >>> obj_b = await ctx.create_object_from_value([4, 5, 6])
             >>> await obj_a.insert(obj_b)
-            >>> await obj_a.data()  # Returns [1, 2, 3, 4, 5, 6]
+            >>> await obj_a.array()  # Returns [1, 2, 3, 4, 5, 6]
             >>>
             >>> # Insert multiple objects and values
             >>> await obj_a.insert(obj_b, 42, [7, 8])
-            >>> await obj_a.data()  # Returns [1, 2, 3, 4, 5, 6, 42, 7, 8]
+            >>> await obj_a.array()  # Returns [1, 2, 3, 4, 5, 6, 42, 7, 8]
         """
         if not args:
             raise ValueError("insert requires at least one argument")
@@ -1337,7 +1353,7 @@ class Object:
         underlying ``operators._apply_aggregation`` call runs on await.
         """
         self.checkstale()
-        value_type, _, _ = self._peek_op_metadata()
+        value_type = "UInt64" if agg_func in _ROW_COUNT_OPS else self._peek_op_metadata()[0]
         schema_preview = _preview_agg_schema(value_type, agg_func)
         return LazyOperator(lhs=self, rhs=None, operator=agg_func, schema_preview=schema_preview)
 
@@ -1349,7 +1365,7 @@ class Object:
 
         Examples:
             >>> obj = await create_object_from_value([5, 2, 8, 1, 9])
-            >>> await obj.min().data()  # Returns 1
+            >>> await obj.min().scalar()  # Returns 1
             >>> await obj.min().as_("daily_min", scope="job")  # named, job-scoped
         """
         return self._plan_aggregation("min")
@@ -1521,7 +1537,7 @@ class Object:
         Examples:
             >>> obj = await create_object_from_value(["apple", "banana", "avocado"])
             >>> result = await obj.match("^a")
-            >>> await result.data()  # [1, 0, 1]
+            >>> await result.array()  # [1, 0, 1]
         """
         return self._plan_string_op("match", pattern)
 
@@ -1541,7 +1557,7 @@ class Object:
         Examples:
             >>> obj = await create_object_from_value(["apple", "banana", "avocado"])
             >>> result = await obj.like("a%")
-            >>> await result.data()  # [1, 0, 1]
+            >>> await result.array()  # [1, 0, 1]
         """
         return self._plan_string_op("like", pattern)
 
@@ -1559,7 +1575,7 @@ class Object:
         Examples:
             >>> obj = await create_object_from_value(["Apple", "BANANA", "avocado"])
             >>> result = await obj.ilike("a%")
-            >>> await result.data()  # [1, 0, 1]
+            >>> await result.array()  # [1, 0, 1]
         """
         return self._plan_string_op("ilike", pattern)
 
@@ -1577,7 +1593,7 @@ class Object:
         Examples:
             >>> obj = await create_object_from_value(["user_123", "user_456", "admin_789"])
             >>> result = await obj.extract("_(\\\\d+)")
-            >>> await result.data()  # ["123", "456", "789"]
+            >>> await result.array()  # ["123", "456", "789"]
         """
         return self._plan_string_op("extract", pattern)
 
@@ -1598,7 +1614,7 @@ class Object:
         Examples:
             >>> obj = await create_object_from_value(["hello world", "foo bar"])
             >>> result = await obj.replace(" ", "_")
-            >>> await result.data()  # ["hello_world", "foo_bar"]
+            >>> await result.array()  # ["hello_world", "foo_bar"]
         """
         return self._plan_string_op("replace", pattern, replacement)
 
@@ -1622,7 +1638,7 @@ class Object:
             >>> obj = await create_object_from_value(["a", "b", "c", "d"])
             >>> allowed = await create_object_from_value(["a", "c"])
             >>> result = await obj.isin(allowed)
-            >>> await result.data()  # [1, 0, 1, 0]
+            >>> await result.array()  # [1, 0, 1, 0]
         """
         self.checkstale()
         if isinstance(other, Object):
@@ -1702,11 +1718,11 @@ class Object:
             >>> a = await create_object_from_value([1, 2, 3])
             >>> b = await create_object_from_value([10, 20, 30])
             >>> result = await a.array_map(b, '+')
-            >>> await result.data()  # [11, 22, 33]
+            >>> await result.array()  # [11, 22, 33]
             >>>
             >>> # With scalar
             >>> result = await a.array_map(5, '*')
-            >>> await result.data()  # [5, 10, 15]
+            >>> await result.array()  # [5, 10, 15]
             >>>
             >>> # Size mismatch raises error
             >>> c = await create_object_from_value([10, 20])
@@ -2105,7 +2121,7 @@ class Object:
         """
         other.checkstale()
         name = alias or f"{column}_isin"
-        other_info = other._get_query_info()
+        other_info = other._one_column()._get_query_info()
         subquery = f"SELECT value FROM {other_info.source}"
         expr = f"{quote_identifier(column)} IN ({subquery})"
         return self._with_columns_trusted({name: Computed("UInt8", expr)})
@@ -2135,7 +2151,7 @@ class Object:
         Examples:
             >>> obj = await ctx.create_object_from_value([1, 2, 3, 4, 5])
             >>> view = obj.view(where="value > 2", limit=2)
-            >>> await view.data()  # Returns [3, 4]
+            >>> await view.array()  # Returns [3, 4]
         """
         row_limit, per_group = _split_limit(limit)
         return View(self, where=where, limit=row_limit, offset=offset, order_by=order_by, limit_by=per_group)
@@ -2156,7 +2172,7 @@ class Object:
         Examples:
             >>> obj = await create_object_from_value([1, 2, 3, 4, 5])
             >>> view = obj.where("value > 2").where("value < 5")
-            >>> await view.data()  # Returns [3, 4]
+            >>> await view.array()  # Returns [3, 4]
         """
         return View(self, where=condition)
 
@@ -2224,7 +2240,7 @@ class Object:
             >>>
             >>> # Single field selector - returns array-like view
             >>> view = obj['param1']
-            >>> await view.data()  # Returns [123, 234]
+            >>> await view.array()  # Returns [123, 234]
             >>> arr = await view.copy()  # Returns new array Object
             >>>
             >>> # Multi-field selector - returns dict-like view
@@ -2666,7 +2682,7 @@ class View(Object):
 
     @functools.cached_property
     def _effective_columns(self) -> dict[str, ColumnInfo]:
-        """Columns the View reads as — what data(), copy(), insert() and concat()
+        """Columns the View copies as — what copy(), insert() and concat()
         see: ``_projected_columns`` narrowed to the field selection, as
         ``CopyInfo.target_schema()`` narrows it.
         """
@@ -2884,51 +2900,13 @@ class View(Object):
             order_by=_remap_order_by(self.order_by, self._renamed_columns or {}),
         )
 
-    async def data(
-        self,
-        orient: str = ORIENT_DICT,
-        *,
-        order_by: str | None | _Unset = _UNSET,
-        offset: int | None | _Unset = _UNSET,
-        limit: LimitArg | None | _Unset = _UNSET,
-    ) -> Any:
-        """
-        Get the data from the view.
+    @property
+    def _read_columns(self) -> list[str]:
+        return list(self._selected_fields or self._effective_columns)
 
-        For single-field selection, returns array data (the selected column).
-        For multi-field selection, returns dict data (subset of columns).
-        For computed columns, returns dict data with computed values included.
-
-        Args:
-            orient: Output format for dict data
-            order_by: Per-call ``ORDER BY`` override — see ``Object.data``.
-            offset: Per-call ``OFFSET`` override — see ``Object.data``.
-            limit: Per-call ``LIMIT`` override — see ``Object.data``.
-        """
-        self.checkstale()
-
-        if limit is not _UNSET and isinstance(_as_limit(limit), LimitBy):
-            # Per-group override: read through a View so the row cap still applies on top.
-            return await self.view(limit=limit).data(orient, order_by=order_by, offset=offset)
-        # Resolve overrides against View state. Same rule as Object.data:
-        # _UNSET means "caller didn't pass" → fall back to the View attr;
-        # explicit None means "no value" (e.g. limit=None to disable any cap).
-        eff_order_by = order_by if order_by is not _UNSET else self.order_by
-        eff_offset = offset if offset is not _UNSET else self.offset
-        eff_limit = limit if limit is not _UNSET else self.limit
-        ext_kwargs = {"order_by": eff_order_by, "offset": eff_offset, "limit": eff_limit}
-
-        if self.is_single_field:
-            return await data_extraction.extract_array_data(self, **ext_kwargs)
-
-        if self.selected_fields or self.computed_columns or self._renamed_columns or self._exploded_columns:
-            eff = list(self._effective_columns)
-            if not is_dict_schema(eff):
-                return await data_extraction.extract_array_data(self, **ext_kwargs)
-            return await data_extraction.extract_dict_data(self, eff, orient, **ext_kwargs)
-
-        # Delegate to parent for normal views
-        return await super().data(orient=orient, order_by=order_by, offset=offset, limit=limit)
+    @property
+    def _default_read_limit(self) -> int | None:
+        return self.limit
 
     @property
     def schema(self) -> ViewSchema:
@@ -3003,6 +2981,10 @@ def _peek_other_metadata(value) -> tuple[str, bool, ColumnInfo | None]:
     if isinstance(value, Object):
         return value._peek_op_metadata()
     return operand_type(value), False, None
+
+
+# Operators that count rows, so they take an operand of any number of columns.
+_ROW_COUNT_OPS = frozenset({"count", "count_if"})
 
 
 class _ResolvedOperand(NamedTuple):
@@ -3191,6 +3173,10 @@ class LazyOperator(Object):
         self._registered = False
         self._owns_lifecycle_ref = False
         self._stats: QueryStats | None = None
+        # Last: __del__ needs the attributes above when this raises.
+        if operator not in _ROW_COUNT_OPS:
+            self.lhs = lhs._one_column() if isinstance(lhs, Object) else lhs
+            self.rhs = rhs._one_column() if isinstance(rhs, Object) else rhs
 
     def as_(self, name: str, scope: NamedScope = "temp_named") -> LazyOperator:
         """Return a new LazyOperator that materializes with the given name and scope.
@@ -3287,6 +3273,9 @@ class LazyOperator(Object):
 
     async def data(self, *args, **kwargs):
         return await (await self._materialize()).data(*args, **kwargs)
+
+    async def array(self, *args, **kwargs):
+        return await (await self._materialize()).array(*args, **kwargs)
 
     async def scalar(self) -> Any:
         return await (await self._materialize()).scalar()

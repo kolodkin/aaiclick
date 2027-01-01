@@ -20,15 +20,15 @@ async def example():
     # --8<-- [start:create_scalar]
     obj_scalar_int = await create_object_from_value(42)
     print(f"Created from int: {obj_scalar_int}")
-    print(f"Value: {await obj_scalar_int.data()}\n")  # → [42]
+    print(f"Value: {await obj_scalar_int.array()}\n")  # → [42]
 
     obj_scalar_float = await create_object_from_value(3.14)
     print(f"Created from float: {obj_scalar_float}")
-    print(f"Value: {await obj_scalar_float.data()}\n")  # → [3.14]
+    print(f"Value: {await obj_scalar_float.array()}\n")  # → [3.14]
 
     obj_scalar_str = await create_object_from_value("Hello, ClickHouse!")
     print(f"Created from string: {obj_scalar_str}")
-    print(f"Value: {await obj_scalar_str.data()}")  # → ['Hello, ClickHouse!']
+    print(f"Value: {await obj_scalar_str.array()}")  # → ['Hello, ClickHouse!']
     # --8<-- [end:create_scalar]
 
     section("Example 2: Creating objects from lists (numpy infers dtype)")
@@ -36,15 +36,15 @@ async def example():
     # --8<-- [start:create_list]
     obj_list_int = await create_object_from_value([1, 2, 3, 4, 5])
     print(f"Created from int list: {obj_list_int}")
-    print(f"Values: {await obj_list_int.data()}\n")  # → [1, 2, 3, 4, 5]
+    print(f"Values: {await obj_list_int.array()}\n")  # → [1, 2, 3, 4, 5]
 
     obj_list_float = await create_object_from_value([1.5, 2.5, 3.5, 4.5])
     print(f"Created from float list: {obj_list_float}")
-    print(f"Values: {await obj_list_float.data()}\n")  # → [1.5, 2.5, 3.5, 4.5]
+    print(f"Values: {await obj_list_float.array()}\n")  # → [1.5, 2.5, 3.5, 4.5]
 
     obj_list_str = await create_object_from_value(["apple", "banana", "cherry"])
     print(f"Created from string list: {obj_list_str}")
-    print(f"Values: {await obj_list_str.data()}")  # → ['apple', 'banana', 'cherry']
+    print(f"Values: {await obj_list_str.array()}")  # → ['apple', 'banana', 'cherry']
     # --8<-- [end:create_list]
 
     section("Example 3: Creating objects from dictionaries")
@@ -80,41 +80,41 @@ async def example():
     obj_b = await create_object_from_value([2.0, 4.0, 5.0], aai_id=True)
 
     print(f"Created {obj_a}")
-    print(f"Values in a: {await obj_a.data()}\n")  # → [10.0, 20.0, 30.0]
+    print(f"Values in a: {await obj_a.array()}\n")  # → [10.0, 20.0, 30.0]
 
     print(f"Created {obj_b}")
-    print(f"Values in b: {await obj_b.data()}")  # → [2.0, 4.0, 5.0]
+    print(f"Values in b: {await obj_b.array()}")  # → [2.0, 4.0, 5.0]
 
     # All arithmetic operators
     print("\n" + "-" * 50)
 
     # Addition
     result_add = obj_a + obj_b
-    print(f"Addition (a + b): {await result_add.data()}")  # → [12.0, 24.0, 35.0]
+    print(f"Addition (a + b): {await result_add.array()}")  # → [12.0, 24.0, 35.0]
 
     # Subtraction
     result_sub = obj_a - obj_b
-    print(f"Subtraction (a - b): {await result_sub.data()}")  # → [8.0, 16.0, 25.0]
+    print(f"Subtraction (a - b): {await result_sub.array()}")  # → [8.0, 16.0, 25.0]
 
     # Multiplication
     result_mul = obj_a * obj_b
-    print(f"Multiplication (a * b): {await result_mul.data()}")  # → [20.0, 80.0, 150.0]
+    print(f"Multiplication (a * b): {await result_mul.array()}")  # → [20.0, 80.0, 150.0]
 
     # Division
     result_div = obj_a / obj_b
-    print(f"Division (a / b): {await result_div.data()}")  # → [5.0, 5.0, 6.0]
+    print(f"Division (a / b): {await result_div.array()}")  # → [5.0, 5.0, 6.0]
 
     # Floor Division
     result_floordiv = obj_a // obj_b
-    print(f"Floor Division (a // b): {await result_floordiv.data()}")  # → [5.0, 5.0, 6.0]
+    print(f"Floor Division (a // b): {await result_floordiv.array()}")  # → [5.0, 5.0, 6.0]
 
     # Modulo
     result_mod = obj_a % obj_b
-    print(f"Modulo (a % b): {await result_mod.data()}")  # → [0.0, 0.0, 0.0]
+    print(f"Modulo (a % b): {await result_mod.array()}")  # → [0.0, 0.0, 0.0]
 
     # Power
     result_pow = obj_a**obj_b
-    print(f"Power (a ** b): {await result_pow.data()}")  # → [100.0, 160000.0, 24300000.0]
+    print(f"Power (a ** b): {await result_pow.array()}")  # → [100.0, 160000.0, 24300000.0]
     # --8<-- [end:arithmetic]
 
     section("Example 5: Comparison operators")
@@ -123,32 +123,32 @@ async def example():
     obj_x = await create_object_from_value([1, 5, 10, 15], aai_id=True)
     obj_y = await create_object_from_value([5, 5, 8, 20], aai_id=True)
 
-    print(f"Values in x: {await obj_x.data()}")  # → [1, 5, 10, 15]
-    print(f"Values in y: {await obj_y.data()}\n")  # → [5, 5, 8, 20]
+    print(f"Values in x: {await obj_x.array()}")  # → [1, 5, 10, 15]
+    print(f"Values in y: {await obj_y.array()}\n")  # → [5, 5, 8, 20]
 
     # Equal
     result_eq = obj_x == obj_y
-    print(f"Equal (x == y): {await result_eq.data()}")  # → [0, 1, 0, 0]
+    print(f"Equal (x == y): {await result_eq.array()}")  # → [0, 1, 0, 0]
 
     # Not Equal
     result_ne = obj_x != obj_y
-    print(f"Not Equal (x != y): {await result_ne.data()}")  # → [1, 0, 1, 1]
+    print(f"Not Equal (x != y): {await result_ne.array()}")  # → [1, 0, 1, 1]
 
     # Less Than
     result_lt = obj_x < obj_y
-    print(f"Less Than (x < y): {await result_lt.data()}")  # → [1, 0, 0, 1]
+    print(f"Less Than (x < y): {await result_lt.array()}")  # → [1, 0, 0, 1]
 
     # Less or Equal
     result_le = obj_x <= obj_y
-    print(f"Less or Equal (x <= y): {await result_le.data()}")  # → [1, 1, 0, 1]
+    print(f"Less or Equal (x <= y): {await result_le.array()}")  # → [1, 1, 0, 1]
 
     # Greater Than
     result_gt = obj_x > obj_y
-    print(f"Greater Than (x > y): {await result_gt.data()}")  # → [0, 0, 1, 0]
+    print(f"Greater Than (x > y): {await result_gt.array()}")  # → [0, 0, 1, 0]
 
     # Greater or Equal
     result_ge = obj_x >= obj_y
-    print(f"Greater or Equal (x >= y): {await result_ge.data()}")  # → [0, 1, 1, 0]
+    print(f"Greater or Equal (x >= y): {await result_ge.array()}")  # → [0, 1, 1, 0]
     # --8<-- [end:comparison]
 
     section("Example 6: Bitwise operators")
@@ -157,20 +157,20 @@ async def example():
     obj_m = await create_object_from_value([12, 10, 8], aai_id=True)  # Binary: 1100, 1010, 1000
     obj_n = await create_object_from_value([10, 12, 4], aai_id=True)  # Binary: 1010, 1100, 0100
 
-    print(f"Values in m: {await obj_m.data()}")  # → [12, 10, 8]
-    print(f"Values in n: {await obj_n.data()}\n")  # → [10, 12, 4]
+    print(f"Values in m: {await obj_m.array()}")  # → [12, 10, 8]
+    print(f"Values in n: {await obj_n.array()}\n")  # → [10, 12, 4]
 
     # Bitwise AND
     result_and = obj_m & obj_n
-    print(f"Bitwise AND (m & n): {await result_and.data()}")  # → [8, 8, 0]
+    print(f"Bitwise AND (m & n): {await result_and.array()}")  # → [8, 8, 0]
 
     # Bitwise OR
     result_or = obj_m | obj_n
-    print(f"Bitwise OR (m | n): {await result_or.data()}")  # → [14, 14, 12]
+    print(f"Bitwise OR (m | n): {await result_or.array()}")  # → [14, 14, 12]
 
     # Bitwise XOR
     result_xor = obj_m ^ obj_n
-    print(f"Bitwise XOR (m ^ n): {await result_xor.data()}")  # → [6, 6, 12]
+    print(f"Bitwise XOR (m ^ n): {await result_xor.array()}")  # → [6, 6, 12]
     # --8<-- [end:bitwise]
 
     section("Example 7: UTC datetime support")
@@ -178,7 +178,7 @@ async def example():
     # Scalar datetime
     dt_scalar = await create_object_from_value(datetime(2024, 1, 15, 10, 30, 0, tzinfo=UTC))
     print(f"Created from datetime scalar: {dt_scalar}")
-    print(f"Value: {await dt_scalar.data()}\n")  # → [datetime.datetime(2024, 1, 15, 10, 30, ...)]
+    print(f"Value: {await dt_scalar.array()}\n")  # → [datetime.datetime(2024, 1, 15, 10, 30, ...)]
 
     # Array of datetimes
     dt_array = await create_object_from_value(
@@ -188,7 +188,7 @@ async def example():
         ]
     )
     print(f"Created from datetime list: {dt_array}")
-    print(f"Values: {await dt_array.data()}\n")
+    print(f"Values: {await dt_array.array()}\n")
 
     # Dict with datetime column
     dt_dict = await create_object_from_value(

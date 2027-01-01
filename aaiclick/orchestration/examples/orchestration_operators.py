@@ -56,7 +56,7 @@ def map_job():
 @task
 async def sum_partition(partition: Object, output: Object) -> None:
     """reduce() callback: fold one partition into a single row of ``output``."""
-    values = await partition.data()
+    values = await partition.array()
     await output.insert(int(sum(values)))
 
 

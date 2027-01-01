@@ -183,7 +183,7 @@ async def example():
 
     # Field selection on result
     amounts = result["amount"]
-    print(f"  Select 'amount' column: {await amounts.data()}")
+    print(f"  Select 'amount' column: {await amounts.array()}")
 
     # Further aggregation on result
     total = await amounts.sum()

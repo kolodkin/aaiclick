@@ -1,8 +1,8 @@
 """
-Tests for Object.data() — return shapes, orient modes, and keyword-only kwargs.
+Tests for Object.data(), array() and scalar() — return shapes, orient modes, and keyword-only kwargs.
 
 Covers:
-- the Python type data() returns for array and dict Objects
+- data() keys rows by column name; array() returns one column as a list
 - ``orient="dict"`` / ``orient="records"`` on Objects and Views
 - ``limit=1000`` safety default for array reads
 - ``order_by``, ``offset``, ``limit`` keyword-only args
@@ -16,11 +16,11 @@ from aaiclick import create_object_from_value
 from aaiclick.data.models import ORIENT_DICT, ORIENT_RECORDS, FieldSpec
 
 # =============================================================================
-# Return type by Object type (default orient)
+# Return shape of data() and array()
 # =============================================================================
 
 
-# req: object, read, data, one row
+# req: object, read, array, one row
 @pytest.mark.parametrize(
     "value",
     [
@@ -33,30 +33,72 @@ from aaiclick.data.models import ORIENT_DICT, ORIENT_RECORDS, FieldSpec
 async def test_one_row_returns_one_item_list(ctx, value):
     """An Object created from one value reads as a list of that value."""
     obj = await create_object_from_value(value)
-    assert await obj.data() == [value]
+    assert await obj.array() == [value]
 
 
-# req: object, read, data, one row
+# req: object, read, array, one row
 async def test_aggregation_returns_one_item_list(ctx):
     obj = await create_object_from_value([1, 2, 3])
-    assert await obj.sum().data() == [6]
+    assert await obj.sum().array() == [6]
 
 
-# req: object, read, data, value column
-async def test_only_a_value_column_reads_as_plain_values(ctx):
-    obj = await create_object_from_value({"value": [1, 2]})
-    assert await obj.data() == [1, 2]
+# req: object, read, data, one column
+@pytest.mark.parametrize(
+    "value, select, expected",
+    [
+        pytest.param([1, 2], lambda obj: obj, {"value": [1, 2]}, id="list"),
+        pytest.param({"x": [1, 2]}, lambda obj: obj, {"x": [1, 2]}, id="one-column-dict"),
+        pytest.param({"x": [1, 2], "y": [3, 4]}, lambda obj: obj["x"], {"x": [1, 2]}, id="picked-column"),
+        pytest.param({"id": [1, 2]}, lambda obj: obj.rename({"id": "value"}), {"value": [1, 2]}, id="renamed"),
+    ],
+)
+async def test_data_of_one_column_is_a_dict(ctx, value, select, expected):
+    obj = await create_object_from_value(value)
+    assert await select(obj).data() == expected
 
 
-# req: object, read, data, value column
-async def test_view_with_only_a_value_column_reads_like_its_copy(ctx):
-    obj = await create_object_from_value({"id": [1, 2]})
-    view = obj.rename({"id": "value"})
-    assert await view.data() == [1, 2]
-    assert await (await view.copy()).data() == [1, 2]
+# req: object, read, array
+@pytest.mark.parametrize(
+    "select",
+    [
+        pytest.param(lambda obj: obj["x"], id="picked-column"),
+        pytest.param(lambda obj: obj[["x"]], id="one-item-selection"),
+        pytest.param(lambda obj: obj["x"].view(where="x > 0"), id="view-of-column"),
+        pytest.param(lambda obj: obj.rename({"x": "z"})["z"], id="renamed-column"),
+    ],
+)
+async def test_array_reads_a_selected_column(ctx, select):
+    obj = await create_object_from_value({"x": [1, 2], "y": [3, 4]})
+    assert await select(obj).array() == [1, 2]
 
 
-# req: object, read, data, array
+# req: object, read, array
+async def test_array_reads_a_column_of_any_name(ctx):
+    obj = await create_object_from_value({"x": [1, 2]})
+    assert await obj.array() == [1, 2]
+
+
+# req: object, read, array, one column
+async def test_array_needs_one_column(ctx):
+    obj = await create_object_from_value({"x": [1], "y": [2]})
+    with pytest.raises(ValueError, match="one column"):
+        await obj.array()
+
+
+# req: object, read, array, row id
+async def test_array_leaves_out_aai_id(ctx):
+    obj = await create_object_from_value([1, 2], aai_id=True)
+    assert await obj.array(order_by="aai_id") == [1, 2]
+
+
+# req: object, read, array, modifiers
+async def test_array_modifiers(ctx):
+    obj = await create_object_from_value({"x": [3, 1, 2]})
+    assert await obj.array(order_by="x", offset=1, limit=1) == [2]
+    assert await obj.view(order_by="x", limit=2).array() == [1, 2]
+
+
+# req: object, read, array
 @pytest.mark.parametrize(
     "values",
     [
@@ -67,9 +109,9 @@ async def test_view_with_only_a_value_column_reads_like_its_copy(ctx):
     ],
 )
 async def test_array_returns_list(ctx, values):
-    """Array Object.data() returns a list."""
+    """An Object created from a list reads back as that list."""
     obj = await create_object_from_value(values)
-    result = await obj.data()
+    result = await obj.array()
     assert isinstance(result, list)
     assert result == values
 
@@ -147,44 +189,44 @@ async def test_orient_records_round_trip(ctx, rows):
 
 async def test_data_limit_default_caps_at_1000(ctx):
     obj = await create_object_from_value(list(range(2500)))
-    rows = await obj.data()
+    rows = await obj.array()
     assert len(rows) == 1000
 
 
 async def test_data_limit_none_returns_all(ctx):
     obj = await create_object_from_value(list(range(2500)))
-    rows = await obj.data(limit=None)
+    rows = await obj.array(limit=None)
     assert len(rows) == 2500
 
 
 async def test_data_order_by_returns_deterministic_rows(ctx):
     obj = await create_object_from_value([3, 1, 2])
-    assert await obj.data(order_by="value") == [1, 2, 3]
+    assert await obj.array(order_by="value") == [1, 2, 3]
 
 
 async def test_data_offset_and_limit(ctx):
     obj = await create_object_from_value([1, 2, 3, 4, 5])
-    assert await obj.data(order_by="value", offset=1, limit=2) == [2, 3]
+    assert await obj.array(order_by="value", offset=1, limit=2) == [2, 3]
 
 
 async def test_data_without_order_by_does_not_raise(ctx):
     """Spec: .data() does not raise on missing order_by — limit=1000 is the safety cap."""
     obj = await create_object_from_value([1, 2, 3])
-    rows = await obj.data()
+    rows = await obj.array()
     assert sorted(rows) == [1, 2, 3]
 
 
 async def test_view_kwargs_override_view_attrs(ctx):
     obj = await create_object_from_value([1, 2, 3, 4, 5])
     v = obj.view(order_by="value", limit=2)
-    assert await v.data() == [1, 2]
-    assert await v.data(limit=3) == [1, 2, 3]
+    assert await v.array() == [1, 2]
+    assert await v.array(limit=3) == [1, 2, 3]
 
 
 async def test_view_attrs_used_when_kwargs_absent(ctx):
     obj = await create_object_from_value([3, 1, 2])
     v = obj.view(order_by="value")
-    assert await v.data() == [1, 2, 3]
+    assert await v.array() == [1, 2, 3]
 
 
 # =============================================================================

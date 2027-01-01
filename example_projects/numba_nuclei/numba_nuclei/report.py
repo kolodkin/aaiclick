@@ -75,7 +75,7 @@ async def generate_report(
 ) -> None:
     """Print the run report as markdown."""
     # The most crowded photo: it shows best how touching nuclei are separated.
-    crowded = (await photos.view(order_by="experts DESC, photo", limit=1)["photo"].data())[0]
+    crowded = await photos.view(order_by="experts DESC, photo", limit=1)["photo"].scalar()
     photo = load_photo(Path(photos_dir), crowded)
     _save_picture(photo, find_nuclei(photo, load_kernel(prepared.kernel_dir).grow_nuclei).labels)
 

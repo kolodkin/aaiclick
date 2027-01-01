@@ -51,7 +51,7 @@ async def test_comparison(ctx, val_a, val_b, op, expected):
     obj_a = await create_object_from_value(val_a, aai_id=True)
     obj_b = await create_object_from_value(val_b, aai_id=True)
     result = op(obj_a, obj_b)
-    assert await result.data() == expected
+    assert await result.array() == expected
 
 
 # =============================================================================
@@ -64,7 +64,7 @@ async def test_comparison_then_sum(ctx):
     obj_a = await create_object_from_value([1, 2, 3, 4, 5], aai_id=True)
     obj_b = await create_object_from_value([1, 0, 3, 0, 5], aai_id=True)
     matches = obj_a == obj_b
-    count = await matches.sum().data()
+    count = await matches.sum().array()
     assert count == [3]
 
 
@@ -73,7 +73,7 @@ async def test_comparison_then_unique(ctx):
     obj_a = await create_object_from_value([1, 2, 3, 4], aai_id=True)
     obj_b = await create_object_from_value([1, 1, 1, 1], aai_id=True)
     result = obj_a == obj_b
-    unique_vals = sorted(await result.unique().data())
+    unique_vals = sorted(await result.unique().array())
     assert unique_vals == [0, 1]
 
 
@@ -104,7 +104,7 @@ async def test_comparison_result_is_uint8(ctx, rows, rhs):
     result = await lazy
     assert lazy.schema.columns["value"].type == "UInt8"
     assert result.schema.columns["value"].type == "UInt8"
-    assert await result.data() == [0, 0, 1]
+    assert await result.array() == [0, 0, 1]
 
 
 # =============================================================================
@@ -131,5 +131,5 @@ async def test_comparison_with_scalar(ctx, arr, scalar, op, expected):
 
     result = op(obj, scalar)
 
-    data = await result.data()
+    data = await result.array()
     assert data == expected

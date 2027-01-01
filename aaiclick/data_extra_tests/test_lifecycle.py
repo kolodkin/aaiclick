@@ -40,9 +40,9 @@ async def test_context_multiple_objects():
         obj2 = await create_object_from_value([4, 5, 6])
         obj3 = await create_object_from_value(42)
 
-        assert await obj1.data() == [1, 2, 3]
-        assert await obj2.data() == [4, 5, 6]
-        assert await obj3.data() == [42]
+        assert await obj1.array() == [1, 2, 3]
+        assert await obj2.array() == [4, 5, 6]
+        assert await obj3.array() == [42]
         assert not obj1.stale
         assert not obj2.stale
         assert not obj3.stale
@@ -64,7 +64,7 @@ async def test_context_with_operations():
         b = await create_object_from_value([4, 5, 6], aai_id=True)
 
         result = await (a + b)
-        assert sorted(await result.data()) == [5, 7, 9]
+        assert sorted(await result.array()) == [5, 7, 9]
         assert not a.stale
         assert not b.stale
         assert not result.stale
@@ -124,7 +124,7 @@ async def test_context_concat_operation():
         obj1 = await create_object_from_value([1, 2, 3])
         obj2 = await create_object_from_value([4, 5, 6])
         result = await obj1.concat(obj2)
-        assert sorted(await result.data()) == [1, 2, 3, 4, 5, 6]
+        assert sorted(await result.array()) == [1, 2, 3, 4, 5, 6]
         assert not result.stale
 
     assert obj1.stale
@@ -156,14 +156,14 @@ async def test_delete_object_marks_stale_inline():
 @object_context()
 async def _sum_in_decorated_context() -> tuple[Object, int]:
     obj = await create_object_from_value([1, 2, 3])
-    return obj, await obj.sum().data()
+    return obj, await obj.sum().scalar()
 
 
 # req: object, context, decorator
 async def test_object_context_decorator_wraps_function():
     """``@object_context()`` opens a context for the call and closes it on return."""
     obj, total = await _sum_in_decorated_context()
-    assert total == [6]
+    assert total == 6
     assert obj.stale
 
 
@@ -172,7 +172,7 @@ async def test_object_context_always_creates_local_lifecycle():
     async with object_context():
         assert isinstance(get_data_lifecycle(), LocalLifecycleHandler)
         obj = await create_object_from_value([1, 2, 3])
-        assert await obj.data() == [1, 2, 3]
+        assert await obj.array() == [1, 2, 3]
 
 
 # req: object, context, nested
@@ -186,5 +186,5 @@ async def test_nested_object_context_restores_outer_resources():
         assert get_ch_client() is outer_client
         assert get_data_lifecycle() is outer_lifecycle
         assert get_engine() == ENGINE_MEMORY
-        assert await (await create_object_from_value([1, 2])).data() == [1, 2]
+        assert await (await create_object_from_value([1, 2])).array() == [1, 2]
     assert get_data_lifecycle() is None

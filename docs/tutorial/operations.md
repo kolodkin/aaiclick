@@ -3,7 +3,7 @@ Operations
 
 Operators on Objects build new Objects. They are lazy: an expression like
 `a + b` records the operation but issues no query. ClickHouse runs the
-computation only when you call `.data()` (or another terminal method), so
+computation only when you call `.array()` (or another terminal method), so
 chained steps execute as a single query.
 
 The sources below are created with `aai_id=True`, giving each its own table so

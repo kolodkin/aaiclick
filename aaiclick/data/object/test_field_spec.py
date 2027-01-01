@@ -180,7 +180,7 @@ async def test_field_spec_nullable_arithmetic(ctx):
     await ch.command(f"INSERT INTO {obj.table} (value) VALUES (NULL)")
 
     result = obj + 5
-    data = await result.data()
+    data = await result.array()
     assert data == [15, 25, 35, None]
 
 

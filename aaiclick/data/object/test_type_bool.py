@@ -25,7 +25,7 @@ from aaiclick import create_object_from_value
 async def test_bool_creation(ctx, value, expected):
     """Booleans are stored as Bool and read back as 1/0."""
     obj = await create_object_from_value(value, aai_id=True)
-    data = await obj.data()
+    data = await obj.array()
     assert data == expected
 
 
@@ -43,7 +43,7 @@ async def test_bool_add(ctx, left, right, expected):
 
     result = a + b
 
-    assert await result.data() == expected
+    assert await result.array() == expected
 
 
 @pytest.mark.parametrize(
@@ -60,4 +60,4 @@ async def test_bool_sub(ctx, left, right, expected):
 
     result = a - b
 
-    assert await result.data() == expected
+    assert await result.array() == expected

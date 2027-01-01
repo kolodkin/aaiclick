@@ -42,11 +42,11 @@ async def example():
     print(f"Created object: {obj_int}")
     print(f"Data: {int_data}\n")
 
-    print(f"Minimum:          {await obj_int.min().data()}")  # → [1]
-    print(f"Maximum:          {await obj_int.max().data()}")  # → [10]
-    print(f"Sum:              {await obj_int.sum().data()}")  # → [55]
-    print(f"Mean:             {await obj_int.mean().data()}")  # → [5.5]
-    print(f"Std Deviation:    {await obj_int.std().data()}")  # → [2.8722813232690143]
+    print(f"Minimum:          {await obj_int.min().array()}")  # → [1]
+    print(f"Maximum:          {await obj_int.max().array()}")  # → [10]
+    print(f"Sum:              {await obj_int.sum().array()}")  # → [55]
+    print(f"Mean:             {await obj_int.mean().array()}")  # → [5.5]
+    print(f"Std Deviation:    {await obj_int.std().array()}")  # → [2.8722813232690143]
 
     section("Example 3: Statistics on operation results")
 
@@ -61,17 +61,17 @@ async def example():
 
     # Add the objects
     obj_sum = obj_a + obj_b
-    sum_data = await obj_sum.data()
+    sum_data = await obj_sum.array()
     print(f"After addition: {sum_data}")  # → [150.0, 300.0, 450.0]
-    print(f"Mean of sum:      {await obj_sum.mean().data()}")  # → [300.0]
-    print(f"Std of sum:       {await obj_sum.std().data()}\n")  # → [122.47...]
+    print(f"Mean of sum:      {await obj_sum.mean().array()}")  # → [300.0]
+    print(f"Std of sum:       {await obj_sum.std().array()}\n")  # → [122.47...]
 
     # Subtract the objects
     obj_diff = obj_a - obj_b
-    diff_data = await obj_diff.data()
+    diff_data = await obj_diff.array()
     print(f"After subtraction: {diff_data}")  # → [50.0, 100.0, 150.0]
-    print(f"Mean of diff:     {await obj_diff.mean().data()}")  # → [100.0]
-    print(f"Std of diff:      {await obj_diff.std().data()}")  # → [40.82...]
+    print(f"Mean of diff:     {await obj_diff.mean().array()}")  # → [100.0]
+    print(f"Std of diff:      {await obj_diff.std().array()}")  # → [40.82...]
 
     # Clean up operation results (obj_a and obj_b cleaned by context)
 
@@ -102,11 +102,11 @@ async def example():
     obj_single = await create_object_from_value(single_value)
     print(f"Single value data: {single_value}\n")
 
-    print(f"Minimum:          {await obj_single.min().data()}")  # → [42.0]
-    print(f"Maximum:          {await obj_single.max().data()}")  # → [42.0]
-    print(f"Sum:              {await obj_single.sum().data()}")  # → [42.0]
-    print(f"Mean:             {await obj_single.mean().data()}")  # → [42.0]
-    print(f"Std Deviation:    {await obj_single.std().data()} (no variation)")  # → [0.0]
+    print(f"Minimum:          {await obj_single.min().array()}")  # → [42.0]
+    print(f"Maximum:          {await obj_single.max().array()}")  # → [42.0]
+    print(f"Sum:              {await obj_single.sum().array()}")  # → [42.0]
+    print(f"Mean:             {await obj_single.mean().array()}")  # → [42.0]
+    print(f"Std Deviation:    {await obj_single.std().array()} (no variation)")  # → [0.0]
 
     # Note: All objects created via context are automatically cleaned up when context exits
     section("Cleanup: All context-created objects will be cleaned up automatically")

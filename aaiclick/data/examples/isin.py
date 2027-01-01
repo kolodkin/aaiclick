@@ -24,16 +24,16 @@ async def example():
     tropical = await create_object_from_value(["banana", "date", "mango"])
 
     mask = await fruits.isin(tropical)
-    print(f"Fruits:   {await fruits.data()}")
-    print(f"Tropical: {await tropical.data()}")
-    print(f"isin():   {await mask.data()}")  # → [0, 1, 0, 1, 0]
+    print(f"Fruits:   {await fruits.array()}")
+    print(f"Tropical: {await tropical.array()}")
+    print(f"isin():   {await mask.array()}")  # → [0, 1, 0, 1, 0]
 
     section("Example 2: isin() with a Python list")
 
     scores = await create_object_from_value([85, 90, 75, 95, 60])
     mask = await scores.isin([90, 95, 100])
-    print(f"Scores:    {await scores.data()}")
-    print(f"Top marks: {await mask.data()}")  # → [0, 1, 0, 1, 0]
+    print(f"Scores:    {await scores.array()}")
+    print(f"Top marks: {await mask.array()}")  # → [0, 1, 0, 1, 0]
 
     section("Example 3: Count matches with isin() + sum()")
 
@@ -41,9 +41,9 @@ async def example():
     popular = await create_object_from_value(["python", "java"])
     # isin() returns a LazyOperator, so sum() chains straight onto it.
     count = tags.isin(popular).sum()
-    print(f"Tags:    {await tags.data()}")
-    print(f"Popular: {await popular.data()}")
-    print(f"Matches: {await count.data()}")  # → [4]
+    print(f"Tags:    {await tags.array()}")
+    print(f"Popular: {await popular.array()}")
+    print(f"Matches: {await count.array()}")  # → [4]
 
     section("Example 4: isin() on a dict column")
 
@@ -57,7 +57,7 @@ async def example():
     tech_depts = await create_object_from_value(["engineering", "data science"])
     mask = await employees["department"].isin(tech_depts)
     print(f"Departments: {(await employees.data())['department']}")
-    print(f"Is tech:     {await mask.data()}")  # → [1, 0, 1, 0]
+    print(f"Is tech:     {await mask.array()}")  # → [1, 0, 1, 0]
 
     section("Example 5: with_isin() computed column")
 

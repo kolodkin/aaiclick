@@ -148,6 +148,16 @@ value would let any caller lend themselves the server's identity
 **When to revisit**: when a workload needs per-query tuning (memory limits,
 format or inference settings) that a connection default cannot express.
 
+## Operators on Several Columns
+
+Operators and aggregations take one column. Let an explicit selection run them
+on each column: `t[["price", "tax"]] * 1.1`, `t[["price", "tax"]].sum()`. A
+whole table stays an error, so IDs and text columns are never computed on by
+accident. Open question: how two selections pair their columns (by name?).
+
+**When to revisit**: when `with_columns()` with one expression per column gets
+too long in real pipelines.
+
 ## Quote Column Names in Generated SQL
 
 `join` quotes its identifiers; other Object operations still splice raw

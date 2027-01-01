@@ -107,7 +107,7 @@ async def test_array_insert(ctx, array_a, array_b, expected_result):
     obj_b = await create_object_from_value(array_b, aai_id=True)
 
     await obj_a.insert(obj_b)
-    data = await obj_a.data()
+    data = await obj_a.array()
 
     assert data == pytest.approx(expected_result, abs=THRESHOLD)
 
@@ -131,7 +131,7 @@ async def test_array_insert_with_scalar_value(ctx, array, scalar_value, expected
     obj = await create_object_from_value(array, aai_id=True)
 
     await obj.insert(scalar_value)
-    data = await obj.data()
+    data = await obj.array()
 
     assert data == pytest.approx(expected_result, abs=THRESHOLD)
 
@@ -157,7 +157,7 @@ async def test_array_insert_with_list_value(ctx, array, list_value, expected_res
     obj = await create_object_from_value(array, aai_id=True)
 
     await obj.insert(list_value)
-    data = await obj.data()
+    data = await obj.array()
 
     assert data == pytest.approx(expected_result, abs=THRESHOLD)
 
@@ -174,7 +174,7 @@ async def test_insert_modifies_in_place(ctx):
     original_table = obj.table
 
     await obj.insert([4, 5])
-    data = await obj.data()
+    data = await obj.array()
 
     assert data == [1, 2, 3, 4, 5]
     assert obj.table == original_table
@@ -194,7 +194,7 @@ async def test_multiple_inserts(ctx):
     await obj.insert(5)
     await obj.insert([6])
 
-    data = await obj.data()
+    data = await obj.array()
     assert data == [1, 2, 3, 4, 5, 6]
 
 
@@ -208,7 +208,7 @@ async def test_insert_into_one_value(ctx):
     """An Object created from one value takes more rows like any other."""
     obj = await create_object_from_value(42)
     await obj.insert([1, 2])
-    assert sorted(await obj.data()) == [1, 2, 42]
+    assert sorted(await obj.array()) == [1, 2, 42]
 
 
 # =============================================================================
@@ -224,7 +224,7 @@ async def test_array_insert_multiple_objects(ctx):
     obj_c = await create_object_from_value([5, 6], aai_id=True)
 
     await obj_a.insert(obj_b, obj_c)
-    data = await obj_a.data()
+    data = await obj_a.array()
 
     assert data == [1, 2, 3, 4, 5, 6]
 
@@ -235,7 +235,7 @@ async def test_array_insert_mixed_types(ctx):
     obj = await create_object_from_value([1, 2], aai_id=True)
 
     await obj.insert(3, 4, [5, 6])
-    data = await obj.data()
+    data = await obj.array()
 
     assert data == [1, 2, 3, 4, 5, 6]
 
@@ -247,7 +247,7 @@ async def test_array_insert_many_arguments(ctx):
     others = [await create_object_from_value([v], aai_id=True) for v in [3, 4, 5, 6]]
 
     await obj_a.insert(*others)
-    data = await obj_a.data()
+    data = await obj_a.array()
 
     assert data == [1, 2, 3, 4, 5, 6]
 
@@ -264,7 +264,7 @@ async def test_insert_view_with_where(ctx):
     target = await create_object_from_value([1, 2], aai_id=True)
 
     await target.insert(src.where("value > 25"))
-    data = await target.data()
+    data = await target.array()
 
     assert sorted(data) == [1, 2, 30, 40, 50]
 
@@ -276,7 +276,7 @@ async def test_insert_view_with_limit(ctx):
     target = await create_object_from_value([1], aai_id=True)
 
     await target.insert(src.view(limit=2))
-    data = await target.data()
+    data = await target.array()
 
     assert len(data) == 3
     assert 1 in data
@@ -295,7 +295,7 @@ async def test_insert_view_field_selection(ctx):
     target = await create_object_from_value([1, 2], aai_id=True)
 
     await target.insert(src["x"])
-    data = await target.data()
+    data = await target.array()
 
     assert sorted(data) == [1, 2, 10, 20, 30]
 
@@ -405,7 +405,7 @@ async def test_insert_view_with_offset(ctx):
     target = await create_object_from_value([1, 2], aai_id=True)
 
     await target.insert(src.view(offset=1))
-    data = await target.data()
+    data = await target.array()
 
     assert sorted(data) == [1, 2, 20, 30]
 
@@ -417,7 +417,7 @@ async def test_insert_view_with_order_by(ctx):
     target = await create_object_from_value([100], aai_id=True)
 
     await target.insert(src.view(order_by="value ASC", limit=2))
-    data = await target.data()
+    data = await target.array()
 
     assert sorted(data) == [10, 20, 100]
 
@@ -429,7 +429,7 @@ async def test_insert_view_chained_where(ctx):
     target = await create_object_from_value([1], aai_id=True)
 
     await target.insert(src.where("value > 5").where("value < 25"))
-    data = await target.data()
+    data = await target.array()
 
     assert sorted(data) == [1, 10, 15, 20]
 
@@ -510,7 +510,7 @@ async def test_mixed_numeric_insert_succeeds(ctx, target, source, expected):
     b = await create_object_from_value(source, aai_id=True)
 
     await a.insert(b)
-    data = await a.data()
+    data = await a.array()
 
     assert data == expected
 
@@ -537,7 +537,7 @@ async def test_mixed_insert_float_into_int_succeeds(ctx, value, expected):
     a = await create_object_from_value([1, 2, 3], aai_id=True)
 
     await a.insert(value)
-    data = await a.data()
+    data = await a.array()
 
     assert data == expected
 
@@ -556,5 +556,5 @@ async def test_insert_same_source_twice_preserves_all_rows(ctx):
     await obj_a.insert(obj_b)
     await obj_a.insert(obj_b)
 
-    data = await obj_a.data()
+    data = await obj_a.array()
     assert sorted(data) == [1, 2, 3, 3, 4, 4]

@@ -76,7 +76,7 @@ from aaiclick.data.object_context import object_context
 @object_context()
 async def main():
     prices = await create_object_from_value([10.0, 20.0, 30.0])
-    print(await (prices * 1.1).data())  # → [11.0, 22.0, 33.0]
+    print(await (prices * 1.1).array())  # → [11.0, 22.0, 33.0]
 
 asyncio.run(main())
 ```

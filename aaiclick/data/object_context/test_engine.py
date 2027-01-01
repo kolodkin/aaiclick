@@ -34,7 +34,7 @@ async def test_context_with_memory_engine():
         assert result.result_rows[0][0] == "Memory"
 
         # Verify data is correct
-        assert await obj_c.data() == [5, 7, 9]
+        assert await obj_c.array() == [5, 7, 9]
 
 
 async def test_create_object_with_engine_override():
@@ -98,7 +98,7 @@ async def test_mixed_engine_scenario():
         assert result.result_rows[0][0] == "Memory"
 
         # Verify data is correct
-        assert await obj_c.data() == [110, 220, 330]
+        assert await obj_c.array() == [110, 220, 330]
 
 
 async def test_schema_engine():

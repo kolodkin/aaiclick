@@ -34,7 +34,7 @@ async def test_array_map_arithmetic(ctx, a_vals, b_vals, operator, expected):
     a = await create_object_from_value(a_vals)
     b = await create_object_from_value(b_vals)
     result = await a.array_map(b, operator)
-    assert await result.data() == pytest.approx(expected, abs=THRESHOLD)
+    assert await result.array() == pytest.approx(expected, abs=THRESHOLD)
 
 
 @pytest.mark.parametrize(
@@ -58,7 +58,7 @@ async def test_array_map_comparison_bitwise(ctx, a_vals, b_vals, operator, expec
     a = await create_object_from_value(a_vals)
     b = await create_object_from_value(b_vals)
     result = await a.array_map(b, operator)
-    data = await result.data()
+    data = await result.array()
     assert data == expected
 
 
@@ -81,7 +81,7 @@ async def test_array_map_scalar(ctx, a_vals, scalar, operator, expected):
     """Test array_map with Python scalar operand."""
     a = await create_object_from_value(a_vals)
     result = await a.array_map(scalar, operator)
-    assert await result.data() == pytest.approx(expected, abs=THRESHOLD)
+    assert await result.array() == pytest.approx(expected, abs=THRESHOLD)
 
 
 # =============================================================================

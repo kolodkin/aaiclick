@@ -43,7 +43,7 @@ async def test_aai_id_unique_per_row(ctx):
 async def test_aai_id_recovers_insertion_order(ctx):
     """view(order_by='aai_id').data() returns rows in insertion order."""
     obj = await create_object_from_value([3, 1, 2], aai_id=True)
-    assert await obj.view(order_by="aai_id").data() == [3, 1, 2]
+    assert await obj.view(order_by="aai_id").array() == [3, 1, 2]
 
 
 async def test_aai_id_auto_defaults_order_by(ctx):
@@ -52,13 +52,13 @@ async def test_aai_id_auto_defaults_order_by(ctx):
     # Object.order_by auto-resolves to "aai_id"
     assert obj.order_by == "aai_id"
     # data() now returns insertion order without an explicit view() wrapper
-    assert await obj.data() == [3, 1, 2]
+    assert await obj.array() == [3, 1, 2]
 
 
 async def test_aai_id_auto_default_overridden_by_explicit_view_order(ctx):
     """Explicit view(order_by=...) wins over the aai_id fallback."""
     obj = await create_object_from_value([3, 1, 2], aai_id=True)
-    assert await obj.view(order_by="value").data() == [1, 2, 3]
+    assert await obj.view(order_by="value").array() == [1, 2, 3]
 
 
 async def test_cross_table_op_works_without_explicit_order_when_aai_id_present(ctx):
@@ -72,7 +72,7 @@ async def test_cross_table_op_works_without_explicit_order_when_aai_id_present(c
     result = a + b  # no .view(order_by=...) wrappers needed
     assert "aai_id" in result.schema.columns
     # Positional pairing: (10-5, 20+5, 30+0) = [5, 25, 30] in LHS order
-    assert await result.data() == [5, 25, 30]
+    assert await result.array() == [5, 25, 30]
 
 
 async def test_aai_id_dict_of_arrays(ctx):
@@ -132,7 +132,7 @@ async def test_scalar_broadcast_propagates_aai_id(ctx):
     a = await create_object_from_value([10, 20, 30], aai_id=True)
     result = a * 2
     assert "aai_id" in result.schema.columns
-    assert await result.data() == [20, 40, 60]
+    assert await result.array() == [20, 40, 60]
 
 
 async def test_reverse_scalar_broadcast_propagates_aai_id(ctx):
@@ -141,7 +141,7 @@ async def test_reverse_scalar_broadcast_propagates_aai_id(ctx):
     result = 2 * a
     assert "aai_id" in result.schema.columns
     # Result preserves a's row order via the propagated aai_id.
-    assert await result.data() == [20, 40, 60]
+    assert await result.array() == [20, 40, 60]
 
 
 async def test_reverse_scalar_object_broadcast_propagates_aai_id(ctx):
@@ -150,7 +150,7 @@ async def test_reverse_scalar_object_broadcast_propagates_aai_id(ctx):
     a = await create_object_from_value([10, 20, 30], aai_id=True)
     result = s * a
     assert "aai_id" in result.schema.columns
-    assert await result.data() == [20, 40, 60]
+    assert await result.array() == [20, 40, 60]
 
 
 async def test_chained_operators_preserve_aai_id(ctx):
@@ -161,7 +161,7 @@ async def test_chained_operators_preserve_aai_id(ctx):
 
     result = (a + b) + c
     assert "aai_id" in result.schema.columns
-    assert await result.data() == [6, 27, 33]
+    assert await result.array() == [6, 27, 33]
 
 
 async def test_same_table_field_op_propagates_aai_id(ctx):
@@ -172,7 +172,7 @@ async def test_same_table_field_op_propagates_aai_id(ctx):
     )
     result = obj["x"] + obj["y"]
     assert "aai_id" in result.schema.columns
-    assert await result.data() == [11, 22, 33]
+    assert await result.array() == [11, 22, 33]
 
 
 async def test_aai_id_does_not_force_subquery_on_aggregation(ctx):
@@ -190,4 +190,4 @@ async def test_aai_id_does_not_force_subquery_on_aggregation(ctx):
     assert info.order_by == "aai_id"
     assert info.aai_id_info is not None
     # Aggregation still computes the correct value.
-    assert await obj.sum().data() == [60]
+    assert await obj.sum().array() == [60]

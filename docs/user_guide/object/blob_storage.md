@@ -12,7 +12,7 @@ url = await daily.export("s3://lake/reports/daily.parquet")
 
 # next job, any cluster
 daily = await open_object_from_url(url)
-await daily.view(where="country = 'US'")["revenue"].sum().data()
+await daily.view(where="country = 'US'")["revenue"].sum().scalar()
 ```
 
 - A file that `export` wrote opens with the same rows. <!-- req: object, blob, open, round trip -->

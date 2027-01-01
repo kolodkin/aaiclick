@@ -14,7 +14,7 @@ from aaiclick.orchestration.examples.orchestration_operators import create_value
 @task
 async def read_values(values: Object) -> list:
     """The consumer: reads the operator's output once every partition task has run."""
-    return sorted(await values.data())
+    return sorted(await values.array())
 
 
 @job("e2e_map")

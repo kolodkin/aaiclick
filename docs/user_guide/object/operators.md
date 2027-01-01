@@ -6,6 +6,9 @@ Operators
 All operators work element-wise and create new Object tables. <!-- req: object, operators --> Full script:
 [Examples: Basic Operators](../../examples/basic_operators.md).
 
+- An operator works on an Object with one column, whatever the column is called; `aai_id` does not count. <!-- req: object, operators, one column -->
+- With more than one column it raises `ValueError`; pick one with `["col"]`. <!-- req: object, operators, one column, several -->
+- `count()` and `count_if()` count rows, so they take any number of columns. <!-- req: object, operators, one column, counting -->
 - A Python scalar works on the right of an operator (`obj * 2`). <!-- req: object, operators, scalar right -->
 - A Python scalar works on the left of an operator (`2 * obj`). <!-- req: object, operators, scalar left -->
 - A Python scalar is inlined into the SQL as a typed literal, never given a table of its own. <!-- req: object, operators, scalar literal -->
@@ -64,9 +67,9 @@ For a deterministic order, name the sort column in `data(order_by=...)` or `view
 ```python
 obj = await create_object_from_value([3, 1, 2])
 
-await obj.data()                      # → [3, 1, 2] or [1, 2, 3] etc. (undefined)
-await obj.data(order_by="value")      # → [1, 2, 3]
-await obj.view(order_by="value").data()  # equivalent
+await obj.array()                      # → [3, 1, 2] or [1, 2, 3] etc. (undefined)
+await obj.array(order_by="value")      # → [1, 2, 3]
+await obj.view(order_by="value").array()  # equivalent
 ```
 
 !!! warning "Cross-table array ops need `order_by`"
@@ -78,7 +81,7 @@ b = await create_object_from_value([10, 20, 30])
 
 # a + b   ← TypeError: cross-table op without explicit row order
 result = await (a.view(order_by="value") + b.view(order_by="value"))
-print(await result.data(order_by="value"))  # → [11, 22, 33]
+print(await result.array(order_by="value"))  # → [11, 22, 33]
 ```
 
 Where no pairing is needed, no `order_by` is either:
@@ -103,8 +106,8 @@ When one operand has exactly one row, that row applies to every row of the other
 ```python
 prices = await create_object_from_value([10, 20, 30])
 
-await (prices - prices.mean()).data()  # [-10.0, 0.0, 10.0]
-await (prices.max() - prices).data()   # [20, 10, 0]
+await (prices - prices.mean()).array()  # [-10.0, 0.0, 10.0]
+await (prices.max() - prices).array()   # [20, 10, 0]
 ```
 
 The row count is read when the result is awaited, so both the broadcast and the
@@ -112,7 +115,7 @@ The row count is read when the result is awaited, so both the broadcast and the
 
 ## Aggregation Operators
 
-Reduce an array to one row, so `.data()` returns a list of one value.
+Reduce an array to one row, so `.scalar()` reads its value.
 
 | Method            | ClickHouse Function | Notes                                            |
 |-------------------|---------------------|--------------------------------------------------|
@@ -152,9 +155,9 @@ Pattern matching on String columns. Each method takes a `str` pattern and return
 ```python
 obj = await create_object_from_value(["apple", "banana", "avocado"])
 
-await obj.match("^a").data()                                   # [1, 0, 1]
+await obj.match("^a").array()                                   # [1, 0, 1]
 hits = await obj.like("a%").as_("hits")                        # t_hits_<id>
-count = await obj.extract("(an)").match("^an$").sum().data()   # [1] — chain stays lazy
+count = await obj.extract("(an)").match("^an$").sum().scalar()   # 1 — chain stays lazy
 ```
 
 ClickHouse uses RE2 regex syntax (no lookaheads/lookbehinds).
@@ -172,10 +175,10 @@ ClickHouse uses RE2 regex syntax (no lookaheads/lookbehinds).
 ```python
 obj = await create_object_from_value(["a", "b", "c", "d"])
 allowed = await create_object_from_value(["a", "c"])
-await obj.isin(allowed).data()          # [1, 0, 1, 0]
+await obj.isin(allowed).array()          # [1, 0, 1, 0]
 
 # Also works with a plain Python list, and chains into an aggregation
-await obj.isin(["a", "c"]).sum().data()  # [2]
+await obj.isin(["a", "c"]).sum().scalar()  # 2
 
 # Works on dict column selection
 obj = await create_object_from_value({"category": ["a", "b", "c"], "val": [1, 2, 3]})

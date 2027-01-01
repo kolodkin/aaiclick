@@ -48,7 +48,7 @@ async def test_open_local_glob_aggregates_in_place(ctx, tmp_path):
     for part in (1, 2):
         await (await create_object_from_value([part])).export(str(tmp_path / f"part-{part}.parquet"))
     opened = await open_object_from_url(str(tmp_path / "part-*.parquet"))
-    assert await opened.sum().data() == [3]
+    assert await opened.sum().array() == [3]
 
 
 # req: object, blob, format, detected
@@ -78,7 +78,7 @@ async def test_open_local_with_any_clickhouse_format(ctx, tmp_path):
 async def test_open_local_relative_path(ctx, tmp_path, monkeypatch):
     await (await create_object_from_value([1, 2, 3])).export(str(tmp_path / "rel.parquet"))
     monkeypatch.chdir(tmp_path)
-    assert await (await open_object_from_url("rel.parquet")).data() == [1, 2, 3]
+    assert await (await open_object_from_url("rel.parquet")).array() == [1, 2, 3]
 
 
 # req: object, export, local needs chdb

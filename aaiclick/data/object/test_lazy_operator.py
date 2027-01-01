@@ -116,7 +116,7 @@ async def test_await_unnamed_lazy_materializes_to_temp(ctx):
     result = await (obj_a + obj_b)
     assert result.table.startswith("t_")
     assert result.scope == "temp"
-    assert await result.data() == [5, 7, 9]
+    assert await result.array() == [5, 7, 9]
 
 
 # req: object, lazy, as, job
@@ -128,7 +128,7 @@ async def test_await_with_scope_job(ctx):
     assert result.table.startswith("j_")
     assert result.table.endswith("_yearly")
     assert result.persistent is True
-    assert await result.data() == [5, 7, 9]
+    assert await result.array() == [5, 7, 9]
 
 
 # req: object, lazy, re-await
@@ -173,11 +173,11 @@ async def test_data_auto_materializes(ctx):
     obj_b = await create_object_from_value([4, 5, 6], aai_id=True)
     lazy = obj_a + obj_b
 
-    rows = await lazy.data()
+    rows = await lazy.array()
     assert rows == [5, 7, 9]
     # Second call reuses the materialized Object.
     cached_table = lazy.table
-    rows_again = await lazy.data()
+    rows_again = await lazy.array()
     assert rows_again == [5, 7, 9]
     assert lazy.table == cached_table
 
@@ -204,7 +204,7 @@ async def test_add_returns_lazy_operator(ctx):
     obj_b = await create_object_from_value([4, 5, 6], aai_id=True)
     lazy = obj_a + obj_b
     assert isinstance(lazy, LazyOperator)
-    assert await lazy.data() == [5, 7, 9]
+    assert await lazy.array() == [5, 7, 9]
 
 
 # req: object, lazy, as, temp named
@@ -213,7 +213,7 @@ async def test_public_as_named_temp(ctx):
     obj_b = await create_object_from_value([4, 5, 6], aai_id=True)
     result = await (obj_a + obj_b).as_("daily_total")
     assert result.table.startswith("t_daily_total_")
-    assert await result.data() == [5, 7, 9]
+    assert await result.array() == [5, 7, 9]
 
 
 # req: object, lazy, as, global
@@ -226,7 +226,7 @@ async def test_public_as_scope_global(ctx):
         result = await (obj_a + obj_b).as_("yearly_avg", scope="global")
         assert result.table == "p_yearly_avg"
         assert result.persistent is True
-        assert await result.data() == [5, 7, 9]
+        assert await result.array() == [5, 7, 9]
     finally:
         await delete_persistent_object("yearly_avg", scope="global")
 
@@ -236,7 +236,7 @@ async def test_reverse_op_with_naming(ctx):
     obj_a = await create_object_from_value([1, 2, 3], aai_id=True)
     result = await (2 + obj_a).as_("rfoo")
     assert result.table.startswith("t_rfoo_")
-    assert await result.data() == [3, 4, 5]
+    assert await result.array() == [3, 4, 5]
 
 
 # req: object, lazy, chain, operators
@@ -254,7 +254,7 @@ async def test_chain_via_public_operator(ctx):
 
     result = await chain.as_("total")
     assert result.table.startswith("t_total_")
-    assert await result.data() == [111, 222, 333]
+    assert await result.array() == [111, 222, 333]
 
 
 # req: object, lazy, binary
@@ -263,7 +263,7 @@ async def test_comparison_returns_lazy(ctx):
     obj_b = await create_object_from_value([2, 2, 2], aai_id=True)
     lazy = obj_a < obj_b
     assert isinstance(lazy, LazyOperator)
-    assert await lazy.data() == [True, False, False]
+    assert await lazy.array() == [True, False, False]
 
 
 # req: object, lazy, binary
@@ -272,7 +272,7 @@ async def test_bitwise_returns_lazy(ctx):
     obj_b = await create_object_from_value([3, 3, 3], aai_id=True)
     lazy = obj_a & obj_b
     assert isinstance(lazy, LazyOperator)
-    assert await lazy.data() == [1, 2, 3]
+    assert await lazy.array() == [1, 2, 3]
 
 
 async def test_lazy_operator_is_public_api():
@@ -326,7 +326,7 @@ async def test_aggregation_as_named_temp(ctx):
     result = await obj.sum().as_("daily_total")
     assert result.table.startswith("t_daily_total_")
     assert result.scope == "temp_named"
-    assert await result.data() == [100]
+    assert await result.array() == [100]
 
 
 # req: object, lazy, as, job
@@ -337,7 +337,7 @@ async def test_aggregation_as_scope_job(ctx):
     assert result.table.startswith("j_")
     assert result.table.endswith("_avg")
     assert result.persistent is True
-    assert await result.data() == [25.0]
+    assert await result.array() == [25.0]
 
 
 # req: object, lazy, read, data
@@ -345,7 +345,7 @@ async def test_aggregation_data_auto_materializes(ctx):
     """The user's request: ``await obj.sum().data()`` works directly — no
     double-await needed (LazyOperator.data() materializes then reads)."""
     obj = await create_object_from_value([1, 2, 3, 4, 5])
-    assert await obj.sum().data() == [15]
+    assert await obj.sum().array() == [15]
 
 
 async def test_double_await_pattern_still_works(ctx):
@@ -354,7 +354,7 @@ async def test_double_await_pattern_still_works(ctx):
     obj = await create_object_from_value([1, 2, 3, 4, 5])
     materialized = await obj.sum()
     assert materialized.table.startswith("t_")
-    assert await materialized.data() == [15]
+    assert await materialized.array() == [15]
 
 
 # req: object, lazy, chain, aggregation
@@ -368,7 +368,7 @@ async def test_aggregation_on_lazy_chain(ctx):
     assert chain.operator == "sum"
     assert isinstance(chain.lhs, LazyOperator)
     assert chain.lhs.operator == "+"
-    assert await chain.data() == [66]
+    assert await chain.array() == [66]
 
 
 # req: object, lazy, chain, as
@@ -380,7 +380,7 @@ async def test_aggregation_on_lazy_chain_named(ctx):
     result = await (obj_a + obj_b).sum().as_("total", scope="job")
     assert result.table.startswith("j_")
     assert result.table.endswith("_total")
-    assert await result.data() == [66]
+    assert await result.array() == [66]
 
 
 # req: object, lazy, transform
@@ -408,12 +408,12 @@ async def test_unary_transform_as_named(ctx):
     obj = await create_object_from_value(["HELLO", "WORLD"])
     result = await obj.lower().as_("lowered")
     assert result.table.startswith("t_lowered_")
-    assert await result.data() == ["hello", "world"]
+    assert await result.array() == ["hello", "world"]
 
 
 async def test_unary_transform_data_auto_materializes(ctx):
     obj = await create_object_from_value(["HELLO", "WORLD"])
-    assert await obj.upper().data() == ["HELLO", "WORLD"]
+    assert await obj.upper().array() == ["HELLO", "WORLD"]
 
 
 # req: object, lazy, aggregation
@@ -423,7 +423,7 @@ async def test_count_if_str_returns_lazy(ctx):
     assert isinstance(lazy, LazyOperator)
     assert lazy.operator == "count_if"
     assert lazy.params == {"condition": "value > 3"}
-    assert await lazy.data() == [2]
+    assert await lazy.array() == [2]
 
 
 # req: object, lazy, aggregation
@@ -441,7 +441,7 @@ async def test_count_if_as_named(ctx):
     obj = await create_object_from_value([1, 2, 3, 4, 5])
     result = await obj.count_if("value > 3").as_("big_count")
     assert result.table.startswith("t_big_count_")
-    assert await result.data() == [2]
+    assert await result.array() == [2]
 
 
 # req: object, lazy, aggregation
@@ -451,7 +451,7 @@ async def test_quantile_returns_lazy(ctx):
     assert isinstance(lazy, LazyOperator)
     assert lazy.operator == "quantile"
     assert lazy.params == {"q": 0.5}
-    assert await lazy.data() == [5.5]
+    assert await lazy.array() == [5.5]
 
 
 async def test_quantile_as_named(ctx):
@@ -466,14 +466,14 @@ async def test_unique_returns_lazy(ctx):
     lazy = obj.unique()
     assert isinstance(lazy, LazyOperator)
     assert lazy.operator == "unique"
-    assert sorted(await lazy.data()) == [1, 2, 3, 4]
+    assert sorted(await lazy.array()) == [1, 2, 3, 4]
 
 
 async def test_unique_as_named(ctx):
     obj = await create_object_from_value([1, 2, 2, 3, 3, 3, 4])
     result = await obj.unique().as_("distinct_vals")
     assert result.table.startswith("t_distinct_vals_")
-    assert sorted(await result.data()) == [1, 2, 3, 4]
+    assert sorted(await result.array()) == [1, 2, 3, 4]
 
 
 # req: object, aggregation, nunique
@@ -483,14 +483,14 @@ async def test_nunique_returns_lazy(ctx):
     lazy = obj.nunique()
     assert isinstance(lazy, LazyOperator)
     assert lazy.operator == "nunique"
-    assert await lazy.data() == [4]
+    assert await lazy.array() == [4]
 
 
 async def test_nunique_as_named(ctx):
     obj = await create_object_from_value([1, 2, 2, 3, 3, 3, 4])
     result = await obj.nunique().as_("n_distinct")
     assert result.table.startswith("t_n_distinct_")
-    assert await result.data() == [4]
+    assert await result.array() == [4]
 
 
 # req: object, lazy, chain, aggregation
@@ -502,7 +502,7 @@ async def test_chained_unary_then_aggregation(ctx):
     assert chain.operator == "sum"
     assert isinstance(chain.lhs, LazyOperator)
     assert chain.lhs.operator == "abs"
-    assert await chain.data() == [10.0]
+    assert await chain.array() == [10.0]
 
 
 @pytest.mark.parametrize("method", SIMPLE_AGG_METHODS)
@@ -524,7 +524,7 @@ async def test_aggregation_on_explode_view_matches_preview(ctx):
     result = await lazy
     assert lazy.schema.columns["value"].type == "Int64"
     assert result.schema.columns["value"].type == "Int64"
-    assert await result.data() == [10]
+    assert await result.array() == [10]
 
 
 @pytest.mark.parametrize("method", UNARY_NUMERIC_METHODS)
@@ -571,14 +571,14 @@ async def test_string_op_as_named(ctx):
     obj = await create_object_from_value(["apple", "banana", "avocado"])
     result = await obj.match("^a").as_("flags")
     assert result.table.startswith("t_flags_")
-    assert await result.data() == [1, 0, 1]
+    assert await result.array() == [1, 0, 1]
 
 
 async def test_replace_carries_replacement_through_params(ctx):
     obj = await create_object_from_value(["hello world", "foo bar"])
     lazy = obj.replace(" ", "_")
     assert lazy.params == {"pattern": " ", "replacement": "_"}
-    assert await lazy.data() == ["hello_world", "foo_bar"]
+    assert await lazy.array() == ["hello_world", "foo_bar"]
 
 
 async def test_chained_unary_then_string_op(ctx):
@@ -587,7 +587,7 @@ async def test_chained_unary_then_string_op(ctx):
     chain = obj.upper().like("A%")
     assert isinstance(chain.lhs, LazyOperator)
     assert chain.lhs.operator == "upper"
-    assert await chain.data() == [1, 0]
+    assert await chain.array() == [1, 0]
 
 
 # req: object, strings, chain
@@ -598,7 +598,7 @@ async def test_chained_string_ops(ctx):
     assert isinstance(chain.lhs, LazyOperator)
     with pytest.raises(RuntimeError, match="no table yet"):
         _ = chain.lhs.table
-    assert await chain.data() == [1, 0]
+    assert await chain.array() == [1, 0]
 
 
 # req: object, lazy, membership
@@ -621,7 +621,7 @@ async def test_null_check_as_named(ctx):
     obj = await create_object_from_value([1, 2, 3])
     result = await obj.is_not_null().as_("present")
     assert result.table.startswith("t_present_")
-    assert await result.data() == [1, 1, 1]
+    assert await result.array() == [1, 1, 1]
 
 
 # req: object, lazy, membership
@@ -640,14 +640,14 @@ async def test_isin_python_list_inlined_at_materialize(ctx):
     obj = await create_object_from_value(["a", "b", "c"])
     lazy = obj.isin(["a", "c"])
     assert lazy.rhs == ["a", "c"]
-    assert await lazy.data() == [1, 0, 1]
+    assert await lazy.array() == [1, 0, 1]
 
 
 async def test_isin_as_named(ctx):
     obj = await create_object_from_value(["a", "b", "c"])
     result = await obj.isin(["a", "c"]).as_("allowed")
     assert result.table.startswith("t_allowed_")
-    assert await result.data() == [1, 0, 1]
+    assert await result.array() == [1, 0, 1]
 
 
 # req: object, lazy, membership
@@ -663,7 +663,7 @@ async def test_coalesce_as_named(ctx):
     obj = await create_object_from_value([1, 2, 3])
     result = await obj.coalesce(0).as_("filled")
     assert result.table.startswith("t_filled_")
-    assert await result.data() == [1, 2, 3]
+    assert await result.array() == [1, 2, 3]
 
 
 # req: object, lazy, array map
@@ -674,14 +674,14 @@ async def test_array_map_returns_lazy_operator(ctx):
     assert isinstance(lazy, LazyOperator)
     assert lazy.operator == "array_map"
     assert lazy.params == {"operator": "+"}
-    assert await lazy.data() == [11, 22, 33]
+    assert await lazy.array() == [11, 22, 33]
 
 
 async def test_array_map_as_named(ctx):
     a = await create_object_from_value([1, 2, 3], aai_id=True)
     result = await a.array_map(10, "*").as_("scaled")
     assert result.table.startswith("t_scaled_")
-    assert sorted(await result.data()) == [10, 20, 30]
+    assert sorted(await result.array()) == [10, 20, 30]
 
 
 # req: object, lazy, read, markdown
@@ -691,8 +691,8 @@ async def test_markdown_and_chains_need_no_intermediate_await(ctx):
     """Reading a lazy as markdown, or chaining off it, needs no ``await`` of the intermediate."""
     a = await create_object_from_value([-1, 2, -3], aai_id=True)
     assert "| value |" in await (a * 2).markdown()
-    assert await a.abs().sum().data() == [6]
-    assert await ((a + a) + a).data() == [-3, 6, -9]
+    assert await a.abs().sum().array() == [6]
+    assert await ((a + a) + a).array() == [-3, 6, -9]
 
 
 # req: object, lazy, eager name, copy
@@ -703,7 +703,7 @@ async def test_lazy_copy_forwards_name_and_scope(ctx):
 
     named = await (a + b).copy(name="lazy_copy")
     assert named.table.startswith("t_lazy_copy_")
-    assert await named.data() == [11, 22, 33]
+    assert await named.array() == [11, 22, 33]
 
     await delete_persistent_object("lazy_copy_global", scope="global")
     try:

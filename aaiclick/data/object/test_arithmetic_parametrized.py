@@ -90,7 +90,7 @@ async def test_binary_operators(ctx, data_a, data_b, op, expected_result):
     obj_b = await create_object_from_value(data_b, aai_id=True)
 
     result = op(obj_a, obj_b)
-    result_data = await result.data()
+    result_data = await result.array()
 
     assert result_data == pytest.approx(expected_result, abs=THRESHOLD)
 
@@ -121,6 +121,6 @@ async def test_chained_operators(ctx, data_a, data_b, data_c, op1, op2, expected
 
     temp = op1(obj_a, obj_b)
     result = op2(temp, obj_c)
-    result_data = await result.data()
+    result_data = await result.array()
 
     assert result_data == pytest.approx(expected_result, abs=THRESHOLD)

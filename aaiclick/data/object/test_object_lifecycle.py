@@ -26,7 +26,7 @@ async def test_del_guard_interpreter_shutdown(mock_finalizing, ctx):
     obj.__del__()
 
     # decref was skipped, data should still be accessible
-    result = await obj.data()
+    result = await obj.array()
     assert result == [1, 2, 3]
 
 
@@ -51,7 +51,7 @@ async def test_view_del_guard_interpreter_shutdown(mock_finalizing, ctx):
     view.__del__()
 
     # decref was skipped, source data should still be accessible
-    result = await obj.data()
+    result = await obj.array()
     assert result == [1, 2, 3]
 
 

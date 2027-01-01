@@ -52,7 +52,7 @@ async def test_scope_global_explicit(orch_ctx):
         assert obj.table == "p_explicit_global"
         assert obj.scope == "global"
         assert obj.persistent is True
-        assert await obj.data() == [10, 20, 30]
+        assert await obj.array() == [10, 20, 30]
     finally:
         await delete_persistent_object("explicit_global", scope="global")
 
@@ -62,7 +62,7 @@ async def test_creating_a_name_again_adds_rows(orch_ctx):
     for _ in range(2):
         await create_object_from_value(5, name="created_twice", scope="global")
     try:
-        assert await (await open_object("created_twice", scope="global")).data() == [5, 5]
+        assert await (await open_object("created_twice", scope="global")).array() == [5, 5]
     finally:
         await delete_persistent_object("created_twice", scope="global")
 
@@ -97,7 +97,7 @@ async def test_open_object_round_trip_job(orch_ctx):
     await create_object_from_value([7, 8, 9], name="open_job_trip", scope="job")
     opened = await open_object("open_job_trip", scope="job")
     assert opened.table == f"j_{job_id.hex}_open_job_trip"
-    assert await opened.data() == [7, 8, 9]
+    assert await opened.array() == [7, 8, 9]
 
 
 # req: object, persistent, delete
@@ -146,7 +146,7 @@ async def test_unnamed_object_is_temp_in_orch_context(orch_ctx):
 async def test_valid_persistent_name_creates_table(orch_ctx, name):
     obj = await create_object_from_value([1], name=name, scope="job")
     assert obj.table.endswith(f"_{name}")
-    assert await obj.data() == [1]
+    assert await obj.array() == [1]
 
 
 # req: object, persistent, name, invalid

@@ -27,7 +27,7 @@ from aaiclick import create_object_from_value
 async def test_str_scalar_creation(ctx, value):
     """Test creating string scalar objects."""
     obj = await create_object_from_value(value)
-    data = await obj.data()
+    data = await obj.array()
     assert data == [value]
 
 
@@ -51,5 +51,5 @@ async def test_str_scalar_creation(ctx, value):
 async def test_str_array_creation(ctx, value):
     """Test creating string array objects."""
     obj = await create_object_from_value(value)
-    data = await obj.data()
+    data = await obj.array()
     assert data == value

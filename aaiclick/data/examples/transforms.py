@@ -27,13 +27,13 @@ async def example():
     print(f"Dates: {dates}")
 
     years = await obj.year()
-    print(f"year():        {await years.data()}")  # → [2023, 2024, 2025]
+    print(f"year():        {await years.array()}")  # → [2023, 2024, 2025]
 
     months = await obj.month()
-    print(f"month():       {await months.data()}")  # → [3, 7, 12]
+    print(f"month():       {await months.array()}")  # → [3, 7, 12]
 
     dows = await obj.day_of_week()
-    print(f"day_of_week(): {await dows.data()}")  # → [3, 4, 4]
+    print(f"day_of_week(): {await dows.array()}")  # → [3, 4, 4]
 
     section("Example 2: String transforms")
 
@@ -41,10 +41,10 @@ async def example():
     obj = await create_object_from_value(strings)
     print(f"Strings: {strings}")
 
-    print(f"lower():  {await obj.lower().data()}")  # → ['  hello world  ', ' foo ', '  bar  ']
-    print(f"upper():  {await obj.upper().data()}")  # → ['  HELLO WORLD  ', ' FOO ', '  BAR  ']
-    print(f"trim():   {await obj.trim().data()}")  # → ['Hello World', 'FOO', 'bar']
-    print(f"length(): {await obj.length().data()}")  # → [15, 5, 7]
+    print(f"lower():  {await obj.lower().array()}")  # → ['  hello world  ', ' foo ', '  bar  ']
+    print(f"upper():  {await obj.upper().array()}")  # → ['  HELLO WORLD  ', ' FOO ', '  BAR  ']
+    print(f"trim():   {await obj.trim().array()}")  # → ['Hello World', 'FOO', 'bar']
+    print(f"length(): {await obj.length().array()}")  # → [15, 5, 7]
 
     section("Example 3: Math transforms")
 
@@ -52,12 +52,12 @@ async def example():
     obj = await create_object_from_value(numbers)
     print(f"Numbers: {numbers}")
 
-    print(f"abs():  {await obj.abs().data()}")  # → [9.0, 4.0, 0.0, 4.0, 16.0]
+    print(f"abs():  {await obj.abs().array()}")  # → [9.0, 4.0, 0.0, 4.0, 16.0]
 
     positives = await create_object_from_value([1, 2, 4, 8, 16])
-    print(f"\nPositives: {await positives.data()}")
-    print(f"log2(): {await positives.log2().data()}")  # → [0.0, 1.0, 2.0, 3.0, 4.0]
-    print(f"sqrt(): {await positives.sqrt().data()}")  # → [1.0, 1.414..., 2.0, 2.828..., 4.0]
+    print(f"\nPositives: {await positives.array()}")
+    print(f"log2(): {await positives.log2().array()}")  # → [0.0, 1.0, 2.0, 3.0, 4.0]
+    print(f"sqrt(): {await positives.sqrt().array()}")  # → [1.0, 1.414..., 2.0, 2.828..., 4.0]
 
     section("Example 4: Chaining transforms with aggregations")
 
@@ -69,16 +69,16 @@ async def example():
     obj = await create_object_from_value(dates)
     years = await obj.year()
     unique_years = await years.unique()
-    print(f"Unique years: {sorted(await unique_years.data())}")  # → [2024, 2025]
+    print(f"Unique years: {sorted(await unique_years.array())}")  # → [2024, 2025]
 
     year_sum = await years.sum()
-    print(f"Sum of years: {await year_sum.data()}")  # → [6073]
+    print(f"Sum of years: {await year_sum.array()}")  # → [6073]
 
     words = ["apple", "banana", "cherry", "date"]
     obj = await create_object_from_value(words)
     lengths = await obj.length()
     max_len = await lengths.max()
-    print(f"Longest word length: {await max_len.data()}")  # → [6]
+    print(f"Longest word length: {await max_len.array()}")  # → [6]
 
     section("Example 5: literal() helper")
 

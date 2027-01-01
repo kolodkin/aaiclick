@@ -318,7 +318,7 @@ async def test_renamed_field_operator_keeps_source_type(ctx):
     result = await (obj.rename({"a": "x"})["x"] + 1)
 
     assert result.schema.columns["value"] == ColumnInfo("Int64", nullable=True)
-    assert sorted(await result.data(), key=lambda v: v is None) == [2, None]
+    assert sorted(await result.array(), key=lambda v: v is None) == [2, None]
 
 
 async def test_renamed_fields_combine_on_same_view(ctx):
@@ -326,4 +326,4 @@ async def test_renamed_fields_combine_on_same_view(ctx):
     obj = await create_object_from_value({"x": [1, 2], "y": [10, 20]})
     v = obj.rename({"y": "z"})
 
-    assert await (v["z"] + v["x"]).data() == [11, 22]
+    assert await (v["z"] + v["x"]).array() == [11, 22]

@@ -43,7 +43,7 @@ async def test_bitwise(ctx, val_a, val_b, op, expected):
     obj_a = await create_object_from_value(val_a, aai_id=True)
     obj_b = await create_object_from_value(val_b, aai_id=True)
     result = op(obj_a, obj_b)
-    assert await result.data() == expected
+    assert await result.array() == expected
 
 
 # =============================================================================
@@ -65,7 +65,7 @@ async def test_reverse_bitwise(ctx, scalar, val, op, expected):
     """Test reverse bitwise operators (scalar <op> obj)."""
     obj = await create_object_from_value(val, aai_id=True)
     result = op(scalar, obj)
-    assert await result.data() == expected
+    assert await result.array() == expected
 
 
 # =============================================================================
@@ -78,5 +78,5 @@ async def test_bitwise_and_then_sum(ctx):
     obj_a = await create_object_from_value([0b1111, 0b1010, 0b0000, 0b1100], aai_id=True)
     obj_b = await create_object_from_value([0b1010, 0b1010, 0b1111, 0b0101], aai_id=True)
     masked = obj_a & obj_b
-    total = await masked.sum().data()
+    total = await masked.sum().array()
     assert total == [0b1010 + 0b1010 + 0b0000 + 0b0100]

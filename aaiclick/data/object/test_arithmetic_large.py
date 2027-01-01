@@ -23,7 +23,7 @@ async def test_add_int_float(ctx):
 
     # Perform addition
     result = obj_int.view(order_by="value") + obj_float.view(order_by="value")
-    result_data = await result.data(limit=None)
+    result_data = await result.array(limit=None)
 
     # Verify results
     assert len(result_data) == NUM_ITEMS
@@ -45,7 +45,7 @@ async def test_sub_float_float(ctx):
 
     # Perform subtraction
     result = obj1.view(order_by="value") - obj2.view(order_by="value")
-    result_data = await result.data(limit=None)
+    result_data = await result.array(limit=None)
 
     # Verify results
     assert len(result_data) == NUM_ITEMS
@@ -67,7 +67,7 @@ async def test_add_int_int(ctx):
 
     # Perform addition
     result = obj1.view(order_by="value") + obj2.view(order_by="value")
-    result_data = await result.data(limit=None)
+    result_data = await result.array(limit=None)
 
     # Verify results
     assert len(result_data) == NUM_ITEMS
@@ -89,7 +89,7 @@ async def test_sub_int_int(ctx):
 
     # Perform subtraction
     result = obj1.view(order_by="value") - obj2.view(order_by="value")
-    result_data = await result.data(limit=None)
+    result_data = await result.array(limit=None)
 
     # Verify results
     assert len(result_data) == NUM_ITEMS

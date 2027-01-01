@@ -46,7 +46,7 @@ async def test_cross_table_op_without_aai_id_works_with_explicit_order_by(ctx):
     a = await create_object_from_value([1, 2, 3])
     b = await create_object_from_value([10, 20, 30])
     result = a.view(order_by="value") + b.view(order_by="value")
-    assert sorted(await result.data(order_by="value")) == [11, 22, 33]
+    assert sorted(await result.array(order_by="value")) == [11, 22, 33]
 
 
 # req: object, order, cross table
@@ -66,7 +66,7 @@ async def test_partial_aai_id_one_sided_still_requires_order_by(ctx):
 async def test_view_order_by_value_recovers_value_order(ctx):
     """Without aai_id, callers can still recover sorted-by-value order."""
     obj = await create_object_from_value([3, 1, 2])
-    assert await obj.view(order_by="value").data() == [1, 2, 3]
+    assert await obj.view(order_by="value").array() == [1, 2, 3]
 
 
 # req: object, order, undefined
@@ -74,25 +74,25 @@ async def test_data_without_constraints_is_unordered(ctx):
     """Without aai_id and without an explicit order_by, ``data()`` makes no
     ordering guarantee — but the multiset of values is preserved."""
     obj = await create_object_from_value([3, 1, 2])
-    assert sorted(await obj.data()) == [1, 2, 3]
+    assert sorted(await obj.array()) == [1, 2, 3]
 
 
 # req: object, order, aggregation
 async def test_aggregation_works_without_aai_id(ctx):
     """Aggregations don't need pair-stability — they reduce to a scalar."""
     obj = await create_object_from_value([10, 20, 30])
-    assert await obj.sum().data() == [60]
-    assert await obj.mean().data() == [20]
+    assert await obj.sum().array() == [60]
+    assert await obj.mean().array() == [20]
 
 
 # req: object, order, same rows
 async def test_same_rows_ops_skip_order_contract(ctx):
     """``a - a`` and ``v['y'] - v['x']`` read one set of rows, so they pair without ``order_by``."""
     a = await create_object_from_value([1, 2, 3])
-    assert await (a - a).data() == [0, 0, 0]
+    assert await (a - a).array() == [0, 0, 0]
 
     v = await create_object_from_value({"x": [1, 2, 3], "y": [10, 20, 30]})
-    assert sorted(await (v["y"] - v["x"]).data()) == [9, 18, 27]
+    assert sorted(await (v["y"] - v["x"]).array()) == [9, 18, 27]
 
 
 # req: object, order, two views

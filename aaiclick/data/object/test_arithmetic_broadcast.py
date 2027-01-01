@@ -46,7 +46,7 @@ async def test_obj_op_scalar(ctx, obj_val, scalar, op, expected):
 
     result = op(obj, scalar)
 
-    assert await result.data() == pytest.approx(expected, abs=THRESHOLD)
+    assert await result.array() == pytest.approx(expected, abs=THRESHOLD)
 
 
 # =============================================================================
@@ -80,7 +80,7 @@ async def test_scalar_op_obj(ctx, scalar, obj_val, op, expected):
 
     result = op(scalar, obj)
 
-    assert await result.data() == pytest.approx(expected, abs=THRESHOLD)
+    assert await result.array() == pytest.approx(expected, abs=THRESHOLD)
 
 
 # =============================================================================
@@ -92,7 +92,7 @@ async def test_chained_scalar_broadcast(ctx):
     """Test chained operations with scalar broadcast: (arr * 2) + 10."""
     obj = await create_object_from_value([1, 2, 3], aai_id=True)
     result = (obj * 2) + 10
-    data = await result.data()
+    data = await result.array()
     assert data == [12, 14, 16]
 
 
@@ -101,7 +101,7 @@ async def test_normalize_with_scalar_broadcast(ctx):
     obj = await create_object_from_value([2.0, 4.0, 6.0, 8.0], aai_id=True)
     total = await obj.sum()
     normalized = obj / total
-    assert await normalized.data() == pytest.approx([0.1, 0.2, 0.3, 0.4], abs=THRESHOLD)
+    assert await normalized.array() == pytest.approx([0.1, 0.2, 0.3, 0.4], abs=THRESHOLD)
 
 
 async def test_scalar_sub_is_noncommutative(ctx):
@@ -111,8 +111,8 @@ async def test_scalar_sub_is_noncommutative(ctx):
     forward = obj - 5
     reverse = 5 - obj
 
-    forward_data = await forward.data()
-    reverse_data = await reverse.data()
+    forward_data = await forward.array()
+    reverse_data = await reverse.array()
 
     assert forward_data == [5, 15, 25]
     assert reverse_data == [-5, -15, -25]
@@ -125,8 +125,8 @@ async def test_scalar_div_is_noncommutative(ctx):
     forward = obj / 10.0
     reverse = 10.0 / obj
 
-    forward_data = await forward.data()
-    reverse_data = await reverse.data()
+    forward_data = await forward.array()
+    reverse_data = await reverse.array()
 
     assert forward_data == pytest.approx([0.2, 0.4, 0.5], abs=THRESHOLD)
     assert reverse_data == pytest.approx([5.0, 2.5, 2.0], abs=THRESHOLD)
@@ -159,14 +159,14 @@ async def test_cross_table_add_with_two_views_succeeds(ctx):
     a = await create_object_from_value([1, 2, 3], aai_id=True)
     b = await create_object_from_value([10, 20, 30], aai_id=True)
     result = a.view(order_by="value") + b.view(order_by="value")
-    assert sorted(await result.data(order_by="value")) == [11, 22, 33]
+    assert sorted(await result.array(order_by="value")) == [11, 22, 33]
 
 
 async def test_same_table_add_no_views_still_works(ctx):
     """Same-table fast path skips the contract check."""
     a = await create_object_from_value([1, 2, 3], aai_id=True)
     result = a + a
-    assert sorted(await result.data(order_by="value")) == [2, 4, 6]
+    assert sorted(await result.array(order_by="value")) == [2, 4, 6]
 
 
 # =============================================================================
@@ -197,7 +197,7 @@ async def test_same_table_add_no_views_still_works(ctx):
 )
 async def test_one_row_operand_broadcasts(ctx, build, expected):
     a = await create_object_from_value([10, 20, 30])
-    assert sorted(await build(a).data()) == sorted(expected)
+    assert sorted(await build(a).array()) == sorted(expected)
 
 
 # req: object, broadcast, column names
@@ -205,7 +205,7 @@ async def test_broadcast_between_columns_of_different_names(ctx):
     orders = await create_object_from_value({"price": [10, 20], "qty": [1, 2]})
     rates = await create_object_from_value({"country": ["US", "DE"], "tax": [0.5, 0.25]})
     result = orders["price"] * rates.where("country = 'US'")["tax"]
-    assert sorted(await result.data()) == [5.0, 10.0]
+    assert sorted(await result.array()) == [5.0, 10.0]
 
 
 # req: object, broadcast, empty
@@ -231,10 +231,10 @@ async def test_broadcast_leaves_out_aai_id_only_the_one_row_has(ctx):
     one = await create_object_from_value([1], aai_id=True)
     for result in (await (rows + one), await (one + rows)):
         assert list(result.schema.columns) == ["value"]
-        assert sorted(await result.data()) == [11, 21, 31]
+        assert sorted(await result.array()) == [11, 21, 31]
 
 
 async def test_coalesce_falls_back_to_one_row(ctx):
     obj = await create_object(Schema(columns={"value": ColumnInfo("Int64", nullable=True)}))
     await obj.ch_client.command(f"INSERT INTO {obj.table} (value) VALUES (1), (NULL), (3)")
-    assert sorted(await obj.coalesce(obj.max()).data()) == [1, 3, 3]
+    assert sorted(await obj.coalesce(obj.max()).array()) == [1, 3, 3]

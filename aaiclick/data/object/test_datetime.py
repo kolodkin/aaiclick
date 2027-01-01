@@ -47,7 +47,7 @@ DT_MILLIS = datetime(2024, 3, 10, 8, 15, 30, 123000, tzinfo=UTC)
 async def test_datetime_round_trip(ctx, value, expected):
     """Datetime scalars and lists round-trip through create_object_from_value."""
     obj = await create_object_from_value(value, aai_id=True)
-    assert await obj.data() == expected
+    assert await obj.array() == expected
 
 
 # =============================================================================
@@ -156,7 +156,7 @@ async def test_explicit_datetime_schema(ctx):
     data = [[DT_2024], [DT_2025]]
     await ch.insert(obj.table, data, column_names=["value"], column_type_names=["DateTime64(3, 'UTC')"])
 
-    result = await obj.data()
+    result = await obj.array()
     assert result == [DT_2024, DT_2025]
 
 

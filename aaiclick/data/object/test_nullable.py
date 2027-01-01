@@ -82,7 +82,7 @@ async def test_create_nullable_column(ctx):
     # Insert rows including NULL
     await ch.command(f"INSERT INTO {obj.table} (value) VALUES (1), (NULL), (3)")
 
-    data = await obj.data()
+    data = await obj.array()
     assert len(data) == 3
     assert None in data
 
@@ -99,7 +99,7 @@ async def test_create_nullable_one_row(ctx):
 
     await ch.command(f"INSERT INTO {obj.table} (value) VALUES (NULL)")
 
-    data = await obj.data()
+    data = await obj.array()
     assert data == [None]
 
 
@@ -154,7 +154,7 @@ async def test_nullable_add_propagates_null(ctx):
     await ch.command(f"INSERT INTO {obj.table} (value) VALUES (1), (NULL), (3)")
 
     result = obj + 10
-    data = await result.data()
+    data = await result.array()
     assert data[0] == 11
     assert data[1] is None
     assert data[2] == 13
@@ -172,7 +172,7 @@ async def test_nullable_comparison_returns_nullable(ctx):
     await ch.command(f"INSERT INTO {obj.table} (value) VALUES (1), (NULL), (3)")
 
     result = obj > 2
-    data = await result.data()
+    data = await result.array()
     assert data[0] == 0  # 1 > 2 is false
     assert data[1] is None  # NULL > 2 is NULL
     assert data[2] == 1  # 3 > 2 is true
@@ -193,7 +193,7 @@ async def test_nullable_sum_skips_nulls(ctx):
     await ch.command(f"INSERT INTO {obj.table} (value) VALUES (1), (NULL), (3)")
 
     total = await obj.sum()
-    assert await total.data() == [4]
+    assert await total.array() == [4]
 
 
 async def test_nullable_count_counts_all_rows(ctx):
@@ -209,7 +209,7 @@ async def test_nullable_count_counts_all_rows(ctx):
 
     cnt = await obj.count()
     # count() uses count() without args, so it counts all rows
-    assert await cnt.data() == [3]
+    assert await cnt.array() == [3]
 
 
 async def test_nullable_mean_skips_nulls(ctx):
@@ -224,7 +224,7 @@ async def test_nullable_mean_skips_nulls(ctx):
     await ch.command(f"INSERT INTO {obj.table} (value) VALUES (2), (NULL), (4)")
 
     avg = await obj.mean()
-    assert await avg.data() == [3.0]
+    assert await avg.array() == [3.0]
 
 
 # --- Null-specific operations ---
@@ -242,7 +242,7 @@ async def test_is_null(ctx):
     await ch.command(f"INSERT INTO {obj.table} (value) VALUES (1), (NULL), (3)")
 
     mask = await obj.is_null()
-    assert await mask.data() == [0, 1, 0]
+    assert await mask.array() == [0, 1, 0]
 
 
 async def test_is_not_null(ctx):
@@ -257,7 +257,7 @@ async def test_is_not_null(ctx):
     await ch.command(f"INSERT INTO {obj.table} (value) VALUES (1), (NULL), (3)")
 
     mask = await obj.is_not_null()
-    assert await mask.data() == [1, 0, 1]
+    assert await mask.array() == [1, 0, 1]
 
 
 async def test_coalesce_with_scalar(ctx):
@@ -272,7 +272,7 @@ async def test_coalesce_with_scalar(ctx):
     await ch.command(f"INSERT INTO {obj.table} (value) VALUES (1), (NULL), (3)")
 
     filled = await obj.coalesce(0)
-    data = await filled.data()
+    data = await filled.array()
     assert data == [1, 0, 3]
 
 
@@ -290,7 +290,7 @@ async def test_coalesce_with_object(ctx):
 
     fallback = await create_object_from_value([10, 20, 30], aai_id=True)
     filled = await obj.coalesce(fallback)
-    data = await filled.data()
+    data = await filled.array()
     assert data == [1, 20, 3]
 
 
@@ -310,7 +310,7 @@ async def test_coalesce_fields_of_one_ordered_view(ctx):
 
     filled = await v["a"].coalesce(v["b"])
 
-    assert sorted(await filled.data()) == [1, 3, 20]
+    assert sorted(await filled.array()) == [1, 3, 20]
 
 
 # --- Concat with nullable ---

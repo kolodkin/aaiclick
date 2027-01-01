@@ -33,7 +33,7 @@ async def test_year(ctx, value, expected):
     """Extract year from DateTime values."""
     obj = await create_object_from_value(value)
     result = await obj.year()
-    assert await result.data() == expected
+    assert await result.array() == expected
 
 
 # req: object, transforms, month
@@ -46,7 +46,7 @@ async def test_month_array(ctx):
     ]
     obj = await create_object_from_value(dates)
     result = await obj.month()
-    assert await result.data() == [1, 6, 12]
+    assert await result.array() == [1, 6, 12]
 
 
 # req: object, transforms, day of week
@@ -59,7 +59,7 @@ async def test_day_of_week_array(ctx):
     ]
     obj = await create_object_from_value(dates)
     result = await obj.day_of_week()
-    assert await result.data() == [1, 3, 7]
+    assert await result.array() == [1, 3, 7]
 
 
 # =============================================================================
@@ -72,7 +72,7 @@ async def test_lower(ctx):
     """Lowercase string values."""
     obj = await create_object_from_value(["Hello", "WORLD", "FoO"])
     result = await obj.lower()
-    assert await result.data() == ["hello", "world", "foo"]
+    assert await result.array() == ["hello", "world", "foo"]
 
 
 # req: object, transforms, upper
@@ -80,7 +80,7 @@ async def test_upper(ctx):
     """Uppercase string values."""
     obj = await create_object_from_value(["Hello", "world", "FoO"])
     result = await obj.upper()
-    assert await result.data() == ["HELLO", "WORLD", "FOO"]
+    assert await result.array() == ["HELLO", "WORLD", "FOO"]
 
 
 # req: object, transforms, length
@@ -88,7 +88,7 @@ async def test_length(ctx):
     """String length of values."""
     obj = await create_object_from_value(["", "hi", "hello"])
     result = await obj.length()
-    assert await result.data() == [0, 2, 5]
+    assert await result.array() == [0, 2, 5]
 
 
 # req: object, transforms, trim
@@ -96,7 +96,7 @@ async def test_trim(ctx):
     """Trim whitespace from string values."""
     obj = await create_object_from_value(["  hello  ", " world", "foo "])
     result = await obj.trim()
-    assert await result.data() == ["hello", "world", "foo"]
+    assert await result.array() == ["hello", "world", "foo"]
 
 
 # =============================================================================
@@ -116,7 +116,7 @@ async def test_abs(ctx, value, expected):
     """Absolute value of numeric values."""
     obj = await create_object_from_value(value)
     result = await obj.abs()
-    assert await result.data() == expected
+    assert await result.array() == expected
 
 
 # req: object, transforms, log2
@@ -124,7 +124,7 @@ async def test_log2_array(ctx):
     """Log base 2 of numeric values."""
     obj = await create_object_from_value([1, 2, 4, 8, 16])
     result = await obj.log2()
-    assert await result.data() == [0.0, 1.0, 2.0, 3.0, 4.0]
+    assert await result.array() == [0.0, 1.0, 2.0, 3.0, 4.0]
 
 
 # req: object, transforms, sqrt
@@ -139,7 +139,7 @@ async def test_sqrt(ctx, value, expected):
     """Square root of numeric values."""
     obj = await create_object_from_value(value)
     result = await obj.sqrt()
-    assert await result.data() == expected
+    assert await result.array() == expected
 
 
 # =============================================================================
@@ -158,7 +158,7 @@ async def test_chain_year_then_sum(ctx):
     obj = await create_object_from_value(dates)
     years = await obj.year()
     total = await years.sum()
-    assert await total.data() == [2024 + 2024 + 2025]
+    assert await total.array() == [2024 + 2024 + 2025]
 
 
 # req: object, transforms, chain
@@ -167,7 +167,7 @@ async def test_chain_abs_then_sum(ctx):
     obj = await create_object_from_value([-3, -1, 2])
     absolute = await obj.abs()
     result = await absolute.sum()
-    assert await result.data() == [6.0]
+    assert await result.array() == [6.0]
 
 
 # req: object, transforms, chain
@@ -176,4 +176,4 @@ async def test_chain_length_then_max(ctx):
     obj = await create_object_from_value(["a", "bb", "ccc", "dddd"])
     lengths = await obj.length()
     result = await lengths.max()
-    assert await result.data() == [4]
+    assert await result.array() == [4]

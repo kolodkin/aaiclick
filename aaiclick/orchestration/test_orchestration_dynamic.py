@@ -69,7 +69,7 @@ async def scale_by_model(row: int, scaling: Scaling) -> int:
 
 @task
 async def sum_scaled(partition: Object, output: Object, scaling: Scaling) -> None:
-    await output.insert(sum(await partition.data()) * scaling.factor)
+    await output.insert(sum(await partition.array()) * scaling.factor)
 
 
 @task
@@ -84,7 +84,7 @@ async def keep_large(row: int) -> int | None:
 
 @task
 async def read_values(values: Object) -> list:
-    return sorted(await values.data())
+    return sorted(await values.array())
 
 
 @task

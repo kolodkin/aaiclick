@@ -5,18 +5,24 @@ Data Retrieval
 
 ## data()
 
-- An array Object returns a list. <!-- req: object, read, data, array -->
-- One row reads as a list of one value, such as the result of `sum()` or an Object created from `5`. <!-- req: object, read, data, one row -->
-- A dict Object returns a dict or a list of dicts, chosen by `orient`. <!-- req: object, read, data, dict -->
+- Returns the rows keyed by column name: a dict of lists or a list of dicts, chosen by `orient`. <!-- req: object, read, data, dict -->
+- One column makes no exception: an Object created from a list reads under `value`, and `obj["x"]` under `x`. <!-- req: object, read, data, one column -->
 
-**Orient** (dict Objects):
+**Orient**:
 
 | Constant         | Value       | Description                                  |
 |------------------|-------------|----------------------------------------------|
 | `ORIENT_DICT`    | `'dict'`    | Dict with arrays as values (default) <!-- req: object, read, data, dict, orient dict: orient='dict', the default, returns a dict of arrays --> |
 | `ORIENT_RECORDS` | `'records'` | List of dicts (one per row) <!-- req: object, read, data, dict, orient records: orient='records' returns one dict per row --> |
 
-An Object whose only column is `value` reads as plain values, not as a dict. <!-- req: object, read, data, value column -->
+## array()
+
+Returns the values of the one column as a list, whatever the column is called. <!-- req: object, read, array -->
+
+- One row reads as a list of one value. <!-- req: object, read, array, one row -->
+- It raises `ValueError` when the Object has more than one column; pick one with `["col"]`. <!-- req: object, read, array, one column -->
+- `aai_id` does not count as a column. <!-- req: object, read, array, row id -->
+- It takes the same `order_by`, `limit` and `offset` as `data()`. <!-- req: object, read, array, modifiers -->
 
 ## scalar()
 
@@ -26,15 +32,16 @@ Returns the one value of an Object as a plain Python value. <!-- req: object, re
 - It raises `ValueError` when the Object has more than one column; pick one with `["col"]`. <!-- req: object, read, scalar, one column -->
 
 ```python
-total = await prices.sum().scalar()  # 60
-total = await prices.sum().data()    # [60]
+await prices.data()          # {'value': [10, 20, 30]}
+await prices.array()         # [10, 20, 30]
+await prices.sum().scalar()  # 60
 ```
 
 ## markdown()
 
 Returns the data as a plain-text markdown table with auto-sized columns. <!-- req: object, read, markdown -->
 
-- Array and dict Objects both render, one row per line. <!-- req: object, read, markdown, table -->
+- Every Object renders, one row per line. <!-- req: object, read, markdown, table -->
 - `truncate={"col": n}` caps the width of the named column. <!-- req: object, read, markdown, truncate -->
 - Floats show 2 decimals and `None` shows as `N/A`. <!-- req: object, read, markdown, formats -->
 

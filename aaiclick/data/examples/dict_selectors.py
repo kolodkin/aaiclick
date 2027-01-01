@@ -27,11 +27,11 @@ async def example():
     # Select param1 using __getitem__
     view_param1 = obj["param1"]
     print(f"obj['param1'] creates a View: {view_param1}")
-    print(f"View data: {await view_param1.data()}")  # → [123, 234, 345]
+    print(f"View data: {await view_param1.array()}")  # → [123, 234, 345]
 
     # Select param2
     view_param2 = obj["param2"]
-    print(f"obj['param2'] data: {await view_param2.data()}")  # → [456, 567, 678]
+    print(f"obj['param2'] data: {await view_param2.array()}")  # → [456, 567, 678]
     # --8<-- [end:select_basic]
 
     section("Example 2: Object metadata")
@@ -58,12 +58,12 @@ async def example():
     section("Example 4: Copy view to array Object")
 
     view = obj["param1"]
-    print(f"View data: {await view.data()}")  # → [123, 234, 345]
+    print(f"View data: {await view.array()}")  # → [123, 234, 345]
 
     # copy() materializes the view as a new array Object
     arr = await view.copy()
     print(f"Copied to new Object: {arr}")
-    print(f"Copied data: {await arr.data()}")  # → [123, 234, 345]
+    print(f"Copied data: {await arr.array()}")  # → [123, 234, 345]
 
     # Check copied object's metadata
     arr_schema = arr.schema
@@ -84,13 +84,13 @@ async def example():
 
     # Multiply selected columns
     totals = prices * quantities
-    print(f"prices: {await prices.data()}")  # → [10, 20, 30, 40, 50]
-    print(f"quantities: {await quantities.data()}")  # → [2, 3, 1, 4, 2]
-    print(f"prices * quantities = {await totals.data()}")  # → [20, 60, 30, 160, 100]
+    print(f"prices: {await prices.array()}")  # → [10, 20, 30, 40, 50]
+    print(f"quantities: {await quantities.array()}")  # → [2, 3, 1, 4, 2]
+    print(f"prices * quantities = {await totals.array()}")  # → [20, 60, 30, 160, 100]
 
     # Sum of totals
     total_sum = await totals.sum()
-    print(f"Sum of totals: {await total_sum.data()}")  # → [370]
+    print(f"Sum of totals: {await total_sum.array()}")  # → [370]
     # --8<-- [end:select_operate]
 
     section("Example 6: Aggregations on selected fields")
@@ -104,7 +104,7 @@ async def example():
     print(f"Metrics data: {await metrics.data()}\n")
 
     values = metrics["values"]
-    print(f"values: {await values.data()}")  # → [15, 8, 42, 23, 4, 16, 35, 12, 28, 50]
+    print(f"values: {await values.array()}")  # → [15, 8, 42, 23, 4, 16, 35, 12, 28, 50]
 
     # Aggregations on selected field
     min_val = await values.min()
@@ -113,11 +113,11 @@ async def example():
     mean_val = await values.mean()
     count_val = await values.count()
 
-    print(f"  min: {await min_val.data()}")  # → [4]
-    print(f"  max: {await max_val.data()}")  # → [50]
-    print(f"  sum: {await sum_val.data()}")  # → [233]
-    print(f"  mean: {await mean_val.data()}")  # → [23.3]
-    print(f"  count: {await count_val.data()}")  # → [10]
+    print(f"  min: {await min_val.array()}")  # → [4]
+    print(f"  max: {await max_val.array()}")  # → [50]
+    print(f"  sum: {await sum_val.array()}")  # → [233]
+    print(f"  mean: {await mean_val.array()}")  # → [23.3]
+    print(f"  count: {await count_val.array()}")  # → [10]
 
     section("Cleanup: All context-created objects will be cleaned up automatically")
 

@@ -27,7 +27,7 @@ from aaiclick import create_object_from_value
 async def test_match(ctx, value, pattern, expected):
     obj = await create_object_from_value(value)
     result = await obj.match(pattern)
-    assert await result.data() == expected
+    assert await result.array() == expected
 
 
 # =============================================================================
@@ -49,7 +49,7 @@ async def test_match(ctx, value, pattern, expected):
 async def test_like(ctx, value, pattern, expected):
     obj = await create_object_from_value(value)
     result = await obj.like(pattern)
-    assert await result.data() == expected
+    assert await result.array() == expected
 
 
 # =============================================================================
@@ -68,7 +68,7 @@ async def test_like(ctx, value, pattern, expected):
 async def test_ilike(ctx, value, pattern, expected):
     obj = await create_object_from_value(value)
     result = await obj.ilike(pattern)
-    assert await result.data() == expected
+    assert await result.array() == expected
 
 
 # =============================================================================
@@ -88,7 +88,7 @@ async def test_ilike(ctx, value, pattern, expected):
 async def test_extract(ctx, value, pattern, expected):
     obj = await create_object_from_value(value)
     result = await obj.extract(pattern)
-    assert await result.data() == expected
+    assert await result.array() == expected
 
 
 # =============================================================================
@@ -109,7 +109,7 @@ async def test_extract(ctx, value, pattern, expected):
 async def test_replace(ctx, value, pattern, replacement, expected):
     obj = await create_object_from_value(value)
     result = await obj.replace(pattern, replacement)
-    assert await result.data() == expected
+    assert await result.array() == expected
 
 
 # =============================================================================
@@ -122,7 +122,7 @@ async def test_match_result_used_in_sum(ctx):
     obj = await create_object_from_value(["apple", "banana", "avocado", "apricot"])
     matches = await obj.match("^a")
     total = await matches.sum()
-    assert await total.data() == [3]
+    assert await total.array() == [3]
 
 
 # req: object, strings, chain
@@ -131,4 +131,4 @@ async def test_extract_then_match(ctx):
     obj = await create_object_from_value(["id:123", "id:abc", "id:456"])
     extracted = await obj.extract("id:(.*)")
     is_numeric = await extracted.match("^\\d+$")
-    assert await is_numeric.data() == [1, 0, 1]
+    assert await is_numeric.array() == [1, 0, 1]

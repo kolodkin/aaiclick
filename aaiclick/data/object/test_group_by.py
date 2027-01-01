@@ -246,7 +246,7 @@ async def test_group_by_result_field_selection(ctx):
 
     # Field selection should work on result
     amounts = result["amount"]
-    amount_data = await amounts.data()
+    amount_data = await amounts.array()
     assert sorted(amount_data) == [30, 70]
 
 
@@ -262,7 +262,7 @@ async def test_group_by_result_further_aggregation(ctx):
 
     # Further aggregation on result field
     total = await result["amount"].sum()
-    total_data = await total.data()
+    total_data = await total.array()
     assert total_data == [100]
 
 

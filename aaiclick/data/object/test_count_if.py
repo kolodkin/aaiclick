@@ -20,7 +20,7 @@ async def test_count_if_str(ctx, value, condition, expected):
     """count_if with a str condition returns a scalar Object."""
     obj = await create_object_from_value(value)
     result = await obj.count_if(condition)
-    assert await result.data() == expected
+    assert await result.array() == expected
 
 
 # req: object, aggregation, count if, many
@@ -67,4 +67,4 @@ async def test_count_if_on_view_with_where(ctx):
     obj = await create_object_from_value([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
     view = obj.where("value <= 6")
     result = await view.count_if("value > 3")
-    assert await result.data() == [3]
+    assert await result.array() == [3]

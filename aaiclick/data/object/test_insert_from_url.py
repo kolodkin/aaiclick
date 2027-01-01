@@ -142,7 +142,7 @@ async def test_url_single_column(ctx, fileserver):
         columns=["price"],
         format="CSVWithNames",
     )
-    data = await obj.data()
+    data = await obj.array()
     assert isinstance(data, list)
     assert len(data) == _NUM_ROWS
     assert not obj.stale
@@ -170,7 +170,7 @@ async def test_url_with_limit(ctx, fileserver):
         format="CSVWithNames",
         limit=3,
     )
-    data = await obj.data()
+    data = await obj.array()
     assert len(data) == 3
 
 
@@ -211,7 +211,7 @@ async def test_url_aggregation_on_result(ctx, fileserver):
         limit=10,
     )
     total = await obj.sum()
-    total_data = await total.data()
+    total_data = await total.array()
     assert total_data == pytest.approx([82.5], abs=0.1)
 
 
@@ -343,7 +343,7 @@ async def test_insert_from_url_array_with_aai_id(ctx, fileserver):
 
     await obj.insert_from_url(f"{fileserver}/sample.csv", columns=["id"], format="CSVWithNames", limit=3)
 
-    assert await obj.view(order_by="aai_id").data() == [0, 1, 2, 3]
+    assert await obj.view(order_by="aai_id").array() == [0, 1, 2, 3]
 
 
 # =============================================================================
@@ -525,7 +525,7 @@ async def test_json_load_single_column_renames_to_value(ctx, json_server):
     )
     assert list(obj.schema.columns) == ["value"]
     # data() returns a list (array form) — not a dict.
-    data = await obj.data()
+    data = await obj.array()
     assert isinstance(data, list)
     assert sorted(data) == ["A-001", "A-002", "A-003"]
 
@@ -554,7 +554,7 @@ async def test_json_load_subset_with_limit_and_where(ctx, json_server):
     )
     # Single-column json_columns yields an array Object (column
     # renamed to "value"), matching the single-column tabular contract.
-    data_limited = await obj_limited.data()
+    data_limited = await obj_limited.array()
     assert len(data_limited) == 2
 
     obj_filtered = await create_object_from_url(
@@ -600,7 +600,7 @@ async def test_json_load_json_as_string_format(ctx, json_server):
         json_columns={"id": ColumnInfo("String")},
     )
     # Single-column → array Object — data() returns a list.
-    data = await obj.data()
+    data = await obj.array()
     assert len(data) == 3
 
 
@@ -613,7 +613,7 @@ async def test_json_nested_path_extracts_array(ctx, json_server):
         json_path="result.vulnerabilities",
         json_columns={"status": ColumnInfo("String")},
     )
-    data = await obj.data()
+    data = await obj.array()
 
     assert sorted(data) == ["analyzed", "modified"]
 
@@ -647,7 +647,7 @@ async def test_json_single_dotted_column_renames_to_value(ctx, json_server):
         json_path="result.vulnerabilities",
         json_columns={"cve.id": ColumnInfo("String")},
     )
-    data = await obj.data()
+    data = await obj.array()
 
     assert sorted(data) == ["CVE-1", "CVE-2"]
 

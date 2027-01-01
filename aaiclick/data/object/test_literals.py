@@ -87,7 +87,7 @@ async def test_isin_list_over_threshold_uses_table(ctx):
     """A list longer than LITERAL_LIST_MAX still works — through the table path."""
     obj = await create_object_from_value([0, 5, LITERAL_LIST_MAX + 5])
     result = await obj.isin(list(range(LITERAL_LIST_MAX + 1)))
-    assert await result.data() == [1, 1, 0]
+    assert await result.array() == [1, 1, 0]
 
 
 @pytest.mark.parametrize(
@@ -102,4 +102,4 @@ async def test_literal_operand_round_trip(ctx, rows, allowed, expected):
     """Literal types the sync tests can only spell out are accepted by ClickHouse."""
     obj = await create_object_from_value(rows)
     result = await obj.isin(allowed)
-    assert await result.data() == expected
+    assert await result.array() == expected

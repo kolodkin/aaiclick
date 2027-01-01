@@ -20,7 +20,7 @@ async def test_named_object_in_bare_object_context_is_temp_named():
         assert obj.scope == "temp_named"
         assert obj.persistent is False
         assert obj.table.startswith("t_staging_")
-        assert await obj.data() == [1, 2, 3]
+        assert await obj.array() == [1, 2, 3]
 
 
 async def test_scope_temp_named_in_bare_object_context():

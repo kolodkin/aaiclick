@@ -35,7 +35,7 @@ from collections.abc import Callable
 from math import ceil, log
 from typing import Any
 
-from aaiclick.data.models import ORIENT_RECORDS
+from aaiclick.data.models import ORIENT_RECORDS, is_dict_schema
 from aaiclick.data.object import Object, View
 from aaiclick.data.object_context import create_object
 from aaiclick.uuid7 import new_id
@@ -196,7 +196,9 @@ async def _map_part(
     if cbk_kwargs is None:
         cbk_kwargs = {}
     is_async = inspect.iscoroutinefunction(cbk)
-    rows = await part.data(orient=ORIENT_RECORDS)
+    # A plain list hands the callback its values, a table one dict per row.
+    is_dict = is_dict_schema(part.materialized_schema.columns)
+    rows = await (part.data(orient=ORIENT_RECORDS) if is_dict else part.array())
     results = []
     for row in rows:
         value = await cbk(row, *cbk_args, **cbk_kwargs) if is_async else cbk(row, *cbk_args, **cbk_kwargs)

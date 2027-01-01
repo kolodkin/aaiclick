@@ -345,7 +345,7 @@ async def test_csv_round_trip(ctx, store, format, expected):
 # req: object, blob, open, in place
 async def test_located_object_filters_and_aggregates_in_place(ctx, store, sample_url):
     opened = await open_object_from_url(sample_url, connection=store.connection)
-    assert await opened.view(where="score > 15")["score"].sum().data() == [50.25]
+    assert await opened.view(where="score > 15")["score"].sum().array() == [50.25]
 
 
 # req: object, blob, schema, columns
@@ -362,7 +362,7 @@ async def test_open_glob(ctx, store, glob):
         obj = await create_object_from_value([part])
         await obj.export(store.url(f"glob/part-{part}.parquet"), overwrite=True, connection=store.connection)
     opened = await open_object_from_url(store.url(f"glob/part-{glob}.parquet"), connection=store.connection)
-    assert sorted(await opened.data()) == [1, 2]
+    assert sorted(await opened.array()) == [1, 2]
 
 
 # req: object, blob, format, detected
@@ -384,7 +384,7 @@ async def test_open_unknown_format_is_clickhouse_error(ctx):
 async def test_open_url_with_quote_in_key(ctx, store):
     obj = await create_object_from_value([1, 2, 3])
     url = await obj.export(store.url("open/it's.parquet"), overwrite=True, connection=store.connection)
-    assert await (await open_object_from_url(url, connection=store.connection)).data() == [1, 2, 3]
+    assert await (await open_object_from_url(url, connection=store.connection)).array() == [1, 2, 3]
 
 
 # req: object, blob, read only, insert
@@ -496,7 +496,7 @@ async def test_create_object_types_an_http_location_like_open(ctx, bucket, monke
     url = await obj.export(bucket.url("open/untyped.parquet"), overwrite=True)
     listed = await create_object(_located_schema(location=url))
     assert listed.schema.storage == STORAGE_S3
-    assert await listed.data() == [1, 2, 3]
+    assert await listed.array() == [1, 2, 3]
     monkeypatch.delenv(S3_ENDPOINTS_ENV)
     assert (await create_object(_located_schema(location=url))).schema.storage == STORAGE_URL
 
@@ -612,7 +612,7 @@ async def test_oplog_and_task_ref_carry_no_account_key(ctx, container):
         obj = await create_object_from_value(SAMPLE_TABLE)
         url = await obj.export(container.url("open/oplog.parquet"), overwrite=True, connection=container.connection)
         opened = await open_object_from_url(url, connection=container.connection)
-        assert await opened.view(where="score > 15")["score"].sum().data() == [50.25]
+        assert await opened.view(where="score > 15")["score"].sum().array() == [50.25]
         assert "AccountKey" not in json.dumps(opened._serialize_ref())
 
     oplog = await get_ch_client().query(

@@ -51,7 +51,7 @@ async def test_unique(ctx, values, expected_unique):
     obj = await create_object_from_value(values)
 
     result_obj = await obj.unique()
-    result = await result_obj.data()
+    result = await result_obj.array()
 
     # Convert to set for comparison (order is not guaranteed)
     assert set(result) == expected_unique
@@ -69,7 +69,7 @@ async def test_unique_after_concat(ctx):
 
     result = await obj_a.concat(obj_b)
     unique_obj = await result.unique()
-    unique_values = await unique_obj.data()
+    unique_values = await unique_obj.array()
 
     assert set(unique_values) == {1, 2, 3, 4}
 
@@ -79,7 +79,7 @@ async def test_unique_preserves_type(ctx):
     obj = await create_object_from_value([1.5, 2.5, 1.5, 3.5])
 
     unique_obj = await obj.unique()
-    unique_values = await unique_obj.data()
+    unique_values = await unique_obj.array()
 
     # All values should be floats
     assert all(isinstance(v, float) for v in unique_values)
@@ -93,7 +93,7 @@ async def test_unique_on_view(ctx):
     # Create view with WHERE constraint
     view = obj.view(where="value > 2")
     unique_obj = await view.unique()
-    unique_values = await unique_obj.data()
+    unique_values = await unique_obj.array()
 
     # Only values > 2: {3, 4, 5}
     assert set(unique_values) == {3, 4, 5}
@@ -107,11 +107,11 @@ async def test_unique_chained_with_aggregation(ctx):
 
     # Sum of unique values: 1 + 2 + 3 + 4 = 10
     sum_obj = await unique_obj.sum()
-    assert await sum_obj.data() == [10]
+    assert await sum_obj.array() == [10]
 
     # Mean of unique values: 10 / 4 = 2.5
     mean_obj = await unique_obj.mean()
-    assert await mean_obj.data() == [2.5]
+    assert await mean_obj.array() == [2.5]
 
 
 async def test_unique_large_dataset(ctx):
@@ -121,7 +121,7 @@ async def test_unique_large_dataset(ctx):
 
     obj = await create_object_from_value(values)
     unique_obj = await obj.unique()
-    unique_values = await unique_obj.data()
+    unique_values = await unique_obj.array()
 
     assert len(unique_values) == 100
     assert set(unique_values) == set(range(100))
