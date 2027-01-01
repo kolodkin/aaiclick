@@ -317,27 +317,22 @@ class CopyInfo:
         source_query: Data source - table name or subquery "(SELECT ...)"
         columns: Column name to ClickHouse type mapping (from cached schema)
         selected_fields: Fields to select from dict (None for base copy)
-        is_single_field: True if single field selection
     """
 
     source_query: str
     columns: dict[str, "ColumnInfo"]
     selected_fields: list[str] | None = None
-    is_single_field: bool = False
     order_by: str | None = None
 
     def target_schema(self) -> "Schema":
-        """Schema of the table a copy fills: a single field becomes an array
-        object's ``value`` column, a multi-field selection a dict of those fields."""
+        """Schema of the table a copy fills."""
         return Schema(columns=select_fields(self.columns, self.selected_fields))
 
 
 def select_fields(columns: dict[str, "ColumnInfo"], selected_fields: list[str] | None) -> dict[str, "ColumnInfo"]:
-    """Narrow ``columns`` to a field selection; a single field surfaces as ``value``."""
+    """Narrow ``columns`` to a field selection."""
     if not selected_fields:
         return columns
-    if len(selected_fields) == 1:
-        return {"value": columns[selected_fields[0]]}
     return {f: columns[f] for f in selected_fields}
 
 

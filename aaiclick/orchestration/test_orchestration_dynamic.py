@@ -206,6 +206,16 @@ def map_records_pipeline():
     return _map_then_read(create_test_records(), swap, read_pairs, partition=1)
 
 
+@task
+async def pick_column() -> Object:
+    return (await create_object_from_value({"n": [1, 2, 3], "k": [9, 9, 9]}))["n"]
+
+
+@job("test_map_picked_column")
+def map_picked_column_pipeline():
+    return _map_then_read(pick_column(), scale, read_values, partition=2, kwargs={"factor": 2})
+
+
 @job("test_map_cast")
 def map_cast_pipeline():
     return _map_then_read(create_test_data(), quarter, read_values, partition=2)
@@ -296,6 +306,8 @@ async def test_foreach_execution(orch_ctx, pipeline, pipeline_kwargs, expected):
         pytest.param(map_filter_pipeline, [30, 40, 50], id="none-drops-row"),
         # A multi-column Object hands the callback one record per row.
         pytest.param(map_records_pipeline, [[3, 1], [4, 2]], id="records"),
+        # A picked column hands the callback plain values, like a list.
+        pytest.param(map_picked_column_pipeline, [2, 4, 6], id="picked-column"),
         # Returns are cast to the input column type: fractions truncate into an integer column.
         pytest.param(map_cast_pipeline, [2, 5, 7, 10, 12], id="cast"),
         # The output of map() over a renamed View has the renamed columns, not the source's.

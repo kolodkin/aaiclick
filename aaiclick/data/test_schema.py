@@ -185,8 +185,8 @@ async def test_copied_view_schema(ctx):
 
     # A copy has a plain Schema, not a ViewSchema
     assert isinstance(schema, Schema)
-    assert "value" in schema.columns
-    assert schema.columns["value"].type == "Int64"
+    assert list(schema.columns) == ["x"]
+    assert schema.columns["x"].type == "Int64"
 
 
 # =============================================================================
@@ -287,7 +287,7 @@ async def test_view_effective_columns_match_copy(ctx, transform):
     assert view._effective_columns == (await view.copy()).schema.columns
 
 
-@pytest.mark.parametrize("transform", _DICT_SHAPES)
+@pytest.mark.parametrize("transform", _SINGLE_FIELD_SHAPES + _DICT_SHAPES)
 async def test_view_effective_columns_match_data(ctx, transform):
     """The columns operators see on a View are the keys ``data()`` returns, in order."""
     obj = await create_object_from_value({"a": [1, 2], "b": [3, 4], "tags": [["x", "y"], ["z"]]})

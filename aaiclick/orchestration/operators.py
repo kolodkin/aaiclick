@@ -196,8 +196,8 @@ async def _map_part(
     if cbk_kwargs is None:
         cbk_kwargs = {}
     is_async = inspect.iscoroutinefunction(cbk)
-    # A plain list hands the callback its values, a table one dict per row.
-    is_dict = is_dict_schema(part.materialized_schema.columns)
+    # A list or a picked column hands the callback its values, a table one dict per row.
+    is_dict = not part.is_single_field and is_dict_schema(part.materialized_schema.columns)
     rows = await (part.data(orient=ORIENT_RECORDS) if is_dict else part.array())
     results = []
     for row in rows:

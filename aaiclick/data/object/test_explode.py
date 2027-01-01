@@ -222,10 +222,10 @@ async def test_explode_materialized_copy(ctx):
     ],
 )
 async def test_explode_array_value_column(ctx, value, field):
-    """An array column read as plain values explodes under its name ``value``."""
+    """An array column read as plain values explodes under its own name."""
     obj = await create_object_from_value(value)
     source = obj if field is None else obj[field]
-    assert sorted(await source.explode("value").array()) == ["a", "b", "c"]
+    assert sorted(await source.explode(field or "value").array()) == ["a", "b", "c"]
 
 
 # req: object, view, explode, copy
@@ -241,7 +241,7 @@ async def test_explode_selected_field_copy_type(ctx):
     result = await materialized.array()
     assert sorted(result) == ["go", "python", "rust"]
     # Schema should be String (scalar), not Array(String)
-    assert materialized.schema.columns["value"].array == 0
+    assert materialized.schema.columns["tags"].array == 0
 
 
 # =============================================================================

@@ -374,3 +374,14 @@ async def test_concat_copies_aai_id_reads_in_creation_order(ctx):
 
     result = await obj_b.concat(obj_a)
     assert await result.array() == [1, 2, 3, 4]
+
+
+# req: object, concat, one column
+@pytest.mark.parametrize("target", [[7], {"n": [7]}], ids=["list", "dict"])
+async def test_concat_pairs_one_column_with_one_column(ctx, target):
+    """A picked column fits a list or another one-column Object, whatever the names."""
+    obj = await create_object_from_value(target)
+    source = await create_object_from_value({"x": [1, 2], "y": [3, 4]})
+    result = await obj.concat(source["x"])
+    assert sorted(await result.array()) == [1, 2, 7]
+    assert result.schema.columns.keys() == obj.schema.columns.keys()

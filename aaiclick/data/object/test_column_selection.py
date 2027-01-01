@@ -211,3 +211,14 @@ async def test_multi_field_selector_schema(ctx):
     schema = view.schema
 
     assert schema.selected_fields == ["x", "z"]
+
+
+# req: object, view, select, one, name
+async def test_picked_column_keeps_its_name(ctx):
+    """A View that picks a column names it the same in every result; ``value`` also works in SQL."""
+    picked = (await create_object_from_value({"x": [3, 1, 2], "y": [4, 5, 6]}))["x"]
+    assert list(await picked.data()) == ["x"]
+    assert (await picked.result()).column_names == ["x"]
+    assert list((await picked.copy()).schema.columns) == ["x"]
+    for name in ("x", "value"):
+        assert await picked.view(where=f"{name} > 1", order_by=name).array() == [2, 3]

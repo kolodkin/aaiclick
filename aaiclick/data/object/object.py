@@ -439,6 +439,13 @@ class Object:
         """
         return f"SELECT {columns}{extra} FROM {self.table}"
 
+    def _hidden_names(self, columns: str, all_fields: bool, expressions: list[str | None]) -> str:
+        """``WITH`` clause for names ``expressions`` use but the projection leaves out.
+
+        Empty for a base Object, whose columns are always in scope.
+        """
+        return ""
+
     def _build_select(
         self,
         columns: str = "*",
@@ -493,6 +500,9 @@ class Object:
         extra = f", row_number() OVER (ORDER BY {eff_order_by}) AS {ROW_ORDER_COLUMN}" if number_rows else ""
         query = self._select_head(columns, all_fields=all_fields, extra=extra)
         where = self._build_where()
+        limit_expr = eff_limit_by.by if eff_limit_by else None
+        computed = [c.expression for c in (self.computed_columns or {}).values()]
+        query = self._hidden_names(columns, all_fields, [where, eff_order_by, limit_expr, *computed]) + query
         if where:
             query += f" WHERE {where}"
         if not skip_order_by:
@@ -526,15 +536,16 @@ class Object:
         to avoid needing to query system tables in operators.
         Works for both Object (value column) and View (selected field).
         """
-        source = f"({self._build_select()})" if self.has_constraints else self.table
+        source = self._as_value(f"({self._build_select()})") if self.has_constraints else self.table
         value_column = self.selected_fields[0] if self.is_single_field and self.selected_fields else "value"
-        # A single-field selection surfaces as "value" in _effective_columns.
-        col_def = self._effective_columns.get("value", ColumnInfo("Float64"))
+        col_def = self._effective_columns.get(value_column, ColumnInfo("Float64"))
 
         row_source = f"({self._build_select(all_fields=True)})" if self.has_row_constraints else self.table
 
         if self.has_constraints and self.order_by:
-            pair_source = f"({self._build_select(skip_order_by=True, number_rows=True)})"
+            pair_source = self._as_value(
+                f"({self._build_select(skip_order_by=True, number_rows=True)})", f", {ROW_ORDER_COLUMN}"
+            )
             pair_order = ROW_ORDER_COLUMN
         else:
             pair_source, pair_order = source, self.order_by or ""
@@ -552,6 +563,13 @@ class Object:
             aai_id_info=self._schema.columns.get(AAI_ID_COLUMN),
         )
 
+    def _as_value(self, source: str, extra: str = "") -> str:
+        """``source`` with a picked column called ``value``, the name operator SQL reads."""
+        if not self.is_single_field or self.selected_fields is None:
+            return source
+        aai_id = f", {AAI_ID_COLUMN}" if AAI_ID_COLUMN in self._schema.columns else ""
+        return f"(SELECT {quote_identifier(self.selected_fields[0])} AS value{aai_id}{extra} FROM {source})"
+
     def _get_ingest_query_info(self) -> IngestQueryInfo:
         """
         Get query information for concat/insert operations.
@@ -561,7 +579,8 @@ class Object:
         functions can validate without querying system.columns.
         """
         info = self._get_query_info()
-        return IngestQueryInfo(**vars(info), columns=self._effective_columns)
+        source = f"({self._build_select()})" if self.has_constraints else self.table
+        return IngestQueryInfo(**{**vars(info), "source": source}, columns=self._effective_columns)
 
     def _get_copy_info(self) -> CopyInfo:
         """
@@ -655,7 +674,7 @@ class Object:
         return values[0]
 
     def _one_column(self) -> Object:
-        """This object read as its one column, which then surfaces as ``value``.
+        """This object as its one column.
 
         Raises:
             ValueError: If there is more than one column besides ``aai_id``.
@@ -2806,8 +2825,7 @@ class View(Object):
     def _select_head(self, columns: str, *, all_fields: bool = False, extra: str = "") -> str:
         """SELECT head with View projections applied (before the shared tail).
 
-        For single-field selection, renames the field as 'value' for array compatibility.
-        For multi-field selection, selects all specified fields.
+        A field selection selects the specified fields.
         If columns="value" is requested, only the value column is selected.
         Computed columns are appended as ``expr AS name`` aliases.
         Renamed columns are emitted as ``old_name AS new_name`` aliases.
@@ -2821,19 +2839,11 @@ class View(Object):
             # this, ``(obj["x"] + array_b)`` would build a source subquery
             # that omits aai_id, and the operator's outer SELECT can't find it.
             aai_id_proj = ", aai_id" if AAI_ID_COLUMN in self._schema.columns else ""
-            inv_renames = self._inv_renames
-            if self.is_single_field:
-                src = inv_renames.get(self.selected_fields[0], self.selected_fields[0])
-                select_cols = f"{quote_identifier(src)} AS value{aai_id_proj}"
-            else:
-                parts = []
-                for f in self.selected_fields:
-                    src = inv_renames.get(f, f)
-                    if src != f:
-                        parts.append(f"{quote_identifier(src)} AS {quote_identifier(f)}")
-                    else:
-                        parts.append(quote_identifier(src))
-                select_cols = ", ".join(parts) + aai_id_proj
+            parts = []
+            for f in self.selected_fields:
+                src = self._inv_renames.get(f, f)
+                parts.append(quote_identifier(src) + (f" AS {quote_identifier(f)}" if src != f else ""))
+            select_cols = ", ".join(parts) + aai_id_proj
         elif self._renamed_columns and columns == "*":
             renames = self._renamed_columns
             col_parts = []
@@ -2885,6 +2895,29 @@ class View(Object):
             query += f" {join_type} {', '.join(join_parts)}"
         return query
 
+    def _hidden_names(self, columns: str, all_fields: bool, expressions: list[str | None]) -> str:
+        """``WITH`` clause for names ``expressions`` use but the projection leaves out.
+
+        A filter or sort may use a renamed column that is not picked, and may
+        call a picked column ``value``, as it would a list's column.
+        """
+        selected = [] if all_fields else self._selected_fields or []
+        if not selected and columns == "*":
+            projected = set(self._projected_columns)
+        else:
+            projected = set(selected)
+        sources = {new: old for new, old in self._inv_renames.items() if new not in projected}
+        if self.is_single_field and self._selected_fields and "value" not in self._projected_columns:
+            picked = self._selected_fields[0]
+            sources["value"] = self._inv_renames.get(picked, picked)
+        text = " ".join(e for e in expressions if e)
+        used = [
+            f"{quote_identifier(old)} AS {quote_identifier(new)}"
+            for new, old in sources.items()
+            if re.search(rf"(?<!\w){re.escape(new)}(?!\w)", text)
+        ]
+        return f"WITH {', '.join(used)} " if used else ""
+
     def _get_copy_info(self) -> CopyInfo:
         """Get copy info for database-level copy operations.
 
@@ -2914,7 +2947,6 @@ class View(Object):
             source_query=source_query,
             columns=self._projected_columns,
             selected_fields=self.selected_fields,
-            is_single_field=self.is_single_field,
             order_by=_remap_order_by(self.order_by, self._renamed_columns or {}),
         )
 

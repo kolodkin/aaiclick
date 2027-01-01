@@ -37,7 +37,8 @@ top = obj.view(order_by="score DESC", limit=(3, "team"))
 
 Select columns from a dict Object → View (same table, restricted SELECT).
 
-- `obj["col"]` — single column → array-like View (single `value` field) <!-- req: object, view, select, one: obj["col"] reads one column as a list -->
+- `obj["col"]` — single column → array-like View <!-- req: object, view, select, one: obj["col"] reads one column as a list -->
+- The picked column keeps its name in `data()`, `copy()` and `result()`; in `where` and `order_by` it can also be called `value`. <!-- req: object, view, select, one, name -->
 - `obj[["col_a", "col_b"]]` — multiple columns → dict-like View <!-- req: object, view, select, many: obj[["a", "b"]] reads the named columns as a dict -->
 
 ```python
@@ -45,7 +46,7 @@ obj = await create_object_from_value({"x": [1, 2, 3], "y": [10, 20, 30]})
 
 # Single column — returns array-like View
 await obj["x"].array()             # [1, 2, 3]
-arr = await obj["x"].copy()        # new array Object
+arr = await obj["x"].copy()        # new Object with the column x
 
 # Multiple columns — returns dict-like View
 await obj[["x", "y"]].data()       # {'x': [1, 2, 3], 'y': [10, 20, 30]}
@@ -165,6 +166,7 @@ await consolidated.insert(kev_view)
 - `copy()` writes the new names and still orders by either name. <!-- req: object, view, rename, copy -->
 - A new name that collides with another column or another new name raises `ValueError`. <!-- req: object, view, rename, collision -->
 - An empty mapping or an unknown column raises. <!-- req: object, view, rename, invalid -->
+- `where` and `order_by` can use the new name, also after another column is picked. <!-- req: object, view, rename, filter and sort -->
 - An operator on a renamed column keeps the column's type. <!-- req: object, view, rename, operator -->
 
 ## Explode
@@ -190,7 +192,7 @@ Full data copy → new Object. Works on both Objects and Views. <!-- req: object
 - An array Object copies with all its values. <!-- req: object, copy, array -->
 - Each copy is a table of its own. <!-- req: object, copy, new table -->
 - A View with `order_by` and `limit` copies the rows it shows, not any `n` rows. <!-- req: object, copy, ordered view -->
-- A one-column selection copies into an array Object. <!-- req: object, copy, one column -->
+- A one-column selection copies into an Object with that one column, under its name. <!-- req: object, copy, one column -->
 - A multi-column selection copies into a dict Object. <!-- req: object, copy, many columns -->
 
 ```python
@@ -198,7 +200,7 @@ Full data copy → new Object. Works on both Objects and Views. <!-- req: object
 obj_copy = await obj.copy()
 
 # Materialize a View into a new Object
-arr = await obj["x"].copy()         # array Object from dict column
+arr = await obj["x"].copy()         # new Object with the column x
 subset = await obj.where("x > 5").copy()  # filtered copy
 
 # Sorted copy — ORDER BY is preserved

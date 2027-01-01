@@ -18,7 +18,8 @@ Unions any number of sources (`obj.concat(a, b, c)`, or standalone `concat(a, b,
 - `concat(obj, obj)` keeps both copies of each row, and duplicates ids. <!-- req: object, concat, same source -->
 - Source `aai_id` values are copied, so reads of an `aai_id` result follow creation order, not argument order. <!-- req: object, concat, aai id -->
 - **Nullable promotion**: if any source has nullable columns, the result column is promoted to `Nullable` <!-- req: object, concat, nullable: a nullable source column makes the result column nullable -->
-- **Matching columns**: sources with different column names raise `ValueError`. <!-- req: object, concat, columns: sources with different column names raise ValueError -->
+- **One column each**: a source with one column is added to an Object with one column, whatever their names; the first name is kept. <!-- req: object, concat, one column -->
+- **Matching columns**: other sources with different column names raise `ValueError`. <!-- req: object, concat, columns: sources with different column names raise ValueError -->
 - **Compatible types**: sources with incompatible ClickHouse types raise `ValueError`, integers and floats included. <!-- req: object, concat, types: sources with incompatible types raise ValueError -->
 
 # insert()
@@ -32,9 +33,10 @@ Inserts any number of sources (`obj.insert(a, b, c)`) into an existing Object, o
 - One call takes several sources, of mixed kinds. <!-- req: object, insert, source, many -->
 
 - **Union**: same row-order and `aai_id` rules as `concat()`; inserting a source twice adds its rows twice. <!-- req: object, insert, same source: inserting a source twice adds its rows twice -->
+- **One column each**: a source with one column goes into a target with one column, whatever their names. <!-- req: object, insert, one column -->
 - **Subset columns**: a target column the source lacks gets NULL if it is nullable. <!-- req: object, insert, columns, missing nullable -->
 - A missing column that is not nullable gets the ClickHouse default. <!-- req: object, insert, columns, missing default -->
-- A source column the target lacks is skipped. <!-- req: object, insert, columns, extra -->
+- Otherwise, a source column the target lacks is skipped. <!-- req: object, insert, columns, extra -->
 - **View support**: a source View inserts only the rows its `where`, `limit`, `offset` and `order_by` pick. <!-- req: object, insert, view, rows -->
 - A field selection inserts that field. <!-- req: object, insert, view, selection -->
 - Computed columns are inserted like any column. <!-- req: object, insert, view, computed -->

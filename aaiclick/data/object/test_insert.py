@@ -558,3 +558,14 @@ async def test_insert_same_source_twice_preserves_all_rows(ctx):
 
     data = await obj_a.array()
     assert sorted(data) == [1, 2, 3, 3, 4, 4]
+
+
+# req: object, insert, one column
+@pytest.mark.parametrize("aai_id", [False, True])
+@pytest.mark.parametrize("target", [[7], {"n": [7]}], ids=["list", "dict"])
+async def test_insert_pairs_one_column_with_one_column(ctx, target, aai_id):
+    """A picked column fits a list or another one-column Object, whatever the names."""
+    obj = await create_object_from_value(target, aai_id=aai_id)
+    source = await create_object_from_value({"x": [1, 2], "y": [3, 4]}, aai_id=aai_id)
+    await obj.insert(source["x"])
+    assert sorted(await obj.array()) == [1, 2, 7]

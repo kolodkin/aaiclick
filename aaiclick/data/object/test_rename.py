@@ -327,3 +327,22 @@ async def test_renamed_fields_combine_on_same_view(ctx):
     v = obj.rename({"y": "z"})
 
     assert await (v["z"] + v["x"]).array() == [11, 22]
+
+
+# req: object, view, rename, filter and sort
+@pytest.mark.parametrize(
+    "pick, expected",
+    [
+        pytest.param(lambda v: v.view(order_by="date")["x"], [2, 3, 1], id="sort"),
+        pytest.param(lambda v: v.view(order_by="date")["date"], [1, 2, 3], id="sort-and-pick-it"),
+        pytest.param(lambda v: v.view(where="date > 1", order_by="x")["x"], [1, 3], id="filter"),
+        pytest.param(lambda v: v["x"].view(where="date > 1", order_by="x"), [1, 3], id="filter-after-pick"),
+        pytest.param(lambda v: v.view(limit=(1, "date % 2"), order_by="date")["x"], [2, 3], id="per-group-limit"),
+    ],
+)
+async def test_renamed_column_filters_and_sorts_a_selection(ctx, pick, expected):
+    obj = await create_object_from_value({"x": [1, 2, 3], "day": [3, 1, 2]})
+    picked = pick(obj.rename({"day": "date"}))
+    assert await picked.array() == expected
+    assert await picked.sum().scalar() == sum(expected)
+    assert sorted(await (await picked.copy()).array()) == sorted(expected)

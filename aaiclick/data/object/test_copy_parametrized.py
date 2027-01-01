@@ -219,6 +219,12 @@ async def test_dict_selector_copy(ctx):
     assert await arr.array() == [1, 2, 3]
 
 
+# req: object, copy, one column
+async def test_dict_selector_copy_keeps_the_name(ctx):
+    obj = await create_object_from_value({"x": [1, 2, 3], "y": [4, 5, 6]})
+    assert await (await obj["x"].copy()).data() == await obj["x"].data() == {"x": [1, 2, 3]}
+
+
 @pytest.mark.parametrize(
     "value, field, expected",
     [

@@ -347,7 +347,7 @@ async def test_group_by_on_multi_field_view(ctx):
 
 
 async def test_group_by_on_single_field_view(ctx):
-    """obj['x'].group_by('value').count() for value_counts."""
+    """obj['x'].group_by('x').count() for value_counts."""
     obj = await create_object_from_value(
         {
             "x": [1, 1, 2, 3, 3, 3],
@@ -355,10 +355,10 @@ async def test_group_by_on_single_field_view(ctx):
         }
     )
     view = obj["x"]
-    result = await view.group_by("value").count()
+    result = await view.group_by("x").count()
     data = await result.data()
 
-    pairs = dict(zip(data["value"], data["_count"], strict=False))
+    pairs = dict(zip(data["x"], data["_count"], strict=False))
     assert pairs[1] == 2
     assert pairs[2] == 1
     assert pairs[3] == 3
