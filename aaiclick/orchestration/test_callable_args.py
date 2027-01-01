@@ -201,6 +201,7 @@ def test_model_defined_in_the_submitting_script_is_importable_by_a_worker(tmp_pa
     """Needs a real ``__main__``, and a second process to import the stored path as a worker does."""
     script = tmp_path / "submit_script.py"
     script.write_text(SCRIPT)
+    # Both entries: a worker does not get the script's folder for free, and the cwd may contain it (a longer, valid path).
     env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(tmp_path), os.getcwd()])}
     submitted = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, env=env)
     assert submitted.returncode == 0, submitted.stderr
