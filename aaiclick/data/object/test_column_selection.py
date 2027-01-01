@@ -48,7 +48,7 @@ async def test_dict_selector_data(ctx, value, field, expected):
     obj = await create_object_from_value(value, aai_id=True)
 
     view = obj[field]
-    data = await view.data()
+    data = await view.array()
 
     assert data == expected
 
@@ -61,9 +61,9 @@ async def test_dict_selector_multiple_fields(ctx):
     view_y = obj["y"]
     view_z = obj["z"]
 
-    assert await view_x.data() == [1, 2, 3]
-    assert await view_y.data() == [10, 20, 30]
-    assert await view_z.data() == [100, 200, 300]
+    assert await view_x.array() == [1, 2, 3]
+    assert await view_y.array() == [10, 20, 30]
+    assert await view_z.array() == [100, 200, 300]
 
 
 # =============================================================================
@@ -80,7 +80,7 @@ async def test_dict_selector_add(ctx):
     view_b = obj_b["x"]
 
     result = view_a + view_b
-    data = await result.data()
+    data = await result.array()
 
     assert data == [101, 202, 303]
 
@@ -93,7 +93,7 @@ async def test_dict_selector_multiply(ctx):
     qty = obj["qty"]
 
     result = prices * qty
-    data = await result.data()
+    data = await result.array()
 
     assert data == [20, 60, 120]
 
@@ -105,7 +105,7 @@ async def test_dict_selector_with_array_object(ctx):
 
     view = dict_obj["values"]
     result = view + array_obj
-    data = await result.data()
+    data = await result.array()
 
     assert data == [11, 22, 33]
 
@@ -122,7 +122,7 @@ async def test_dict_selector_sum(ctx):
     view = obj["numbers"]
     result = await view.sum()
 
-    assert await result.data() == 15
+    assert await result.array() == [15]
 
 
 async def test_dict_selector_mean(ctx):
@@ -132,7 +132,7 @@ async def test_dict_selector_mean(ctx):
     view = obj["numbers"]
     result = await view.mean()
 
-    assert await result.data() == 25.0
+    assert await result.array() == [25.0]
 
 
 async def test_dict_selector_min_max(ctx):
@@ -144,8 +144,8 @@ async def test_dict_selector_min_max(ctx):
     min_result = await view.min()
     max_result = await view.max()
 
-    assert await min_result.data() == 1
-    assert await max_result.data() == 9
+    assert await min_result.array() == [1]
+    assert await max_result.array() == [9]
 
 
 # =============================================================================
@@ -211,3 +211,14 @@ async def test_multi_field_selector_schema(ctx):
     schema = view.schema
 
     assert schema.selected_fields == ["x", "z"]
+
+
+# req: object, view, select, one, name
+async def test_picked_column_keeps_its_name(ctx):
+    """A View that picks a column names it the same in every result; ``value`` also works in SQL."""
+    picked = (await create_object_from_value({"x": [3, 1, 2], "y": [4, 5, 6]}))["x"]
+    assert list(await picked.data()) == ["x"]
+    assert list((await picked.result()).column_names) == ["x"]
+    assert list((await picked.copy()).schema.columns) == ["x"]
+    for name in ("x", "value"):
+        assert await picked.view(where=f"{name} > 1", order_by=name).array() == [2, 3]

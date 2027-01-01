@@ -21,20 +21,20 @@ from aaiclick import create_object_from_value
 @pytest.mark.parametrize(
     "val_a,val_b,op,expected",
     [
-        pytest.param(5, 5, operator.eq, 1, id="scalar-eq-equal"),
-        pytest.param(5, 6, operator.eq, 0, id="scalar-eq-not-equal"),
-        pytest.param(5, 5, operator.ne, 0, id="scalar-ne-equal"),
-        pytest.param(5, 6, operator.ne, 1, id="scalar-ne-not-equal"),
-        pytest.param(3, 5, operator.lt, 1, id="scalar-lt-true"),
-        pytest.param(5, 3, operator.lt, 0, id="scalar-lt-false"),
-        pytest.param(5, 5, operator.le, 1, id="scalar-le-equal"),
-        pytest.param(4, 5, operator.le, 1, id="scalar-le-less"),
-        pytest.param(6, 5, operator.le, 0, id="scalar-le-greater"),
-        pytest.param(5, 3, operator.gt, 1, id="scalar-gt-true"),
-        pytest.param(3, 5, operator.gt, 0, id="scalar-gt-false"),
-        pytest.param(5, 5, operator.ge, 1, id="scalar-ge-equal"),
-        pytest.param(6, 5, operator.ge, 1, id="scalar-ge-greater"),
-        pytest.param(4, 5, operator.ge, 0, id="scalar-ge-less"),
+        pytest.param(5, 5, operator.eq, [1], id="scalar-eq-equal"),
+        pytest.param(5, 6, operator.eq, [0], id="scalar-eq-not-equal"),
+        pytest.param(5, 5, operator.ne, [0], id="scalar-ne-equal"),
+        pytest.param(5, 6, operator.ne, [1], id="scalar-ne-not-equal"),
+        pytest.param(3, 5, operator.lt, [1], id="scalar-lt-true"),
+        pytest.param(5, 3, operator.lt, [0], id="scalar-lt-false"),
+        pytest.param(5, 5, operator.le, [1], id="scalar-le-equal"),
+        pytest.param(4, 5, operator.le, [1], id="scalar-le-less"),
+        pytest.param(6, 5, operator.le, [0], id="scalar-le-greater"),
+        pytest.param(5, 3, operator.gt, [1], id="scalar-gt-true"),
+        pytest.param(3, 5, operator.gt, [0], id="scalar-gt-false"),
+        pytest.param(5, 5, operator.ge, [1], id="scalar-ge-equal"),
+        pytest.param(6, 5, operator.ge, [1], id="scalar-ge-greater"),
+        pytest.param(4, 5, operator.ge, [0], id="scalar-ge-less"),
         pytest.param([1, 2, 3], [1, 3, 2], operator.eq, [1, 0, 0], id="array-eq"),
         pytest.param([1, 2, 3], [1, 3, 2], operator.ne, [0, 1, 1], id="array-ne"),
         pytest.param([1, 5, 3], [2, 4, 3], operator.lt, [1, 0, 0], id="array-lt"),
@@ -51,7 +51,7 @@ async def test_comparison(ctx, val_a, val_b, op, expected):
     obj_a = await create_object_from_value(val_a, aai_id=True)
     obj_b = await create_object_from_value(val_b, aai_id=True)
     result = op(obj_a, obj_b)
-    assert await result.data() == expected
+    assert await result.array() == expected
 
 
 # =============================================================================
@@ -64,8 +64,8 @@ async def test_comparison_then_sum(ctx):
     obj_a = await create_object_from_value([1, 2, 3, 4, 5], aai_id=True)
     obj_b = await create_object_from_value([1, 0, 3, 0, 5], aai_id=True)
     matches = obj_a == obj_b
-    count = await matches.sum().data()
-    assert count == 3
+    count = await matches.sum().array()
+    assert count == [3]
 
 
 async def test_comparison_then_unique(ctx):
@@ -73,7 +73,7 @@ async def test_comparison_then_unique(ctx):
     obj_a = await create_object_from_value([1, 2, 3, 4], aai_id=True)
     obj_b = await create_object_from_value([1, 1, 1, 1], aai_id=True)
     result = obj_a == obj_b
-    unique_vals = sorted(await result.unique().data())
+    unique_vals = sorted(await result.unique().array())
     assert unique_vals == [0, 1]
 
 
@@ -104,7 +104,7 @@ async def test_comparison_result_is_uint8(ctx, rows, rhs):
     result = await lazy
     assert lazy.schema.columns["value"].type == "UInt8"
     assert result.schema.columns["value"].type == "UInt8"
-    assert await result.data() == [0, 0, 1]
+    assert await result.array() == [0, 0, 1]
 
 
 # =============================================================================
@@ -131,5 +131,5 @@ async def test_comparison_with_scalar(ctx, arr, scalar, op, expected):
 
     result = op(obj, scalar)
 
-    data = await result.data()
+    data = await result.array()
     assert data == expected

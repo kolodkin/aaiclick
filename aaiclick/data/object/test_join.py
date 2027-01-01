@@ -3,7 +3,7 @@
 import pytest
 
 from aaiclick import create_object_from_value, delete_persistent_object
-from aaiclick.data.models import FIELDTYPE_DICT, ColumnInfo, Schema
+from aaiclick.data.models import ColumnInfo, Schema
 from aaiclick.data.object.join import (
     JoinKeys,
     build_join_schema,
@@ -116,7 +116,6 @@ def test_schema_using_form_dedupes_key():
     )
 
     assert isinstance(schema, Schema)
-    assert schema.fieldtype == FIELDTYPE_DICT
     assert list(schema.columns) == ["k", "a", "b"]
     assert lproj == [("k", "k"), ("a", "a")]
     assert rproj == [("b", "b")]

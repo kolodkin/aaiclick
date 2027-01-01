@@ -16,7 +16,7 @@ CLI
 | `registered-job`                 | List registrations                                     | [Running Jobs](orchestration/running_jobs.md#register-a-job)             |
 | `job`                            | List, inspect, wait for, cancel; enable and disable    | [Managing Jobs](orchestration/managing_jobs.md)                          |
 | `task`                           | List and inspect tasks                                 | [Managing Jobs](orchestration/managing_jobs.md#inspect-jobs)             |
-| `data`                           | List, inspect, query, export, delete and purge objects | [Persistent Objects](persistent_objects.md), [Export](#export-an-object) |
+| `data`                           | List, inspect, query, export and delete objects        | [Persistent Objects](persistent_objects.md), [Export](#export-an-object) |
 | `view`                           | Save, run and delete dashboards                        | [Dashboards](dashboards.md#dashboards)                                   |
 | `docker`                         | Scaffold a `Dockerfile` for `--build` jobs             | [Default Dockerfile](orchestration/runners.md#default-dockerfile)        |
 | `user`, `token`, `audit`         | Users, API tokens and the audit log                    | [Access](access.md)                                                      |

@@ -73,8 +73,8 @@ reserved key `_aaiclick_type` is one of these shapes:
 | `group`          | `id`, `name`, `tasks: [task…]`                        | A set of child tasks                            |
 | `task_result`    | `data`, `tasks: [task \| group …]`                    | A result plus children to spawn                 |
 | `callable`       | `entrypoint`                                          | A Python function — Python tasks only           |
-| `object`         | `table`, `persistent`, `job_id`                       | A ClickHouse table — Python tasks only          |
-| `view`           | `table`, `view_schema`                                | A filtered `object` — Python tasks only         |
+| `object`         | `table`, `object_schema`, `persistent`, `job_id`      | A ClickHouse table — Python tasks only          |
+| `view`           | `table`, `object_schema`, `view_schema`               | A filtered `object` — Python tasks only         |
 | `pydantic`       | `type` (dotted class path), `data`                    | A Pydantic model — Python tasks only            |
 
 Refs inside returned tasks must name a sibling `id`; <!-- req: task, interface, spawn, sibling: a returned ref to an unknown, repeated or database id fails the parent --> a database id there fails the parent.

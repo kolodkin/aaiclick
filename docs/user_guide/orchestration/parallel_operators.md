@@ -11,7 +11,7 @@ Parallel Operators
   return value is appended to the output Object. <!-- req: task, parallel, map, returns: map() runs a function on each row and collects the returns in a new Object -->
   Output rows land in partition-completion order, not input order.
 - In `map()` a `None` return adds no row. <!-- req: task, parallel, map, none -->
-- The callback gets a value for a single-column Object and a `dict` for a multi-column one. <!-- req: task, parallel, map, record -->
+- The callback gets a plain value for an Object created from a list or for a picked column (`obj["x"]`), and a `dict` for any other. <!-- req: task, parallel, map, record -->
 - `foreach(cbk, obj, partition=5000)` — `map()` for side effects (write a
   file, call an API): the return value is discarded, no output Object is
   allocated, and the expander's result is `None`. <!-- req: task, parallel, foreach: foreach() runs a function on each row and its result is None -->

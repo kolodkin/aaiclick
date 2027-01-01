@@ -63,7 +63,7 @@ def validate_blob_url(url: str) -> None:
     # Split the raw string: urlparse cuts the path at a ``?`` glob or ``#``.
     if rule.needs_path and not url.split("://", 1)[1].partition("/")[2]:
         raise ValueError(f"{parsed.scheme}:// URL must name a blob path after the {rule.netloc}")
-    # The URL is rendered into SQL and stored in the registry, so it must not
+    # The URL is rendered into SQL and stored in task refs, so it must not
     # be able to carry a secret: no userinfo, no query parameters.
     if parsed.username is not None or parsed.password is not None:
         raise ValueError("Blob URL must not carry credentials; ClickHouse resolves them itself")

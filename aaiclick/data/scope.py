@@ -75,6 +75,13 @@ def job_table_prefix(job_id: UUID) -> str:
     return f"{JOB_PREFIX}{job_id.hex}_"
 
 
+def job_id_of(table_name: str) -> UUID | None:
+    """The job a ``j_<job_id>_*`` table belongs to; ``None`` for any other table."""
+    if not JOB_SCOPED_RE.match(table_name):
+        return None
+    return UUID(table_name[len(JOB_PREFIX) : len(JOB_PREFIX) + JOB_ID_LEN])
+
+
 def make_scoped_table_name(
     scope: NamedScope,
     name: str,

@@ -61,7 +61,7 @@ async def test_explode_unique(ctx):
     )
     flat = obj.explode("tags")
     unique_tags = await flat["tags"].unique()
-    result = sorted(await unique_tags.data())
+    result = sorted(await unique_tags.array())
     assert result == ["go", "python", "rust"]
 
 
@@ -93,7 +93,7 @@ async def test_explode_scalar_max(ctx):
         ]
     )
     result_obj = await obj.explode("scores")["scores"].max()
-    assert await result_obj.data() == 95
+    assert await result_obj.array() == [95]
 
 
 # req: object, view, explode, aggregation
@@ -106,7 +106,7 @@ async def test_explode_scalar_sum(ctx):
         ]
     )
     result_obj = await obj.explode("vals")["vals"].sum()
-    assert await result_obj.data() == 10
+    assert await result_obj.array() == [10]
 
 
 # =============================================================================
@@ -213,6 +213,21 @@ async def test_explode_materialized_copy(ctx):
     assert sorted(result["tags"]) == ["go", "python", "rust"]
 
 
+# req: object, view, explode
+@pytest.mark.parametrize(
+    "value, field",
+    [
+        pytest.param([{"id": 1, "tags": ["a", "b"]}, {"id": 2, "tags": ["c"]}], "tags", id="selected-field"),
+        pytest.param([{"value": ["a", "b"]}, {"value": ["c"]}], None, id="value-column"),
+    ],
+)
+async def test_explode_array_value_column(ctx, value, field):
+    """An array column read as plain values explodes under its own name."""
+    obj = await create_object_from_value(value)
+    source = obj if field is None else obj[field]
+    assert sorted(await source.explode(field or "value").array()) == ["a", "b", "c"]
+
+
 # req: object, view, explode, copy
 async def test_explode_selected_field_copy_type(ctx):
     """copy() on explode + field selection produces correct scalar type, not Array."""
@@ -223,10 +238,10 @@ async def test_explode_selected_field_copy_type(ctx):
         ]
     )
     materialized = await obj.explode("tags")["tags"].copy()
-    result = await materialized.data()
+    result = await materialized.array()
     assert sorted(result) == ["go", "python", "rust"]
     # Schema should be String (scalar), not Array(String)
-    assert materialized.schema.columns["value"].array == 0
+    assert materialized.schema.columns["tags"].array == 0
 
 
 # =============================================================================
@@ -239,7 +254,7 @@ async def test_explode_selected_field_copy_type(ctx):
     "value, columns, match",
     [
         # explode() needs a dict Object, not an array/scalar one
-        pytest.param([1, 2, 3], ("value",), "dict", id="non-dict-object"),
+        pytest.param([1, 2, 3], ("value",), "not an Array type", id="non-dict-object"),
         pytest.param([{"x": [1, 2]}], (), "at least one column", id="no-columns"),
         pytest.param([{"x": [1, 2]}], ("nonexistent",), "does not exist", id="nonexistent-column"),
         pytest.param([{"x": [1, 2], "y": "hello"}], ("y",), "not an Array type", id="non-array-column"),
@@ -313,4 +328,4 @@ async def test_exploded_fields_combine_on_same_view(ctx):
     obj = await create_object_from_value({"x": [1, 2], "arr": [[1, 2], [3]]})
     v = obj.explode("arr")
 
-    assert sorted(await (v["arr"] + v["x"]).data()) == [2, 3, 5]
+    assert sorted(await (v["arr"] + v["x"]).array()) == [2, 3, 5]

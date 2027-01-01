@@ -19,7 +19,6 @@ import asyncio
 from aaiclick import create_object, create_object_from_value
 from aaiclick.data.models import (
     ENGINE_AGGREGATING_MERGE_TREE,
-    FIELDTYPE_ARRAY,
     ColumnInfo,
     Computed,
     Schema,
@@ -43,7 +42,7 @@ async def example():
             "severity": ["Critical", "High", "Medium"],
         }
     )
-    print(f"  Catalog: {await catalog.count().data()} CVEs with vendor/severity")
+    print(f"  Catalog: {await catalog.count().scalar()} CVEs with vendor/severity")
 
     # Source B: scoring database (has CVSS and EPSS scores)
     scores = await create_object_from_value(
@@ -53,7 +52,7 @@ async def example():
             "epss": [0.95, 0.12, 0.67],
         }
     )
-    print(f"  Scores:  {await scores.count().data()} CVEs with CVSS/EPSS")
+    print(f"  Scores:  {await scores.count().scalar()} CVEs with CVSS/EPSS")
     print()
 
     # ---------------------------------------------------------------
@@ -62,7 +61,6 @@ async def example():
     section("Step 2: Create AggregatingMergeTree table and insert from each source")
 
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "cve_id": ColumnInfo("String"),
             "in_catalog": ColumnInfo("UInt8"),
@@ -102,7 +100,7 @@ async def example():
     )
     await agg.insert(view_scores)
     print("  Inserted scores data (3 rows) — vendor/severity auto-filled with NULL")
-    print(f"  Raw table has {await agg.count().data()} rows (before collapse)")  # → 6
+    print(f"  Raw table has {await agg.count().scalar()} rows (before collapse)")  # → 6
     print()
 
     # ---------------------------------------------------------------

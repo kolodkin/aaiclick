@@ -29,6 +29,7 @@ from aaiclick.data.examples import (
     nearest,
     nested_arrays,
     nullable,
+    operator_rules,
     order_by,
     run_all,
     statistics_ops,
@@ -119,6 +120,16 @@ async def test_check_example_reports_a_wrong_comment(tmp_path, comment, expected
 # req: object, operators, scalar right
 async def test_basic_operators_example(ctx):
     assert await check_example(basic_operators) == []
+
+
+# req: object, operators, one column
+# req: object, operators, one column, several
+# req: object, order, same rows
+# req: object, broadcast, right
+# req: object, broadcast, left
+# req: object, broadcast, view
+async def test_operator_rules_example(ctx):
+    assert await check_example(operator_rules) == []
 
 
 # req: object, operators, arithmetic

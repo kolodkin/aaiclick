@@ -21,9 +21,6 @@ from aaiclick.uuid7 import new_id
 from ..formats import format_for_extension, validate_format_name
 from ..models import (
     AAI_ID_COLUMN,
-    FIELDTYPE_ARRAY,
-    FIELDTYPE_DICT,
-    FIELDTYPE_SCALAR,
     GB_ANY,
     GB_COUNT,
     GB_GROUP_ARRAY_DISTINCT,
@@ -52,7 +49,6 @@ from ..models import (
     build_order_by_clause,
     parse_ch_type,
     select_fields,
-    select_fieldtype,
 )
 from ..object_context import (
     create_object_from_value,
@@ -80,8 +76,6 @@ from .schema_compute import (
     _preview_agg_schema,
     _preview_count_if_schema,
     _preview_fixed_type_schema,
-    _preview_nunique_schema,
-    _preview_quantile_schema,
     _preview_unique_schema,
 )
 from .transforms import cast, split_by_char
@@ -105,13 +99,9 @@ def _require_explicit_order_for_cross_table(a: QueryInfo, b: QueryInfo) -> None:
     Binary elementwise ops between two array Objects from different tables
     need an explicit row order on both sides — otherwise the JOIN
     ``row_number() OVER ()`` pairs rows arbitrarily. Operands over the same
-    rows and scalar broadcast skip the check (they have a natural alignment).
-
-    Takes the operands' ``QueryInfo`` — what the operator SQL consumes — so
-    the check at plan time and at materialize time (where a Python operand
-    is a literal subquery, not an Object) read the same shape.
+    rows and a broadcast row skip the check (they have a natural alignment).
     """
-    if a.fieldtype != FIELDTYPE_ARRAY or b.fieldtype != FIELDTYPE_ARRAY:
+    if a.broadcast or b.broadcast:
         return
     if a.same_rows_as(b):
         return
@@ -124,6 +114,9 @@ def _require_explicit_order_for_cross_table(a: QueryInfo, b: QueryInfo) -> None:
         f"  Got: {a.source} + {b.source}"
     )
 
+
+# Carries a View's row order into the query that pairs it with another Object.
+ROW_ORDER_COLUMN = "__row_order"
 
 # UInt64 max: ClickHouse rejects a bare OFFSET right after LIMIT ... BY, so it gets this LIMIT in front.
 _NO_ROW_LIMIT = 18446744073709551615
@@ -164,7 +157,7 @@ class Object:
     Supports 14 operators: arithmetic (+, -, *, /, //, %, **), comparison
     (==, !=, <, <=, >, >=), and bitwise (&, |, ^).
 
-    All operators work element-wise on both scalar and array data types.
+    All operators work element-wise on the rows of their operands.
 
     For detailed operator documentation, examples, and Python-to-ClickHouse
     operator mapping, see docs/user_guide/object/operators.md.
@@ -189,7 +182,7 @@ class Object:
         """
         table_name = table if table is not None else f"t_{new_id().hex}"
         if schema is None:
-            schema = Schema(fieldtype=FIELDTYPE_SCALAR, columns={})
+            schema = Schema(columns={})
         replace_kw: dict = {"table": table_name}
         if order_by is not None:
             replace_kw["order_by"] = build_order_by_clause(order_by)
@@ -275,12 +268,8 @@ class Object:
         and are kept; once a View reshapes them the key may name a column that
         no longer exists, so both are dropped.
         """
-        # Same columns and fieldtype as CopyInfo.target_schema(), without
-        # rendering the SELECT that copy() runs.
-        schema = Schema(
-            fieldtype=select_fieldtype(self._schema.fieldtype, self.selected_fields),
-            columns=self._effective_columns,
-        )
+        # Same columns as CopyInfo.target_schema(), without rendering the SELECT that copy() runs.
+        schema = Schema(columns=self._effective_columns)
         if schema.columns == self._schema.columns:
             return schema.model_copy(update={"engine": self._schema.engine, "order_by": self._schema.order_by})
         return schema
@@ -360,10 +349,15 @@ class Object:
         """
         return self._schema.columns
 
+    def _ref_schema(self) -> Schema:
+        """The table's schema as a ref carries it, without what only its creation used."""
+        return self._schema.model_copy(update={"engine": None, "order_by": None})
+
     def _serialize_ref(self) -> dict:
         """Serialize this Object to a reference dict for task kwargs/results."""
         return ObjectRef(
             table=self.table,
+            object_schema=self._ref_schema(),
             persistent=True if self.persistent else None,
         ).to_dict()
 
@@ -435,14 +429,22 @@ class Object:
                 parts.append(f"{connector} ({condition})")
         return " ".join(parts)
 
-    def _select_head(self, columns: str, *, all_fields: bool = False) -> str:
+    def _select_head(self, columns: str, *, all_fields: bool = False, extra: str = "") -> str:
         """SELECT head (projection + FROM, before WHERE).
 
         View overrides this to apply field selection, renames, computed
         columns, and ARRAY JOIN; the WHERE/ORDER BY/LIMIT/OFFSET tail in
-        ``_build_select`` is shared. ``all_fields`` drops the field selection.
+        ``_build_select`` is shared. ``all_fields`` drops the field selection;
+        ``extra`` is SQL appended to the projection.
         """
-        return f"SELECT {columns} FROM {self.table}"
+        return f"SELECT {columns}{extra} FROM {self.table}"
+
+    def _hidden_names(self, columns: str, all_fields: bool, expressions: list[str | None]) -> str:
+        """``WITH`` clause for names ``expressions`` use but the projection leaves out.
+
+        Empty for a base Object, whose columns are always in scope.
+        """
+        return ""
 
     def _build_select(
         self,
@@ -454,6 +456,7 @@ class Object:
         limit: LimitArg | None | _Unset = _UNSET,
         offset: int | None | _Unset = _UNSET,
         all_fields: bool = False,
+        number_rows: bool = False,
     ) -> str:
         """
         Build a SELECT query with view constraints applied.
@@ -469,6 +472,9 @@ class Object:
                 View it's called on without mutating the View itself.
             all_fields: If True, project every column (renames, computed and
                 exploded columns included) instead of the selected fields.
+            number_rows: If True, add a ``ROW_ORDER_COLUMN`` that increases in
+                row order. It is computed here because a wrapping query no
+                longer sees the columns that a field selection drops.
 
         Returns:
             str: SELECT query string with WHERE/LIMIT/OFFSET/ORDER BY applied
@@ -491,8 +497,12 @@ class Object:
         if eff_limit is not None or eff_offset is not None or eff_limit_by is not None:
             skip_order_by = False
 
-        query = self._select_head(columns, all_fields=all_fields)
+        extra = f", row_number() OVER (ORDER BY {eff_order_by}) AS {ROW_ORDER_COLUMN}" if number_rows else ""
+        query = self._select_head(columns, all_fields=all_fields, extra=extra)
         where = self._build_where()
+        limit_expr = eff_limit_by.by if eff_limit_by else None
+        computed = [c.expression for c in (self.computed_columns or {}).values()]
+        query = self._hidden_names(columns, all_fields, [where, eff_order_by, limit_expr, *computed]) + query
         if where:
             query += f" WHERE {where}"
         if not skip_order_by:
@@ -526,25 +536,39 @@ class Object:
         to avoid needing to query system tables in operators.
         Works for both Object (value column) and View (selected field).
         """
-        source = f"({self._build_select()})" if self.has_constraints else self.table
+        source = self._as_value(f"({self._build_select()})") if self.has_constraints else self.table
         value_column = self.selected_fields[0] if self.is_single_field and self.selected_fields else "value"
-        fieldtype = FIELDTYPE_ARRAY if self.is_single_field else self._schema.fieldtype
-        # A single-field selection surfaces as "value" in _effective_columns.
-        col_def = self._effective_columns.get("value", ColumnInfo("Float64"))
+        col_def = self._effective_columns.get(value_column, ColumnInfo("Float64"))
 
         row_source = f"({self._build_select(all_fields=True)})" if self.has_row_constraints else self.table
+
+        if self.has_constraints and self.order_by:
+            pair_source = self._as_value(
+                f"({self._build_select(skip_order_by=True, number_rows=True)})", f", {ROW_ORDER_COLUMN}"
+            )
+            pair_order = ROW_ORDER_COLUMN
+        else:
+            pair_source, pair_order = source, self.order_by or ""
 
         return QueryInfo(
             source=source,
             base_table=self.table,
             value_column=value_column,
-            fieldtype=fieldtype,
             value_type=col_def.type,
             nullable=col_def.nullable,
             row_source=row_source,
             order_by=self.order_by,
+            pair_source=pair_source,
+            pair_order=pair_order,
             aai_id_info=self._schema.columns.get(AAI_ID_COLUMN),
         )
+
+    def _as_value(self, source: str, extra: str = "") -> str:
+        """``source`` with a picked column called ``value``, the name operator SQL reads."""
+        if not self.is_single_field or self.selected_fields is None:
+            return source
+        aai_id = f", {AAI_ID_COLUMN}" if AAI_ID_COLUMN in self._schema.columns else ""
+        return f"(SELECT {quote_identifier(self.selected_fields[0])} AS value{aai_id}{extra} FROM {source})"
 
     def _get_ingest_query_info(self) -> IngestQueryInfo:
         """
@@ -555,7 +579,8 @@ class Object:
         functions can validate without querying system.columns.
         """
         info = self._get_query_info()
-        return IngestQueryInfo(**vars(info), columns=self._effective_columns)
+        source = f"({self._build_select()})" if self.has_constraints else self.table
+        return IngestQueryInfo(**{**vars(info), "source": source}, columns=self._effective_columns)
 
     def _get_copy_info(self) -> CopyInfo:
         """
@@ -567,7 +592,6 @@ class Object:
         source_query = f"({self._build_select()})" if self.has_constraints else self.table
         return CopyInfo(
             source_query=source_query,
-            fieldtype=self._schema.fieldtype,
             columns=self._schema.columns,
         )
 
@@ -594,66 +618,94 @@ class Object:
         limit: LimitArg | None | _Unset = _UNSET,
     ) -> Any:
         """
-        Get the data from the object's table.
-
-        Returns a scalar value, list, or dict depending on the object's field type.
-        Scalar objects return the value directly; array objects return a list;
-        dict objects return a dict or list-of-dicts controlled by ``orient``.
+        Get the rows, keyed by column name.
 
         Args:
-            orient: Output format for dict data — ``"dict"`` (default) or
-                ``"records"``.
+            orient: ``"dict"`` (default) for a dict of lists, or ``"records"``
+                for a list with one dict per row.
             order_by: Optional ``ORDER BY`` clause. When omitted on a View,
-                inherits the View's stored ``order_by``. Scalar reads ignore.
+                inherits the View's stored ``order_by``.
             offset: Optional row offset. Same View-inheritance rule as above.
             limit: Row cap. Defaults to 1000 as a safety rail when called on a
                 base Object; pass ``None`` to fetch all rows. On a View, defers
-                to the View's ``limit`` when omitted (which may itself be 1000
-                or None — the View's choice wins). Scalar / single-row reads
-                ignore.
+                to the View's ``limit`` when omitted.
         """
         self.checkstale()
-
         if limit is not _UNSET and isinstance(_as_limit(limit), LimitBy):
             # Per-group override: read through a View so the row cap still applies on top.
             return await self.view(limit=limit).data(orient, order_by=order_by, offset=offset)
-        # Object caches its schema on construction (from create_object or from
-        # the registry during deserialize) — no need to round-trip SQL here.
-        fieldtype = self._schema.fieldtype
-        columns = self._schema.columns
-        column_names = list(columns)
-
-        if fieldtype == FIELDTYPE_SCALAR:
-            return await data_extraction.extract_scalar_data(self)
-
-        # Resolve override kwargs against View state (or apply 1000 safety cap
-        # for base Objects). _UNSET means "caller didn't pass"; explicit None
-        # means "no value" (e.g. limit=None to disable the cap).
-        eff_order_by = order_by if order_by is not _UNSET else self.order_by
-        eff_offset = offset if offset is not _UNSET else self.offset
-        if limit is not _UNSET:
-            eff_limit = limit
-        elif self.limit is not None:
-            eff_limit = self.limit
-        else:
-            eff_limit = 1000
-
-        if fieldtype == FIELDTYPE_DICT:
-            return await data_extraction.extract_dict_data(
-                self,
-                column_names,
-                columns,
-                orient,
-                order_by=eff_order_by,
-                offset=eff_offset,
-                limit=eff_limit,
-            )
-        return await data_extraction.extract_array_data(
-            self,
-            order_by=eff_order_by,
-            offset=eff_offset,
-            limit=eff_limit,
+        return await data_extraction.extract_dict_data(
+            self, self._read_columns, orient, **self._read_modifiers(order_by, offset, limit)
         )
+
+    async def array(
+        self,
+        *,
+        order_by: str | None | _Unset = _UNSET,
+        offset: int | None | _Unset = _UNSET,
+        limit: LimitArg | None | _Unset = _UNSET,
+    ) -> list[Any]:
+        """Get the values of the one column as a list.
+
+        ``aai_id`` does not count as a column. ``order_by``, ``offset`` and
+        ``limit`` work as in ``data()``.
+
+        Raises:
+            ValueError: If the Object has more than one column.
+        """
+        self.checkstale()
+        if limit is not _UNSET and isinstance(_as_limit(limit), LimitBy):
+            return await self.view(limit=limit).array(order_by=order_by, offset=offset)
+        return await data_extraction.extract_array_data(
+            self._one_column(), **self._read_modifiers(order_by, offset, limit)
+        )
+
+    async def scalar(self) -> Any:
+        """Return the one value of the Object, such as the result of ``sum()``.
+
+        Raises:
+            ValueError: If the Object has more than one column, or not exactly
+                one row.
+        """
+        # Two rows are enough to refuse; a View's own limit decides which rows it has.
+        values = await (self.array(limit=2) if self.limit is None else self.array())
+        if len(values) != 1:
+            raise ValueError("scalar() needs exactly one row, got " + ("none" if not values else "more than one"))
+        return values[0]
+
+    def _one_column(self) -> Object:
+        """This object as its one column.
+
+        Raises:
+            ValueError: If there is more than one column besides ``aai_id``.
+        """
+        columns = [name for name in self._read_columns if name != AAI_ID_COLUMN]
+        if len(columns) != 1:
+            raise ValueError(f"This needs one column, got {columns}; pick one with ['col']")
+        return self if self.is_single_field or columns == ["value"] else self[columns[0]]
+
+    @property
+    def _read_columns(self) -> list[str]:
+        """Names of the columns ``data()`` returns, in SELECT order."""
+        return list(self._schema.columns)
+
+    @property
+    def _default_read_limit(self) -> int | None:
+        """Row cap of a read that names no limit."""
+        return 1000
+
+    def _read_modifiers(
+        self,
+        order_by: str | None | _Unset,
+        offset: int | None | _Unset,
+        limit: LimitArg | None | _Unset,
+    ) -> dict[str, Any]:
+        """Per-call read overrides; an omitted one falls back to this object's own."""
+        return {
+            "order_by": self.order_by if order_by is _UNSET else order_by,
+            "offset": self.offset if offset is _UNSET else offset,
+            "limit": self._default_read_limit if limit is _UNSET else limit,
+        }
 
     async def markdown(self, truncate: dict[str, int] | None = None) -> str:
         """Return the object's data formatted as a markdown table.
@@ -673,14 +725,10 @@ class Object:
         raw = await self.data()
         trunc = truncate or {}
 
-        # For scalar / array data wrap into a single-column dict
-        if not isinstance(raw, dict):
-            raw = {"value": raw if isinstance(raw, list) else [raw]}
-
         columns = list(raw)
         if not columns:
             return ""
-        n_rows = len(raw[columns[0]]) if isinstance(raw[columns[0]], list) else 1
+        n_rows = len(raw[columns[0]])
 
         def _cell(val: object, col: str) -> str:
             if val is None:
@@ -703,7 +751,7 @@ class Object:
 
         widths: dict[str, int] = {}
         for col in columns:
-            max_val = max((len(_cell(_get(col, i), col)) for i in range(n_rows)), default=0)
+            max_val = max((len(_cell(raw[col][i], col)) for i in range(n_rows)), default=0)
             cap = trunc.get(col)
             w = max(len(col), max_val)
             widths[col] = min(w, cap) if cap is not None else w
@@ -714,7 +762,7 @@ class Object:
         lines.append(header)
         lines.append(sep)
         for i in range(n_rows):
-            row = "| " + " | ".join(f"{_cell(_get(col, i), col):<{widths[col]}s}" for col in columns) + " |"
+            row = "| " + " | ".join(f"{_cell(raw[col][i], col):<{widths[col]}s}" for col in columns) + " |"
             lines.append(row)
         return "\n".join(lines)
 
@@ -802,48 +850,25 @@ class Object:
         select_sql = self._build_select(order_by=order_by, limit=limit, offset=offset)
         return await execute_for_stats(f"{select_sql} FORMAT Null")
 
-    async def _get_fieldtype(self) -> str | None:
-        """Get the fieldtype of the value column from the cached schema."""
-        self.checkstale()
-        col = self._schema.columns.get("value")
-        return col.fieldtype if col is not None else None
+    def _peek_op_metadata(self) -> tuple[str, bool, ColumnInfo | None]:
+        """Return (value_type, nullable, aai_id_info) the operator will see.
 
-    def _peek_op_metadata(self) -> tuple[str, str, bool, ColumnInfo | None]:
-        """Return (fieldtype, value_type, nullable, aai_id_info) the operator will see.
-
-        Uses ``_get_query_info`` so View field-selection and other effective-fieldtype
-        cases agree with what ``_apply_operator_db`` consumes at materialize time.
+        Uses ``_get_query_info`` so View field-selection cases agree with what
+        ``_apply_operator_db`` consumes at materialize time.
         Overridden in ``LazyOperator`` to read the precomputed result schema instead
         (LazyOperator has no table pre-materialize).
         """
-        info = self._get_query_info()
-        return info.fieldtype, info.value_type, info.nullable, info.aai_id_info
-
-    def _require_order_for_planned_operands(self, other: Object | ValueScalarType, *, reverse: bool = False) -> None:
-        """Apply the cross-table row-order contract at plan time, when both
-        operands are real tables.
-
-        An unmaterialized ``LazyOperator`` has no ``.table`` yet, so it is
-        skipped here — ``LazyOperator._materialize`` re-checks once both
-        operands have resolved. ``reverse`` swaps operand order for the
-        reflected dunders.
-        """
-        if not isinstance(other, Object) or _is_unmaterialized_lazy(self) or _is_unmaterialized_lazy(other):
-            return
-        a, b = (other, self) if reverse else (self, other)
-        _require_explicit_order_for_cross_table(a._get_query_info(), b._get_query_info())
+        info = self._one_column()._get_query_info()
+        return info.value_type, info.nullable, info.aai_id_info
 
     def _plan_operator(self, other: Object | ValueScalarType, operator: str) -> LazyOperator:
         """Synchronously plan ``self op other`` — returns a LazyOperator that
         materializes on await. Schema is precomputed; no DB call.
         """
         self.checkstale()
-        self._require_order_for_planned_operands(other)
-        a_ft, a_t, a_n, a_aai = self._peek_op_metadata()
-        b_ft, b_t, b_n, b_aai = _peek_other_metadata(other)
+        a_t, a_n, a_aai = self._peek_op_metadata()
+        b_t, b_n, b_aai = _peek_other_metadata(other)
         schema_preview, _ = _compute_operator_schema(
-            fieldtype_a=a_ft,
-            fieldtype_b=b_ft,
             type_a=a_t,
             type_b=b_t,
             nullable_a=a_n,
@@ -857,12 +882,9 @@ class Object:
     def _plan_operator_reverse(self, other: Object | ValueScalarType, operator: str) -> LazyOperator:
         """Synchronously plan ``other op self`` — used by __radd__ etc."""
         self.checkstale()
-        self._require_order_for_planned_operands(other, reverse=True)
-        b_ft, b_t, b_n, b_aai = self._peek_op_metadata()
-        a_ft, a_t, a_n, a_aai = _peek_other_metadata(other)
+        b_t, b_n, b_aai = self._peek_op_metadata()
+        a_t, a_n, a_aai = _peek_other_metadata(other)
         schema_preview, _ = _compute_operator_schema(
-            fieldtype_a=a_ft,
-            fieldtype_b=b_ft,
             type_a=a_t,
             type_b=b_t,
             nullable_a=a_n,
@@ -879,7 +901,7 @@ class Object:
 
     def __add__(self, other: Object | ValueScalarType) -> LazyOperator:
         """Add: self + other. Returns a LazyOperator that materializes on ``await``.
-        Supports scalar broadcast."""
+        An operand of one row applies to every row of the other."""
         return self._plan_operator(other, "+")
 
     def __radd__(self, other: Object | ValueScalarType) -> LazyOperator:
@@ -967,13 +989,12 @@ class Object:
         Copy this object to a new object and table.
 
         Creates a new Object with a copy of all data from this object.
-        Preserves all column metadata including fieldtype.
+        Preserves all column metadata.
         Also works for Views, handling field selection and constraints.
 
         Args:
-            name: Optional result table name. When set, the copy is registered
-                  in the table registry under this name. See ``create_object``
-                  for the naming/scoping rules.
+            name: Optional result table name. When set, the copy's table
+                  gets this name. See ``create_object`` for the naming/scoping rules.
             scope: Lifetime tier for the named result —
                   ``"temp_named"`` (default when ``name`` is set), ``"job"``,
                   or ``"global"``. Must be ``None`` when ``name`` is ``None``.
@@ -984,7 +1005,7 @@ class Object:
         Examples:
             >>> obj_a = await ctx.create_object_from_value([1, 2, 3])
             >>> obj_copy = await obj_a.copy()
-            >>> await obj_copy.data()  # Returns [1, 2, 3]
+            >>> await obj_copy.array()  # Returns [1, 2, 3]
             >>>
             >>> # Snapshot under a stable global name
             >>> await obj_a.copy(name="snapshot_2024", scope="global")
@@ -992,12 +1013,15 @@ class Object:
             >>> # Also works for views with field selection
             >>> obj = await create_object_from_value({'x': [1, 2], 'y': [3, 4]})
             >>> arr = await obj['x'].copy()  # Creates new array Object
-            >>> await arr.data()  # Returns [1, 2]
+            >>> await arr.array()  # Returns [1, 2]
         """
         self.checkstale()
         copy_info = self._get_copy_info()
-        copy = ingest.copy_db_selected_fields if copy_info.selected_fields else ingest.copy_db
-        return await copy(copy_info, self.ch_client, name=name, scope=scope, source_table=self.table)
+        if copy_info.selected_fields:
+            return await ingest.copy_db_selected_fields(
+                copy_info, self.ch_client, name=name, scope=scope, source_table=self.table
+            )
+        return await ingest.copy_db(copy_info, self.ch_client, name=name, scope=scope, source_table=self.table)
 
     async def concat(
         self,
@@ -1015,16 +1039,15 @@ class Object:
         ``aai_id`` is copied like any other column — no regeneration, no
         insert-time sort, and the result's ``aai_id`` key gives reads the
         rows' original (creation-time) order; concatenating an object with
-        itself duplicates ids. Self must have array fieldtype.
+        itself duplicates ids.
         Each arg can be:
-        - An Object (array or scalar)
+        - An Object
         - A ValueType (scalar or list)
 
         Args:
             *args: Variable number of Objects or ValueTypes to concatenate
-            name: Optional result table name. When set, the result is registered
-                  in the table registry under this name. See ``create_object``
-                  for the naming/scoping rules.
+            name: Optional result table name. When set, the result's table
+                  gets this name. See ``create_object`` for the naming/scoping rules.
             scope: Lifetime tier for the named result —
                   ``"temp_named"`` (default when ``name`` is set), ``"job"``,
                   or ``"global"``. Must be ``None`` when ``name`` is ``None``.
@@ -1034,22 +1057,21 @@ class Object:
 
         Raises:
             ValueError: If no arguments provided
-            ValueError: If self does not have array fieldtype
 
         Examples:
             >>> # Concatenate with another Object
             >>> obj_a = await ctx.create_object_from_value([1, 2, 3])
             >>> obj_b = await ctx.create_object_from_value([4, 5, 6])
             >>> result = await obj_a.concat(obj_b)
-            >>> sorted(await result.data())  # Returns [1, 2, 3, 4, 5, 6]
+            >>> sorted(await result.array())  # Returns [1, 2, 3, 4, 5, 6]
             >>>
             >>> # Concatenate with multiple objects
             >>> result = await obj_a.concat(obj_b, obj_c, obj_d)
-            >>> await result.data()  # Returns all rows (order undefined)
+            >>> await result.array()  # Returns all rows (order undefined)
             >>>
             >>> # Concatenate with mixed types
             >>> result = await obj_a.concat(42, [7, 8], obj_b)
-            >>> await result.data()  # Returns all rows (order undefined)
+            >>> await result.array()  # Returns all rows (order undefined)
             >>>
             >>> # Persist the merged result under a stable job-scoped name
             >>> await obj_a.concat(obj_b, name="merged", scope="job")
@@ -1057,8 +1079,7 @@ class Object:
             >>> # Nullable promotion: if any source has nullable columns,
             >>> # result is promoted to nullable
             >>> obj_nullable = await create_object(Schema(
-            ...     fieldtype=FIELDTYPE_ARRAY,
-            ...              "value": ColumnInfo("Int64", nullable=True)},
+            ...     columns={"value": ColumnInfo("Int64", nullable=True)},
             ... ))
             >>> obj_non_null = await create_object_from_value([3, 4])
             >>> result = await obj_nullable.concat(obj_non_null)
@@ -1114,7 +1135,7 @@ class Object:
         """Join two Objects on one or more key columns.
 
         Matches the familiar pandas / Spark shape.  The result is always a
-        new dict-fieldtype Object materialized in ClickHouse.
+        new dict Object materialized in ClickHouse.
 
         Args:
             other: Right-hand Object.
@@ -1128,9 +1149,8 @@ class Object:
                 and right. ``True`` uses the default ``("_l", "_r")`` pair;
                 a tuple lets you pick custom suffixes; ``None`` (the
                 default) / ``False`` make a collision raise ``ValueError``.
-            name: Optional result table name. When set, the join result is
-                  registered in the table registry under this name. See
-                  ``create_object`` for the naming/scoping rules.
+            name: Optional result table name. When set, the join result's table
+                  gets this name. See ``create_object`` for the naming/scoping rules.
             scope: Lifetime tier for the named result —
                   ``"temp_named"`` (default when ``name`` is set), ``"job"``,
                   or ``"global"``. Must be ``None`` when ``name`` is ``None``.
@@ -1218,8 +1238,8 @@ class Object:
         Insert multiple objects or values into this object in place.
 
         Modifies self's table directly by appending data from all args.
-        Self must have array fieldtype. Each arg can be:
-        - An Object (array or scalar)
+        Each arg can be:
+        - An Object
         - A ValueType (scalar or list)
 
         Unlike concat, this method modifies the table in place without creating a new object.
@@ -1229,7 +1249,6 @@ class Object:
 
         Raises:
             ValueError: If no arguments provided
-            ValueError: If self does not have array fieldtype
             ValueError: If any arg type is incompatible
 
         Examples:
@@ -1237,11 +1256,11 @@ class Object:
             >>> obj_a = await ctx.create_object_from_value([1, 2, 3])
             >>> obj_b = await ctx.create_object_from_value([4, 5, 6])
             >>> await obj_a.insert(obj_b)
-            >>> await obj_a.data()  # Returns [1, 2, 3, 4, 5, 6]
+            >>> await obj_a.array()  # Returns [1, 2, 3, 4, 5, 6]
             >>>
             >>> # Insert multiple objects and values
             >>> await obj_a.insert(obj_b, 42, [7, 8])
-            >>> await obj_a.data()  # Returns [1, 2, 3, 4, 5, 6, 42, 7, 8]
+            >>> await obj_a.array()  # Returns [1, 2, 3, 4, 5, 6, 42, 7, 8]
         """
         if not args:
             raise ValueError("insert requires at least one argument")
@@ -1366,55 +1385,55 @@ class Object:
     def _plan_aggregation(self, agg_func: str) -> LazyOperator:
         """Synchronously plan a simple aggregation (min/max/sum/mean/std/var/count).
 
-        Returns a LazyOperator with the precomputed scalar result schema; the
+        Returns a LazyOperator with the precomputed result schema; the
         underlying ``operators._apply_aggregation`` call runs on await.
         """
         self.checkstale()
-        _, value_type, _, _ = self._peek_op_metadata()
+        value_type = "UInt64" if agg_func in _ROW_COUNT_OPS else self._peek_op_metadata()[0]
         schema_preview = _preview_agg_schema(value_type, agg_func)
         return LazyOperator(lhs=self, rhs=None, operator=agg_func, schema_preview=schema_preview)
 
     def min(self) -> LazyOperator:
         """Calculate the minimum value from the object's table.
 
-        Returns a ``LazyOperator`` that materializes on ``await`` into a scalar
+        Returns a ``LazyOperator`` that materializes on ``await`` into a one-row
         Object. Use ``.as_(name, scope=...)`` to control the result table name.
 
         Examples:
             >>> obj = await create_object_from_value([5, 2, 8, 1, 9])
-            >>> await obj.min().data()  # Returns 1
+            >>> await obj.min().scalar()  # Returns 1
             >>> await obj.min().as_("daily_min", scope="job")  # named, job-scoped
         """
         return self._plan_aggregation("min")
 
     def max(self) -> LazyOperator:
-        """Calculate the maximum value. Returns a LazyOperator (scalar)."""
+        """Calculate the maximum value. Returns a LazyOperator (one value)."""
         return self._plan_aggregation("max")
 
     def sum(self) -> LazyOperator:
-        """Calculate the sum. Returns a LazyOperator (scalar)."""
+        """Calculate the sum. Returns a LazyOperator (one value)."""
         return self._plan_aggregation("sum")
 
     def mean(self) -> LazyOperator:
-        """Calculate the mean (average). Returns a LazyOperator (scalar)."""
+        """Calculate the mean (average). Returns a LazyOperator (one value)."""
         return self._plan_aggregation("mean")
 
     def std(self) -> LazyOperator:
-        """Calculate the standard deviation (population). Returns a LazyOperator (scalar)."""
+        """Calculate the standard deviation (population). Returns a LazyOperator (one value)."""
         return self._plan_aggregation("std")
 
     def var(self) -> LazyOperator:
-        """Calculate the variance (population). Returns a LazyOperator (scalar)."""
+        """Calculate the variance (population). Returns a LazyOperator (one value)."""
         return self._plan_aggregation("var")
 
     def count(self) -> LazyOperator:
-        """Count the number of values. Returns a LazyOperator (scalar UInt64)."""
+        """Count the number of values. Returns a LazyOperator (one UInt64 value)."""
         return self._plan_aggregation("count")
 
     def count_if(self, condition: str | dict[str, str]) -> LazyOperator:
         """Count rows matching condition(s) using countIf().
 
-        When condition is a str, materializes to a scalar Object.
+        When condition is a str, materializes to one value.
         When condition is a dict ``{name: condition_str}``, materializes to a
         dict Object with one UInt64 column per entry, computed in one scan.
 
@@ -1431,13 +1450,13 @@ class Object:
         )
 
     def quantile(self, q: float) -> LazyOperator:
-        """Calculate the quantile. Returns a LazyOperator (scalar Float64).
+        """Calculate the quantile. Returns a LazyOperator (one Float64 value).
 
         Args:
             q: Quantile level between 0 and 1 (e.g., 0.5 for median).
         """
         self.checkstale()
-        schema_preview = _preview_quantile_schema()
+        schema_preview = _preview_fixed_type_schema("Float64")
         return LazyOperator(
             lhs=self,
             rhs=None,
@@ -1453,18 +1472,18 @@ class Object:
         Order is not guaranteed.
         """
         self.checkstale()
-        _, value_type, nullable, _ = self._peek_op_metadata()
+        value_type, nullable, _ = self._peek_op_metadata()
         schema_preview = _preview_unique_schema(value_type, nullable)
         return LazyOperator(lhs=self, rhs=None, operator="unique", schema_preview=schema_preview)
 
     def nunique(self) -> LazyOperator:
-        """Count distinct values. Returns a LazyOperator (scalar UInt64).
+        """Count distinct values. Returns a LazyOperator (one UInt64 value).
 
         Fused equivalent of ``obj.unique().count()`` — single query:
         ``SELECT count() FROM (... GROUP BY value)``.
         """
         self.checkstale()
-        schema_preview = _preview_nunique_schema()
+        schema_preview = _preview_fixed_type_schema("UInt64")
         return LazyOperator(lhs=self, rhs=None, operator="nunique", schema_preview=schema_preview)
 
     # Unary Transform Operators
@@ -1472,13 +1491,12 @@ class Object:
     def _plan_unary_transform(self, transform: str) -> LazyOperator:
         """Synchronously plan a unary transform from ``UNARY_TRANSFORMS``."""
         self.checkstale()
-        fieldtype, _, _, _ = self._peek_op_metadata()
         _, result_type = UNARY_TRANSFORMS[transform]
         return LazyOperator(
             lhs=self,
             rhs=None,
             operator=transform,
-            schema_preview=_preview_fixed_type_schema(fieldtype, result_type),
+            schema_preview=_preview_fixed_type_schema(result_type),
         )
 
     def year(self) -> LazyOperator:
@@ -1530,7 +1548,6 @@ class Object:
         and are SQL-escaped at materialize time by ``_apply_string_op_db``.
         """
         self.checkstale()
-        fieldtype, _, _, _ = self._peek_op_metadata()
         params = {"pattern": pattern}
         if replacement is not None:
             params["replacement"] = replacement
@@ -1538,7 +1555,7 @@ class Object:
             lhs=self,
             rhs=None,
             operator=op_name,
-            schema_preview=_preview_fixed_type_schema(fieldtype, STRING_OPS[op_name].result_type),
+            schema_preview=_preview_fixed_type_schema(STRING_OPS[op_name].result_type),
             params=params,
         )
 
@@ -1556,7 +1573,7 @@ class Object:
         Examples:
             >>> obj = await create_object_from_value(["apple", "banana", "avocado"])
             >>> result = await obj.match("^a")
-            >>> await result.data()  # [1, 0, 1]
+            >>> await result.array()  # [1, 0, 1]
         """
         return self._plan_string_op("match", pattern)
 
@@ -1576,7 +1593,7 @@ class Object:
         Examples:
             >>> obj = await create_object_from_value(["apple", "banana", "avocado"])
             >>> result = await obj.like("a%")
-            >>> await result.data()  # [1, 0, 1]
+            >>> await result.array()  # [1, 0, 1]
         """
         return self._plan_string_op("like", pattern)
 
@@ -1594,7 +1611,7 @@ class Object:
         Examples:
             >>> obj = await create_object_from_value(["Apple", "BANANA", "avocado"])
             >>> result = await obj.ilike("a%")
-            >>> await result.data()  # [1, 0, 1]
+            >>> await result.array()  # [1, 0, 1]
         """
         return self._plan_string_op("ilike", pattern)
 
@@ -1612,7 +1629,7 @@ class Object:
         Examples:
             >>> obj = await create_object_from_value(["user_123", "user_456", "admin_789"])
             >>> result = await obj.extract("_(\\\\d+)")
-            >>> await result.data()  # ["123", "456", "789"]
+            >>> await result.array()  # ["123", "456", "789"]
         """
         return self._plan_string_op("extract", pattern)
 
@@ -1633,7 +1650,7 @@ class Object:
         Examples:
             >>> obj = await create_object_from_value(["hello world", "foo bar"])
             >>> result = await obj.replace(" ", "_")
-            >>> await result.data()  # ["hello_world", "foo_bar"]
+            >>> await result.array()  # ["hello_world", "foo_bar"]
         """
         return self._plan_string_op("replace", pattern, replacement)
 
@@ -1657,17 +1674,16 @@ class Object:
             >>> obj = await create_object_from_value(["a", "b", "c", "d"])
             >>> allowed = await create_object_from_value(["a", "c"])
             >>> result = await obj.isin(allowed)
-            >>> await result.data()  # [1, 0, 1, 0]
+            >>> await result.array()  # [1, 0, 1, 0]
         """
         self.checkstale()
         if isinstance(other, Object):
             other.checkstale()
-        fieldtype, _, _, _ = self._peek_op_metadata()
         return LazyOperator(
             lhs=self,
             rhs=other,
             operator="isin",
-            schema_preview=_preview_fixed_type_schema(fieldtype, "UInt8"),
+            schema_preview=_preview_fixed_type_schema("UInt8"),
         )
 
     def is_null(self) -> LazyOperator:
@@ -1702,12 +1718,9 @@ class Object:
             ``await``. The result is nullable only when both operands are.
         """
         self.checkstale()
-        self._require_order_for_planned_operands(other)
-        a_ft, a_t, a_n, _ = self._peek_op_metadata()
-        b_ft, _, b_n, _ = _peek_other_metadata(other)
+        a_t, a_n, _ = self._peek_op_metadata()
+        _, b_n, _ = _peek_other_metadata(other)
         schema_preview = _compute_coalesce_schema(
-            fieldtype_a=a_ft,
-            fieldtype_b=b_ft,
             type_a=a_t,
             nullable_a=a_n,
             nullable_b=b_n,
@@ -1721,7 +1734,8 @@ class Object:
         Apply an element-wise operation using ClickHouse's arrayMap function.
 
         Uses ClickHouse's arrayMap function for element-wise operations.
-        Raises an error when array sizes don't match.
+        Raises an error when array sizes don't match, unless one operand has
+        one row, which applies to every row of the other.
 
         Args:
             other: Another Object or Python scalar to operate with
@@ -1733,18 +1747,18 @@ class Object:
 
         Raises:
             ValueError: If the operator is not supported
-            DB::Exception: On ``await``, if both operands are arrays with
-                different sizes
+            DB::Exception: On ``await``, if the operands hold different
+                numbers of rows and neither holds one
 
         Examples:
             >>> a = await create_object_from_value([1, 2, 3])
             >>> b = await create_object_from_value([10, 20, 30])
             >>> result = await a.array_map(b, '+')
-            >>> await result.data()  # [11, 22, 33]
+            >>> await result.array()  # [11, 22, 33]
             >>>
             >>> # With scalar
             >>> result = await a.array_map(5, '*')
-            >>> await result.data()  # [5, 10, 15]
+            >>> await result.array()  # [5, 10, 15]
             >>>
             >>> # Size mismatch raises error
             >>> c = await create_object_from_value([10, 20])
@@ -1755,8 +1769,8 @@ class Object:
             raise ValueError(f"Unsupported operator for array_map: {operator!r}")
         if isinstance(other, Object):
             other.checkstale()
-        _, a_t, a_n, _ = self._peek_op_metadata()
-        _, b_t, b_n, _ = _peek_other_metadata(other)
+        a_t, a_n, _ = self._peek_op_metadata()
+        b_t, b_n, _ = _peek_other_metadata(other)
         schema_preview = _compute_array_map_schema(
             operator=operator,
             type_a=a_t,
@@ -1794,20 +1808,13 @@ class Object:
             View with original columns + computed expression aliases.
 
         Raises:
-            ValueError: If columns is empty, name collides with existing,
-                or Object is scalar.
+            ValueError: If columns is empty or a name collides with an existing one.
         """
-        self.checkstale()
         if not columns:
             raise ValueError("columns must be a non-empty dict")
-        if self._schema.fieldtype == FIELDTYPE_SCALAR:
-            raise ValueError("with_columns() cannot be used on scalar Objects")
-        existing = set(self._schema.columns.keys())
-        for name, computed in columns.items():
-            if name in existing:
-                raise ValueError(f"Computed column '{name}' collides with existing column")
+        for computed in columns.values():
             self._validate_expression(computed.expression)
-        return View(self, computed_columns=columns)
+        return self._with_columns_trusted(columns)
 
     def _with_columns_trusted(self, columns: dict[str, Computed]) -> View:
         """Add computed columns without expression validation.
@@ -1816,8 +1823,6 @@ class Object:
         from trusted sources (e.g., table names) and may contain subqueries.
         """
         self.checkstale()
-        if self._schema.fieldtype == FIELDTYPE_SCALAR:
-            raise ValueError("with_columns() cannot be used on scalar Objects")
         existing = set(self._schema.columns.keys())
         for name in columns:
             if name in existing:
@@ -1845,8 +1850,6 @@ class Object:
         self.checkstale()
         if not columns:
             raise ValueError("columns must be a non-empty dict")
-        if self._schema.fieldtype == FIELDTYPE_SCALAR:
-            raise ValueError("rename() cannot be used on scalar Objects")
         existing = set(self._schema.columns.keys())
         renamed_away = set(columns.keys())
         for old_name in columns:
@@ -1913,15 +1916,12 @@ class Object:
 
         Raises:
             ValueError: If no columns are specified.
-            ValueError: If Object is not a dict type.
             ValueError: If a column does not exist.
             ValueError: If a column is not an Array type.
         """
         self.checkstale()
         if not columns:
             raise ValueError("explode() requires at least one column")
-        if self._schema.fieldtype != FIELDTYPE_DICT:
-            raise ValueError("explode() can only be used on dict Objects")
         for col in columns:
             if col not in self._effective_columns:
                 raise ValueError(f"Column '{col}' does not exist in schema")
@@ -2157,7 +2157,7 @@ class Object:
         """
         other.checkstale()
         name = alias or f"{column}_isin"
-        other_info = other._get_query_info()
+        other_info = other._one_column()._get_query_info()
         subquery = f"SELECT value FROM {other_info.source}"
         expr = f"{quote_identifier(column)} IN ({subquery})"
         return self._with_columns_trusted({name: Computed("UInt8", expr)})
@@ -2187,7 +2187,7 @@ class Object:
         Examples:
             >>> obj = await ctx.create_object_from_value([1, 2, 3, 4, 5])
             >>> view = obj.view(where="value > 2", limit=2)
-            >>> await view.data()  # Returns [3, 4]
+            >>> await view.array()  # Returns [3, 4]
         """
         row_limit, per_group = _split_limit(limit)
         return View(self, where=where, limit=row_limit, offset=offset, order_by=order_by, limit_by=per_group)
@@ -2208,7 +2208,7 @@ class Object:
         Examples:
             >>> obj = await create_object_from_value([1, 2, 3, 4, 5])
             >>> view = obj.where("value > 2").where("value < 5")
-            >>> await view.data()  # Returns [3, 4]
+            >>> await view.array()  # Returns [3, 4]
         """
         return View(self, where=condition)
 
@@ -2276,7 +2276,7 @@ class Object:
             >>>
             >>> # Single field selector - returns array-like view
             >>> view = obj['param1']
-            >>> await view.data()  # Returns [123, 234]
+            >>> await view.array()  # Returns [123, 234]
             >>> arr = await view.copy()  # Returns new array Object
             >>>
             >>> # Multi-field selector - returns dict-like view
@@ -2438,7 +2438,6 @@ class GroupByQuery:
             base_table=source.table,
             group_keys=self._keys,
             columns=columns,
-            fieldtype=source._schema.fieldtype,
             having=self._build_having(),
         )
 
@@ -2462,9 +2461,8 @@ class GroupByQuery:
 
         Args:
             aggregations: Dict mapping source_column -> AggSpec
-            name: Optional result table name. When set, the result is
-                  registered in the table registry under this name. See
-                  ``create_object`` for the naming/scoping rules.
+            name: Optional result table name. When set, the result's table
+                  gets this name. See ``create_object`` for the naming/scoping rules.
             scope: Lifetime tier for the named result —
                   ``"temp_named"`` (default when ``name`` is set), ``"job"``,
                   or ``"global"``. Must be ``None`` when ``name`` is ``None``.
@@ -2720,7 +2718,7 @@ class View(Object):
 
     @functools.cached_property
     def _effective_columns(self) -> dict[str, ColumnInfo]:
-        """Columns the View reads as — what data(), copy(), insert() and concat()
+        """Columns the View copies as — what copy(), insert() and concat()
         see: ``_projected_columns`` narrowed to the field selection, as
         ``CopyInfo.target_schema()`` narrows it.
         """
@@ -2730,6 +2728,7 @@ class View(Object):
         """Serialize this View to a reference dict for task kwargs/results."""
         return ViewRef(
             table=self.table,
+            object_schema=self._ref_schema(),
             view_schema=self.schema,
             persistent=True if self.persistent else None,
         ).to_dict()
@@ -2823,16 +2822,16 @@ class View(Object):
         selected = [*self._selected_fields, *columns] if self._selected_fields else None
         return View(self, computed_columns=merged, selected_fields=selected)
 
-    def _select_head(self, columns: str, *, all_fields: bool = False) -> str:
+    def _select_head(self, columns: str, *, all_fields: bool = False, extra: str = "") -> str:
         """SELECT head with View projections applied (before the shared tail).
 
-        For single-field selection, renames the field as 'value' for array compatibility.
-        For multi-field selection, selects all specified fields.
+        A field selection selects the specified fields.
         If columns="value" is requested, only the value column is selected.
         Computed columns are appended as ``expr AS name`` aliases.
         Renamed columns are emitted as ``old_name AS new_name`` aliases.
         Exploded columns append an ARRAY JOIN clause.
-        ``all_fields`` ignores the field selection.
+        ``all_fields`` ignores the field selection; ``extra`` is SQL appended
+        to the projection.
         """
         if self.selected_fields and not all_fields:
             # Carry aai_id through field-selected subqueries so binary
@@ -2840,19 +2839,11 @@ class View(Object):
             # this, ``(obj["x"] + array_b)`` would build a source subquery
             # that omits aai_id, and the operator's outer SELECT can't find it.
             aai_id_proj = ", aai_id" if AAI_ID_COLUMN in self._schema.columns else ""
-            inv_renames = self._inv_renames
-            if self.is_single_field:
-                src = inv_renames.get(self.selected_fields[0], self.selected_fields[0])
-                select_cols = f"{quote_identifier(src)} AS value{aai_id_proj}"
-            else:
-                parts = []
-                for f in self.selected_fields:
-                    src = inv_renames.get(f, f)
-                    if src != f:
-                        parts.append(f"{quote_identifier(src)} AS {quote_identifier(f)}")
-                    else:
-                        parts.append(quote_identifier(src))
-                select_cols = ", ".join(parts) + aai_id_proj
+            parts = []
+            for f in self.selected_fields:
+                src = self._inv_renames.get(f, f)
+                parts.append(quote_identifier(src) + (f" AS {quote_identifier(f)}" if src != f else ""))
+            select_cols = ", ".join(parts) + aai_id_proj
         elif self._renamed_columns and columns == "*":
             renames = self._renamed_columns
             col_parts = []
@@ -2863,6 +2854,8 @@ class View(Object):
                 else:
                     col_parts.append(qname)
             select_cols = ", ".join(col_parts)
+        elif columns == "value" and "value" in self._inv_renames:
+            select_cols = f"{quote_identifier(self._inv_renames['value'])} AS value"
         else:
             select_cols = columns
 
@@ -2887,7 +2880,7 @@ class View(Object):
             ]
             select_cols += ", " + ", ".join(computed_parts)
 
-        query = f"SELECT {select_cols} FROM {self.table}"
+        query = f"SELECT {select_cols}{extra} FROM {self.table}"
         if self._exploded_columns:
             join_type = "LEFT ARRAY JOIN" if self._left_explode else "ARRAY JOIN"
             join_parts = []
@@ -2901,6 +2894,29 @@ class View(Object):
                     join_parts.append(quote_identifier(col))
             query += f" {join_type} {', '.join(join_parts)}"
         return query
+
+    def _hidden_names(self, columns: str, all_fields: bool, expressions: list[str | None]) -> str:
+        """``WITH`` clause for names ``expressions`` use but the projection leaves out.
+
+        A filter or sort may use a renamed column that is not picked, and may
+        call a picked column ``value``, as it would a list's column.
+        """
+        selected = [] if all_fields else self._selected_fields or []
+        if not selected and columns == "*":
+            projected = set(self._projected_columns)
+        else:
+            projected = set(selected)
+        sources = {new: old for new, old in self._inv_renames.items() if new not in projected}
+        if self.is_single_field and self._selected_fields and "value" not in self._projected_columns:
+            picked = self._selected_fields[0]
+            sources["value"] = self._inv_renames.get(picked, picked)
+        text = " ".join(e for e in expressions if e)
+        used = [
+            f"{quote_identifier(old)} AS {quote_identifier(new)}"
+            for new, old in sources.items()
+            if re.search(rf"(?<!\w){re.escape(new)}(?!\w)", text)
+        ]
+        return f"WITH {', '.join(used)} " if used else ""
 
     def _get_copy_info(self) -> CopyInfo:
         """Get copy info for database-level copy operations.
@@ -2929,64 +2945,23 @@ class View(Object):
         # as ``orig AS new`` (ClickHouse Code 47).
         return CopyInfo(
             source_query=source_query,
-            fieldtype=self._schema.fieldtype,
             columns=self._projected_columns,
             selected_fields=self.selected_fields,
-            is_single_field=self.is_single_field,
             order_by=_remap_order_by(self.order_by, self._renamed_columns or {}),
         )
 
-    async def data(
-        self,
-        orient: str = ORIENT_DICT,
-        *,
-        order_by: str | None | _Unset = _UNSET,
-        offset: int | None | _Unset = _UNSET,
-        limit: LimitArg | None | _Unset = _UNSET,
-    ) -> Any:
-        """
-        Get the data from the view.
+    @property
+    def _read_columns(self) -> list[str]:
+        return list(self._selected_fields or self._effective_columns)
 
-        For single-field selection, returns array data (the selected column).
-        For multi-field selection, returns dict data (subset of columns).
-        For computed columns, returns dict data with computed values included.
-
-        Args:
-            orient: Output format for dict data
-            order_by: Per-call ``ORDER BY`` override — see ``Object.data``.
-            offset: Per-call ``OFFSET`` override — see ``Object.data``.
-            limit: Per-call ``LIMIT`` override — see ``Object.data``.
-        """
-        self.checkstale()
-
-        if limit is not _UNSET and isinstance(_as_limit(limit), LimitBy):
-            # Per-group override: read through a View so the row cap still applies on top.
-            return await self.view(limit=limit).data(orient, order_by=order_by, offset=offset)
-        # Resolve overrides against View state. Same rule as Object.data:
-        # _UNSET means "caller didn't pass" → fall back to the View attr;
-        # explicit None means "no value" (e.g. limit=None to disable any cap).
-        eff_order_by = order_by if order_by is not _UNSET else self.order_by
-        eff_offset = offset if offset is not _UNSET else self.offset
-        eff_limit = limit if limit is not _UNSET else self.limit
-        ext_kwargs = {"order_by": eff_order_by, "offset": eff_offset, "limit": eff_limit}
-
-        if self.is_single_field:
-            return await data_extraction.extract_array_data(self, **ext_kwargs)
-
-        if self.selected_fields or self.computed_columns or self._renamed_columns or self._exploded_columns:
-            eff = self._effective_columns
-            columns: dict[str, ColumnInfo] = {name: ColumnInfo("String", fieldtype=FIELDTYPE_ARRAY) for name in eff}
-            column_names = list(eff.keys())
-            return await data_extraction.extract_dict_data(self, column_names, columns, orient, **ext_kwargs)
-
-        # Delegate to parent for normal views
-        return await super().data(orient=orient, order_by=order_by, offset=offset, limit=limit)
+    @property
+    def _default_read_limit(self) -> int | None:
+        return self.limit
 
     @property
     def schema(self) -> ViewSchema:
         """Get schema for this view including view constraints."""
         return ViewSchema(
-            fieldtype=self._schema.fieldtype,
             columns=self._schema.columns,
             table=self._schema.table,
             where=self._build_where(),
@@ -3048,21 +3023,18 @@ class View(Object):
 OperandType = Union["Object", ValueScalarType, list]
 
 
-def _is_unmaterialized_lazy(value) -> bool:
-    """True when ``value`` is a LazyOperator that hasn't materialized yet —
-    sync checks that read ``.table`` must skip these (the table doesn't exist)."""
-    return isinstance(value, LazyOperator) and value._materialized is None
-
-
-def _peek_other_metadata(value) -> tuple[str, str, bool, ColumnInfo | None]:
+def _peek_other_metadata(value) -> tuple[str, bool, ColumnInfo | None]:
     """Same shape as ``Object._peek_op_metadata`` but for an arbitrary RHS
     operand (Object / LazyOperator / Python scalar). Used by the planners to
     derive the operator's result schema without materializing.
     """
     if isinstance(value, Object):
         return value._peek_op_metadata()
-    fieldtype, value_type = operand_type(value)
-    return fieldtype, value_type, False, None
+    return operand_type(value), False, None
+
+
+# Operators that count rows, so they take an operand of any number of columns.
+_ROW_COUNT_OPS = frozenset({"count", "count_if"})
 
 
 class _ResolvedOperand(NamedTuple):
@@ -3104,7 +3076,7 @@ class _Emit(TypedDict):
     scope: NamedScope | None
 
 
-# Aggregations that reduce to a scalar through ``_apply_aggregation``.
+# Aggregations that reduce to one row through ``_apply_aggregation``.
 _SIMPLE_AGGREGATIONS = frozenset({"min", "max", "sum", "mean", "std", "var", "count"})
 
 # Binary operators that pair operands by something other than row position —
@@ -3251,6 +3223,10 @@ class LazyOperator(Object):
         self._registered = False
         self._owns_lifecycle_ref = False
         self._stats: QueryStats | None = None
+        # Last: __del__ needs the attributes above when this raises.
+        if operator not in _ROW_COUNT_OPS:
+            self.lhs = lhs._one_column() if isinstance(lhs, Object) else lhs
+            self.rhs = rhs._one_column() if isinstance(rhs, Object) else rhs
 
     def as_(self, name: str, scope: NamedScope = "temp_named") -> LazyOperator:
         """Return a new LazyOperator that materializes with the given name and scope.
@@ -3292,14 +3268,13 @@ class LazyOperator(Object):
             )
         return self._materialized.table
 
-    def _peek_op_metadata(self) -> tuple[str, str, bool, ColumnInfo | None]:
+    def _peek_op_metadata(self) -> tuple[str, bool, ColumnInfo | None]:
         """Read the precomputed result schema — no _get_query_info() call,
         since LazyOperator has no table pre-materialize.
         """
         s = self._schema
         col = s.columns.get("value")
         return (
-            s.fieldtype,
             col.type if col is not None else "Float64",
             col.nullable if col is not None else False,
             s.columns.get(AAI_ID_COLUMN),
@@ -3330,9 +3305,12 @@ class LazyOperator(Object):
                 raise RuntimeError(f"LazyOperator: unknown unary operator {op!r}")
             result = await unary(lhs.info, self, ch_client)
         else:
+            info_a, info_b = lhs.info, rhs.info
+            if op != "isin":
+                info_a, info_b = await operators.mark_broadcast(info_a, info_b, ch_client)
             if op not in _ORDER_FREE_BINARY_OPS:
-                _require_explicit_order_for_cross_table(lhs.info, rhs.info)
-            result = await _BINARY_MATERIALIZERS[op](lhs.info, rhs.info, self, ch_client)
+                _require_explicit_order_for_cross_table(info_a, info_b)
+            result = await _BINARY_MATERIALIZERS[op](info_a, info_b, self, ch_client)
         self._materialized = result
         return result
 
@@ -3345,6 +3323,12 @@ class LazyOperator(Object):
 
     async def data(self, *args, **kwargs):
         return await (await self._materialize()).data(*args, **kwargs)
+
+    async def array(self, *args, **kwargs):
+        return await (await self._materialize()).array(*args, **kwargs)
+
+    async def scalar(self) -> Any:
+        return await (await self._materialize()).scalar()
 
     async def result(self, *args, **kwargs):
         return await (await self._materialize()).result(*args, **kwargs)

@@ -46,13 +46,13 @@ NUM_ITEMS = 10000
     ],
 )
 async def test_array_min(ctx, values, expected_result):
-    """Test min() on arrays across numeric types. Returns Object, use .data() to extract value."""
+    """Test min() on arrays across numeric types. Returns Object, use .scalar() to extract value."""
     obj = await create_object_from_value(values)
 
     result_obj = await obj.min()
-    result = await result_obj.data()
+    result = await result_obj.array()
 
-    assert result == pytest.approx(expected_result, abs=THRESHOLD)
+    assert result == pytest.approx([expected_result], abs=THRESHOLD)
 
 
 # =============================================================================
@@ -82,13 +82,13 @@ async def test_array_min(ctx, values, expected_result):
     ],
 )
 async def test_array_max(ctx, values, expected_result):
-    """Test max() on arrays across numeric types. Returns Object, use .data() to extract value."""
+    """Test max() on arrays across numeric types. Returns Object, use .scalar() to extract value."""
     obj = await create_object_from_value(values)
 
     result_obj = await obj.max()
-    result = await result_obj.data()
+    result = await result_obj.array()
 
-    assert result == pytest.approx(expected_result, abs=THRESHOLD)
+    assert result == pytest.approx([expected_result], abs=THRESHOLD)
 
 
 # =============================================================================
@@ -118,13 +118,13 @@ async def test_array_max(ctx, values, expected_result):
     ],
 )
 async def test_array_sum(ctx, values, expected_result):
-    """Test sum() on arrays across numeric types. Returns Object, use .data() to extract value."""
+    """Test sum() on arrays across numeric types. Returns Object, use .scalar() to extract value."""
     obj = await create_object_from_value(values)
 
     result_obj = await obj.sum()
-    result = await result_obj.data()
+    result = await result_obj.array()
 
-    assert result == pytest.approx(expected_result, abs=THRESHOLD)
+    assert result == pytest.approx([expected_result], abs=THRESHOLD)
 
 
 # =============================================================================
@@ -152,13 +152,13 @@ async def test_array_sum(ctx, values, expected_result):
     ],
 )
 async def test_array_mean(ctx, values, expected_result):
-    """Test mean() on arrays across numeric types. Returns Object, use .data() to extract value."""
+    """Test mean() on arrays across numeric types. Returns Object, use .scalar() to extract value."""
     obj = await create_object_from_value(values)
 
     result_obj = await obj.mean()
-    result = await result_obj.data()
+    result = await result_obj.array()
 
-    assert abs(result - expected_result) < THRESHOLD
+    assert result == pytest.approx([expected_result], abs=THRESHOLD)
 
 
 # =============================================================================
@@ -186,11 +186,11 @@ async def test_array_mean(ctx, values, expected_result):
     ],
 )
 async def test_array_std(ctx, values):
-    """Test std() on arrays across numeric types. Returns Object, use .data() to extract value."""
+    """Test std() on arrays across numeric types. Returns Object, use .scalar() to extract value."""
     obj = await create_object_from_value(values)
 
     result_obj = await obj.std()
-    result = await result_obj.data()
+    result = await result_obj.scalar()
     expected = np.std(values, ddof=0)
 
     assert abs(result - expected) < THRESHOLD
@@ -215,18 +215,18 @@ async def test_array_std(ctx, values):
     ],
 )
 async def test_statistics_after_operation(ctx, array_a, array_b, op):
-    """Test statistics on result of arithmetic operations. Returns Objects, use .data() to extract values."""
+    """Test statistics on result of arithmetic operations. Returns Objects, use .scalar() to extract values."""
     obj_a = await create_object_from_value(array_a, aai_id=True)
     obj_b = await create_object_from_value(array_b, aai_id=True)
 
     result = op(obj_a, obj_b)
     expected_values = op(np.array(array_a), np.array(array_b))
 
-    assert await result.min().data() == pytest.approx(np.min(expected_values), abs=THRESHOLD)
-    assert await result.max().data() == pytest.approx(np.max(expected_values), abs=THRESHOLD)
-    assert await result.sum().data() == pytest.approx(np.sum(expected_values), abs=THRESHOLD)
-    assert await result.mean().data() == pytest.approx(np.mean(expected_values), abs=THRESHOLD)
-    assert await result.std().data() == pytest.approx(np.std(expected_values, ddof=0), abs=THRESHOLD)
+    assert await result.min().array() == pytest.approx(np.min(expected_values), abs=THRESHOLD)
+    assert await result.max().array() == pytest.approx(np.max(expected_values), abs=THRESHOLD)
+    assert await result.sum().array() == pytest.approx(np.sum(expected_values), abs=THRESHOLD)
+    assert await result.mean().array() == pytest.approx(np.mean(expected_values), abs=THRESHOLD)
+    assert await result.std().array() == pytest.approx(np.std(expected_values, ddof=0), abs=THRESHOLD)
 
 
 # =============================================================================
@@ -250,11 +250,11 @@ async def test_statistics(ctx, values):
     obj = await create_object_from_value(values)
     expected = np.array(values, dtype=float)
 
-    assert await obj.min().data() == pytest.approx(np.min(expected), abs=THRESHOLD)
-    assert await obj.max().data() == pytest.approx(np.max(expected), abs=THRESHOLD)
-    assert await obj.sum().data() == pytest.approx(np.sum(expected), abs=THRESHOLD)
-    assert await obj.mean().data() == pytest.approx(np.mean(expected), abs=THRESHOLD)
-    assert await obj.std().data() == pytest.approx(np.std(expected, ddof=0), abs=THRESHOLD)
+    assert await obj.min().array() == pytest.approx(np.min(expected), abs=THRESHOLD)
+    assert await obj.max().array() == pytest.approx(np.max(expected), abs=THRESHOLD)
+    assert await obj.sum().array() == pytest.approx(np.sum(expected), abs=THRESHOLD)
+    assert await obj.mean().array() == pytest.approx(np.mean(expected), abs=THRESHOLD)
+    assert await obj.std().array() == pytest.approx(np.std(expected, ddof=0), abs=THRESHOLD)
 
 
 # =============================================================================
@@ -281,13 +281,13 @@ async def test_statistics(ctx, values):
     ],
 )
 async def test_array_count(ctx, values, expected_count):
-    """Test count() on arrays across numeric types. Returns Object, use .data() to extract value."""
+    """Test count() on arrays across numeric types. Returns Object, use .scalar() to extract value."""
     obj = await create_object_from_value(values)
 
     result_obj = await obj.count()
-    result = await result_obj.data()
+    result = await result_obj.array()
 
-    assert result == expected_count
+    assert result == [expected_count]
 
 
 # =============================================================================
@@ -315,11 +315,11 @@ async def test_array_count(ctx, values, expected_count):
     ],
 )
 async def test_array_var(ctx, values):
-    """Test var() on arrays across numeric types. Returns Object, use .data() to extract value."""
+    """Test var() on arrays across numeric types. Returns Object, use .scalar() to extract value."""
     obj = await create_object_from_value(values)
 
     result_obj = await obj.var()
-    result = await result_obj.data()
+    result = await result_obj.scalar()
     expected = np.var(values, ddof=0)
 
     assert abs(result - expected) < THRESHOLD
@@ -330,8 +330,8 @@ async def test_var_equals_std_squared(ctx):
     values = [2, 4, 6, 8, 10]
     obj = await create_object_from_value(values)
 
-    std_result = await obj.std().data()
-    var_result = await obj.var().data()
+    [std_result] = await obj.std().array()
+    [var_result] = await obj.var().array()
 
     assert abs(var_result - std_result**2) < THRESHOLD
 
@@ -365,10 +365,10 @@ async def test_array_quantile(ctx, values, quantile_level, expected_approx):
     obj = await create_object_from_value(values)
 
     result_obj = await obj.quantile(quantile_level)
-    result = await result_obj.data()
+    result = await result_obj.array()
 
     # ClickHouse quantile uses approximate algorithm, allow larger threshold
-    assert abs(result - expected_approx) < 1.0
+    assert result == pytest.approx([expected_approx], abs=1.0)
 
 
 async def test_quantile_invalid_level(ctx):
@@ -389,7 +389,7 @@ async def test_sum_of_comparison_does_not_wrap(ctx):
     obj_a = await create_object_from_value(values, aai_id=True)
     obj_b = await create_object_from_value(values, aai_id=True)
 
-    assert await (await (obj_a == obj_b).sum()).data() == 300
+    assert await (await (obj_a == obj_b).sum()).array() == [300]
 
 
 # =============================================================================
@@ -416,4 +416,4 @@ async def test_large_array_aggregation(ctx, values, agg, expected):
 
     result = await agg(obj)
 
-    assert await result.data() == pytest.approx(expected)
+    assert await result.array() == pytest.approx([expected])

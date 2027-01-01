@@ -9,7 +9,7 @@ Flattens to columns: a (Int64), x.y.z (Int64)
 import pytest
 
 from aaiclick import create_object_from_value
-from aaiclick.data.models import FIELDTYPE_DICT, ORIENT_DICT, ORIENT_RECORDS, ColumnInfo, Computed, Schema
+from aaiclick.data.models import ORIENT_DICT, ORIENT_RECORDS, ColumnInfo, Computed, Schema
 from aaiclick.data.object_context import create_object
 
 # =============================================================================
@@ -72,7 +72,7 @@ async def test_nested_dict_round_trip(ctx, value):
 
     data = await obj.data()
 
-    assert data == value
+    assert data == {key: [item] for key, item in value.items()}
 
 
 # req: object, nested, round trip
@@ -131,7 +131,6 @@ async def test_invalid_nested_value_raises(ctx, value, match):
 async def test_explicit_schema_dotted_column_round_trip(ctx):
     """A column literally named 'a.b' via explicit Schema unflattens on data()."""
     schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
         columns={
             "a.b": ColumnInfo("Int64"),
         },
@@ -142,7 +141,7 @@ async def test_explicit_schema_dotted_column_round_trip(ctx):
 
     data = await obj.data()
 
-    assert data == {"a": {"b": 1}}
+    assert data == {"a": [{"b": 1}]}
 
 
 # req: object, nested, by name, view
@@ -188,7 +187,7 @@ async def test_all_none_value_round_trips_as_none(ctx):
 
     data = await obj.data()
 
-    assert data == {"a": None, "b": 1}
+    assert data == {"a": [None], "b": [1]}
     assert obj.schema.columns["a"].nullable is True
 
 
@@ -211,7 +210,7 @@ async def test_all_none_value_round_trips_as_none(ctx):
     ],
 )
 async def test_plain_column_colliding_with_prefix_raises(ctx, columns, insert):
-    schema = Schema(fieldtype=FIELDTYPE_DICT, columns=columns)
+    schema = Schema(columns=columns)
     obj = await create_object(schema)
     await obj.ch_client.command(f"INSERT INTO {obj.table} {insert}")
 

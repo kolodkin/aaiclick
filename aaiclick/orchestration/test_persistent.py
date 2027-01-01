@@ -6,8 +6,7 @@ Covers both persistence tiers:
 - ``scope="global"`` → ``p_<name>`` (user-managed, survives the job)
 
 Plus the regex validation of names, the ``open``/``delete`` round trip,
-and the API-misuse paths (``scope`` without ``name``, ``delete_persistent_objects``
-without a time filter).
+and the API-misuse path (``scope`` without ``name``).
 
 Default-scope behaviour (``name`` set, no ``scope``) → ``"temp_named"`` is
 covered alongside the unnamed-temp default in
@@ -19,7 +18,6 @@ import pytest
 from aaiclick import create_object_from_value
 from aaiclick.data.object_context import (
     delete_persistent_object,
-    delete_persistent_objects,
     get_data_lifecycle,
     open_object,
 )
@@ -54,9 +52,19 @@ async def test_scope_global_explicit(orch_ctx):
         assert obj.table == "p_explicit_global"
         assert obj.scope == "global"
         assert obj.persistent is True
-        assert await obj.data() == [10, 20, 30]
+        assert await obj.array() == [10, 20, 30]
     finally:
         await delete_persistent_object("explicit_global", scope="global")
+
+
+# req: object, persistent, create twice
+async def test_creating_a_name_again_adds_rows(orch_ctx):
+    for _ in range(2):
+        await create_object_from_value(5, name="created_twice", scope="global")
+    try:
+        assert await (await open_object("created_twice", scope="global")).array() == [5, 5]
+    finally:
+        await delete_persistent_object("created_twice", scope="global")
 
 
 # req: object, persistent, open, global
@@ -89,7 +97,7 @@ async def test_open_object_round_trip_job(orch_ctx):
     await create_object_from_value([7, 8, 9], name="open_job_trip", scope="job")
     opened = await open_object("open_job_trip", scope="job")
     assert opened.table == f"j_{job_id.hex}_open_job_trip"
-    assert await opened.data() == [7, 8, 9]
+    assert await opened.array() == [7, 8, 9]
 
 
 # req: object, persistent, delete
@@ -105,12 +113,6 @@ async def test_delete_then_open_raises_global(orch_ctx):
 async def test_open_nonexistent_raises(orch_ctx):
     with pytest.raises(RuntimeError, match="does not exist"):
         await open_object("does_not_exist_xyz", scope="global")
-
-
-# req: object, persistent, purge, needs time
-async def test_delete_persistent_objects_requires_time_filter(orch_ctx):
-    with pytest.raises(ValueError, match="At least one of"):
-        await delete_persistent_objects()
 
 
 async def test_scope_without_name_raises(orch_ctx):
@@ -144,7 +146,7 @@ async def test_unnamed_object_is_temp_in_orch_context(orch_ctx):
 async def test_valid_persistent_name_creates_table(orch_ctx, name):
     obj = await create_object_from_value([1], name=name, scope="job")
     assert obj.table.endswith(f"_{name}")
-    assert await obj.data() == [1]
+    assert await obj.array() == [1]
 
 
 # req: object, persistent, name, invalid

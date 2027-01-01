@@ -43,7 +43,7 @@ async def test_execute_creates_no_table_and_returns_no_rows(ctx):
     assert after == before  # FORMAT Null materializes nothing
     assert isinstance(stats, QueryStats)
     # The source table is untouched and still readable.
-    assert sorted(await obj.data()) == list(range(50))
+    assert sorted(await obj.array()) == list(range(50))
 
 
 # req: object, read, execute, where
@@ -54,7 +54,7 @@ async def test_execute_honors_where(ctx):
     assert isinstance(stats, QueryStats)
     assert stats.elapsed_s is not None
     # WHERE runs without error and leaves the source intact.
-    assert sorted(await obj.data()) == list(range(100))
+    assert sorted(await obj.array()) == list(range(100))
 
 
 # req: object, read, execute, limit
@@ -122,7 +122,7 @@ async def test_lazy_binary_operator_stats(ctx):
     a = await create_object_from_value([1, 2, 3], aai_id=True)
     b = await create_object_from_value([4, 5, 6], aai_id=True)
     result = await (a + b)
-    assert await result.data() == [5, 7, 9]
+    assert await result.array() == [5, 7, 9]
     rs = await result.stats()
     assert rs is not None
     assert rs.read_rows is not None and rs.read_rows > 0
@@ -143,7 +143,7 @@ async def test_lazy_stats_triggers_materialization(ctx):
 async def test_lazy_aggregation_stats(ctx):
     obj = await create_object_from_value(list(range(10)))
     result = await obj.sum()
-    assert await result.data() == 45
+    assert await result.array() == [45]
     rs = await result.stats()
     assert rs is not None
     _assert_scanned(rs, 10)
@@ -153,7 +153,7 @@ async def test_lazy_aggregation_stats(ctx):
 async def test_lazy_unary_transform_stats(ctx):
     obj = await create_object_from_value(["Hello", "World"])
     result = await obj.lower()
-    assert await result.data() == ["hello", "world"]
+    assert await result.array() == ["hello", "world"]
     rs = await result.stats()
     assert rs is not None
     assert rs.read_rows is not None and rs.read_rows > 0

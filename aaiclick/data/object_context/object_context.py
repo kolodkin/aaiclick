@@ -19,8 +19,6 @@ from typing import cast
 from uuid import UUID
 
 import pyarrow as pa
-from sqlalchemy import delete as sql_delete
-from sqlmodel import col, select
 
 from aaiclick.locks import load_advisory_id, table_insert_lock
 from aaiclick.names import MAX_NAME_LEN, name_error
@@ -34,9 +32,6 @@ from ..models import (
     AAI_ID_COLUMN,
     AAI_ID_INFO,
     ENGINE_MEMORY,
-    FIELDTYPE_ARRAY,
-    FIELDTYPE_DICT,
-    FIELDTYPE_SCALAR,
     ColumnInfo,
     EngineType,
     FieldSpec,
@@ -50,16 +45,16 @@ from ..models import (
 )
 from ..scope import (
     GLOBAL_PREFIX,
-    JOB_PREFIX,
     SCOPE_GLOBAL,
     SCOPE_JOB,
     SCOPE_TEMP_NAMED,
     NamedScope,
     PersistentScope,
+    job_table_prefix,
     make_scoped_table_name,
     name_from_table,
 )
-from ..sql_utils import naive_utc, quote_identifier, quote_sql_literal, settings_clause
+from ..sql_utils import quote_identifier, quote_sql_literal, settings_clause
 from ..url_utils import STORAGE_URL, azure_location, is_az_url, is_url, resolve_storage, validate_location
 from .arrow_ingest import (
     arrow_table_for_insert,
@@ -68,8 +63,15 @@ from .arrow_ingest import (
     struct_array_to_columns,
     struct_type_to_columns,
 )
-from .ch_client import _ch_client_var, create_ch_client, ensure_azure_connection, get_ch_client
-from .lifecycle import LocalLifecycleHandler, _lifecycle_var, get_data_lifecycle, read_table_schema, register_table
+from .ch_client import (
+    _ch_client_var,
+    create_ch_client,
+    ensure_azure_connection,
+    get_ch_client,
+    list_tables,
+    read_columns,
+)
+from .lifecycle import LocalLifecycleHandler, _lifecycle_var, get_data_lifecycle
 
 # Per-resource ContextVars — each set by object_context() on entry, reset on exit.
 # Resources owned by their respective modules:
@@ -178,8 +180,7 @@ async def object_context(
 
     Always creates and owns a LocalLifecycleHandler. For orchestration job
     execution use orch_context() + task_scope() instead. ``scope="job"`` and
-    ``open_object()`` require an orch_context — ``object_context()`` does not
-    provide the SQL session that ``table_registry`` reads/writes need.
+    ``open_object()`` require an orch_context, which knows the job.
     ``scope="global"`` and ``scope="temp_named"`` work in either mode.
 
     Args:
@@ -268,8 +269,7 @@ def _resolve_scope(name: str | None, scope: NamedScope | None) -> NamedScope | N
       table tagged with the user-provided ``name`` for readability
       (``t_<name>_<id>``). Works in or out of orch.
     - ``scope="job"`` / ``scope="global"``: persistent — require an active
-      orch_context() (the SQL ``table_registry`` row is written only by the
-      orch lifecycle handler). Bare ``object_context()`` is rejected.
+      orch_context() (the insert lock of a shared table lives in SQL). Bare ``object_context()`` is rejected.
     - ``scope="job"``: additionally requires an active orch job_id (raises
       ValueError otherwise — see scope.py).
     """
@@ -318,7 +318,7 @@ async def create_object(
     """Create a new Object with a ClickHouse table using the specified schema.
 
     Args:
-        schema: Schema dataclass with fieldtype, columns, engine, and order_by.
+        schema: Schema dataclass with columns, engine, and order_by.
         engine: Table engine override. Priority (highest to lowest):
                 ``name`` (named) → this param → ``schema.engine`` → context default.
                 Ignored when ``name`` is set — named tables always use MergeTree.
@@ -356,12 +356,10 @@ async def create_object(
     if effective_scope is not None:
         assert name is not None
         table_name = _build_scoped_table(name, effective_scope)
-        obj = object_module.Object(table=table_name, schema=schema)
     else:
-        obj = object_module.Object(schema=schema)
+        table_name = None
+    obj = object_module.Object(table=table_name, schema=schema)
 
-    # Fieldtype metadata for these columns lives in table_registry.schema_doc
-    # (written by register_table below) rather than ClickHouse COMMENTs.
     def _column_ddl(col_name: str, col_def: ColumnInfo) -> str:
         ddl = f"{quote_identifier(col_name)} {col_def.ch_type()}"
         if col_def.default:
@@ -423,26 +421,13 @@ async def create_object(
         """
 
     if not obj.persistent:
-        obj._register()  # Write-ahead incref: register before CREATE TABLE
+        obj._register()
+        # Write-ahead: only this ref links the table to its job, so it is stored before the table exists.
+        lifecycle = get_data_lifecycle()
+        if lifecycle is not None:
+            await lifecycle.flush()
     register_object(obj)  # Object lifecycle: track for stale marking on exit
     await get_ch_client().command(create_query)
-
-    # Register table in table_registry for cleanup worker.
-    # In orch mode this records the job_id so all tables (including persistent)
-    # are scoped to their job and cleaned up when the job expires. The
-    # schema_doc carries the serialised Schema that read_table_schema reads
-    # back — replaces the per-column ClickHouse COMMENT YAML.
-    # operation_log entries are recorded by higher-level callers (operators, ingest, etc.)
-    register_table(obj.table, schema_doc=schema.model_dump_json())
-
-    # Flush the lifecycle queue so the registry row is committed before the
-    # caller reads schema_doc (e.g. via Object.data() → read_table_schema).
-    # The queue is async and order-sensitive for incref/decref, but registry
-    # writes are standalone and idempotent; a synchronous flush here is
-    # cheaper than forcing every read path to flush.
-    lifecycle = get_data_lifecycle()
-    if lifecycle is not None:
-        await lifecycle.flush()
 
     return obj
 
@@ -638,10 +623,10 @@ async def create_object_from_value(
                 except (pa.ArrowInvalid, pa.ArrowTypeError) as e:
                     raise ValueError(f"Cannot infer a uniform schema from records: {e}") from e
                 col_map[key] = pa_arr
-                columns[key] = list_leaf_column_info(pa_arr.type, 0, key).with_fieldtype(FIELDTYPE_ARRAY)
+                columns[key] = list_leaf_column_info(pa_arr.type, 0, key)
 
             columns = _maybe_add_aai_id(_apply_field_specs(columns, fields))
-            schema = Schema(fieldtype=FIELDTYPE_DICT, columns=columns, order_by=order_by_clause)
+            schema = Schema(columns=columns, order_by=order_by_clause)
             obj = await create_object(schema, name=name, scope=scope)
 
             await _insert_columns(obj.table, columns, col_map)
@@ -653,7 +638,7 @@ async def create_object_from_value(
             columns = struct_type_to_columns(struct_arr.type)
             columns = _maybe_add_aai_id(_apply_field_specs(columns, fields))
             col_map = struct_array_to_columns(struct_arr, _nullable_column_keys(columns))
-            schema = Schema(fieldtype=FIELDTYPE_DICT, columns=columns, order_by=order_by_clause)
+            schema = Schema(columns=columns, order_by=order_by_clause)
             obj = await create_object(schema, name=name, scope=scope)
 
             await _insert_columns(obj.table, columns, col_map)
@@ -665,15 +650,10 @@ async def create_object_from_value(
             records = cast("list[ValueDictType]", val)
 
             struct_arr = infer_struct_array(records)
-            # List-of-records is dict-of-arrays — each column carries N values
-            # across the input records, so fieldtype must be ARRAY.
-            columns = {
-                name_: ci.with_fieldtype(FIELDTYPE_ARRAY)
-                for name_, ci in struct_type_to_columns(struct_arr.type).items()
-            }
+            columns = struct_type_to_columns(struct_arr.type)
             columns = _maybe_add_aai_id(_apply_field_specs(columns, fields))
             col_map = struct_array_to_columns(struct_arr, _nullable_column_keys(columns))
-            schema = Schema(fieldtype=FIELDTYPE_DICT, columns=columns, order_by=order_by_clause)
+            schema = Schema(columns=columns, order_by=order_by_clause)
             obj = await create_object(schema, name=name, scope=scope)
 
             await _insert_columns(obj.table, columns, col_map)
@@ -681,13 +661,9 @@ async def create_object_from_value(
             # Narrow: list of scalars (ValueListType).
             scalars = cast(ValueListType, val)
             col_def = _infer_clickhouse_type(scalars)
-            columns = {"value": col_def.with_fieldtype(FIELDTYPE_ARRAY)}
+            columns = {"value": col_def}
             columns = _maybe_add_aai_id(_apply_field_specs(columns, fields))
-            schema = Schema(
-                fieldtype=FIELDTYPE_ARRAY,
-                columns=columns,
-                order_by=order_by_clause,
-            )
+            schema = Schema(columns=columns, order_by=order_by_clause)
             obj = await create_object(schema, name=name, scope=scope)
 
             await _insert_columns(obj.table, columns, {"value": scalars})
@@ -696,11 +672,7 @@ async def create_object_from_value(
         col_def = _infer_clickhouse_type(val)
         columns = {"value": col_def}
         columns = _apply_field_specs(columns, fields)
-        schema = Schema(
-            fieldtype=FIELDTYPE_SCALAR,
-            columns=columns,
-            order_by=order_by_clause,
-        )
+        schema = Schema(columns=columns, order_by=order_by_clause)
         obj = await create_object(schema, name=name, scope=scope)
 
         await _insert_columns(obj.table, columns, {"value": [val]})
@@ -739,17 +711,10 @@ async def open_object(
         ObjectNotFoundError: If the table does not exist.
     """
     table_name = _build_scoped_table(name, scope, job_id=job_id)
-    ch = get_ch_client()
-
-    result = await ch.command(f"EXISTS TABLE {table_name}")
-    if not result:
+    columns = await read_columns(table_name)
+    if not columns:
         raise ObjectNotFoundError(f"Persistent object '{name}' does not exist (table {table_name})")
-
-    try:
-        schema = await read_table_schema(table_name)
-    except LookupError as exc:
-        raise ObjectNotFoundError(f"Persistent object '{name}' does not exist (table {table_name})") from exc
-    obj = object_module.Object(table=table_name, schema=schema)
+    obj = object_module.Object(table=table_name, schema=Schema(columns=columns))
     register_object(obj)
     return obj
 
@@ -767,104 +732,16 @@ async def delete_persistent_object(name: str, scope: PersistentScope = SCOPE_JOB
     """
     table_name = _build_scoped_table(name, scope)
     await get_ch_client().command(f"DROP TABLE IF EXISTS {table_name}")
-    await _forget_registry_rows([table_name])
 
 
-async def _forget_registry_rows(table_names: list[str]) -> None:
-    """Delete ``table_registry`` rows for dropped tables.
-
-    Without this a re-created object would hit the registry's
-    ``ON CONFLICT (table_name) DO NOTHING`` and keep a stale schema_doc,
-    and registry-backed listing would keep showing the dropped object.
-    """
-    if not table_names:
-        return
-    # Circular dep: see list_persistent_tables.
-    from aaiclick.orchestration.lifecycle.db_lifecycle import TableRegistry  # noqa: PLC0415
-    from aaiclick.orchestration.sql_context import get_sql_session  # noqa: PLC0415
-
-    async with get_sql_session() as session:
-        await session.execute(sql_delete(TableRegistry).where(col(TableRegistry.table_name).in_(table_names)))
-        await session.commit()
-
-
-async def delete_persistent_objects(
-    after: datetime | None = None,
-    before: datetime | None = None,
-) -> list[str]:
-    """Drop persistent tables, filtered by creation time.
-
-    Candidates come from ``table_registry`` (see ``list_persistent_tables``),
-    so the time window is evaluated against the registry's ``created_at`` —
-    not ClickHouse's ``metadata_modification_time``, which chdb reports as the
-    epoch.
-
-    Args:
-        after: Drop tables created at or after this time (inclusive).
-        before: Drop tables created before this time (exclusive).
-
-    Returns:
-        List of deleted persistent names (without prefix).
-
-    Raises:
-        ValueError: If neither ``after`` nor ``before`` is specified.
-    """
-    if after is None and before is None:
-        raise ValueError(
-            "At least one of 'after' or 'before' must be specified "
-            "to prevent accidental deletion of all persistent objects"
-        )
-    ch = get_ch_client()
-    names = await list_persistent_tables(after=after, before=before)
-    for table_name in names:
-        await ch.command(f"DROP TABLE IF EXISTS {table_name}")
-    await _forget_registry_rows(names)
-    return [name_from_table(n) for n in names]
-
-
-async def _registered_tables(*predicates) -> list[str]:
-    """CH table names in SQL ``table_registry`` matching ``predicates`` —
-    ownership lives in SQL."""
-    # Circular dep: orchestration imports the data package at import time,
-    # so the registry model and SQL session are resolved at call time
-    # (same pattern as lifecycle.py::read_table_schema).
-    from aaiclick.orchestration.lifecycle.db_lifecycle import TableRegistry  # noqa: PLC0415
-    from aaiclick.orchestration.sql_context import get_sql_session  # noqa: PLC0415
-
-    async with get_sql_session() as session:
-        result = await session.execute(select(TableRegistry.table_name).where(*predicates))
-    return sorted(row[0] for row in result.all())
-
-
-async def list_persistent_tables(
-    after: datetime | None = None,
-    before: datetime | None = None,
-) -> list[str]:
-    """List persistent CH table names (``p_*``).
-
-    Args:
-        after: Only tables registered at or after this time (inclusive).
-        before: Only tables registered before this time (exclusive).
-    """
-    # Circular dep: see _registered_tables.
-    from aaiclick.orchestration.lifecycle.db_lifecycle import TableRegistry  # noqa: PLC0415
-
-    predicates = [col(TableRegistry.table_name).startswith(GLOBAL_PREFIX, autoescape=True)]
-    if after is not None:
-        predicates.append(col(TableRegistry.created_at) >= naive_utc(after))
-    if before is not None:
-        predicates.append(col(TableRegistry.created_at) < naive_utc(before))
-    return await _registered_tables(*predicates)
+async def list_persistent_tables() -> list[str]:
+    """List persistent CH table names (``p_*``)."""
+    return await list_tables(GLOBAL_PREFIX)
 
 
 async def list_job_tables(job_id: UUID) -> list[str]:
-    """List CH table names registered under ``job_id``."""
-    # Circular dep: see _registered_tables.
-    from aaiclick.orchestration.lifecycle.db_lifecycle import TableRegistry  # noqa: PLC0415
-
-    return await _registered_tables(
-        TableRegistry.job_id == job_id, col(TableRegistry.table_name).startswith(JOB_PREFIX, autoescape=True)
-    )
+    """List the CH table names of ``job_id``'s job-scoped objects."""
+    return await list_tables(job_table_prefix(job_id))
 
 
 async def list_persistent_objects() -> list[str]:

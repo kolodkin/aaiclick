@@ -14,8 +14,9 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from aaiclick import create_object_from_value, open_object
 from aaiclick.backend import internal_table
-from aaiclick.data.object_context import ChClient, get_ch_client
+from aaiclick.data.object_context import ChClient, get_ch_client, get_data_lifecycle
 from aaiclick.log_models import STDOUT_STREAM, LogLine
 from aaiclick.orchestration.background.handler import BackgroundHandler
 from aaiclick.orchestration.background.sqlite_handler import SqliteBackgroundHandler
@@ -29,7 +30,6 @@ from .conftest import (
     insert_job,
     insert_pin_ref,
     insert_run_ref,
-    insert_table_registry,
     insert_task,
     insert_task_run,
     make_worker,
@@ -132,8 +132,12 @@ async def test_clean_task_run_then_cleanup_drops_table(bg_db):
 async def test_cleanup_full_mode_skips_drop(bg_db):
     """Tables belonging to a FULL-mode job are preserved by cleanup."""
     await insert_job(bg_db, 777, preservation_mode="FULL")
+    await insert_task(bg_db, 100, 777, status="COMPLETED")
     await insert_context_ref(bg_db, "t_full", 100)
-    await insert_table_registry(bg_db, "t_full", job_id=tid(777))
+    # A second task that used the table, of a job that drops its own, does not release it.
+    await insert_job(bg_db, 778, preservation_mode="NONE")
+    await insert_task(bg_db, 101, 778, status="COMPLETED")
+    await insert_context_ref(bg_db, "t_full", 101)
 
     worker = make_worker()
 
@@ -151,8 +155,8 @@ async def test_cleanup_full_mode_skips_drop(bg_db):
 async def test_cleanup_none_mode_drops(bg_db):
     """Tables belonging to a NONE-mode job are dropped as normal."""
     await insert_job(bg_db, 888, preservation_mode="NONE")
+    await insert_task(bg_db, 100, 888, status="COMPLETED")
     await insert_context_ref(bg_db, "t_none", 100)
-    await insert_table_registry(bg_db, "t_none", job_id=tid(888))
 
     worker = make_worker()
 
@@ -168,11 +172,9 @@ async def _fail_drop_of(sql: str) -> None:
 
 
 async def test_cleanup_keeps_refs_when_drop_fails(bg_db):
-    """A table whose DROP failed stays registered so the next sweep retries it."""
+    """A table whose DROP failed keeps its refs so the next sweep retries it."""
     await insert_context_ref(bg_db, "t_stuck", 100)
-    await insert_table_registry(bg_db, "t_stuck")
     await insert_context_ref(bg_db, "t_fine", 101)
-    await insert_table_registry(bg_db, "t_fine")
 
     worker = make_worker()
     mock_ch().command.side_effect = _fail_drop_of
@@ -180,27 +182,33 @@ async def test_cleanup_keeps_refs_when_drop_fails(bg_db):
     await worker._cleanup_unreferenced_tables()
 
     assert await _table_names(bg_db, "table_context_refs") == {"t_stuck"}
-    assert await _table_names(bg_db, "table_registry") == {"t_stuck"}
 
 
-async def test_orphan_cleanup_keeps_registry_row_when_drop_fails(bg_db):
-    """The orphan sweep deletes registry rows only for tables it actually dropped."""
-    await insert_table_registry(bg_db, "t_stuck")
-    await insert_table_registry(bg_db, "t_fine")
+# req: worker, background, shared table
+async def test_delete_job_data_leaves_a_table_another_job_uses(bg_db):
+    """A table read across jobs, as with ``get_job_result()``, goes with the last job."""
+    for job_id, task_id in ((555, 100), (556, 200)):
+        await insert_job(bg_db, job_id, status="COMPLETED")
+        await insert_task(bg_db, task_id, job_id, status="COMPLETED")
+        await insert_context_ref(bg_db, "t_shared", task_id)
 
     worker = make_worker()
-    mock_ch().command.side_effect = _fail_drop_of
+    await worker._delete_job_data(tid(555))
+    assert await _table_names(bg_db, "table_context_refs") == {"t_shared"}
+    assert not any("t_shared" in str(call) for call in mock_ch().command.call_args_list)
 
-    await worker._cleanup_orphaned_resources(ttl_days=0)
+    await worker._delete_job_data(tid(556))
+    assert await _table_names(bg_db, "table_context_refs") == set()
+    assert any("t_shared" in str(call) for call in mock_ch().command.call_args_list)
 
-    assert await _table_names(bg_db, "table_registry") == {"t_stuck"}
 
-
+# req: worker, background, expired job, failed drop
 async def test_delete_job_data_keeps_job_until_every_table_drops(bg_db):
     """Job expiry forgets the dropped tables, then raises so the job is retried next cycle."""
     await insert_job(bg_db, 998, status="COMPLETED")
-    await insert_table_registry(bg_db, "t_stuck", job_id=tid(998))
-    await insert_table_registry(bg_db, "t_fine", job_id=tid(998))
+    await insert_task(bg_db, 100, 998, status="COMPLETED")
+    await insert_context_ref(bg_db, "t_stuck", 100)
+    await insert_context_ref(bg_db, "t_fine", 100)
 
     worker = make_worker()
     mock_ch().command.side_effect = _fail_drop_of
@@ -208,7 +216,7 @@ async def test_delete_job_data_keeps_job_until_every_table_drops(bg_db):
     with pytest.raises(RuntimeError, match="not dropped yet"):
         await worker._delete_job_data(tid(998))
 
-    assert await _table_names(bg_db, "table_registry") == {"t_stuck"}
+    assert await _table_names(bg_db, "table_context_refs") == {"t_stuck"}
     async with AsyncSession(bg_db) as session:
         assert (
             await session.execute(text("SELECT count(*) FROM jobs WHERE id = :id"), {"id": tid(998)})
@@ -283,20 +291,24 @@ async def test_cleanup_skips_persistent_and_job_scoped_tables(bg_db):
 # req: object, scope, kept, global
 # req: object, scope, kept, job expiry
 async def test_delete_job_data_exempts_persistent_tables(orch_ctx, bg_db):
-    """``_delete_job_data`` drops ``t_*`` and ``j_*`` but never ``p_*``."""
+    """``_delete_job_data`` drops the job's ``t_*`` and ``j_*`` but never ``p_*`` or another job's."""
     job_id = tid(555)
     await insert_job(bg_db, job_id, preservation_mode="NONE")
     ch = get_ch_client()
-    job_tables = {"p_user_catalog", "j_0000000000007000800000000000022b_intermediate", "t_scratch"}
-    await create_ch_tables(ch, *job_tables)
-    for table_name in job_tables:
-        await insert_table_registry(bg_db, table_name, job_id=job_id)
+    await insert_task(bg_db, 100, job_id, status="COMPLETED")
+    others = {f"j_{tid(556).hex}_intermediate", "t_other"}
+    tables = {"p_user_catalog", f"j_{job_id.hex}_intermediate", "t_scratch"} | others
+    await create_ch_tables(ch, *tables)
+    for table_name in ("p_user_catalog", "t_scratch"):
+        await insert_context_ref(bg_db, table_name, 100)
+    await insert_context_ref(bg_db, "t_other", 200)
 
     worker = make_worker()
 
     await worker._delete_job_data(job_id)
 
-    assert await list_ch_tables(ch) & job_tables == {"p_user_catalog"}, "Only the user-managed p_* table survives"
+    assert await list_ch_tables(ch) & tables == {"p_user_catalog"} | others
+    assert await _table_names(bg_db, "table_context_refs") == {"p_user_catalog", "t_other"}
 
 
 async def _log_job_ids(ch: ChClient, table: str) -> set[int]:
@@ -372,6 +384,19 @@ async def test_failing_pass_does_not_stop_the_others(bg_db, monkeypatch):
     later.assert_awaited_once()
 
 
+# req: object, persistent, open, global
+async def test_global_object_opens_after_its_job_expired(orch_ctx):
+    lifecycle = get_data_lifecycle()
+    assert lifecycle is not None
+    job_id = lifecycle.current_job_id()
+    assert job_id is not None
+    await create_object_from_value({"a": [1, 2]}, name="outlives_job", scope="global")
+
+    await make_worker()._delete_job_data(job_id)
+
+    assert await (await open_object("outlives_job", scope="global")).data() == {"a": [1, 2]}
+
+
 # req: deploy, modes, no clickhouse, cleanup
 async def test_delete_job_data_without_clickhouse_deletes_the_job(bg_db, monkeypatch):
     """With ClickHouse off there is no oplog to purge: the job goes, and nothing is sent."""
@@ -388,13 +413,14 @@ async def test_delete_job_data_without_clickhouse_deletes_the_job(bg_db, monkeyp
 
 
 async def test_delete_job_data_without_clickhouse_keeps_a_job_with_leftover_tables(bg_db, monkeypatch):
-    """A table registered while ClickHouse was on cannot be dropped: the job stays for a later pass."""
+    """A table created while ClickHouse was on cannot be dropped: the job stays for a later pass."""
     monkeypatch.delenv("AAICLICK_CH_URL")
     await insert_job(bg_db, 998, status="COMPLETED")
-    await insert_table_registry(bg_db, "t_left", job_id=tid(998))
+    await insert_task(bg_db, 100, 998, status="COMPLETED")
+    await insert_context_ref(bg_db, "t_left", 100)
     mock_ch().command.side_effect = RuntimeError("ClickHouse is not set up")
 
     with pytest.raises(RuntimeError, match="not dropped yet"):
         await make_worker()._delete_job_data(tid(998))
 
-    assert await _table_names(bg_db, "table_registry") == {"t_left"}
+    assert await _table_names(bg_db, "table_context_refs") == {"t_left"}

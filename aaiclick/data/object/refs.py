@@ -35,15 +35,16 @@ a string *handle* naming a sibling ``task`` dict in the same return value::
     {"_aaiclick_type": "callable", "entrypoint": "mod.fn"}
 
 **Persistent / ephemeral Object** — a materialized ClickHouse table.
+``object_schema`` is the serialized ``Schema`` the consumer reads it with;
 ``persistent`` is omitted (and defaults False) for ephemeral tables::
 
-    {"_aaiclick_type": "object", "table": "p_foo", "persistent": true}
-    {"_aaiclick_type": "object", "table": "t_12345"}
+    {"_aaiclick_type": "object", "table": "p_foo", "object_schema": {...}, "persistent": true}
+    {"_aaiclick_type": "object", "table": "t_12345", "object_schema": {...}}
 
 **View** — a view over an Object; ``view_schema`` is the serialized
 ``ViewSchema``::
 
-    {"_aaiclick_type": "view", "table": "...", "view_schema": {...}}
+    {"_aaiclick_type": "view", "table": "...", "object_schema": {...}, "view_schema": {...}}
 
 **Native values** — anything JSON-serializable::
 
@@ -74,7 +75,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, PlainSerializer, model_serializer
 
-from aaiclick.data.models import ViewSchema
+from aaiclick.data.models import Schema, ViewSchema
 from aaiclick.uuid7 import parse_id
 
 # --- Key names ---------------------------------------------------------
@@ -114,9 +115,31 @@ GROUP = "group"
 TASK_RESULT = "task_result"
 
 RefKind = Literal[
-    "upstream", "group_results", "callable", "object", "view", "native", "pydantic", "task", "group", "task_result"
+    "upstream",
+    "group_results",
+    "callable",
+    "object",
+    "view",
+    "native",
+    "pydantic",
+    "task",
+    "group",
+    "task_result",
 ]
-REF_KINDS: list[RefKind] = [UPSTREAM, GROUP_RESULTS, CALLABLE, OBJECT, VIEW, NATIVE, PYDANTIC, TASK, GROUP, TASK_RESULT]
+REF_KINDS: list[RefKind] = [
+    UPSTREAM,
+    GROUP_RESULTS,
+    CALLABLE,
+    OBJECT,
+    VIEW,
+    NATIVE,
+    PYDANTIC,
+    TASK,
+    GROUP,
+    TASK_RESULT,
+]
+# Refs that name a ClickHouse table.
+TABLE_REF_KINDS: list[RefKind] = [OBJECT, VIEW]
 
 
 # --- Pydantic models ---------------------------------------------------
@@ -197,12 +220,16 @@ def _drop_optional_metadata(wire: dict[str, Any]) -> dict[str, Any]:
 class ObjectRef(_FrozenRef):
     """Reference to an aaiclick ``Object`` — a ClickHouse table.
 
+    ``object_schema`` is what the consumer rebuilds the Object from; the table
+    alone does not say what a located Object reads.
+
     ``persistent`` is omitted from the wire format when ``None`` or
     ``False`` so the on-disk shape stays minimal for ephemeral tables.
     """
 
     aaiclick_type: Literal["object"] = Field(default=OBJECT, alias=AAICLICK_TYPE)
     table: str
+    object_schema: Schema
     persistent: bool | None = None
     job_id: WireId | None = None
 
@@ -214,12 +241,13 @@ class ObjectRef(_FrozenRef):
 class ViewRef(_FrozenRef):
     """Reference to an aaiclick ``View`` over an ``Object``.
 
-    ``view_schema`` is the View's ``ViewSchema``; ``table`` stays top-level so
+    ``object_schema`` is the source's schema, ``view_schema`` the View's; ``table`` stays top-level so
     ref consumers find the source table without parsing it.
     """
 
     aaiclick_type: Literal["view"] = Field(default=VIEW, alias=AAICLICK_TYPE)
     table: str
+    object_schema: Schema
     view_schema: ViewSchema
     persistent: bool | None = None
     job_id: WireId | None = None

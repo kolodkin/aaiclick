@@ -221,23 +221,6 @@ class ObjectFilter(ApiModel):
     cursor: str | None = None
 
 
-class PurgeObjectsRequest(ApiModel):
-    """Inputs for ``internal_api.purge_objects``.
-
-    At least one of ``after`` / ``before`` must be set — the internal_api
-    refuses to purge everything unfiltered.
-    """
-
-    after: UtcDateTime | None = None
-    before: UtcDateTime | None = None
-
-
-class PurgeObjectsResult(ApiModel):
-    """Response from ``internal_api.purge_objects`` — names of dropped tables."""
-
-    deleted: list[str]
-
-
 class Deleted(ApiModel):
     """Response from a delete-by-name verb: the name that was removed."""
 

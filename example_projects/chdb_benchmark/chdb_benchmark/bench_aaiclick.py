@@ -18,7 +18,6 @@ VERSION = aaiclick.__version__
 IS_ASYNC = True
 
 _SCHEMA = Schema(
-    fieldtype="d",
     columns={
         "id": ColumnInfo("Int64"),
         "category": ColumnInfo("String", low_cardinality=True),

@@ -56,14 +56,14 @@ def map_job():
 @task
 async def sum_partition(partition: Object, output: Object) -> None:
     """reduce() callback: fold one partition into a single row of ``output``."""
-    values = await partition.data()
+    values = await partition.array()
     await output.insert(int(sum(values)))
 
 
 @task
 async def show_total(total: Object) -> None:
     """Consumer of reduce(): runs after every layer, so the Object is filled."""
-    print(f"Reduced total: {(await total.data())[0]}")  # → 15
+    print(f"Reduced total: {await total.scalar()}")  # → 15
 
 
 @job("reduce_example")

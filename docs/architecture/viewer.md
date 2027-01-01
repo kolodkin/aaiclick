@@ -49,14 +49,15 @@ URL, dashboards and CLI flags:
 
 | Scope            | Tables listed                                    |
 |------------------|--------------------------------------------------|
-| `all`            | `persistent` plus every job's `j_*` rows         |
-| `persistent`     | `p_*` rows in `table_registry`                   |
-| `job:<id\|name>` | `table_registry` rows with the resolved `job_id` <!-- req: viewer, query, scope: a listing can be limited to persistent objects or to one job --> |
+| `all`            | `persistent` plus every job's `j_*` tables       |
+| `persistent`     | `p_*` tables                                     |
+| `job:<id\|name>` | `j_<job_id>_*` tables of the resolved job <!-- req: viewer, query, scope: a listing can be limited to persistent objects or to one job --> |
 
 A job scope resolves like `get_job`: an id names one run, a name the latest
 run with that name. Dashboards store the key as given, so
 `job:nightly_etl` follows each new run while `job:123` stays pinned. Temp and
-oplog tables never appear. `all` is a listing scope only
+oplog tables never appear. The tables come from ClickHouse's `system.tables`;
+without ClickHouse a listing has no objects and still shows task values. <!-- req: viewer, query, no clickhouse: without ClickHouse a listing has no objects and keeps the task values --> `all` is a listing scope only
 (`GET /objects?scope=all`); each item carries its own `job_id` / `job_name`.
 The SPA does not use it.
 
@@ -77,7 +78,7 @@ comments, unbalanced parentheses, statement separators, DDL/DML keywords and
 `WHERE (...)`. The built SELECT then passes the lineage sandbox's scope check
 against the object's own table (catching `x IN other_table` and table
 functions) and runs with `readonly=2`. Columns come from the object's
-registered schema, so there is no `DESCRIBE` step. Free-form SQL across
+schema, so there is no `DESCRIBE` step. Free-form SQL across
 objects: [future plans](../future.md).
 
 ## Task Values
@@ -92,7 +93,7 @@ plain object listing; `"value"` / `"ref"` list only those task rows.
 
 | Kind     | Row is                                    | `preview`                       |
 |----------|-------------------------------------------|---------------------------------|
-| `object` | a `table_registry` table                  | —                               |
+| `object` | a persistent table                        | —                               |
 | `value`  | an untagged value, `native` or `pydantic` | its JSON, cut at 120 characters |
 | `ref`    | any other `_aaiclick_type`                | what it points at               |
 

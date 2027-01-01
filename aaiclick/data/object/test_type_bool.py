@@ -17,22 +17,22 @@ from aaiclick import create_object_from_value
 @pytest.mark.parametrize(
     "value,expected",
     [
-        pytest.param(True, 1, id="scalar-true"),
-        pytest.param(False, 0, id="scalar-false"),
+        pytest.param(True, [1], id="scalar-true"),
+        pytest.param(False, [0], id="scalar-false"),
         pytest.param([True, False, True, False], [1, 0, 1, 0], id="array"),
     ],
 )
 async def test_bool_creation(ctx, value, expected):
     """Booleans are stored as Bool and read back as 1/0."""
     obj = await create_object_from_value(value, aai_id=True)
-    data = await obj.data()
+    data = await obj.array()
     assert data == expected
 
 
 @pytest.mark.parametrize(
     "left, right, expected",
     [
-        pytest.param(True, True, 2, id="scalar"),  # 1 + 1
+        pytest.param(True, True, [2], id="scalar"),  # 1 + 1
         pytest.param([True, True, False], [True, False, False], [2, 1, 0], id="array"),
     ],
 )
@@ -43,13 +43,13 @@ async def test_bool_add(ctx, left, right, expected):
 
     result = a + b
 
-    assert await result.data() == expected
+    assert await result.array() == expected
 
 
 @pytest.mark.parametrize(
     "left, right, expected",
     [
-        pytest.param(True, False, 1, id="scalar"),  # 1 - 0
+        pytest.param(True, False, [1], id="scalar"),  # 1 - 0
         pytest.param([True, True, True], [False, True, False], [1, 0, 1], id="array"),
     ],
 )
@@ -60,4 +60,4 @@ async def test_bool_sub(ctx, left, right, expected):
 
     result = a - b
 
-    assert await result.data() == expected
+    assert await result.array() == expected

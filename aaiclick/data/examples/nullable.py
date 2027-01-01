@@ -12,7 +12,6 @@ This example demonstrates how nullable columns work:
 import asyncio
 
 from aaiclick import (
-    FIELDTYPE_ARRAY,
     ColumnInfo,
     FieldSpec,
     Schema,
@@ -30,7 +29,6 @@ async def example():
     section("Example 1: Creating objects with nullable columns (Schema)")
 
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "value": ColumnInfo("Int64", nullable=True),
         },
@@ -38,7 +36,7 @@ async def example():
     obj = await create_object(schema)
     await ch.command(f"INSERT INTO {obj.table} (value) VALUES (1), (NULL), (3)")
 
-    data = await obj.data()
+    data = await obj.array()
     print(f"Nullable array: {data}")  # → [1, None, 3]
 
     schema = obj.schema
@@ -80,7 +78,7 @@ async def example():
     schema_result = result.schema
     print(f"Result nullable:  {schema_result.columns['value'].nullable}")  # → True
     # concat has no row order: sort, NULLs last
-    values = sorted(await result.data(), key=lambda v: (v is None, v or 0))
+    values = sorted(await result.array(), key=lambda v: (v is None, v or 0))
     print(f"Result data: {values}")  # → [10, 20, 30, None]
 
     section("Example 3: Arithmetic with nullable values")
@@ -89,18 +87,18 @@ async def example():
     await ch.command(f"INSERT INTO {obj_with_nulls.table} (value) VALUES (5), (NULL), (15)")
 
     added = obj_with_nulls + 10
-    print(f"Original:    {await obj_with_nulls.data()}")  # → [5, None, 15]
-    print(f"Added + 10:  {await added.data()}")  # → [15, None, 25]
+    print(f"Original:    {await obj_with_nulls.array()}")  # → [5, None, 15]
+    print(f"Added + 10:  {await added.array()}")  # → [15, None, 25]
     print("Note: NULL + 10 = NULL (NULL propagates through arithmetic)")
 
     section("Example 4: Coalesce to replace NULLs")
 
     obj_nulls = await create_object(schema)
     await ch.command(f"INSERT INTO {obj_nulls.table} (value) VALUES (1), (NULL), (3), (NULL), (5)")
-    print(f"Before coalesce: {await obj_nulls.data()}")  # → [1, None, 3, None, 5]
+    print(f"Before coalesce: {await obj_nulls.array()}")  # → [1, None, 3, None, 5]
 
     filled = await obj_nulls.coalesce(0)
-    print(f"After coalesce(0): {await filled.data()}")  # → [1, 0, 3, 0, 5]
+    print(f"After coalesce(0): {await filled.array()}")  # → [1, 0, 3, 0, 5]
 
     schema_filled = filled.schema
     print(f"Result nullable: {schema_filled.columns['value'].nullable}")  # → False

@@ -8,7 +8,7 @@ view inserts with filters/computed columns, and subset column handling.
 import pytest
 
 from aaiclick import create_object, create_object_from_value
-from aaiclick.data.models import FIELDTYPE_ARRAY, FIELDTYPE_DICT, ColumnInfo, Computed, Schema
+from aaiclick.data.models import ColumnInfo, Computed, Schema
 from aaiclick.data.object.ingest import _are_types_castable, _are_types_compatible
 
 THRESHOLD = 1e-5
@@ -107,7 +107,7 @@ async def test_array_insert(ctx, array_a, array_b, expected_result):
     obj_b = await create_object_from_value(array_b, aai_id=True)
 
     await obj_a.insert(obj_b)
-    data = await obj_a.data()
+    data = await obj_a.array()
 
     assert data == pytest.approx(expected_result, abs=THRESHOLD)
 
@@ -131,7 +131,7 @@ async def test_array_insert_with_scalar_value(ctx, array, scalar_value, expected
     obj = await create_object_from_value(array, aai_id=True)
 
     await obj.insert(scalar_value)
-    data = await obj.data()
+    data = await obj.array()
 
     assert data == pytest.approx(expected_result, abs=THRESHOLD)
 
@@ -157,7 +157,7 @@ async def test_array_insert_with_list_value(ctx, array, list_value, expected_res
     obj = await create_object_from_value(array, aai_id=True)
 
     await obj.insert(list_value)
-    data = await obj.data()
+    data = await obj.array()
 
     assert data == pytest.approx(expected_result, abs=THRESHOLD)
 
@@ -174,7 +174,7 @@ async def test_insert_modifies_in_place(ctx):
     original_table = obj.table
 
     await obj.insert([4, 5])
-    data = await obj.data()
+    data = await obj.array()
 
     assert data == [1, 2, 3, 4, 5]
     assert obj.table == original_table
@@ -194,7 +194,7 @@ async def test_multiple_inserts(ctx):
     await obj.insert(5)
     await obj.insert([6])
 
-    data = await obj.data()
+    data = await obj.array()
     assert data == [1, 2, 3, 4, 5, 6]
 
 
@@ -203,23 +203,12 @@ async def test_multiple_inserts(ctx):
 # =============================================================================
 
 
-# req: object, insert, scalar target
-@pytest.mark.parametrize(
-    "scalar_value,array_value",
-    [
-        pytest.param(42, [1, 2, 3], id="int"),
-        pytest.param(3.14, [1.0, 2.0], id="float"),
-        pytest.param(True, [1, 2, 3], id="bool"),
-        pytest.param("hello", ["a", "b"], id="str"),
-    ],
-)
-async def test_scalar_insert_fails(ctx, scalar_value, array_value):
-    """Test that insert method on scalar fails."""
-    scalar_obj = await create_object_from_value(scalar_value, aai_id=True)
-    array_obj = await create_object_from_value(array_value, aai_id=True)
-
-    with pytest.raises(ValueError, match="insert requires target table to have array fieldtype"):
-        await scalar_obj.insert(array_obj)
+# req: object, insert, source, list
+async def test_insert_into_one_value(ctx):
+    """An Object created from one value takes more rows like any other."""
+    obj = await create_object_from_value(42)
+    await obj.insert([1, 2])
+    assert sorted(await obj.array()) == [1, 2, 42]
 
 
 # =============================================================================
@@ -235,7 +224,7 @@ async def test_array_insert_multiple_objects(ctx):
     obj_c = await create_object_from_value([5, 6], aai_id=True)
 
     await obj_a.insert(obj_b, obj_c)
-    data = await obj_a.data()
+    data = await obj_a.array()
 
     assert data == [1, 2, 3, 4, 5, 6]
 
@@ -246,7 +235,7 @@ async def test_array_insert_mixed_types(ctx):
     obj = await create_object_from_value([1, 2], aai_id=True)
 
     await obj.insert(3, 4, [5, 6])
-    data = await obj.data()
+    data = await obj.array()
 
     assert data == [1, 2, 3, 4, 5, 6]
 
@@ -258,7 +247,7 @@ async def test_array_insert_many_arguments(ctx):
     others = [await create_object_from_value([v], aai_id=True) for v in [3, 4, 5, 6]]
 
     await obj_a.insert(*others)
-    data = await obj_a.data()
+    data = await obj_a.array()
 
     assert data == [1, 2, 3, 4, 5, 6]
 
@@ -275,7 +264,7 @@ async def test_insert_view_with_where(ctx):
     target = await create_object_from_value([1, 2], aai_id=True)
 
     await target.insert(src.where("value > 25"))
-    data = await target.data()
+    data = await target.array()
 
     assert sorted(data) == [1, 2, 30, 40, 50]
 
@@ -287,7 +276,7 @@ async def test_insert_view_with_limit(ctx):
     target = await create_object_from_value([1], aai_id=True)
 
     await target.insert(src.view(limit=2))
-    data = await target.data()
+    data = await target.array()
 
     assert len(data) == 3
     assert 1 in data
@@ -306,7 +295,7 @@ async def test_insert_view_field_selection(ctx):
     target = await create_object_from_value([1, 2], aai_id=True)
 
     await target.insert(src["x"])
-    data = await target.data()
+    data = await target.array()
 
     assert sorted(data) == [1, 2, 10, 20, 30]
 
@@ -321,10 +310,9 @@ async def test_insert_view_with_computed_columns(ctx):
         aai_id=True,
     )
     schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
         columns={
-            "name": ColumnInfo("String", fieldtype=FIELDTYPE_ARRAY),
-            "active": ColumnInfo("UInt8", fieldtype=FIELDTYPE_ARRAY),
+            "name": ColumnInfo("String"),
+            "active": ColumnInfo("UInt8"),
         },
     )
     target = await create_object(schema)
@@ -348,11 +336,10 @@ async def test_insert_subset_columns_nullable_fill(ctx):
         aai_id=True,
     )
     schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
         columns={
-            "id": ColumnInfo("String", fieldtype=FIELDTYPE_ARRAY),
-            "val1": ColumnInfo("Int64", nullable=True, fieldtype=FIELDTYPE_ARRAY),
-            "val2": ColumnInfo("String", nullable=True, fieldtype=FIELDTYPE_ARRAY),
+            "id": ColumnInfo("String"),
+            "val1": ColumnInfo("Int64", nullable=True),
+            "val2": ColumnInfo("String", nullable=True),
         },
     )
     target = await create_object(schema)
@@ -375,10 +362,9 @@ async def test_insert_subset_non_nullable_gets_default(ctx):
         aai_id=True,
     )
     schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
         columns={
-            "id": ColumnInfo("String", fieldtype=FIELDTYPE_ARRAY),
-            "count": ColumnInfo("Int64", fieldtype=FIELDTYPE_ARRAY),
+            "id": ColumnInfo("String"),
+            "count": ColumnInfo("Int64"),
         },
     )
     target = await create_object(schema)
@@ -401,9 +387,8 @@ async def test_insert_skips_extra_source_columns(ctx):
         aai_id=True,
     )
     schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
         columns={
-            "id": ColumnInfo("String", fieldtype=FIELDTYPE_ARRAY),
+            "id": ColumnInfo("String"),
         },
     )
     target = await create_object(schema)
@@ -420,7 +405,7 @@ async def test_insert_view_with_offset(ctx):
     target = await create_object_from_value([1, 2], aai_id=True)
 
     await target.insert(src.view(offset=1))
-    data = await target.data()
+    data = await target.array()
 
     assert sorted(data) == [1, 2, 20, 30]
 
@@ -432,7 +417,7 @@ async def test_insert_view_with_order_by(ctx):
     target = await create_object_from_value([100], aai_id=True)
 
     await target.insert(src.view(order_by="value ASC", limit=2))
-    data = await target.data()
+    data = await target.array()
 
     assert sorted(data) == [10, 20, 100]
 
@@ -444,7 +429,7 @@ async def test_insert_view_chained_where(ctx):
     target = await create_object_from_value([1], aai_id=True)
 
     await target.insert(src.where("value > 5").where("value < 25"))
-    data = await target.data()
+    data = await target.array()
 
     assert sorted(data) == [1, 10, 15, 20]
 
@@ -483,10 +468,9 @@ async def test_insert_dot_star_column(ctx):
 async def test_insert_skips_extra_source_columns_of_schema_created_source(ctx):
     """insert() silently skips source columns not present in target."""
     src_schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
         columns={
-            "shared": ColumnInfo("Int32", fieldtype=FIELDTYPE_ARRAY),
-            "extra_col": ColumnInfo("String", fieldtype=FIELDTYPE_ARRAY),
+            "shared": ColumnInfo("Int32"),
+            "extra_col": ColumnInfo("String"),
         },
     )
     src = await create_object(src_schema)
@@ -494,9 +478,8 @@ async def test_insert_skips_extra_source_columns_of_schema_created_source(ctx):
     await ch.command(f"INSERT INTO {src.table} (shared, extra_col) VALUES (99, 'ignored')")
 
     tgt_schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
         columns={
-            "shared": ColumnInfo("Int32", fieldtype=FIELDTYPE_ARRAY),
+            "shared": ColumnInfo("Int32"),
         },
     )
     tgt = await create_object(tgt_schema)
@@ -527,7 +510,7 @@ async def test_mixed_numeric_insert_succeeds(ctx, target, source, expected):
     b = await create_object_from_value(source, aai_id=True)
 
     await a.insert(b)
-    data = await a.data()
+    data = await a.array()
 
     assert data == expected
 
@@ -554,7 +537,7 @@ async def test_mixed_insert_float_into_int_succeeds(ctx, value, expected):
     a = await create_object_from_value([1, 2, 3], aai_id=True)
 
     await a.insert(value)
-    data = await a.data()
+    data = await a.array()
 
     assert data == expected
 
@@ -573,5 +556,16 @@ async def test_insert_same_source_twice_preserves_all_rows(ctx):
     await obj_a.insert(obj_b)
     await obj_a.insert(obj_b)
 
-    data = await obj_a.data()
+    data = await obj_a.array()
     assert sorted(data) == [1, 2, 3, 3, 4, 4]
+
+
+# req: object, insert, one column
+@pytest.mark.parametrize("aai_id", [False, True])
+@pytest.mark.parametrize("target", [[7], {"n": [7]}], ids=["list", "dict"])
+async def test_insert_pairs_one_column_with_one_column(ctx, target, aai_id):
+    """A picked column fits a list or another one-column Object, whatever the names."""
+    obj = await create_object_from_value(target, aai_id=aai_id)
+    source = await create_object_from_value({"x": [1, 2], "y": [3, 4]}, aai_id=aai_id)
+    await obj.insert(source["x"])
+    assert sorted(await obj.array()) == [1, 2, 7]

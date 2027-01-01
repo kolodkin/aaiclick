@@ -8,7 +8,7 @@ methods (sum, mean, min, max, count, std, var, agg).
 import pytest
 
 from aaiclick import create_object, create_object_from_value, delete_persistent_object
-from aaiclick.data.models import FIELDTYPE_ARRAY, Agg, ColumnInfo, Computed, Schema
+from aaiclick.data.models import Agg, ColumnInfo, Computed, Schema
 
 THRESHOLD = 1e-5
 
@@ -246,7 +246,7 @@ async def test_group_by_result_field_selection(ctx):
 
     # Field selection should work on result
     amounts = result["amount"]
-    amount_data = await amounts.data()
+    amount_data = await amounts.array()
     assert sorted(amount_data) == [30, 70]
 
 
@@ -262,8 +262,8 @@ async def test_group_by_result_further_aggregation(ctx):
 
     # Further aggregation on result field
     total = await result["amount"].sum()
-    total_data = await total.data()
-    assert total_data == 100
+    total_data = await total.array()
+    assert total_data == [100]
 
 
 async def test_group_by_orient_records(ctx):
@@ -347,7 +347,7 @@ async def test_group_by_on_multi_field_view(ctx):
 
 
 async def test_group_by_on_single_field_view(ctx):
-    """obj['x'].group_by('value').count() for value_counts."""
+    """obj['x'].group_by('x').count() for value_counts."""
     obj = await create_object_from_value(
         {
             "x": [1, 1, 2, 3, 3, 3],
@@ -355,10 +355,10 @@ async def test_group_by_on_single_field_view(ctx):
         }
     )
     view = obj["x"]
-    result = await view.group_by("value").count()
+    result = await view.group_by("x").count()
     data = await result.data()
 
-    pairs = dict(zip(data["value"], data["_count"], strict=False))
+    pairs = dict(zip(data["x"], data["_count"], strict=False))
     assert pairs[1] == 2
     assert pairs[2] == 1
     assert pairs[3] == 3
@@ -946,7 +946,6 @@ async def test_aggregation_table_two_sources(ctx):
     )
 
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "key": ColumnInfo("String"),
             "in_a": ColumnInfo("UInt8"),
@@ -1031,7 +1030,6 @@ async def test_aggregation_table_three_sources(ctx):
     )
 
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "id": ColumnInfo("String"),
             "val1": ColumnInfo("Int64", nullable=True),
@@ -1075,7 +1073,6 @@ async def test_aggregation_table_duplicate_key_same_source(ctx):
     )
 
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "key": ColumnInfo("String"),
             "value": ColumnInfo("Int64", nullable=True),

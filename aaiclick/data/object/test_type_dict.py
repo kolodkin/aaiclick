@@ -31,7 +31,7 @@ async def test_dict_creation(ctx, value):
 
     data = await obj.data()
 
-    assert data == value
+    assert data == {key: [item] for key, item in value.items()}
 
 
 # =============================================================================
@@ -46,7 +46,7 @@ async def test_dict_orient_dict(ctx):
     data = await obj.data(orient=ORIENT_DICT)
 
     assert isinstance(data, dict)
-    assert data == {"x": 10, "y": 20}
+    assert data == {"x": [10], "y": [20]}
 
 
 # req: object, create, dict of scalars
@@ -145,14 +145,14 @@ async def test_dict_mixed_scalar_and_list(ctx):
     assert schema.columns["tags"].type == "String"
     assert int(schema.columns["tags"].array) == 1
 
-    assert await obj.data() == {"id": 1, "tags": ["a", "b"]}
+    assert await obj.data() == {"id": [1], "tags": [["a", "b"]]}
 
 
 async def test_dict_mixed_scalar_and_empty_list(ctx):
     """An empty list in a mixed dict round-trips as an empty Array."""
     obj = await create_object_from_value({"id": 1, "tags": []})
 
-    assert await obj.data() == {"id": 1, "tags": []}
+    assert await obj.data() == {"id": [1], "tags": [[]]}
 
 
 async def test_dict_mixed_scalar_list_and_nested_list(ctx):
@@ -160,4 +160,4 @@ async def test_dict_mixed_scalar_list_and_nested_list(ctx):
     obj = await create_object_from_value({"id": 1, "grid": [[1, 2], [3]]})
 
     assert int(obj.schema.columns["grid"].array) == 2
-    assert await obj.data() == {"id": 1, "grid": [[1, 2], [3]]}
+    assert await obj.data() == {"id": [1], "grid": [[[1, 2], [3]]]}

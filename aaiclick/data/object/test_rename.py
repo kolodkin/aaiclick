@@ -5,7 +5,7 @@ Tests for Object.rename() and tolerant insert with extra source columns.
 import pytest
 
 from aaiclick import create_object_from_value
-from aaiclick.data.models import FIELDTYPE_ARRAY, FIELDTYPE_DICT, ColumnInfo, Computed, Schema
+from aaiclick.data.models import ColumnInfo, Computed, Schema
 from aaiclick.data.object_context import create_object
 
 
@@ -13,7 +13,6 @@ from aaiclick.data.object_context import create_object
 async def test_rename_basic(ctx):
     """Renamed columns appear under new names in data()."""
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "old_name": ColumnInfo("String"),
             "keep_me": ColumnInfo("Int32"),
@@ -37,10 +36,9 @@ async def test_rename_insert_into_target(ctx):
     """Renamed view can be inserted into target with matching column names."""
     # Source has "src_col", target expects "dst_col"
     src_schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
         columns={
-            "src_col": ColumnInfo("String", fieldtype=FIELDTYPE_ARRAY),
-            "shared": ColumnInfo("Int32", fieldtype=FIELDTYPE_ARRAY),
+            "src_col": ColumnInfo("String"),
+            "shared": ColumnInfo("Int32"),
         },
     )
     src = await create_object(src_schema)
@@ -48,10 +46,9 @@ async def test_rename_insert_into_target(ctx):
     await ch.command(f"INSERT INTO {src.table} (src_col, shared) VALUES ('alpha', 10)")
 
     tgt_schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
         columns={
-            "dst_col": ColumnInfo("String", fieldtype=FIELDTYPE_ARRAY),
-            "shared": ColumnInfo("Int32", fieldtype=FIELDTYPE_ARRAY),
+            "dst_col": ColumnInfo("String"),
+            "shared": ColumnInfo("Int32"),
         },
     )
     tgt = await create_object(tgt_schema)
@@ -68,7 +65,6 @@ async def test_rename_insert_into_target(ctx):
 async def test_rename_with_computed_columns(ctx):
     """rename() + with_columns() can be chained."""
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "old_col": ColumnInfo("Int32"),
         },
@@ -91,7 +87,6 @@ async def test_rename_with_computed_columns(ctx):
 async def test_rename_collision_raises(ctx):
     """Renaming to an existing non-renamed column name raises."""
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "col_a": ColumnInfo("String"),
             "col_b": ColumnInfo("String"),
@@ -120,7 +115,6 @@ async def test_rename_invalid_mapping_raises(ctx, mapping, match):
 async def test_rename_duplicate_new_names_raises(ctx):
     """Duplicate new names in rename mapping raises."""
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "col_a": ColumnInfo("String"),
             "col_b": ColumnInfo("String"),
@@ -143,11 +137,10 @@ async def test_rename_swap_raises(ctx):
     resolve to the same expression. Users who genuinely want to swap
     names should rename in two steps via an intermediate name."""
     schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
         columns={
-            "title": ColumnInfo("String", fieldtype=FIELDTYPE_ARRAY),
-            "genres": ColumnInfo("String", fieldtype=FIELDTYPE_ARRAY),
-            "genres_array": ColumnInfo("String", array=1, fieldtype=FIELDTYPE_ARRAY),
+            "title": ColumnInfo("String"),
+            "genres": ColumnInfo("String"),
+            "genres_array": ColumnInfo("String", array=1),
         },
     )
     obj = await create_object(schema)
@@ -166,10 +159,9 @@ async def test_copy_after_rename_uses_new_names(ctx):
     orig AS new ...)``, which fails with ClickHouse Code 47 because the
     inner subquery no longer exposes ``orig``."""
     schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
         columns={
-            "title": ColumnInfo("String", fieldtype=FIELDTYPE_ARRAY),
-            "genres_array": ColumnInfo("String", array=1, fieldtype=FIELDTYPE_ARRAY),
+            "title": ColumnInfo("String"),
+            "genres_array": ColumnInfo("String", array=1),
         },
     )
     obj = await create_object(schema)
@@ -197,10 +189,9 @@ async def test_select_columns_after_rename(ctx):
     mapping at lookup/emission so post-rename names project from their
     source columns via aliases."""
     schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
         columns={
-            "title": ColumnInfo("String", fieldtype=FIELDTYPE_ARRAY),
-            "genres_array": ColumnInfo("String", array=1, fieldtype=FIELDTYPE_ARRAY),
+            "title": ColumnInfo("String"),
+            "genres_array": ColumnInfo("String", array=1),
         },
     )
     obj = await create_object(schema)
@@ -319,8 +310,7 @@ async def test_renamed_field_operator_keeps_source_type(ctx):
     """Selecting a renamed field keeps the source column's type and nullability
     — not the Float64 fallback — so NULLs survive arithmetic."""
     schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
-        columns={"a": ColumnInfo("Int64", nullable=True, fieldtype=FIELDTYPE_ARRAY)},
+        columns={"a": ColumnInfo("Int64", nullable=True)},
     )
     obj = await create_object(schema)
     await obj.ch_client.command(f"INSERT INTO {obj.table} (a) VALUES (1), (NULL)")
@@ -328,7 +318,7 @@ async def test_renamed_field_operator_keeps_source_type(ctx):
     result = await (obj.rename({"a": "x"})["x"] + 1)
 
     assert result.schema.columns["value"] == ColumnInfo("Int64", nullable=True)
-    assert sorted(await result.data(), key=lambda v: v is None) == [2, None]
+    assert sorted(await result.array(), key=lambda v: v is None) == [2, None]
 
 
 async def test_renamed_fields_combine_on_same_view(ctx):
@@ -336,4 +326,23 @@ async def test_renamed_fields_combine_on_same_view(ctx):
     obj = await create_object_from_value({"x": [1, 2], "y": [10, 20]})
     v = obj.rename({"y": "z"})
 
-    assert await (v["z"] + v["x"]).data() == [11, 22]
+    assert await (v["z"] + v["x"]).array() == [11, 22]
+
+
+# req: object, view, rename, filter and sort
+@pytest.mark.parametrize(
+    "pick, expected",
+    [
+        pytest.param(lambda v: v.view(order_by="date")["x"], [2, 3, 1], id="sort"),
+        pytest.param(lambda v: v.view(order_by="date")["date"], [1, 2, 3], id="sort-and-pick-it"),
+        pytest.param(lambda v: v.view(where="date > 1", order_by="x")["x"], [1, 3], id="filter"),
+        pytest.param(lambda v: v["x"].view(where="date > 1", order_by="x"), [1, 3], id="filter-after-pick"),
+        pytest.param(lambda v: v.view(limit=(1, "date % 2"), order_by="date")["x"], [2, 3], id="per-group-limit"),
+    ],
+)
+async def test_renamed_column_filters_and_sorts_a_selection(ctx, pick, expected):
+    obj = await create_object_from_value({"x": [1, 2, 3], "day": [3, 1, 2]})
+    picked = pick(obj.rename({"day": "date"}))
+    assert await picked.array() == expected
+    assert await picked.sum().scalar() == sum(expected)
+    assert sorted(await (await picked.copy()).array()) == sorted(expected)

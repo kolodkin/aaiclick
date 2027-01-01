@@ -19,13 +19,13 @@ Every value-column operator returns a `LazyOperator` — an `Object` subclass th
 plan = a + b                                       # LazyOperator (no table yet)
 total = a.sum()                                    # also a LazyOperator
 
-# 2. Read rows / scalars — async methods auto-materialize
-rows = await (a + b).data()                        # creates t_<id>, reads rows
-value = await a.sum().data()                       # one await — materialize + read
+# 2. Read rows — async methods auto-materialize
+rows = await (a + b).array()                       # creates t_<id>, reads rows
+value = await a.sum().scalar()                     # one await — materialize + read
 
 # 3. Get the materialized Object (for .table, legacy APIs, etc.)
 obj = await (a + b)                                # table = t_<id>
-scalar_obj = await a.sum()                         # table = t_<id> with one row
+total_obj = await a.sum()                          # table = t_<id> with one row
 
 # 4. Control the table name — use .as_()
 revenue = await (prices * quantities).as_("revenue")            # t_revenue_<id>
@@ -82,7 +82,7 @@ On a `LazyOperator` they forward to the materialized delegate:
 
 - **No DB writes until awaited.** Creating a `LazyOperator` is pure-Python. A lazy that's never awaited never creates a table. <!-- req: object, lazy, no write -->
 - **Sync `.table` raises pre-materialize.** Reading `.table` (or any property derived from it — `.scope`, `.persistent`, `.order_by`) on an unawaited LazyOperator raises `RuntimeError`. <!-- req: object, lazy, no table -->
-- **The schema is known before the await**, and the materialized result has the same one. <!-- req: object, lazy, schema -->
+- **The schema is known before the await**, and the materialized result has the same one. <!-- req: object, lazy, schema --> The exception is `aai_id`: it is left out when only the [broadcast](operators.md#broadcasting) row has it.
 - **Re-await is idempotent (single-task).** Sequential awaits of the same lazy produce one table. <!-- req: object, lazy, re-await -->
 
 ## Chained operators

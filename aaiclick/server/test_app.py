@@ -84,7 +84,6 @@ def test_expected_routes_are_registered():
         f"{API_PREFIX}/execution-workers",
         f"{API_PREFIX}/objects",
         f"{API_PREFIX}/objects/{{name}}",
-        f"{API_PREFIX}/objects:purge",
         "/health",
     ]:
         assert expected in paths, f"missing route {expected}"

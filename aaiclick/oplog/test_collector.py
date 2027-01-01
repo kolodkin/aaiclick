@@ -4,10 +4,7 @@ Tests for oplog recording via the lifecycle handler queue.
 
 from __future__ import annotations
 
-from uuid import UUID
-
 import pytest
-from sqlalchemy import text
 
 from aaiclick.backend import internal_table
 from aaiclick.data.object import Object
@@ -15,7 +12,6 @@ from aaiclick.data.object_context import create_object_from_value
 from aaiclick.data.object_context.ch_client import get_ch_client
 from aaiclick.oplog.oplog_api import oplog_record, oplog_record_sample
 from aaiclick.orchestration.orch_context import task_scope
-from aaiclick.orchestration.sql_context import get_sql_session
 from aaiclick.testing import tid
 
 
@@ -35,18 +31,6 @@ async def test_oplog_writes_on_operation(orch_ctx):
         )
     ).result_rows
     assert row and row[0] == ("create_from_value", tid(42), tid(99), tid(420))
-
-    async with get_sql_session() as session:
-        result = await session.execute(
-            text("SELECT table_name, job_id, task_id, run_id FROM table_registry WHERE table_name = :tn"),
-            {"tn": table_name},
-        )
-        reg = result.fetchone()
-    assert reg is not None
-    assert reg[0] == table_name
-    assert UUID(str(reg[1])) == tid(99)
-    assert UUID(str(reg[2])) == tid(42)
-    assert UUID(str(reg[3])) == tid(420)
 
 
 async def test_job_scoped_named_object(orch_ctx):
@@ -148,7 +132,7 @@ async def test_operation_records_its_input_tables(orch_ctx, build, operation, ex
 
 # req: lineage, log, one record
 async def test_table_creation_records_one_operation(orch_ctx):
-    """``create_object()`` registers the table; only the caller's operation is logged."""
+    """``create_object()`` itself logs nothing; only the caller's operation is logged."""
     async with task_scope(task_id=tid(3), job_id=tid(3), run_id=tid(300)):
         table_name = (await create_object_from_value([1])).table
 

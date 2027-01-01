@@ -21,9 +21,6 @@ except Exception:
 # Value type aliases
 # Persistent object management
 from .data import (
-    FIELDTYPE_ARRAY,
-    FIELDTYPE_DICT,
-    FIELDTYPE_SCALAR,
     ORIENT_DICT,
     ORIENT_RECORDS,
     ColumnInfo,
@@ -43,7 +40,6 @@ from .data import (
     create_object_from_url,
     create_object_from_value,
     delete_persistent_object,
-    delete_persistent_objects,
     list_persistent_objects,
     literal,
     object_context,

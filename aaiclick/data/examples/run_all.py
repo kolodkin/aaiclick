@@ -14,6 +14,7 @@ from .isin import amain as isin_example
 from .nearest import amain as nearest_example
 from .nested_arrays import amain as nested_arrays_example
 from .nullable import amain as nullable_example
+from .operator_rules import amain as operator_rules_example
 from .order_by import amain as order_by_example
 from .statistics_ops import amain as statistics_example
 from .transforms import amain as transforms_example
@@ -23,6 +24,7 @@ EXAMPLES = [
     ("Array Operators", array_operators_example),
     ("Explode", explode_example),
     ("Basic Operators", basic_operators_example),
+    ("Operator Rules", operator_rules_example),
     ("Data Manipulation", data_manipulation_example),
     ("Nested Arrays", nested_arrays_example),
     ("Statistics", statistics_example),

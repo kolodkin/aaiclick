@@ -26,7 +26,7 @@ async def test_view_constraints(ctx, value, view_kwargs, expected):
     """view() applies WHERE, LIMIT, OFFSET and ORDER BY constraints."""
     obj = await create_object_from_value(value, aai_id=True)
     view = obj.view(**view_kwargs)
-    assert await view.data() == expected
+    assert await view.array() == expected
 
 
 TEAMS = {"team": ["a", "a", "a", "b", "b", "c"], "score": [1, 5, 3, 4, 2, 6]}
@@ -47,7 +47,7 @@ async def test_view_limit_by(ctx, view_kwargs, expected):
     """A per-group limit keeps the first n rows of each group in order_by order; offset skips over the result."""
     obj = await create_object_from_value(TEAMS)
     view = obj.view(order_by="score DESC", **view_kwargs)
-    assert await view["score"].data() == expected
+    assert await view["score"].array() == expected
 
 
 # req: object, view, limit by, row limit
@@ -55,10 +55,10 @@ async def test_view_limit_by(ctx, view_kwargs, expected):
     "read, expected",
     [
         # Lowest score per team is 1, 2, 6; the lowest three overall would be 1, 2, 3.
-        pytest.param(lambda v: v.view(limit=3)["score"].data(), [1, 2, 6], id="chained-row-limit"),
-        pytest.param(lambda v: v["score"].data(limit=3), [1, 2, 6], id="data-row-limit"),
-        pytest.param(lambda v: v.view(offset=1)["score"].data(), [2, 6], id="chained-offset"),
-        pytest.param(lambda v: v["score"].data(limit=(2, "team")), [1, 2, 3, 4, 6], id="data-per-group"),
+        pytest.param(lambda v: v.view(limit=3)["score"].array(), [1, 2, 6], id="chained-row-limit"),
+        pytest.param(lambda v: v["score"].array(limit=3), [1, 2, 6], id="data-row-limit"),
+        pytest.param(lambda v: v.view(offset=1)["score"].array(), [2, 6], id="chained-offset"),
+        pytest.param(lambda v: v["score"].array(limit=(2, "team")), [1, 2, 3, 4, 6], id="data-per-group"),
     ],
 )
 async def test_limit_stacks_on_per_group_cut(ctx, read, expected):
@@ -89,7 +89,7 @@ async def test_view_limit_by_survives_materialize(ctx, materialize, expected):
     obj = await create_object_from_value(TEAMS)
     view = obj.view(order_by="score DESC", limit=(1, "team"))
     result = await materialize(view)
-    assert sorted(await result["score"].data()) == expected
+    assert sorted(await result["score"].array()) == expected
 
 
 # req: object, view, no insert
@@ -107,7 +107,7 @@ async def test_view_operator_addition(ctx):
     obj_b = await create_object_from_value([1, 2, 3], aai_id=True)
     view = obj_a.view(where="value > 20")  # [30, 40, 50] — 3 elements
     result = view + obj_b
-    data = await result.data()
+    data = await result.array()
     assert data == [31, 42, 53]
 
 
@@ -117,7 +117,7 @@ async def test_view_operator_with_limit(ctx):
     obj_b = await create_object_from_value([1, 2], aai_id=True)
     view = obj_a.view(limit=2)  # [100, 200] — 2 elements
     result = view * obj_b
-    data = await result.data()
+    data = await result.array()
     assert data == [100, 400]
 
 
@@ -128,7 +128,7 @@ async def test_view_both_sides(ctx):
     view_a = obj_a.view(where="value >= 10")  # [10, 15, 20, 25] — 4 elements
     view_b = obj_b.view(limit=4)  # [1, 2, 3, 4] — 4 elements
     result = view_a + view_b
-    data = await result.data()
+    data = await result.array()
     assert data == [11, 17, 23, 29]
 
 
@@ -150,7 +150,7 @@ async def test_view_getitem_preserves_where(ctx):
     filtered = obj.where("amount > 25")
     # Without the fix, ["category"] would create a fresh View losing the WHERE
     col_view = filtered["category"]
-    result = await col_view.data()
+    result = await col_view.array()
     assert result == ["C", "A", "B"]
 
 
@@ -167,7 +167,7 @@ async def test_view_getitem_preserves_computed_columns(ctx):
     tagged = obj.with_columns({"big": Computed("UInt8", "y > 25")})
     filtered = tagged.where("big")
     col = filtered["x"]
-    result = await col.data()
+    result = await col.array()
     assert result == [3, 4, 5]
 
 
@@ -177,7 +177,7 @@ async def test_computed_field_combines_with_source_field(ctx):
     obj = await create_object_from_value({"x": [1, 2], "y": [10, 20]})
     v = obj.with_columns({"d": Computed("Int64", "x * 100")})
 
-    assert await (v["d"] + v["x"]).data() == [101, 202]
+    assert await (v["d"] + v["x"]).array() == [101, 202]
 
 
 async def test_computed_field_with_other_projection_needs_row_order(ctx):
@@ -187,7 +187,7 @@ async def test_computed_field_with_other_projection_needs_row_order(ctx):
     v = obj.with_columns({"d": Computed("Int64", "x * 100")})
 
     with pytest.raises(TypeError, match="explicit row order"):
-        _ = v["d"] + obj["y"]
+        await (v["d"] + obj["y"])
 
 
 # req: object, view, rename, keeps where
@@ -214,4 +214,4 @@ async def test_views_differing_only_in_order_pair_by_position(ctx):
 
     result = obj.view(order_by="value ASC") + obj.view(order_by="value DESC")
 
-    assert await result.data() == [4, 4, 4]
+    assert await result.array() == [4, 4, 4]

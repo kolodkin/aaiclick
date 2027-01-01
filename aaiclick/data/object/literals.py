@@ -8,7 +8,7 @@ the one ``create_object_from_value`` would infer, and the sync preview reads
 the same ``operand_type``, so result schemas match exactly.
 """
 
-from ..models import FIELDTYPE_ARRAY, FIELDTYPE_SCALAR, QueryInfo, ValueScalarType
+from ..models import QueryInfo, ValueScalarType
 from ..object_context.object_context import _infer_clickhouse_type
 from ..sql_utils import sql_literal
 
@@ -17,14 +17,10 @@ from ..sql_utils import sql_literal
 LITERAL_LIST_MAX = 1000
 
 
-def operand_type(value: ValueScalarType | list) -> tuple[str, str]:
-    """``(fieldtype, value_type)`` a Python operand contributes to an operator.
-
-    A list is an array operand, a scalar a scalar one, typed as
-    ``create_object_from_value`` would infer.
-    """
-    fieldtype = FIELDTYPE_ARRAY if isinstance(value, list) else FIELDTYPE_SCALAR
-    return fieldtype, _infer_clickhouse_type(value).type
+def operand_type(value: ValueScalarType | list) -> str:
+    """The type a Python operand contributes to an operator, as
+    ``create_object_from_value`` would infer it."""
+    return _infer_clickhouse_type(value).type
 
 
 def literal_query_info(value: ValueScalarType | list) -> QueryInfo | None:
@@ -36,7 +32,7 @@ def literal_query_info(value: ValueScalarType | list) -> QueryInfo | None:
     """
     if isinstance(value, list) and (len(value) > LITERAL_LIST_MAX or any(v is None for v in value)):
         return None
-    fieldtype, value_type = operand_type(value)
+    value_type = operand_type(value)
     if isinstance(value, list):
         items = ", ".join(sql_literal(v) for v in value)
         source = f"(SELECT arrayJoin(CAST([{items}] AS Array({value_type}))) AS value)"
@@ -44,4 +40,10 @@ def literal_query_info(value: ValueScalarType | list) -> QueryInfo | None:
         source = f"(SELECT CAST({sql_literal(value)} AS {value_type}) AS value)"
     # A literal has no table: ``base_table`` and ``row_source`` stay empty, so
     # ``same_rows_as`` never matches it and oplog lineage leaves it out.
-    return QueryInfo(source=source, base_table="", value_column="value", fieldtype=fieldtype, value_type=value_type)
+    return QueryInfo(
+        source=source,
+        base_table="",
+        value_column="value",
+        value_type=value_type,
+        broadcast=not isinstance(value, list) or len(value) == 1,
+    )

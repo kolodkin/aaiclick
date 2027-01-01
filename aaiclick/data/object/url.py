@@ -15,7 +15,7 @@ from urllib.parse import urlparse
 
 from ..blob_sql import blob_function, url_function
 from ..formats import FORMAT_AUTO, JSON_BLOB_FORMATS, format_for_extension, validate_format_name
-from ..models import FIELDTYPE_ARRAY, FIELDTYPE_DICT, FLOAT_TYPES, INT_TYPES, ColumnInfo, Schema, parse_ch_type
+from ..models import FLOAT_TYPES, INT_TYPES, ColumnInfo, Schema, parse_ch_type
 from ..object_context import create_object, get_ch_client
 from ..object_context.ch_client import ensure_azure_connection
 from ..sql_utils import quote_identifier, quote_sql_literal, validate_where_expression
@@ -258,14 +258,12 @@ async def _create_from_tabular(
 
     if len(columns) == 1:
         schema = Schema(
-            fieldtype=FIELDTYPE_ARRAY,
-            columns={"value": ch_types[columns[0]].with_fieldtype(FIELDTYPE_ARRAY)},
+            columns={"value": ch_types[columns[0]]},
         )
         select_cols = f"{quoted_columns[0]} AS value"
     else:
         schema = Schema(
-            fieldtype=FIELDTYPE_DICT,
-            columns={name: ch_types[name].with_fieldtype(FIELDTYPE_ARRAY) for name in columns},
+            columns={name: ch_types[name] for name in columns},
         )
         select_cols = columns_str
 
@@ -308,14 +306,8 @@ async def _create_from_json(
     settings = ch_settings or {}
     safe_url = quote_sql_literal(url)
 
-    if len(json_columns) == 1:
-        only_col_info = next(iter(json_columns.values()))
-        schema_columns = {"value": only_col_info.with_fieldtype(FIELDTYPE_ARRAY)}
-        schema = Schema(fieldtype=FIELDTYPE_ARRAY, columns=schema_columns)
-    else:
-        schema_columns = {name: ci.with_fieldtype(FIELDTYPE_ARRAY) for name, ci in json_columns.items()}
-        schema = Schema(fieldtype=FIELDTYPE_DICT, columns=schema_columns)
-    obj = await create_object(schema)
+    schema_columns = {"value": next(iter(json_columns.values()))} if len(json_columns) == 1 else json_columns
+    obj = await create_object(Schema(columns=schema_columns))
 
     select_exprs, from_subquery = _build_json_select(
         json_columns,
@@ -405,7 +397,7 @@ async def open_object_from_url(
     Examples:
         >>> url = await daily.export("s3://lake/reports/daily.parquet")
         >>> daily = await open_object_from_url(url)
-        >>> await daily.view(where="country = 'US'")["revenue"].sum().data()
+        >>> await daily.view(where="country = 'US'")["revenue"].sum().scalar()
     """
     if not is_url(url):
         url = str(Path(url).resolve())
@@ -444,10 +436,8 @@ async def open_object_from_url(
 
     # The pointer table must keep the file's column names, so only a file whose
     # single column is already ``value`` reads back as an array.
-    fieldtype = FIELDTYPE_ARRAY if names == ["value"] else FIELDTYPE_DICT
     schema = Schema(
-        fieldtype=fieldtype,
-        columns={name: column_types[name].with_fieldtype(FIELDTYPE_ARRAY) for name in names},
+        columns={name: column_types[name] for name in names},
         location=url,
         format=format,
         connection=connection,

@@ -180,7 +180,7 @@ async def test_field_spec_nullable_arithmetic(ctx):
     await ch.command(f"INSERT INTO {obj.table} (value) VALUES (NULL)")
 
     result = obj + 5
-    data = await result.data()
+    data = await result.array()
     assert data == [15, 25, 35, None]
 
 
@@ -225,7 +225,7 @@ async def test_field_spec_nullable_admits_none_in_records(ctx):
         pytest.param(
             {"b": [{"c": 1}, {"c": None}]},
             {"b.*.c": FieldSpec(nullable=True)},
-            {"b": [{"c": 1}, {"c": None}]},
+            {"b": [[{"c": 1}, {"c": None}]]},
             id="star-leaf",
         ),
     ],

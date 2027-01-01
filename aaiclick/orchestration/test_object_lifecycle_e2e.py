@@ -55,8 +55,8 @@ async def add_objects(a: Object, b: Object) -> Object:
 
 @task
 async def read_sum(data: Object) -> dict:
-    result = await data.sum()
-    return {"total": await result.data()}
+    [total] = await data.sum().array()
+    return {"total": total}
 
 
 @task
@@ -73,7 +73,7 @@ async def row_noop(row) -> None:
 async def read_group_sum(results: list[Object]) -> dict:
     total = 0
     for obj in results:
-        total += await (await obj.sum()).data()
+        total += sum(await obj.sum().array())
     return {"total": total}
 
 
@@ -91,7 +91,7 @@ async def paginate_and_concat() -> Object:
         page = await create_object_from_value(batch)
         # This view creation+count was the bug trigger: View called incref (no-op
         # due to ON CONFLICT DO NOTHING), then decref on GC, leaving 0 run_refs.
-        count = await page["value"].count().data()
+        [count] = await page["value"].count().array()
         result = page if result is None else await result.concat(page)
         if count < page_size:
             break

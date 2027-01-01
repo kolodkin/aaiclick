@@ -62,7 +62,7 @@ Operator to ClickHouse function/operator mapping with official documentation lin
 | ^        | bitXor(a, b)           | https://clickhouse.com/docs/sql-reference/functions/bit-functions#bitxora-b |
 +----------+------------------------+---------------------------------------------------------------+
 
-Aggregation Functions (reduce to scalar):
+Aggregation Functions (reduce to one row):
 +------------+------------------------+---------------------------------------------------------------+
 | Python     | ClickHouse             | Reference                                                     |
 +------------+------------------------+---------------------------------------------------------------+
@@ -92,15 +92,13 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from typing import NamedTuple, cast
 
 from aaiclick.uuid7 import new_id
 
 from ..models import (
     AAI_ID_COLUMN,
-    FIELDTYPE_ARRAY,
-    FIELDTYPE_DICT,
-    FIELDTYPE_SCALAR,
     Agg,
     ColumnInfo,
     GroupByInfo,
@@ -187,6 +185,26 @@ async def _validate_array_lengths(source_a, source_b, ch_client):
         raise ValueError(f"Operand length mismatch: left has {cnt_a} elements, right has {cnt_b} elements")
 
 
+async def mark_broadcast(info_a: QueryInfo, info_b: QueryInfo, ch_client) -> tuple[QueryInfo, QueryInfo]:
+    """Find the operand that has one row, and so applies to every row of the other.
+
+    A Python value is marked already, and operands over the same rows pair up,
+    so neither needs a count. At most one side is marked: when both have one
+    row, the side whose ``aai_id`` the result can do without.
+    """
+    if info_a.broadcast or info_b.broadcast or info_a.same_rows_as(info_b):
+        return info_a, info_b
+    # LIMIT 2: telling one row from more needs no full scan.
+    counts = ", ".join(f"(SELECT count() FROM (SELECT 1 FROM {i.source} LIMIT 2))" for i in (info_a, info_b))
+    result = await ch_client.query(f"SELECT {counts}")
+    one_a, one_b = (count == 1 for count in result.result_rows[0])
+    if one_b and not (one_a and info_a.aai_id_info is None):
+        return info_a, replace(info_b, broadcast=True)
+    if one_a:
+        return replace(info_a, broadcast=True), info_b
+    return info_a, info_b
+
+
 @asynccontextmanager
 async def _array_join_temp(
     source_a,
@@ -212,7 +230,7 @@ async def _array_join_temp(
         source_b: SQL source for right operand
         type_b: ClickHouse value type of right operand
         ch_client: ClickHouse async client
-        order_a: ORDER BY expression for left source — from ``View._order_by``.
+        order_a: ORDER BY expression for left source — ``QueryInfo.pair_order``.
         order_b: ORDER BY expression for right source.
         propagate_aai_id_from: ``"a"`` or ``"b"`` to copy that side's
             ``aai_id`` column into the temp table as ``aai_id Nullable(UInt64)``;
@@ -287,7 +305,7 @@ class _AaiIdProj(NamedTuple):
     All fields are empty strings when no propagation occurs so call sites can
     interpolate them unconditionally without inline ternaries. ``alias``
     selects the side ``aliased`` references — "a" for LHS-driven paths,
-    "b" for scalar broadcast with array RHS or array×array RHS-only aai_id.
+    "b" for a broadcast LHS or array×array RHS-only aai_id.
     """
 
     insert_cols: str  # "(value, aai_id)" or "(value)"
@@ -327,8 +345,8 @@ async def _apply_operator_db(
     Apply an operator on two tables at the database level.
 
     Args:
-        info_a: QueryInfo for first operand (contains source, fieldtype, value_type)
-        info_b: QueryInfo for second operand (contains source, fieldtype, value_type)
+        info_a: QueryInfo for first operand (contains source, broadcast, value_type)
+        info_b: QueryInfo for second operand (contains source, broadcast, value_type)
         operator: Operator symbol (e.g., '+', '-', '**', '==', '&')
         ch_client: ClickHouse client instance
         name: Optional result table name (forwarded to ``create_object``).
@@ -342,8 +360,8 @@ async def _apply_operator_db(
     expression = OPERATOR_EXPRESSIONS[operator]
 
     schema, aai_id_side = _compute_operator_schema(
-        fieldtype_a=info_a.fieldtype,
-        fieldtype_b=info_b.fieldtype,
+        broadcast_a=info_a.broadcast,
+        broadcast_b=info_b.broadcast,
         type_a=info_a.value_type,
         type_b=info_b.value_type,
         nullable_a=info_a.nullable,
@@ -352,8 +370,6 @@ async def _apply_operator_db(
         aai_id_b=info_b.aai_id_info,
         operator=operator,
     )
-    a_is_array = info_a.fieldtype == FIELDTYPE_ARRAY
-    b_is_array = info_b.fieldtype == FIELDTYPE_ARRAY
     aai_id_alias = aai_id_side or "a"  # "a" default is ignored when propagate=False
     proj = _aai_id_proj(aai_id_side is not None, alias=aai_id_alias)
     emit = {
@@ -364,8 +380,7 @@ async def _apply_operator_db(
         "oplog_kwargs": _operand_tables(left=info_a.base_table, right=info_b.base_table),
     }
 
-    # Insert data based on fieldtype combinations
-    if a_is_array and b_is_array:
+    if not info_a.broadcast and not info_b.broadcast:
         # Operands over the same rows (same filters, renames, computed and
         # exploded columns) pair in a single SELECT instead of the expensive
         # INNER JOIN on row_number().
@@ -385,8 +400,8 @@ async def _apply_operator_db(
         inner_b = proj.inner if aai_id_alias == "b" else ""
         query = (
             f"SELECT {expression} AS value{proj.aliased} "
-            f"FROM (SELECT row_number() OVER (ORDER BY {info_a.order_by}) AS rn, value{inner_a} FROM {info_a.source}) AS a "
-            f"INNER JOIN (SELECT row_number() OVER (ORDER BY {info_b.order_by}) AS rn, value{inner_b} FROM {info_b.source}) AS b "
+            f"FROM (SELECT row_number() OVER (ORDER BY {info_a.pair_order}) AS rn, value{inner_a} FROM {info_a.pair_source}) AS a "
+            f"INNER JOIN (SELECT row_number() OVER (ORDER BY {info_b.pair_order}) AS rn, value{inner_b} FROM {info_b.pair_source}) AS b "
             "ON a.rn = b.rn"
         )
         if not (info_a.source.startswith("(") or info_b.source.startswith("(")):
@@ -397,13 +412,13 @@ async def _apply_operator_db(
         # exit; ``query`` stays the recorded lineage SQL over live sources.
         temp_expr = expression.replace("a.value", "a_value").replace("b.value", "b_value")
         async with _array_join_temp(
-            info_a.source,
+            info_a.pair_source,
             info_a.value_type,
-            info_b.source,
+            info_b.pair_source,
             info_b.value_type,
             ch_client,
-            order_a=info_a.order_by,
-            order_b=info_b.order_by,
+            order_a=info_a.pair_order,
+            order_b=info_b.pair_order,
             propagate_aai_id_from=aai_id_side,
         ) as temp_table:
             return await emit_result(
@@ -414,8 +429,7 @@ async def _apply_operator_db(
                 **emit,
             )
 
-    # Scalar broadcasting (array⊗scalar, scalar⊗array, scalar⊗scalar):
-    # Cross-join works for all cases. Row order follows ClickHouse's natural
+    # Broadcasting: a cross join repeats the one row. Row order follows ClickHouse's natural
     # source order; callers wanting determinism apply .view(order_by=...).
     query = f"SELECT {expression} AS value{proj.aliased} FROM {info_a.source} AS a, {info_b.source} AS b"
     return await emit_result(schema, query, ch_client, **emit)
@@ -437,7 +451,7 @@ async def _apply_aggregation(
     """
     Apply an aggregation function on a table at the database level.
 
-    Creates a new Object with a scalar result containing the aggregated value.
+    Creates a new Object with one row containing the aggregated value.
     All computation happens within ClickHouse - no data round-trips to Python.
 
     Args:
@@ -446,7 +460,7 @@ async def _apply_aggregation(
         ch_client: ClickHouse client instance
 
     Returns:
-        New Object instance pointing to result table (scalar type)
+        New Object instance pointing to result table
     """
     sql_func = AGGREGATION_FUNCTIONS[agg_func]
 
@@ -455,11 +469,8 @@ async def _apply_aggregation(
     # result type matches ``_preview_agg_schema`` without a system.columns query.
     value_type = _determine_agg_result_type(agg_func, info.value_type)
 
-    # Build schema for result table (scalar type, never nullable)
-    schema = Schema(
-        fieldtype=FIELDTYPE_SCALAR,
-        columns={"value": ColumnInfo(value_type)},
-    )
+    # An aggregate is never nullable.
+    schema = _preview_fixed_type_schema(value_type)
 
     # count() uses count() without column, others use func(value)
     agg_expr = f"{sql_func}()" if agg_func == "count" else f"{sql_func}(value)"
@@ -490,7 +501,7 @@ async def count_if_agg(
 
     Reference: https://clickhouse.com/docs/sql-reference/aggregate-functions/combinators#-if
 
-    When condition is a str, returns a scalar Object (single countIf).
+    When condition is a str, returns one value (single countIf).
     When condition is a dict {name: condition}, returns a dict Object with
     one UInt64 column per entry, computed in a single table scan.
 
@@ -501,13 +512,10 @@ async def count_if_agg(
         ch_client: ClickHouse client instance
 
     Returns:
-        Scalar Object (str condition) or dict Object (dict condition)
+        One-value Object (str condition) or dict Object (dict condition)
     """
     if isinstance(condition, str):
-        schema = Schema(
-            fieldtype=FIELDTYPE_SCALAR,
-            columns={"value": ColumnInfo("UInt64")},
-        )
+        schema = _preview_fixed_type_schema("UInt64")
         return await emit_result(
             schema,
             f"SELECT countIf({condition}) AS value FROM {info.source}",
@@ -522,10 +530,7 @@ async def count_if_agg(
         columns[col_name] = ColumnInfo("UInt64")
         select_exprs.append(f"countIf({cond}) AS {col_name}")
 
-    schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
-        columns=columns,
-    )
+    schema = Schema(columns=columns)
     select_str = ", ".join(select_exprs)
     return await emit_result(
         schema,
@@ -556,16 +561,13 @@ async def quantile_agg(
         ch_client: ClickHouse client instance
 
     Returns:
-        New Object instance with scalar quantile value
+        New Object instance with the quantile value
     """
     if not 0 <= q <= 1:
         raise ValueError(f"Quantile level must be between 0 and 1, got {q}")
 
     # Quantile always returns Float64
-    schema = Schema(
-        fieldtype=FIELDTYPE_SCALAR,
-        columns={"value": ColumnInfo("Float64")},
-    )
+    schema = _preview_fixed_type_schema("Float64")
     return await emit_result(
         schema,
         f"SELECT quantile({q})(value) AS value FROM {info.source}",
@@ -603,8 +605,7 @@ async def unique_group(
     # query that would return the original (pre-explode) Array type.
     source_col_def = ColumnInfo(info.value_type, nullable=info.nullable)
 
-    # Build schema for result table (array type - multiple unique values)
-    schema = Schema(fieldtype=FIELDTYPE_ARRAY, columns={"value": source_col_def})
+    schema = Schema(columns={"value": source_col_def})
 
     # Unique values via GROUP BY (not DISTINCT) entirely in ClickHouse
     return await emit_result(
@@ -639,12 +640,9 @@ async def nunique_agg(
         ch_client: ClickHouse client instance
 
     Returns:
-        New Object with scalar count of distinct values (UInt64)
+        New Object with the count of distinct values (UInt64)
     """
-    schema = Schema(
-        fieldtype=FIELDTYPE_SCALAR,
-        columns={"value": ColumnInfo("UInt64")},
-    )
+    schema = _preview_fixed_type_schema("UInt64")
     return await emit_result(
         schema,
         f"SELECT count() AS value FROM (SELECT value FROM {info.source} GROUP BY value)",
@@ -675,16 +673,17 @@ async def array_map_db(
     Collects both sources into arrays (preserving Snowflake ID order),
     applies arrayMap with a lambda, then expands back into rows via arrayJoin.
 
-    Like _apply_operator_db, this raises an error when array sizes don't match.
+    Like _apply_operator_db, this raises an error when array sizes don't match,
+    unless one side has one row, which applies to every row of the other.
 
     Args:
-        info_a: QueryInfo for first operand (must be FIELDTYPE_ARRAY)
-        info_b: QueryInfo for second operand (FIELDTYPE_ARRAY or FIELDTYPE_SCALAR)
+        info_a: QueryInfo for first operand
+        info_b: QueryInfo for second operand
         operator: Operator symbol (e.g., '+', '-', '**', '==', '&')
         ch_client: ClickHouse client instance
 
     Returns:
-        New Object instance pointing to result table (FIELDTYPE_ARRAY)
+        New Object instance pointing to result table
 
     Raises:
         KeyError: If operator is not in ARRAYMAP_EXPRESSIONS. ``Object.array_map``
@@ -701,16 +700,16 @@ async def array_map_db(
         nullable_b=info_b.nullable,
     )
 
-    b_is_scalar = info_b.fieldtype == FIELDTYPE_SCALAR
-
-    if b_is_scalar:
-        # arrayMap with single array + scalar as subquery in lambda body
-        scalar_expr = expression.replace("y", f"(SELECT value FROM {info_b.source})")
+    if info_a.broadcast or info_b.broadcast:
+        # The one row goes into the lambda body as a subquery.
+        rows, one = (info_b, info_a) if info_a.broadcast else (info_a, info_b)
+        arg, one_arg = ("y", "x") if info_a.broadcast else ("x", "y")
+        body = expression.replace(one_arg, f"(SELECT value FROM {one.source})")
         select_query = f"""
         SELECT arrayJoin(
             arrayMap(
-                x -> {scalar_expr},
-                (SELECT groupArray(value) FROM (SELECT value FROM {info_a.source}))
+                {arg} -> {body},
+                (SELECT groupArray(value) FROM (SELECT value FROM {rows.source}))
             )
         ) AS value
         """
@@ -792,27 +791,24 @@ async def group_by_agg(
     entries = _normalize_aggregations(aggregations)
     keys_str = ", ".join(quote_identifier(k) for k in info.group_keys)
 
-    # Build aggregation expressions and result schema. Every result column
-    # carries multiple rows (one per group), so fieldtype=ARRAY.
+    # Build aggregation expressions and result schema.
     agg_exprs = []
     result_columns = {}
 
     for key in info.group_keys:
-        result_columns[key] = ColumnInfo(info.columns[key], fieldtype=FIELDTYPE_ARRAY)
+        result_columns[key] = ColumnInfo(info.columns[key])
 
     for source_col, agg in entries:
         agg_exprs.append(_agg_expr(agg.op, source_col, agg.alias))
         if agg.op == "count":
-            result_columns[agg.alias] = ColumnInfo("UInt64", fieldtype=FIELDTYPE_ARRAY)
+            result_columns[agg.alias] = ColumnInfo("UInt64")
         elif agg.op == "group_array_distinct":
             source_type = info.columns[source_col]
             base_type = parse_ch_type(source_type).type if isinstance(source_type, str) else source_type.type
-            result_columns[agg.alias] = ColumnInfo(base_type, array=True, fieldtype=FIELDTYPE_ARRAY)
+            result_columns[agg.alias] = ColumnInfo(base_type, array=True)
         else:
             source_type = info.columns[source_col]
-            result_columns[agg.alias] = ColumnInfo(
-                _determine_agg_result_type(agg.op, source_type), fieldtype=FIELDTYPE_ARRAY
-            )
+            result_columns[agg.alias] = ColumnInfo(_determine_agg_result_type(agg.op, source_type))
 
     if info.having:
         # Use temporary aliases to avoid ClickHouse resolving HAVING column
@@ -831,7 +827,7 @@ async def group_by_agg(
     else:
         query = f"SELECT {keys_str}, {', '.join(agg_exprs)} FROM {info.source} GROUP BY {keys_str}"
 
-    schema = Schema(fieldtype=FIELDTYPE_DICT, columns=result_columns)
+    schema = Schema(columns=result_columns)
     return await emit_result(
         schema,
         query,
@@ -881,7 +877,7 @@ async def _apply_string_op_db(
     expression = string_op.expression.format(**format_args)
 
     return await emit_result(
-        _preview_fixed_type_schema(info.fieldtype, string_op.result_type),
+        _preview_fixed_type_schema(string_op.result_type),
         f"SELECT {expression} AS value FROM {info.source} AS a",
         ch_client,
         name=name,
@@ -907,7 +903,7 @@ async def isin_op(
     """
     subquery = f"SELECT value FROM {other_info.source}"
     return await emit_result(
-        _preview_fixed_type_schema(info.fieldtype, "UInt8"),
+        _preview_fixed_type_schema("UInt8"),
         f"SELECT toUInt8(a.value IN ({subquery})) AS value FROM {info.source} AS a",
         ch_client,
         name=name,
@@ -944,16 +940,12 @@ async def unary_transform(
         ch_client: ClickHouse client instance
 
     Returns:
-        New Object with transformed values (preserves fieldtype)
+        New Object with transformed values
     """
     ch_func, result_type = UNARY_TRANSFORMS[transform]
 
-    schema = Schema(
-        fieldtype=info.fieldtype,
-        columns={"value": ColumnInfo(result_type)},
-    )
     return await emit_result(
-        schema,
+        _preview_fixed_type_schema(result_type),
         f"SELECT {ch_func}(value) AS value FROM {info.source}",
         ch_client,
         name=name,
@@ -978,19 +970,14 @@ async def coalesce_op(
 
     Result is non-nullable if the fallback (info_b) is non-nullable.
     """
-    a_is_array = info_a.fieldtype == FIELDTYPE_ARRAY
-    b_is_array = info_b.fieldtype == FIELDTYPE_ARRAY
-
     schema = _compute_coalesce_schema(
-        fieldtype_a=info_a.fieldtype,
-        fieldtype_b=info_b.fieldtype,
         type_a=info_a.value_type,
         nullable_a=info_a.nullable,
         nullable_b=info_b.nullable,
     )
     result = await create_object(schema, name=name, scope=scope)
 
-    if a_is_array and b_is_array:
+    if not info_a.broadcast and not info_b.broadcast:
         if info_a.same_rows_as(info_b):
             col_a = quote_identifier(info_a.value_column)
             col_b = quote_identifier(info_b.value_column)
@@ -1012,13 +999,13 @@ async def coalesce_op(
 
         if either_is_view:
             async with _array_join_temp(
-                info_a.source,
+                info_a.pair_source,
                 info_a.value_type,
-                info_b.source,
+                info_b.pair_source,
                 info_b.value_type,
                 ch_client,
-                order_a=info_a.order_by,
-                order_b=info_b.order_by,
+                order_a=info_a.pair_order,
+                order_b=info_b.pair_order,
             ) as temp_table:
                 result._stats = await execute_for_stats(
                     f"""
@@ -1033,8 +1020,8 @@ async def coalesce_op(
                 f"""
                 INSERT INTO {result.table} (value)
                 SELECT coalesce(a.value, b.value) AS value
-                FROM (SELECT row_number() OVER (ORDER BY {info_a.order_by}) AS rn, value FROM {info_a.source}) AS a
-                INNER JOIN (SELECT row_number() OVER (ORDER BY {info_b.order_by}) AS rn, value FROM {info_b.source}) AS b
+                FROM (SELECT row_number() OVER (ORDER BY {info_a.pair_order}) AS rn, value FROM {info_a.pair_source}) AS a
+                INNER JOIN (SELECT row_number() OVER (ORDER BY {info_b.pair_order}) AS rn, value FROM {info_b.pair_source}) AS b
                 ON a.rn = b.rn
             """,
                 client=ch_client,
@@ -1042,12 +1029,10 @@ async def coalesce_op(
 
         return result
 
-    # Scalar broadcasting (array⊗scalar, scalar⊗array, scalar⊗scalar):
-    insert_target = result.table if (a_is_array or b_is_array) else f"{result.table} (value)"
-
+    # Broadcasting: a cross join repeats the one row.
     result._stats = await execute_for_stats(
         f"""
-        INSERT INTO {insert_target}
+        INSERT INTO {result.table} (value)
         SELECT coalesce(a.value, b.value) AS value
         FROM {info_a.source} AS a, {info_b.source} AS b
     """,

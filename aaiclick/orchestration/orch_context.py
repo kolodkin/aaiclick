@@ -33,7 +33,7 @@ from .events import register_session_hooks
 from .execution.db_handler import DbHandler, _db_handler_var, create_db_handler, get_db_handler  # noqa: F401
 from .execution.execution_worker_context import get_current_task_info
 from .image_injection import inject_build_tasks, stamp_inherited_image, validate_plain_data_plane_tasks
-from .lifecycle.db_lifecycle import DBLifecycleMessage, DBLifecycleOp, OplogPayload, OplogTablePayload
+from .lifecycle.db_lifecycle import DBLifecycleMessage, DBLifecycleOp, OplogPayload
 from .models import Dependency, Group, Job, Task, TasksType
 from .runner_config import ENTRY_MODULE, EntryType
 from .sql_context import _sql_engine_var, create_sql_engine, get_sql_session
@@ -113,8 +113,7 @@ class OrchLifecycleHandler(LifecycleHandler):
         """Block until every message already enqueued has been processed.
 
         Used by tests and by any caller that needs to read back state the
-        handler writes (e.g. ``table_registry.schema_doc`` after a
-        ``create_object`` call).
+        handler writes, such as the ref of a table about to be created.
         """
         event = asyncio.Event()
         self._enqueue(DBLifecycleMessage(DBLifecycleOp.FLUSH, flush_event=event))
@@ -204,20 +203,6 @@ class OrchLifecycleHandler(LifecycleHandler):
     ) -> None:
         self.oplog_record(result_table, operation, kwargs, sql)
 
-    def register_table(self, table_name: str, schema_doc: str | None = None) -> None:
-        self._enqueue(
-            DBLifecycleMessage(
-                DBLifecycleOp.OPLOG_TABLE,
-                oplog_table=OplogTablePayload(
-                    table_name,
-                    self._task_id,
-                    self._job_id,
-                    self._run_id,
-                    schema_doc=schema_doc,
-                ),
-            )
-        )
-
     def current_job_id(self) -> UUID | None:
         return self._job_id
 
@@ -225,8 +210,7 @@ class OrchLifecycleHandler(LifecycleHandler):
 
     async def _write_oplog_row(self, p: OplogPayload) -> None:
         """Insert a single oplog row to ClickHouse. Best effort."""
-        # Strip tzinfo: TableRegistry.created_at and operation_log timestamps are
-        # mapped to naive SQL/CH columns; asyncpg rejects aware datetimes there.
+        # Strip tzinfo: operation_log timestamps are mapped to naive CH columns.
         now = datetime.now(UTC).replace(tzinfo=None)
         try:
             ch_client = get_ch_client()
@@ -249,37 +233,6 @@ class OrchLifecycleHandler(LifecycleHandler):
             )
         except Exception:
             logger.error("Failed to write oplog for %s", p.result_table, exc_info=True)
-
-    async def _write_table_registry_row(self, p: OplogTablePayload) -> None:
-        """Insert a single table_registry row to SQL. Best effort.
-
-        Idempotent via ON CONFLICT DO NOTHING — a re-register of the same
-        table_name keeps the original owner (first-writer-wins).
-        """
-        # Strip tzinfo: TableRegistry.created_at and operation_log timestamps are
-        # mapped to naive SQL/CH columns; asyncpg rejects aware datetimes there.
-        now = datetime.now(UTC).replace(tzinfo=None)
-        try:
-            async with get_sql_session() as session:
-                await session.execute(
-                    text(
-                        "INSERT INTO table_registry "
-                        "(table_name, job_id, task_id, run_id, created_at, schema_doc) "
-                        "VALUES (:table_name, :job_id, :task_id, :run_id, :created_at, :schema_doc) "
-                        "ON CONFLICT (table_name) DO NOTHING"
-                    ),
-                    {
-                        "table_name": p.table_name,
-                        "job_id": p.job_id,
-                        "task_id": p.task_id,
-                        "run_id": p.run_id,
-                        "created_at": now,
-                        "schema_doc": p.schema_doc,
-                    },
-                )
-                await session.commit()
-        except Exception:
-            logger.error("Failed to write table registry for %s", p.table_name, exc_info=True)
 
     async def _process_loop(self) -> None:
         while True:
@@ -365,9 +318,6 @@ class OrchLifecycleHandler(LifecycleHandler):
         elif msg.op == DBLifecycleOp.OPLOG_RECORD:
             assert msg.oplog is not None
             await self._write_oplog_row(msg.oplog)
-        elif msg.op == DBLifecycleOp.OPLOG_TABLE:
-            assert msg.oplog_table is not None
-            await self._write_table_registry_row(msg.oplog_table)
 
 
 class OrchResources(NamedTuple):

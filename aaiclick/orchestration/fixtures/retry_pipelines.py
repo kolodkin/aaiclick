@@ -20,7 +20,7 @@ async def total_after_one_failure(values: Object, marker_file: str) -> int:
     if not marker.exists():
         marker.touch()
         raise RuntimeError("first attempt fails")
-    return sum(await values.data())
+    return sum(await values.array())
 
 
 @job("retry_reads_input")

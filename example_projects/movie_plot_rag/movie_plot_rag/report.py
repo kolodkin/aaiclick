@@ -29,17 +29,13 @@ def _fmt(value: object) -> str:
 
 
 def _print_field_table(columns: dict[str, ColumnInfo]) -> None:
-    """Print a markdown table of field names, types, and descriptions."""
-    described = {f: c for f, c in columns.items() if c.description}
-    if not described:
-        return
-    name_w = max(len("Field"), max(len(f) for f in described))
-    type_w = max(len("Type"), max(len(c.ch_type()) for c in described.values()))
-    desc_w = max(len("Description"), max(len(c.description) for c in described.values()))
-    print(f"| {'Field':<{name_w}s} | {'Type':<{type_w}s} | {'Description':<{desc_w}s} |")
-    print(f"|{'-' * (name_w + 2)}|{'-' * (type_w + 2)}|{'-' * (desc_w + 2)}|")
-    for field, col in described.items():
-        print(f"| {field:<{name_w}s} | {col.ch_type():<{type_w}s} | {col.description:<{desc_w}s} |")
+    """Print a markdown table of field names and types."""
+    name_w = max(len("Field"), max(len(f) for f in columns))
+    type_w = max(len("Type"), max(len(c.ch_type()) for c in columns.values()))
+    print(f"| {'Field':<{name_w}s} | {'Type':<{type_w}s} |")
+    print(f"|{'-' * (name_w + 2)}|{'-' * (type_w + 2)}|")
+    for field, col in columns.items():
+        print(f"| {field:<{name_w}s} | {col.ch_type():<{type_w}s} |")
 
 
 @dataclass

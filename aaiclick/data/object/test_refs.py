@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from aaiclick.data.models import ViewSchema
+from aaiclick.data.models import ColumnInfo, Schema, ViewSchema
 from aaiclick.data.object.refs import (
     ObjectRef,
     UpstreamRef,
@@ -21,25 +21,27 @@ from aaiclick.data.object.refs import (
 )
 from aaiclick.testing import tid
 
+_SCHEMA = Schema(columns={"value": ColumnInfo("Int64")})
+
 
 @pytest.mark.parametrize(
     "ref, expected",
     [
         # Ephemeral refs omit ``persistent`` to keep the wire format minimal.
         pytest.param(
-            ObjectRef(table="t_123"),
-            {"_aaiclick_type": "object", "table": "t_123"},
+            ObjectRef(table="t_123", object_schema=_SCHEMA),
+            {"_aaiclick_type": "object", "table": "t_123", "object_schema": _SCHEMA.model_dump()},
             id="ephemeral-omits-persistent",
         ),
         pytest.param(
-            ObjectRef(table="p_kev", persistent=True),
-            {"_aaiclick_type": "object", "table": "p_kev", "persistent": True},
+            ObjectRef(table="p_kev", object_schema=_SCHEMA, persistent=True),
+            {"_aaiclick_type": "object", "table": "p_kev", "object_schema": _SCHEMA.model_dump(), "persistent": True},
             id="persistent-emits-flag",
         ),
         # ``persistent=False`` serializes like ``None`` — the flag appears only when truthy.
         pytest.param(
-            ObjectRef(table="t_1", persistent=False),
-            {"_aaiclick_type": "object", "table": "t_1"},
+            ObjectRef(table="t_1", object_schema=_SCHEMA, persistent=False),
+            {"_aaiclick_type": "object", "table": "t_1", "object_schema": _SCHEMA.model_dump()},
             id="persistent-false-still-omits",
         ),
     ],
@@ -60,7 +62,7 @@ def test_models_round_trip_through_alias():
     [
         pytest.param(UpstreamRef(task_id=tid(1)).to_dict(), "upstream", id="upstream"),
         pytest.param(native_ref(3), "native", id="native"),
-        pytest.param(ObjectRef(table="t").to_dict(), "object", id="object"),
+        pytest.param(ObjectRef(table="t", object_schema=_SCHEMA).to_dict(), "object", id="object"),
         pytest.param({"_aaiclick_type": "task", "id": "w1"}, "task", id="task"),
         pytest.param({"id": "w1", "value": 3}, None, id="untagged-dict-is-plain"),
         pytest.param([1, 2], None, id="non-dict"),
@@ -84,9 +86,11 @@ def test_is_upstream_ref_predicate():
 
 
 def test_is_persistent_object_ref_predicate():
-    assert is_persistent_object_ref(ObjectRef(table="p_x", persistent=True).to_dict()) is True
-    assert is_persistent_object_ref(ObjectRef(table="t_x").to_dict()) is False
+    assert is_persistent_object_ref(ObjectRef(table="p_x", object_schema=_SCHEMA, persistent=True).to_dict()) is True
+    assert is_persistent_object_ref(ObjectRef(table="t_x", object_schema=_SCHEMA).to_dict()) is False
     assert (
-        is_persistent_object_ref(ViewRef(table="t_x", view_schema=ViewSchema(fieldtype="a", columns={})).to_dict())
+        is_persistent_object_ref(
+            ViewRef(table="t_x", object_schema=_SCHEMA, view_schema=ViewSchema(columns={})).to_dict()
+        )
         is False
     )

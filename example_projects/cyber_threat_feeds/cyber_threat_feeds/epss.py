@@ -8,9 +8,9 @@ from aaiclick.orchestration import task
 EPSS_URL = "https://epss.cyentia.com/epss_scores-current.csv.gz"
 
 EPSS_COLUMNS = {
-    "cve": ColumnInfo("String", description="CVE identifier (e.g. CVE-2024-1234)"),
-    "epss": ColumnInfo("Float64", description="Exploitation probability in next 30 days (0-1)"),
-    "percentile": ColumnInfo("Float64", description="Relative ranking among all scored CVEs (0-1)"),
+    "cve": ColumnInfo("String"),  # CVE identifier (e.g. CVE-2024-1234)
+    "epss": ColumnInfo("Float64"),  # Exploitation probability in next 30 days (0-1)
+    "percentile": ColumnInfo("Float64"),  # Relative ranking among all scored CVEs (0-1)
 }
 
 _EPSS_CH_SETTINGS = {
@@ -43,14 +43,14 @@ async def analyze_epss(epss: Object) -> dict:
     """Analyze EPSS score distribution across all scored CVEs."""
     epss_col = epss["epss"]
 
-    total_count = await epss_col.count().data()
-    avg_epss = await epss_col.mean().data()
-    median_epss = await epss_col.quantile(0.5).data()
-    p90_epss = await epss_col.quantile(0.9).data()
-    p99_epss = await epss_col.quantile(0.99).data()
+    total_count = await epss_col.count().scalar()
+    avg_epss = await epss_col.mean().scalar()
+    median_epss = await epss_col.quantile(0.5).scalar()
+    p90_epss = await epss_col.quantile(0.9).scalar()
+    p99_epss = await epss_col.quantile(0.99).scalar()
 
     high_prob = epss_col > 0.5
-    high_prob_count = await high_prob.sum().data()
+    high_prob_count = await high_prob.sum().scalar()
 
     return {
         "total_scored_cves": total_count,

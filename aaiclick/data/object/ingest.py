@@ -7,12 +7,13 @@ inserting data. Functions take table names and ch_client instead of Object insta
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from aaiclick.locks import load_advisory_id, table_insert_lock
 from aaiclick.oplog.oplog_api import oplog_record_sample
 
 from ..models import (
-    FIELDTYPE_ARRAY,
-    FIELDTYPE_DICT,
+    AAI_ID_COLUMN,
     FLOAT_TYPES,
     INT_TYPES,
     NUMERIC_TYPES,
@@ -20,7 +21,6 @@ from ..models import (
     CopyInfo,
     IngestQueryInfo,
     Schema,
-    parse_ch_type,
 )
 from ..object_context import create_object
 from ..object_context.ch_client import execute_for_stats
@@ -72,27 +72,6 @@ def _are_types_castable(target_type: str, source_type: str) -> bool:
     return False
 
 
-async def _get_value_column_type(table: str, ch_client) -> ColumnInfo:
-    """
-    Get the value column type from a table.
-
-    Args:
-        table: Table name
-        ch_client: ClickHouse client instance
-
-    Returns:
-        ColumnInfo for the value column
-    """
-    type_query = f"""
-    SELECT type FROM system.columns
-    WHERE table = '{table}' AND name = 'value'
-    """
-    type_result = await ch_client.query(type_query)
-    if type_result.result_rows:
-        return parse_ch_type(type_result.result_rows[0][0])
-    raise RuntimeError(f"Table '{table}' has no 'value' column")
-
-
 async def copy_db(
     copy_info: CopyInfo,
     ch_client,
@@ -107,7 +86,7 @@ async def copy_db(
     rows from the source query directly inside ClickHouse — no Python round-trip.
 
     Args:
-        copy_info: CopyInfo with source query, column definitions, and fieldtype.
+        copy_info: CopyInfo with source query and column definitions.
         ch_client: Active ClickHouse client instance.
         name: Optional result table name (forwarded to ``create_object``).
         scope: Optional result table scope (forwarded to ``create_object``).
@@ -143,9 +122,6 @@ async def copy_db_selected_fields(
     """
     Copy selected fields from a dict Object to a new Object at database level.
 
-    For single-field selection: Creates an array Object with the selected column as 'value'.
-    For multi-field selection: Creates a dict Object with the selected columns.
-
     Args:
         copy_info: CopyInfo with source query, columns, and selected fields info
         ch_client: ClickHouse client instance
@@ -160,21 +136,14 @@ async def copy_db_selected_fields(
 
     assert copy_info.selected_fields is not None, "copy_db_selected_fields requires selected_fields"
 
-    if copy_info.is_single_field:
-        # The source_query already aliases the selected field as ``value``
-        # (see the single-field branch of View's SELECT head).
-        select_query = f"SELECT value FROM {copy_info.source_query}{alias}"
-        insert_cols = "value"
-    else:
-        fields_str = ", ".join(quote_identifier(f) for f in copy_info.selected_fields)
-        select_query = f"SELECT {fields_str} FROM {copy_info.source_query}{alias}"
-        insert_cols = fields_str
+    fields_str = ", ".join(quote_identifier(f) for f in copy_info.selected_fields)
+    select_query = f"SELECT {fields_str} FROM {copy_info.source_query}{alias}"
 
     return await emit_result(
         copy_info.target_schema(),
         select_query,
         ch_client,
-        insert_cols=insert_cols,
+        insert_cols=fields_str,
         name=name,
         scope=scope,
         oplog_op="copy",
@@ -186,6 +155,25 @@ def _cast_select_exprs(col_names: list[str], columns: dict[str, ColumnInfo]) -> 
     """SELECT list casting each quoted column to its target type."""
     return ", ".join(
         f"CAST({quote_identifier(col)} AS {columns[col].ch_type()}) AS {quote_identifier(col)}" for col in col_names
+    )
+
+
+def _align_one_column(info: IngestQueryInfo, target_columns: dict[str, ColumnInfo]) -> IngestQueryInfo:
+    """Rename a one-column source to a one-column target's name.
+
+    With one column on each side there is only one way to pair them, so a list
+    and a column picked from a dict fit together whatever they are called.
+    """
+    source = [name for name in info.columns if name != AAI_ID_COLUMN]
+    target = [name for name in target_columns if name != AAI_ID_COLUMN]
+    if len(source) != 1 or len(target) != 1 or source == target:
+        return info
+    renames = {source[0]: target[0]}
+    select = ", ".join(f"{quote_identifier(c)} AS {quote_identifier(renames.get(c, c))}" for c in info.columns)
+    return replace(
+        info,
+        source=f"(SELECT {select} FROM {info.source})",
+        columns={renames.get(name, name): column for name, column in info.columns.items()},
     )
 
 
@@ -239,14 +227,12 @@ async def concat_objects_db(
 
     Raises:
         ValueError: If less than 2 query_infos provided
-        ValueError: If first source does not have array fieldtype
     """
     if len(query_infos) < 2:
         raise ValueError("concat requires at least 2 sources")
 
     first_info = query_infos[0]
-    if first_info.fieldtype not in (FIELDTYPE_ARRAY, FIELDTYPE_DICT):
-        raise ValueError("concat requires first source to have array fieldtype")
+    query_infos = [first_info, *(_align_one_column(info, first_info.columns) for info in query_infos[1:])]
 
     # Validate all sources have compatible schemas and promote nullable
     first_columns = first_info.columns
@@ -271,7 +257,7 @@ async def concat_objects_db(
             if source_def.nullable and not target_def.nullable:
                 result_columns[col_name] = promote_nullable(target_def)
 
-    schema = Schema(fieldtype=first_info.fieldtype, columns=result_columns)
+    schema = Schema(columns=result_columns)
     result = await create_object(schema, name=name, scope=scope)
 
     col_names = sorted(result_columns)
@@ -316,26 +302,23 @@ async def insert_objects_db(
     include computed columns from Views (via with_columns).
 
     Args:
-        target_info: QueryInfo for the target (must have array fieldtype)
+        target_info: QueryInfo for the target
         source_infos: List of QueryInfo for sources
         ch_client: ClickHouse client instance
 
     Raises:
-        ValueError: If target does not have array fieldtype
         ValueError: If any source has columns not in target
         ValueError: If any source value types are incompatible with target
     """
     if not source_infos:
         return
 
-    if target_info.fieldtype not in (FIELDTYPE_ARRAY, FIELDTYPE_DICT):
-        raise ValueError("insert requires target table to have array fieldtype")
-
     target_columns = target_info.columns
 
     advisory_id = await load_advisory_id(target_info.base_table)
     async with table_insert_lock(advisory_id):
-        for i, info in enumerate(source_infos):
+        for i, source_info in enumerate(source_infos):
+            info = _align_one_column(source_info, target_columns)
             source_columns = info.columns
             all_source_cols = sorted(source_columns)
             col_names = [c for c in all_source_cols if c in target_columns]

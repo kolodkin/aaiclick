@@ -21,23 +21,23 @@ THRESHOLD = 1e-5
     "input_value,expected_output",
     [
         # Integer scalars
-        pytest.param(42, 42, id="int-positive"),
-        pytest.param(0, 0, id="int-zero"),
-        pytest.param(-100, -100, id="int-negative"),
-        pytest.param(1000000, 1000000, id="int-large"),
+        pytest.param(42, [42], id="int-positive"),
+        pytest.param(0, [0], id="int-zero"),
+        pytest.param(-100, [-100], id="int-negative"),
+        pytest.param(1000000, [1000000], id="int-large"),
         # Float scalars
-        pytest.param(3.14159, 3.14159, id="float-pi"),
-        pytest.param(0.0, 0.0, id="float-zero"),
-        pytest.param(-10.5, -10.5, id="float-negative"),
-        pytest.param(1.5, 1.5, id="float-small"),
+        pytest.param(3.14159, [3.14159], id="float-pi"),
+        pytest.param(0.0, [0.0], id="float-zero"),
+        pytest.param(-10.5, [-10.5], id="float-negative"),
+        pytest.param(1.5, [1.5], id="float-small"),
         # Boolean scalars (stored as UInt8)
-        pytest.param(True, 1, id="bool-true"),
-        pytest.param(False, 0, id="bool-false"),
+        pytest.param(True, [1], id="bool-true"),
+        pytest.param(False, [0], id="bool-false"),
         # String scalars
-        pytest.param("hello", "hello", id="str-simple"),
-        pytest.param("", "", id="str-empty"),
-        pytest.param("hello world", "hello world", id="str-spaces"),
-        pytest.param("こんにちは", "こんにちは", id="str-unicode"),
+        pytest.param("hello", ["hello"], id="str-simple"),
+        pytest.param("", [""], id="str-empty"),
+        pytest.param("hello world", ["hello world"], id="str-spaces"),
+        pytest.param("こんにちは", ["こんにちは"], id="str-unicode"),
     ],
 )
 async def test_scalar_copy(ctx, input_value, expected_output):
@@ -45,7 +45,7 @@ async def test_scalar_copy(ctx, input_value, expected_output):
     obj = await create_object_from_value(input_value)
 
     copy = await obj.copy()
-    data = await copy.data()
+    data = await copy.array()
 
     assert data == pytest.approx(expected_output, abs=THRESHOLD)
 
@@ -93,7 +93,7 @@ async def test_array_copy(ctx, input_value, expected_output):
     obj = await create_object_from_value(input_value)
 
     copy = await obj.copy()
-    data = await copy.data()
+    data = await copy.array()
 
     assert data == pytest.approx(expected_output, abs=THRESHOLD)
 
@@ -149,7 +149,7 @@ async def test_copy_with_name_global_scope(ctx):
     copy = await obj.copy(name="copy_named_global", scope="global")
     try:
         assert copy.table == "p_copy_named_global"
-        assert await copy.data() == [1, 2, 3]
+        assert await copy.array() == [1, 2, 3]
     finally:
         await delete_persistent_object("copy_named_global", scope="global")
 
@@ -162,7 +162,7 @@ async def test_copy_with_name_temp_scope(ctx):
     copy = await obj.copy(name="copy_named_temp")
 
     assert copy.table.startswith("t_copy_named_temp_")
-    assert await copy.data() == [10, 20]
+    assert await copy.array() == [10, 20]
 
 
 # =============================================================================
@@ -185,7 +185,7 @@ async def test_copy_applies_order_by_before_slicing(ctx, offset, expected):
 
     copied = await obj.view(order_by="value DESC", limit=3, offset=offset).copy()
 
-    assert sorted(await copied.data(), reverse=True) == expected
+    assert sorted(await copied.array(), reverse=True) == expected
 
 
 # req: object, copy, ordered view
@@ -216,7 +216,13 @@ async def test_dict_selector_copy(ctx):
 
     assert not isinstance(arr, View)
     assert arr.table != obj.table
-    assert await arr.data() == [1, 2, 3]
+    assert await arr.array() == [1, 2, 3]
+
+
+# req: object, copy, one column
+async def test_dict_selector_copy_keeps_the_name(ctx):
+    obj = await create_object_from_value({"x": [1, 2, 3], "y": [4, 5, 6]})
+    assert await (await obj["x"].copy()).data() == await obj["x"].data() == {"x": [1, 2, 3]}
 
 
 @pytest.mark.parametrize(
@@ -233,7 +239,7 @@ async def test_dict_selector_copy_field(ctx, value, field, expected):
 
     arr = await obj[field].copy()
 
-    assert await arr.data() == expected
+    assert await arr.array() == expected
 
 
 # req: object, copy, many columns

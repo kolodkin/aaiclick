@@ -1,7 +1,7 @@
 """
 aaiclick.orchestration.db_lifecycle - Database models for distributed lifecycle tracking.
 
-See docs/architecture/data_model.md — "table_registry (SQL)".
+See docs/architecture/data_model.md — "Table Lifecycle & Cleanup".
 
 DBLifecycleOp, DBLifecycleMessage, and TableContextRef define the data structures
 used by OrchLifecycleHandler (in context.py) for distributed table reference counting
@@ -12,15 +12,12 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from datetime import datetime
 from enum import Enum, auto
 from typing import ClassVar
 from uuid import UUID
 
-from sqlalchemy import BigInteger, Column, DateTime, String, Text, Uuid
+from sqlalchemy import BigInteger, Column, String, Uuid
 from sqlmodel import Field, SQLModel
-
-from ...datetime_utils import utc_now
 
 
 class DBLifecycleOp(Enum):
@@ -31,7 +28,6 @@ class DBLifecycleOp(Enum):
     PIN = auto()
     RELEASE_PINS = auto()
     OPLOG_RECORD = auto()
-    OPLOG_TABLE = auto()
     FLUSH = auto()
     SHUTDOWN = auto()
 
@@ -50,17 +46,6 @@ class OplogPayload:
 
 
 @dataclass
-class OplogTablePayload:
-    """Payload for OPLOG_TABLE messages."""
-
-    table_name: str
-    task_id: UUID | None = None
-    job_id: UUID | None = None
-    run_id: UUID | None = None
-    schema_doc: str | None = None
-
-
-@dataclass
 class DBLifecycleMessage:
     """Message passed to handler via queue."""
 
@@ -68,7 +53,6 @@ class DBLifecycleMessage:
     table_name: str = ""
     pin_task_id: UUID | None = None
     oplog: OplogPayload | None = None
-    oplog_table: OplogTablePayload | None = None
     flush_event: asyncio.Event | None = None  # signalled after FLUSH reaches here
 
 
@@ -88,7 +72,7 @@ class TableContextRef(SQLModel, table=True):
     __tablename__: ClassVar[str] = "table_context_refs"
 
     table_name: str = Field(sa_column=Column(String, primary_key=True))
-    context_id: UUID = Field(sa_column=Column(Uuid, primary_key=True))
+    context_id: UUID = Field(sa_column=Column(Uuid, primary_key=True, index=True))
     advisory_id: int = Field(sa_column=Column(BigInteger, nullable=False))
 
 
@@ -119,32 +103,3 @@ class TableRunRef(SQLModel, table=True):
 
     table_name: str = Field(sa_column=Column(String, primary_key=True))
     run_id: UUID = Field(sa_column=Column(Uuid, primary_key=True))
-
-
-class TableRegistry(SQLModel, table=True):
-    """Ownership metadata for every ClickHouse data table aaiclick creates.
-
-    One row per table, keyed by ``table_name`` (strict 1:1). Written once
-    when the table is created; deleted by the background worker when the
-    owning job TTL-expires or (for orphans with ``job_id IS NULL``) when
-    the orphan TTL expires.
-
-    Previously lived in ClickHouse as an append-only MergeTree table.
-    Moved to SQL because every consumer is a keyed lookup or owner join
-    during background cleanup — not append-only audit.
-    """
-
-    __tablename__: ClassVar[str] = "table_registry"
-
-    table_name: str = Field(sa_column=Column(String, primary_key=True))
-    job_id: UUID | None = Field(sa_column=Column(Uuid, nullable=True, index=True))
-    task_id: UUID | None = Field(sa_column=Column(Uuid, nullable=True))
-    run_id: UUID | None = Field(sa_column=Column(Uuid, nullable=True))
-    created_at: datetime = Field(
-        default_factory=utc_now,
-        sa_column=Column(DateTime, nullable=False, index=True),
-    )
-    schema_doc: str | None = Field(
-        default=None,
-        sa_column=Column(Text, nullable=True),
-    )

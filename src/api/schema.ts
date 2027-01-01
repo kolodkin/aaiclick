@@ -430,23 +430,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v0/objects:purge": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Purge Objects */
-        post: operations["purge_objects_api_v0_objects_purge_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v0/registered-jobs": {
         parameters: {
             query?: never;
@@ -1017,9 +1000,7 @@ export interface components {
          *                ``1`` means ``Array(T)``, ``2`` means ``Array(Array(T))``, etc.
          *                Bool ``True``/``False`` are accepted as ``1``/``0`` for convenience.
          *         low_cardinality: Whether to use LowCardinality encoding
-         *         fieldtype: Per-column fieldtype — scalar or array. Replaces the YAML-comment
-         *                    fieldtype stored in ClickHouse today; populated from the registry's
-         *                    schema_doc once Phase 3 writes it.
+         *         default: ClickHouse DEFAULT expression, e.g. ``now64(3)``
          */
         ColumnInfo: {
             /**
@@ -1029,17 +1010,6 @@ export interface components {
             array: number;
             /** Default */
             default: string | null;
-            /**
-             * Description
-             * @default
-             */
-            description: string;
-            /**
-             * Fieldtype
-             * @default s
-             * @enum {string}
-             */
-            fieldtype: "s" | "a";
             /**
              * Low Cardinality
              * @default false
@@ -1911,27 +1881,6 @@ export interface components {
          * @enum {string}
          */
         ProblemCode: "not_found" | "conflict" | "invalid" | "unauthorized" | "mfa_required" | "forbidden" | "sandbox_unavailable";
-        /**
-         * PurgeObjectsRequest
-         * @description Inputs for ``internal_api.purge_objects``.
-         *
-         *     At least one of ``after`` / ``before`` must be set — the internal_api
-         *     refuses to purge everything unfiltered.
-         */
-        PurgeObjectsRequest: {
-            /** After */
-            after?: string | null;
-            /** Before */
-            before?: string | null;
-        };
-        /**
-         * PurgeObjectsResult
-         * @description Response from ``internal_api.purge_objects`` — names of dropped tables.
-         */
-        PurgeObjectsResult: {
-            /** Deleted */
-            deleted: string[];
-        };
         /** RefreshRequest */
         RefreshRequest: {
             /** Refresh Token */
@@ -2197,10 +2146,7 @@ export interface components {
          *     when table is set.
          *
          *     Attributes:
-         *         fieldtype: Overall fieldtype - 's' for scalar, 'a' for array, 'd' for dict
-         *         columns: Dict mapping column names to ColumnInfo. Each ColumnInfo carries
-         *                  its own per-column fieldtype, replacing the legacy
-         *                  ``col_fieldtype`` / YAML-COMMENT mechanism.
+         *         columns: Dict mapping column names to ColumnInfo.
          *         table: ClickHouse table name (empty for blueprints, set for realized objects)
          *         engine: ClickHouse table engine. If None, uses context's engine setting.
          *         order_by: ORDER BY key for MergeTree-family engines. If None, defaults to tuple().
@@ -2230,8 +2176,6 @@ export interface components {
             connection: string | null;
             /** Engine */
             engine: ("MergeTree" | "AggregatingMergeTree" | "Memory") | null;
-            /** Fieldtype */
-            fieldtype: string;
             /** Format */
             format: string | null;
             /** Location */
@@ -3603,48 +3547,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    purge_objects_api_v0_objects_purge_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PurgeObjectsRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PurgeObjectsResult"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Invalid Request */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

@@ -23,23 +23,23 @@ THRESHOLD = 1e-5
 @pytest.mark.parametrize(
     "val_a,val_b,op,expected",
     [
-        pytest.param(100, 50.5, operator.add, 150.5, id="int-plus-float"),
-        pytest.param(100.5, 50, operator.add, 150.5, id="float-plus-int"),
-        pytest.param(100, 30.5, operator.sub, 69.5, id="int-minus-float"),
-        pytest.param(100.5, 30, operator.sub, 70.5, id="float-minus-int"),
-        pytest.param(0, 3.14159, operator.add, 3.14159, id="int-zero-plus-float"),
-        pytest.param(0.0, 42, operator.add, 42.0, id="float-zero-plus-int"),
+        pytest.param(100, 50.5, operator.add, [150.5], id="int-plus-float"),
+        pytest.param(100.5, 50, operator.add, [150.5], id="float-plus-int"),
+        pytest.param(100, 30.5, operator.sub, [69.5], id="int-minus-float"),
+        pytest.param(100.5, 30, operator.sub, [70.5], id="float-minus-int"),
+        pytest.param(0, 3.14159, operator.add, [3.14159], id="int-zero-plus-float"),
+        pytest.param(0.0, 42, operator.add, [42.0], id="float-zero-plus-int"),
     ],
 )
 async def test_mixed_scalar_ops(ctx, val_a, val_b, op, expected):
-    """Test mixed int/float scalar arithmetic — scalar+scalar yields scalar."""
+    """Test mixed int/float arithmetic on one-row Objects."""
     a = await create_object_from_value(val_a)
     b = await create_object_from_value(val_b)
 
     result = op(a, b)
-    data = await result.data()
+    data = await result.array()
 
-    assert abs(data - expected) < THRESHOLD
+    assert data == pytest.approx(expected, abs=THRESHOLD)
 
 
 # =============================================================================
@@ -77,7 +77,7 @@ async def test_mixed_array_ops(ctx, arr_a, arr_b, op, expected):
     b = await create_object_from_value(arr_b, aai_id=True)
 
     result = op(a, b)
-    data = await result.data()
+    data = await result.array()
     for i, val in enumerate(expected):
         assert abs(data[i] - val) < THRESHOLD
 
@@ -131,7 +131,7 @@ async def test_mixed_chained_ops(ctx, arr_a, arr_b, arr_c, op1, op2, expected):
     # result is same-table (temp) + cross-table (c), so wrap temp too
     tv = temp.view(order_by="value")
     result = op2(tv, vc)
-    data = sorted(await result.data(order_by="value"))
+    data = sorted(await result.array(order_by="value"))
 
     for i, val in enumerate(data):
         assert abs(val - expected[i]) < THRESHOLD
@@ -143,7 +143,7 @@ async def test_mixed_chained_ops(ctx, arr_a, arr_b, arr_c, op1, op2, expected):
 
 
 async def test_mixed_statistics_after_operation(ctx):
-    """Test statistics on result of mixed type operations. Returns Objects, use .data() to extract values."""
+    """Test statistics on result of mixed type operations. Returns Objects, use .scalar() to extract values."""
     a = await create_object_from_value([10, 20, 30, 40], aai_id=True)
     b = await create_object_from_value([0.5, 1.5, 2.5, 3.5], aai_id=True)
 
@@ -151,26 +151,26 @@ async def test_mixed_statistics_after_operation(ctx):
 
     expected_values = np.array([10.5, 21.5, 32.5, 43.5])
 
-    assert abs(await result.min().data() - np.min(expected_values)) < THRESHOLD
-    assert abs(await result.max().data() - np.max(expected_values)) < THRESHOLD
-    assert abs(await result.sum().data() - np.sum(expected_values)) < THRESHOLD
-    assert abs(await result.mean().data() - np.mean(expected_values)) < THRESHOLD
-    assert abs(await result.std().data() - np.std(expected_values, ddof=0)) < THRESHOLD
+    assert abs(await result.min().scalar() - np.min(expected_values)) < THRESHOLD
+    assert abs(await result.max().scalar() - np.max(expected_values)) < THRESHOLD
+    assert abs(await result.sum().scalar() - np.sum(expected_values)) < THRESHOLD
+    assert abs(await result.mean().scalar() - np.mean(expected_values)) < THRESHOLD
+    assert abs(await result.std().scalar() - np.std(expected_values, ddof=0)) < THRESHOLD
 
 
 async def test_mixed_min_max_after_subtraction(ctx):
-    """Test min/max on result of mixed type subtraction. Returns Objects, use .data() to extract values."""
+    """Test min/max on result of mixed type subtraction. Returns Objects, use .scalar() to extract values."""
     a = await create_object_from_value([100, 200, 300], aai_id=True)
     b = await create_object_from_value([0.1, 0.2, 0.3], aai_id=True)
 
     result = a.view(order_by="value") - b.view(order_by="value")
 
-    assert abs(await result.min().data() - 99.9) < THRESHOLD
-    assert abs(await result.max().data() - 299.7) < THRESHOLD
+    assert await result.min().array() == pytest.approx([99.9], abs=THRESHOLD)
+    assert await result.max().array() == pytest.approx([299.7], abs=THRESHOLD)
 
 
 async def test_mixed_sum_mean_precision(ctx):
-    """Test sum and mean with mixed types requiring precision. Returns Objects, use .data() to extract values."""
+    """Test sum and mean with mixed types requiring precision. Returns Objects, use .scalar() to extract values."""
     # Create arrays where int + float requires precision
     a = await create_object_from_value([1, 2, 3, 4, 5], aai_id=True)
     b = await create_object_from_value([0.1, 0.2, 0.3, 0.4, 0.5], aai_id=True)
@@ -181,8 +181,8 @@ async def test_mixed_sum_mean_precision(ctx):
     expected_sum = np.sum(expected_values)
     expected_mean = np.mean(expected_values)
 
-    assert abs(await result.sum().data() - expected_sum) < THRESHOLD
-    assert abs(await result.mean().data() - expected_mean) < THRESHOLD
+    assert abs(await result.sum().scalar() - expected_sum) < THRESHOLD
+    assert abs(await result.mean().scalar() - expected_mean) < THRESHOLD
 
 
 # =============================================================================
@@ -196,7 +196,7 @@ async def test_mixed_single_element_arrays(ctx):
     b = await create_object_from_value([0.5], aai_id=True)
 
     result = a.view(order_by="value") + b.view(order_by="value")
-    data = await result.data()
+    data = await result.array()
 
     assert abs(data[0] - 42.5) < THRESHOLD
 
@@ -207,7 +207,7 @@ async def test_mixed_very_small_float_with_large_int(ctx):
     b = await create_object_from_value([1e-10], aai_id=True)
 
     result = a.view(order_by="value") + b.view(order_by="value")
-    data = await result.data()
+    data = await result.array()
 
     # Result should be very close to 1000000 due to float precision
     assert abs(data[0] - 1000000.0000000001) < 1e-9
@@ -220,7 +220,7 @@ async def test_mixed_boundary_values(ctx):
     b = await create_object_from_value([0.5, 0.5, 0.5], aai_id=True)
 
     result = a.view(order_by="value") + b.view(order_by="value")
-    data = await result.data()
+    data = await result.array()
 
     expected = [-0.5, 0.5, 1.5]
     for i, val in enumerate(data):
@@ -237,13 +237,13 @@ async def test_mixed_symmetry(ctx):
     a1 = await create_object_from_value(int_array, aai_id=True)
     b1 = await create_object_from_value(float_array, aai_id=True)
     result1 = a1.view(order_by="value") + b1.view(order_by="value")
-    data1 = await result1.data(order_by="value")
+    data1 = await result1.array(order_by="value")
 
     # float + int
     a2 = await create_object_from_value(float_array, aai_id=True)
     b2 = await create_object_from_value(int_array, aai_id=True)
     result2 = a2.view(order_by="value") + b2.view(order_by="value")
-    data2 = await result2.data(order_by="value")
+    data2 = await result2.array(order_by="value")
 
     # Results should be identical
     for i in range(len(data1)):

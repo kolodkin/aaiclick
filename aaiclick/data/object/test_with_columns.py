@@ -47,7 +47,7 @@ async def test_with_columns_computed(ctx):
 # req: object, view, computed, sources
 # req: object, view, computed, collision
 async def test_with_columns_validation_errors(ctx):
-    """Empty dict, scalar, and collision all raise ValueError."""
+    """Empty dict and collision raise ValueError."""
     obj = await create_object_from_value({"x": [1, 2]})
     # empty
     with pytest.raises(ValueError, match="non-empty"):
@@ -55,11 +55,6 @@ async def test_with_columns_validation_errors(ctx):
     # collision
     with pytest.raises(ValueError, match="collides"):
         obj.with_columns({"x": Computed("Int64", "x + 1")})
-    # scalar
-    arr = await create_object_from_value([1, 2, 3])
-    total = await arr.sum()
-    with pytest.raises(ValueError, match="scalar"):
-        total.with_columns({"y": Computed("Int64", "1")})
 
 
 # req: object, view, computed, validation

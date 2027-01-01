@@ -3,10 +3,12 @@ Operators
 
 # Operator Support
 
-All operators work element-wise on scalar and array data, creating new Object
-tables. <!-- req: object, operators --> Full script:
-[Examples: Basic Operators](../../examples/basic_operators.md).
+All operators work element-wise and create new Object tables. <!-- req: object, operators --> Full scripts:
+[Basic Operators](../../examples/basic_operators.md), and [Operator Rules](../../examples/operator_rules.md) for what works and what raises.
 
+- An operator works on an Object with one column, whatever the column is called; `aai_id` does not count. <!-- req: object, operators, one column -->
+- With more than one column it raises `ValueError`; pick one with `["col"]`. <!-- req: object, operators, one column, several -->
+- `count()` and `count_if()` count rows, so they take any number of columns. <!-- req: object, operators, one column, counting -->
 - A Python scalar works on the right of an operator (`obj * 2`). <!-- req: object, operators, scalar right -->
 - A Python scalar works on the left of an operator (`2 * obj`). <!-- req: object, operators, scalar left -->
 - A Python scalar is inlined into the SQL as a typed literal, never given a table of its own. <!-- req: object, operators, scalar literal -->
@@ -65,9 +67,9 @@ For a deterministic order, name the sort column in `data(order_by=...)` or `view
 ```python
 obj = await create_object_from_value([3, 1, 2])
 
-await obj.data()                      # → [3, 1, 2] or [1, 2, 3] etc. (undefined)
-await obj.data(order_by="value")      # → [1, 2, 3]
-await obj.view(order_by="value").data()  # equivalent
+await obj.array()                      # → [3, 1, 2] or [1, 2, 3] etc. (undefined)
+await obj.array(order_by="value")      # → [1, 2, 3]
+await obj.view(order_by="value").array()  # equivalent
 ```
 
 !!! warning "Cross-table array ops need `order_by`"
@@ -79,20 +81,53 @@ b = await create_object_from_value([10, 20, 30])
 
 # a + b   ← TypeError: cross-table op without explicit row order
 result = await (a.view(order_by="value") + b.view(order_by="value"))
-print(await result.data(order_by="value"))  # → [11, 22, 33]
+print(await result.array(order_by="value"))  # → [11, 22, 33]
 ```
+
+`order_by` can name any column, not only the one you pick, so rows pair by a shared key such as a date. <!-- req: object, order, cross table, any column -->
+
+```python
+sales = await create_object_from_value({"day": [2, 1], "amount": [20, 10]})
+costs = await create_object_from_value({"day": [1, 2], "amount": [4, 5]})
+
+profit = sales.view(order_by="day")["amount"] - costs.view(order_by="day")["amount"]
+print(await profit.array(order_by="value"))  # → [6, 15]
+```
+
+Rows pair by position in that order, so both sides need the same days. To match rows by key, use [`join()`](join.md).
 
 Where no pairing is needed, no `order_by` is either:
 
 - Ops over the same rows (`a + a`, `v['x'] + v['y']`) pair without `order_by`. <!-- req: object, order, same rows -->
-- A scalar broadcasts (`a + 10`) without `order_by`. <!-- req: object, order, scalar broadcast -->
+- An operand with one row [broadcasts](#broadcasting) without `order_by`. <!-- req: object, order, broadcast -->
 - Aggregations work without `order_by`. <!-- req: object, order, aggregation -->
 
 Fields of two different Views of one table (e.g. a `with_columns()` View and its source) still need `order_by`. <!-- req: object, order, two views -->
 
+## Broadcasting
+
+When one operand has exactly one row, that row applies to every row of the other.
+
+- It works with the one row on the right (`a - a.mean()`). <!-- req: object, broadcast, right -->
+- It works with the one row on the left (`a.max() - a`). <!-- req: object, broadcast, left -->
+- Any one-row operand counts: a View whose filter leaves one row does too. <!-- req: object, broadcast, view -->
+- Column names need not match; select one column on each side. <!-- req: object, broadcast, column names -->
+- `array_map()` and `coalesce()` broadcast the same way. <!-- req: object, broadcast, methods: array_map() and coalesce() broadcast a one-row operand -->
+- An operand with no rows does not broadcast. <!-- req: object, broadcast, empty -->
+
+```python
+prices = await create_object_from_value([10, 20, 30])
+
+await (prices - prices.mean()).array()  # [-10.0, 0.0, 10.0]
+await (prices.max() - prices).array()   # [20, 10, 0]
+```
+
+The row count is read when the result is awaited, so both the broadcast and the
+`order_by` error show up then, not when the operator is written.
+
 ## Aggregation Operators
 
-Reduce an array to a scalar Object.
+Reduce an array to one row, so `.scalar()` reads its value.
 
 | Method            | ClickHouse Function | Notes                                            |
 |-------------------|---------------------|--------------------------------------------------|
@@ -104,7 +139,7 @@ Reduce an array to a scalar Object.
 | `.var()`          | `varPop()`          | <!-- req: object, aggregation, var: var() is the population variance --> |
 | `.count()`        | `count()`           | <!-- req: object, aggregation, count: count() counts the rows --> |
 | `.quantile(q)`    | `quantile(q)()`     | Approximate <!-- req: object, aggregation, quantile: quantile(q) estimates the q quantile --> |
-| `.count_if(cond)` | `countIf()`         | Scalar (str) <!-- req: object, aggregation, count if, one: count_if(str) counts matching rows into a scalar --> or dict Object (dict of conditions) <!-- req: object, aggregation, count if, many: count_if(dict) counts each condition into a dict Object --> |
+| `.count_if(cond)` | `countIf()`         | One value (str) <!-- req: object, aggregation, count if, one: count_if(str) counts matching rows into one value --> or dict Object (dict of conditions) <!-- req: object, aggregation, count if, many: count_if(dict) counts each condition into a dict Object --> |
 
 ## Unique
 
@@ -132,9 +167,9 @@ Pattern matching on String columns. Each method takes a `str` pattern and return
 ```python
 obj = await create_object_from_value(["apple", "banana", "avocado"])
 
-await obj.match("^a").data()                                   # [1, 0, 1]
+await obj.match("^a").array()                                   # [1, 0, 1]
 hits = await obj.like("a%").as_("hits")                        # t_hits_<id>
-count = await obj.extract("(an)").match("^an$").sum().data()   # 1 — chain stays lazy
+count = await obj.extract("(an)").match("^an$").sum().scalar()   # 1 — chain stays lazy
 ```
 
 ClickHouse uses RE2 regex syntax (no lookaheads/lookbehinds).
@@ -152,10 +187,10 @@ ClickHouse uses RE2 regex syntax (no lookaheads/lookbehinds).
 ```python
 obj = await create_object_from_value(["a", "b", "c", "d"])
 allowed = await create_object_from_value(["a", "c"])
-await obj.isin(allowed).data()          # [1, 0, 1, 0]
+await obj.isin(allowed).array()          # [1, 0, 1, 0]
 
 # Also works with a plain Python list, and chains into an aggregation
-await obj.isin(["a", "c"]).sum().data()  # 2
+await obj.isin(["a", "c"]).sum().scalar()  # 2
 
 # Works on dict column selection
 obj = await create_object_from_value({"category": ["a", "b", "c"], "val": [1, 2, 3]})

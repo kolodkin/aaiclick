@@ -16,9 +16,9 @@ from sqlalchemy import Uuid, select, text
 from sqlmodel import SQLModel, col
 
 from aaiclick import create_object_from_value
-from aaiclick.data.models import FIELDTYPE_ARRAY, FIELDTYPE_DICT, ColumnInfo, Computed, ViewSchema
+from aaiclick.data.models import ColumnInfo, Computed, Schema, ViewSchema
 from aaiclick.data.object import Object, View
-from aaiclick.data.object.refs import ViewRef, callable_ref, group_results_ref, native_ref, upstream_ref
+from aaiclick.data.object.refs import ObjectRef, ViewRef, callable_ref, group_results_ref, native_ref, upstream_ref
 from aaiclick.data.object_context import object_context
 from aaiclick.internal_api.tasks import get_task_logs
 from aaiclick.log_models import STDOUT_STREAM
@@ -76,7 +76,7 @@ from aaiclick.orchestration.models import (
 from aaiclick.orchestration.orch_context import commit_tasks, get_sql_session
 from aaiclick.orchestration.result import TaskResult, task_result, tasks_list
 from aaiclick.orchestration.runner_config import ImageBuild
-from aaiclick.testing import get_task_runs, seed_registry_row, tid, until
+from aaiclick.testing import get_task_runs, tid, until
 from aaiclick.uuid7 import new_id
 
 
@@ -168,8 +168,8 @@ def bump_model(model: _SampleModel) -> _SampleModel:
 
 
 @task
-def object_fieldtype(obj: Object) -> str:
-    return obj.schema.fieldtype
+async def read_object(obj: Object) -> object:
+    return await obj.data()
 
 
 @task
@@ -178,7 +178,8 @@ async def explode_genres(obj: Object) -> list[str]:
     return sorted((await (await exploded.copy()).data())["g"])
 
 
-_VALUE_COLUMNS = {"value": ColumnInfo("Int64", fieldtype=FIELDTYPE_ARRAY)}
+_VALUE_COLUMNS = {"value": ColumnInfo("Int64")}
+_VALUE_SCHEMA = Schema(columns=_VALUE_COLUMNS)
 
 _MAKE_VIEW = {
     "with_columns": lambda obj: obj.with_columns({"n": Computed("UInt64", "length(tags)")}),
@@ -272,11 +273,11 @@ def pydantic_handoff_job():
     return task_result(data=bumped, tasks=[made, bumped])
 
 
-@job("object_fieldtype_job")
-def object_fieldtype_job(value: list | dict):
+@job("object_handoff_job")
+def object_handoff_job(value: object):
     obj = make_object(value=value)
-    fieldtype = object_fieldtype(obj=obj)
-    return task_result(data=fieldtype, tasks=[obj, fieldtype])
+    data = read_object(obj=obj)
+    return task_result(data=data, tasks=[obj, data])
 
 
 @job("explode_after_handoff_job")
@@ -528,8 +529,7 @@ async def test_deserialize_task_params_rejects_unknown_type(orch_ctx):
 # req: task, values, object
 async def test_deserialize_task_params_object(orch_ctx):
     """Test deserializing an Object parameter."""
-    await seed_registry_row("t123")
-    kwargs = {"data": {"_aaiclick_type": "object", "table": "t123"}}
+    kwargs = {"data": ObjectRef(table="t123", object_schema=_VALUE_SCHEMA).to_dict()}
 
     result = await deserialize_task_params(kwargs, job_id=tid(0))
     assert "data" in result
@@ -537,19 +537,30 @@ async def test_deserialize_task_params_object(orch_ctx):
     assert result["data"].table == "t123"
 
 
+# req: task, interface, vocabulary, object schema
+async def test_located_object_stays_read_only_after_handoff(orch_ctx):
+    """The location rides in the ref; the table itself does not say it is only a pointer."""
+    located = Object(
+        table="t_located",
+        schema=Schema(columns=_VALUE_COLUMNS, location="s3://bucket/data.parquet", format="Parquet"),
+    )
+
+    result = await deserialize_task_params({"data": located._serialize_ref()}, job_id=tid(0))
+    with pytest.raises(ValueError, match="read-only"):
+        await result["data"].insert([1])
+
+
 # req: task, values, view
 async def test_deserialize_task_params_view(orch_ctx):
     """Test deserializing a View parameter with constraints."""
-    await seed_registry_row("t456")
     schema = ViewSchema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns=_VALUE_COLUMNS,
         where="value > 10",
         limit=100,
         offset=50,
         order_by="value ASC",
     )
-    kwargs = {"data": ViewRef(table="t456", view_schema=schema).to_dict()}
+    kwargs = {"data": ViewRef(table="t456", object_schema=_VALUE_SCHEMA, view_schema=schema).to_dict()}
 
     result = await deserialize_task_params(kwargs, job_id=tid(0))
     assert "data" in result
@@ -577,7 +588,7 @@ async def test_task_object_result_round_trips(orch_ctx):
     assert job.status == JOB_COMPLETED, job.error
     async with object_context():
         result = await get_job_result(job)
-        assert await result.data() == [10, 20, 30]
+        assert await result.array() == [10, 20, 30]
 
 
 # req: object, view, lifecycle, across tasks
@@ -625,7 +636,7 @@ async def test_task_lazy_result_is_materialized(orch_ctx, pipeline):
     assert job.status == JOB_COMPLETED, job.error
     async with object_context():
         result = await get_job_result(job)
-        assert await result.data() == [11, 22, 33]
+        assert await result.array() == [11, 22, 33]
 
 
 # req: task, define, returns, value
@@ -1180,7 +1191,8 @@ async def test_register_returned_tasks_pins_child_input_tables(orch_ctx):
             "nested": [
                 ViewRef(
                     table="t_view",
-                    view_schema=ViewSchema(fieldtype=FIELDTYPE_ARRAY, columns=_VALUE_COLUMNS, limit=2, offset=0),
+                    object_schema=_VALUE_SCHEMA,
+                    view_schema=ViewSchema(columns=_VALUE_COLUMNS, limit=2, offset=0),
                 ).to_dict()
             ],
             "keep": {"_aaiclick_type": "object", "table": "p_keep", "persistent": True},
@@ -1376,14 +1388,15 @@ async def test_chain_pipeline_execution(orch_ctx):
 @pytest.mark.parametrize(
     "value, expected",
     [
-        # Regression: DICT task params were rebuilt as FIELDTYPE_ARRAY, breaking explode().
-        pytest.param({"x": [1, 2, 3], "y": ["a", "b", "c"]}, FIELDTYPE_DICT, id="dict"),
-        pytest.param([10, 20, 30], FIELDTYPE_ARRAY, id="array"),
+        pytest.param({"x": [1, 2, 3], "y": ["a", "b", "c"]}, {"x": [1, 2, 3], "y": ["a", "b", "c"]}, id="dict"),
+        pytest.param([10, 20, 30], {"value": [10, 20, 30]}, id="array"),
+        pytest.param(10, {"value": [10]}, id="one-value"),
+        pytest.param({"x": 1, "tags": ["a"]}, {"x": [1], "tags": [["a"]]}, id="one-row-dict"),
     ],
 )
-async def test_object_fieldtype_preserved_between_tasks(orch_ctx, value, expected):
-    """An Object handed to a downstream task keeps its fieldtype."""
-    job = await object_fieldtype_job(value=value)
+async def test_object_reads_the_same_after_handoff(orch_ctx, value, expected):
+    """An Object handed to a downstream task reads as it did upstream."""
+    job = await object_handoff_job(value=value)
     await ajob_test(job)
 
     assert job.status == JOB_COMPLETED, job.error
@@ -1392,11 +1405,7 @@ async def test_object_fieldtype_preserved_between_tasks(orch_ctx, value, expecte
 
 
 async def test_dict_object_explode_works_after_handoff(orch_ctx):
-    """explode() succeeds on a DICT Object received as a task parameter.
-
-    Regression test: before the fix, _get_table_schema returned FIELDTYPE_ARRAY
-    for DICT objects, causing explode() to raise 'can only be used on dict Objects'.
-    """
+    """explode() succeeds on a dict Object received as a task parameter."""
     job = await explode_after_handoff_job()
     await ajob_test(job)
 

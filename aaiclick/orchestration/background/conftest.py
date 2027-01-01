@@ -12,6 +12,7 @@ import secrets
 import shutil
 import tempfile
 from datetime import timedelta
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import UUID
 
@@ -49,7 +50,11 @@ async def bg_db(request):
     sync_engine.dispose()
     engine = create_sql_engine(f"sqlite+aiosqlite:///{db_path}")
     sql_token = _sql_engine_var.set(engine)
-    ch_token = None if with_orch_ctx else _ch_client_var.set(AsyncMock())
+    ch_token = (
+        None
+        if with_orch_ctx
+        else _ch_client_var.set(AsyncMock(query=AsyncMock(return_value=SimpleNamespace(result_rows=[]))))
+    )
     try:
         yield engine
     finally:
@@ -185,25 +190,6 @@ async def insert_run_ref(engine, table_name, run_id):
         await session.execute(
             text("INSERT INTO table_run_refs (table_name, run_id) VALUES (:t, :r)"),
             {"t": table_name, "r": as_id(run_id)},
-        )
-        await session.commit()
-
-
-async def insert_table_registry(engine, table_name, job_id=None, task_id=None, run_id=None, schema_doc=None):
-    async with AsyncSession(engine) as session:
-        await session.execute(
-            text(
-                "INSERT INTO table_registry (table_name, job_id, task_id, run_id, created_at, schema_doc) "
-                "VALUES (:tn, :jid, :tid, :rid, :now, :sd)"
-            ),
-            {
-                "tn": table_name,
-                "jid": as_id(job_id),
-                "tid": as_id(task_id),
-                "rid": as_id(run_id),
-                "now": utc_now(),
-                "sd": schema_doc,
-            },
         )
         await session.commit()
 

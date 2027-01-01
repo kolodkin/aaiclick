@@ -35,7 +35,7 @@ from collections.abc import Callable
 from math import ceil, log
 from typing import Any
 
-from aaiclick.data.models import ORIENT_RECORDS
+from aaiclick.data.models import ORIENT_RECORDS, is_dict_schema
 from aaiclick.data.object import Object, View
 from aaiclick.data.object_context import create_object
 from aaiclick.uuid7 import new_id
@@ -133,7 +133,7 @@ async def _expand_map(
     output that ``_finalize`` returns; without it there is no output and
     ``_finalize`` returns ``None``.
     """
-    row_count = await obj.count().data()
+    row_count = await obj.count().scalar()
 
     out = await create_object(obj.materialized_schema) if collect else None
 
@@ -196,7 +196,9 @@ async def _map_part(
     if cbk_kwargs is None:
         cbk_kwargs = {}
     is_async = inspect.iscoroutinefunction(cbk)
-    rows = await part.data(orient=ORIENT_RECORDS)
+    # A list or a picked column hands the callback its values, a table one dict per row.
+    is_dict = not part.is_single_field and is_dict_schema(part.materialized_schema.columns)
+    rows = await (part.data(orient=ORIENT_RECORDS) if is_dict else part.array())
     results = []
     for row in rows:
         value = await cbk(row, *cbk_args, **cbk_kwargs) if is_async else cbk(row, *cbk_args, **cbk_kwargs)
@@ -285,7 +287,7 @@ async def _expand_reduce(
     children and, as data, the ``_finalize`` task that hands on the final
     Object once the last layer is done.
     """
-    count = await obj.count().data()
+    count = await obj.count().scalar()
 
     if count == 0:
         raise TypeError("reduce() of empty sequence with no initial value")

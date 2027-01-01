@@ -11,19 +11,16 @@ from aaiclick.data.object_context import (
     list_persistent_objects,
 )
 from aaiclick.data.view_models import ObjectDetail, ObjectView
-from aaiclick.datetime_utils import utc_now
 from aaiclick.orchestration.factories import create_job, create_task
 from aaiclick.orchestration.models import Task
 from aaiclick.orchestration.orch_context import get_sql_session, task_scope
 from aaiclick.uuid7 import new_id
-from aaiclick.view_models import ObjectFilter, Page, PurgeObjectsRequest
+from aaiclick.view_models import ObjectFilter, Page
 
 from . import errors, objects
 
 _SAMPLE_TASK = "aaiclick.orchestration.fixtures.sample_tasks.simple_task"
 
-# orch supplies the registry read path; its per-test reset drops every CH
-# table and SQL row — every registered table — so no extra sweep is needed.
 pytestmark = pytest.mark.usefixtures("orch_ctx")
 
 
@@ -52,20 +49,6 @@ async def test_list_objects_populates_row_count_and_size():
     [view] = [o for o in page.items if o.name == "metrics_target"]
     assert view.row_count == 4
     assert view.size_bytes is not None and view.size_bytes > 0
-
-
-# req: object, persistent, list, created
-async def test_list_objects_created_at_is_registry_time():
-    """Memory tables report epoch 0 in system.tables; created_at must come from the registry."""
-    before = utc_now()
-    await create_object_from_value([1], name="created_target", scope="global")
-
-    page = await objects.list_objects()
-    detail = await objects.get_object("created_target")
-
-    [view] = [o for o in page.items if o.name == "created_target"]
-    assert view.created_at is not None and view.created_at >= before
-    assert detail.created_at == view.created_at
 
 
 # req: object, persistent, list, prefix
@@ -143,12 +126,6 @@ async def test_delete_object_invalid_name_raises_invalid():
         await objects.delete_object("bad name;")
 
 
-# req: object, persistent, purge, needs time
-async def test_purge_objects_requires_time_filter():
-    with pytest.raises(errors.Invalid):
-        await objects.purge_objects(PurgeObjectsRequest())
-
-
 # req: object, persistent, list, job
 # req: viewer, query, scope
 async def test_list_objects_job_scope_by_ref():
@@ -177,7 +154,7 @@ async def test_list_objects_job_scope_by_ref():
     with pytest.raises(errors.NotFound):
         await objects.get_object("persist", job=job.id)
 
-    # The SQL-side name strips "j_<id>_" (not just "j_"), so prefix and order match both tiers.
+    # The name ClickHouse sorts and filters by strips "j_<id>_" (not just "j_"), so prefix and order match both tiers.
     async with task_scope(task_id=new_id(), job_id=job.id, run_id=new_id()):
         await create_object_from_value([4], name="persist_job", scope="job")
     filtered = await objects.list_objects(ObjectFilter(scope="all", prefix="persist", limit=1))
@@ -213,3 +190,16 @@ async def test_list_objects_kind_adds_task_rows():
 
     prefixed = await objects.list_objects(ObjectFilter(job=job.id, kind="all", prefix="t.r"))
     assert [o.label for o in prefixed.items] == ["t.result"]
+
+
+# req: viewer, query, no clickhouse
+async def test_list_objects_without_clickhouse_keeps_task_rows(monkeypatch):
+    job = await create_job("sql_only_job", create_task(_SAMPLE_TASK, {"n": 1}, name="t"))
+    monkeypatch.setattr(objects, "has_clickhouse", lambda: False)
+    monkeypatch.setattr(objects, "get_ch_client", None)
+
+    page = await objects.list_objects(ObjectFilter(job=job.id, kind="all"))
+    assert ([(o.kind, o.label) for o in page.items], page.total) == ([("value", "t.n")], 1)
+
+    page = await objects.list_objects(ObjectFilter(scope="all"))
+    assert (page.items, page.total) == ([], 0)

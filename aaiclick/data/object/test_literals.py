@@ -10,7 +10,6 @@ from datetime import UTC, datetime
 import pytest
 
 from aaiclick import create_object_from_value
-from aaiclick.data.models import FIELDTYPE_ARRAY, FIELDTYPE_SCALAR
 from aaiclick.data.object.literals import LITERAL_LIST_MAX, literal_query_info
 
 DT_UTC = datetime(2024, 1, 15, 10, 30, 0, tzinfo=UTC)
@@ -45,7 +44,7 @@ def test_literal_query_info_scalar(value, expected_source, expected_type):
     info = literal_query_info(value)
     assert info is not None
     assert info.source == expected_source
-    assert info.fieldtype == FIELDTYPE_SCALAR
+    assert info.broadcast
     assert info.value_type == expected_type
     assert info.base_table == ""
 
@@ -67,7 +66,7 @@ def test_literal_query_info_list(value, expected_source, expected_type):
     info = literal_query_info(value)
     assert info is not None
     assert info.source == expected_source
-    assert info.fieldtype == FIELDTYPE_ARRAY
+    assert not info.broadcast
     assert info.value_type == expected_type
 
 
@@ -88,7 +87,7 @@ async def test_isin_list_over_threshold_uses_table(ctx):
     """A list longer than LITERAL_LIST_MAX still works — through the table path."""
     obj = await create_object_from_value([0, 5, LITERAL_LIST_MAX + 5])
     result = await obj.isin(list(range(LITERAL_LIST_MAX + 1)))
-    assert await result.data() == [1, 1, 0]
+    assert await result.array() == [1, 1, 0]
 
 
 @pytest.mark.parametrize(
@@ -103,4 +102,4 @@ async def test_literal_operand_round_trip(ctx, rows, allowed, expected):
     """Literal types the sync tests can only spell out are accepted by ClickHouse."""
     obj = await create_object_from_value(rows)
     result = await obj.isin(allowed)
-    assert await result.data() == expected
+    assert await result.array() == expected

@@ -68,7 +68,7 @@ def build_nearest_schema(
         RANK_COLUMN: ColumnInfo("UInt32"),
         DISTANCE_COLUMN: ColumnInfo("Float64"),
     }
-    return jschema._replace(schema=Schema(fieldtype=jschema.schema.fieldtype, columns=columns))
+    return jschema._replace(schema=Schema(columns=columns))
 
 
 def _nearest_select(left_source: str, right_source: str, *, jschema, on: str, k: int, metric: str, skip_self: bool):

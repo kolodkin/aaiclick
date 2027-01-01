@@ -11,8 +11,6 @@ from datetime import UTC, datetime
 import pytest
 
 from aaiclick import (
-    FIELDTYPE_ARRAY,
-    FIELDTYPE_DICT,
     ColumnInfo,
     Schema,
     create_object,
@@ -33,23 +31,23 @@ DT_MILLIS = datetime(2024, 3, 10, 8, 15, 30, 123000, tzinfo=UTC)
 
 # req: object, create, datetime
 @pytest.mark.parametrize(
-    "value",
+    "value, expected",
     [
         # Datetime scalar is auto-detected
-        pytest.param(DT_2024, id="scalar"),
+        pytest.param(DT_2024, [DT_2024], id="scalar"),
         # Millisecond precision is preserved
-        pytest.param(DT_MILLIS, id="scalar-millis"),
-        pytest.param(DT_EPOCH, id="scalar-epoch"),
+        pytest.param(DT_MILLIS, [DT_MILLIS], id="scalar-millis"),
+        pytest.param(DT_EPOCH, [DT_EPOCH], id="scalar-epoch"),
         # List of datetimes is auto-detected and preserves order
-        pytest.param([DT_2024, DT_2025, DT_EPOCH], id="array"),
-        pytest.param([DT_MILLIS, DT_2024], id="array-millis"),
-        pytest.param([DT_2024], id="array-single"),
+        pytest.param([DT_2024, DT_2025, DT_EPOCH], [DT_2024, DT_2025, DT_EPOCH], id="array"),
+        pytest.param([DT_MILLIS, DT_2024], [DT_MILLIS, DT_2024], id="array-millis"),
+        pytest.param([DT_2024], [DT_2024], id="array-single"),
     ],
 )
-async def test_datetime_round_trip(ctx, value):
+async def test_datetime_round_trip(ctx, value, expected):
     """Datetime scalars and lists round-trip through create_object_from_value."""
     obj = await create_object_from_value(value, aai_id=True)
-    assert await obj.data() == value
+    assert await obj.array() == expected
 
 
 # =============================================================================
@@ -77,8 +75,8 @@ async def test_dict_of_datetime_scalars(ctx):
     }
     obj = await create_object_from_value(val, aai_id=True)
     data = await obj.data()
-    assert data["created_at"] == DT_2024
-    assert data["name"] == "test"
+    assert data["created_at"] == [DT_2024]
+    assert data["name"] == ["test"]
 
 
 # =============================================================================
@@ -120,10 +118,9 @@ async def test_records_with_array_datetime(ctx):
 async def test_dict_with_array_datetime_column(ctx):
     """Dict with Array(DateTime64) column via explicit schema."""
     schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
         columns={
-            "timestamps": ColumnInfo("DateTime64(3, 'UTC')", array=True, fieldtype=FIELDTYPE_ARRAY),
-            "label": ColumnInfo("String", low_cardinality=True, fieldtype=FIELDTYPE_ARRAY),
+            "timestamps": ColumnInfo("DateTime64(3, 'UTC')", array=True),
+            "label": ColumnInfo("String", low_cardinality=True),
         },
     )
     obj = await create_object(schema)
@@ -150,7 +147,6 @@ async def test_dict_with_array_datetime_column(ctx):
 async def test_explicit_datetime_schema(ctx):
     """Explicit DateTime64 schema works with create_object + insert."""
     schema = Schema(
-        fieldtype=FIELDTYPE_ARRAY,
         columns={
             "value": ColumnInfo("DateTime64(3, 'UTC')"),
         },
@@ -160,7 +156,7 @@ async def test_explicit_datetime_schema(ctx):
     data = [[DT_2024], [DT_2025]]
     await ch.insert(obj.table, data, column_names=["value"], column_type_names=["DateTime64(3, 'UTC')"])
 
-    result = await obj.data()
+    result = await obj.array()
     assert result == [DT_2024, DT_2025]
 
 
@@ -168,10 +164,9 @@ async def test_explicit_datetime_schema(ctx):
 async def test_explicit_datetime_dict_schema(ctx):
     """Explicit DateTime64 in dict schema works with create_object + insert."""
     schema = Schema(
-        fieldtype=FIELDTYPE_DICT,
         columns={
-            "event_time": ColumnInfo("DateTime64(3, 'UTC')", fieldtype=FIELDTYPE_ARRAY),
-            "count": ColumnInfo("Int64", fieldtype=FIELDTYPE_ARRAY),
+            "event_time": ColumnInfo("DateTime64(3, 'UTC')"),
+            "count": ColumnInfo("Int64"),
         },
     )
     obj = await create_object(schema)

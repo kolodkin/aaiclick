@@ -1,6 +1,6 @@
 """Shodan CVEDB data loading and analysis."""
 
-from aaiclick import create_object_from_url
+from aaiclick import ORIENT_RECORDS, create_object_from_url
 from aaiclick.data.models import ColumnInfo
 from aaiclick.data.object import Object
 from aaiclick.orchestration import task
@@ -8,18 +8,18 @@ from aaiclick.orchestration import task
 SHODAN_CVEDB_URL = "https://cvedb.shodan.io/cves"
 
 SHODAN_COLUMNS = {
-    "cve_id": ColumnInfo("String", description="CVE identifier (e.g. CVE-2024-1234)"),
-    "summary": ColumnInfo("String", description="Vulnerability description text"),
-    "cvss": ColumnInfo("Float64", nullable=True, description="Combined CVSS score"),
-    "cvss_v2": ColumnInfo("Float64", nullable=True, description="CVSS v2.0 base score"),
-    "cvss_v3": ColumnInfo("Float64", nullable=True, description="CVSS v3.x base score"),
-    "epss": ColumnInfo("Float64", nullable=True, description="EPSS exploitation probability 0-1"),
-    "ranking_epss": ColumnInfo("Float64", nullable=True, description="EPSS percentile ranking 0-1"),
-    "kev": ColumnInfo("Bool", description="Whether CVE is in CISA KEV catalog"),
-    "published_time": ColumnInfo("String", description="CVE publication datetime (ISO 8601)"),
-    "vendor": ColumnInfo("String", nullable=True, description="Vendor name"),
-    "product": ColumnInfo("String", nullable=True, description="Product name"),
-    "references": ColumnInfo("String", array=True, description="Reference URLs"),
+    "cve_id": ColumnInfo("String"),  # CVE identifier (e.g. CVE-2024-1234)
+    "summary": ColumnInfo("String"),  # Vulnerability description text
+    "cvss": ColumnInfo("Float64", nullable=True),  # Combined CVSS score
+    "cvss_v2": ColumnInfo("Float64", nullable=True),  # CVSS v2.0 base score
+    "cvss_v3": ColumnInfo("Float64", nullable=True),  # CVSS v3.x base score
+    "epss": ColumnInfo("Float64", nullable=True),  # EPSS exploitation probability 0-1
+    "ranking_epss": ColumnInfo("Float64", nullable=True),  # EPSS percentile ranking 0-1
+    "kev": ColumnInfo("Bool"),  # Whether CVE is in CISA KEV catalog
+    "published_time": ColumnInfo("String"),  # CVE publication datetime (ISO 8601)
+    "vendor": ColumnInfo("String", nullable=True),  # Vendor name
+    "product": ColumnInfo("String", nullable=True),  # Product name
+    "references": ColumnInfo("String", array=True),  # Reference URLs
 }
 
 
@@ -45,7 +45,7 @@ async def load_shodan_kev_cves() -> Object:
             json_path="cves",
             json_columns=SHODAN_COLUMNS,
         )
-        count = await page["cve_id"].count().data()
+        count = await page["cve_id"].count().scalar()
         result = page if result is None else await result.concat(page)
         if count < _PAGE_SIZE:
             break
@@ -83,21 +83,21 @@ async def _cvss_distribution(cves: Object) -> dict:
     """Compute CVSS score distribution statistics."""
     cvss = cves["cvss"]
 
-    avg_cvss = await cvss.mean().data()
-    std_cvss = await cvss.std().data()
-    median_cvss = await cvss.quantile(0.5).data()
-    p90_cvss = await cvss.quantile(0.9).data()
-    p99_cvss = await cvss.quantile(0.99).data()
-    min_cvss = await cvss.min().data()
-    max_cvss = await cvss.max().data()
+    avg_cvss = await cvss.mean().scalar()
+    std_cvss = await cvss.std().scalar()
+    median_cvss = await cvss.quantile(0.5).scalar()
+    p90_cvss = await cvss.quantile(0.9).scalar()
+    p99_cvss = await cvss.quantile(0.99).scalar()
+    min_cvss = await cvss.min().scalar()
+    max_cvss = await cvss.max().scalar()
 
     # Comparison operators on Nullable(Float64) produce Float64-typed results,
     # so we use arithmetic: mean of (cvss >= threshold) gives the fraction.
     gte9 = cvss >= 9.0
-    critical_pct = (await gte9.mean().data()) * 100
+    critical_pct = await gte9.mean().scalar() * 100
 
     gte7 = cvss >= 7.0
-    gte7_pct = (await gte7.mean().data()) * 100
+    gte7_pct = await gte7.mean().scalar() * 100
     high_pct = gte7_pct - critical_pct
 
     return {
@@ -117,13 +117,13 @@ async def _epss_distribution(cves: Object) -> dict:
     """Compute EPSS score distribution statistics."""
     epss = cves["epss"]
 
-    avg_epss = await epss.mean().data()
-    median_epss = await epss.quantile(0.5).data()
-    p90_epss = await epss.quantile(0.9).data()
-    p99_epss = await epss.quantile(0.99).data()
+    avg_epss = await epss.mean().scalar()
+    median_epss = await epss.quantile(0.5).scalar()
+    p90_epss = await epss.quantile(0.9).scalar()
+    p99_epss = await epss.quantile(0.99).scalar()
 
     high_prob = epss > 0.5
-    high_prob_pct = (await high_prob.mean().data()) * 100
+    high_prob_pct = await high_prob.mean().scalar() * 100
 
     return {
         "avg": avg_epss,
@@ -141,7 +141,7 @@ async def _high_risk_cves(cves: Object) -> dict:
     table scan, avoiding cross-table operations between derived results.
     """
     counts = await cves.count_if({"high_risk": "cvss >= 9.0 AND epss > 0.5", "total": "1"})
-    data = await counts.data()
+    [data] = await counts.data(orient=ORIENT_RECORDS)
     high_risk_count = data["high_risk"]
     total_count = data["total"]
 

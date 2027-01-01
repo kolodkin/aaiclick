@@ -27,7 +27,6 @@ def test_build_order_by_clause(columns, expected):
 def test_object_init_order_by_sets_schema():
     """Object.__init__ with order_by sets schema.order_by."""
     schema = Schema(
-        fieldtype="d",
         columns={"date": ColumnInfo("String"), "category": ColumnInfo("String")},
     )
     obj = Object(schema=schema, order_by=["date"])
@@ -37,7 +36,6 @@ def test_object_init_order_by_sets_schema():
 def test_object_init_no_order_by():
     """Object.__init__ without order_by leaves schema.order_by as None."""
     schema = Schema(
-        fieldtype="d",
         columns={"date": ColumnInfo("String"), "category": ColumnInfo("String")},
     )
     obj = Object(schema=schema)

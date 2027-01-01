@@ -12,9 +12,6 @@ from abc import ABC, abstractmethod
 from contextvars import ContextVar
 from uuid import UUID
 
-from sqlmodel import select
-
-from ..models import Schema
 from .ch_client import ChClient
 from .table_worker import AsyncTableWorker
 
@@ -24,49 +21,6 @@ _lifecycle_var: ContextVar[LifecycleHandler | None] = ContextVar("lifecycle", de
 def get_data_lifecycle() -> LifecycleHandler | None:
     """Return the active LifecycleHandler, or None if no lifecycle is set."""
     return _lifecycle_var.get()
-
-
-def register_table(table_name: str, schema_doc: str | None = None) -> None:
-    """Register a newly created table via the active lifecycle handler.
-
-    Writes ``schema_doc`` (a Pydantic-serialised ``Schema`` JSON) into
-    SQL ``table_registry`` so ``open_object()`` can rehydrate the table's
-    schema later. Distinct from oplog: ``operation_log`` records what
-    operations ran; ``table_registry`` records what tables exist.
-    """
-    lc = _lifecycle_var.get()
-    if lc is not None:
-        lc.register_table(table_name, schema_doc=schema_doc)
-
-
-async def read_table_schema(table: str) -> Schema:
-    """Read the ``Schema`` back from a table's ``table_registry`` row.
-
-    Rehydrates the ``schema_doc`` that :func:`register_table` wrote. Raises
-    ``LookupError`` if the table has no registry row or a null ``schema_doc``
-    — it was either not created by aaiclick, or predates the schema_doc
-    migration.
-    """
-    # Circular dep: orchestration imports the data package at import time, so
-    # the registry model and SQL session are resolved at call time.
-    from aaiclick.orchestration.lifecycle.db_lifecycle import TableRegistry  # noqa: PLC0415
-    from aaiclick.orchestration.sql_context import get_sql_session  # noqa: PLC0415
-
-    async with get_sql_session() as sess:
-        result = await sess.execute(select(TableRegistry.schema_doc).where(TableRegistry.table_name == table))
-        row = result.one_or_none()
-
-    if row is None or row[0] is None:
-        raise LookupError(
-            f"Table {table!r} is not registered in table_registry (or has no "
-            "schema_doc). It was either not created by aaiclick, or was created "
-            "by a version that predates the schema_doc registry."
-        )
-
-    # The whole Schema, not just its shape: ``location`` marks a located Object
-    # read-only, and that must survive a task boundary. Only what described
-    # the table's creation is dropped.
-    return Schema.model_validate_json(row[0]).model_copy(update={"engine": None, "order_by": None})
 
 
 class LifecycleHandler(ABC):
@@ -117,14 +71,6 @@ class LifecycleHandler(ABC):
         self, result_table: str, operation: str, kwargs: dict[str, str] | None = None, sql: str | None = None
     ) -> None:
         """Record an oplog entry with lineage sampling. No-op in local mode."""
-
-    def register_table(self, table_name: str, schema_doc: str | None = None) -> None:
-        """Insert a row into ``table_registry`` (SQL) for the new table.
-
-        ``schema_doc`` is the Pydantic-serialised ``Schema`` JSON read
-        back by ``read_table_schema``. No-op in local mode — only the orch
-        lifecycle handler writes to ``table_registry``.
-        """
 
     def current_job_id(self) -> UUID | None:
         """Return the job ID owning this handler, or ``None`` outside orch.

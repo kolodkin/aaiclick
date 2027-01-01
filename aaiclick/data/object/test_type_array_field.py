@@ -148,8 +148,8 @@ async def test_records_inconsistent_keys_raises(ctx):
 # =============================================================================
 
 
-async def test_records_schema_fieldtype(ctx):
-    """schema reports correct fieldtype for records."""
+async def test_records_schema(ctx):
+    """schema reports the array depth of each record field."""
     obj = await create_object_from_value(
         [
             {"a": [1, 2], "b": 10},
@@ -159,7 +159,6 @@ async def test_records_schema_fieldtype(ctx):
 
     schema = obj.schema
 
-    assert schema.fieldtype == "d"
     assert "a" in schema.columns
     assert "b" in schema.columns
     assert schema.columns["a"].array == 1

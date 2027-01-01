@@ -19,8 +19,8 @@ from aaiclick import ORIENT_RECORDS, create_object_from_value
     [
         pytest.param(["a", "b", "c", "d"], ["a", "c"], [1, 0, 1, 0], id="array-strings"),
         pytest.param([1, 2, 3, 4, 5], [2, 4], [0, 1, 0, 1, 0], id="array-ints"),
-        pytest.param(42, [10, 42, 99], 1, id="scalar-found"),
-        pytest.param(7, [1, 2, 3], 0, id="scalar-not-found"),
+        pytest.param(42, [10, 42, 99], [1], id="scalar-found"),
+        pytest.param(7, [1, 2, 3], [0], id="scalar-not-found"),
         pytest.param(["x", "y", "z"], ["a", "b"], [0, 0, 0], id="no-matches"),
         pytest.param([1, 2, 3], [1, 2, 3, 4, 5], [1, 1, 1], id="all-matches"),
     ],
@@ -30,7 +30,7 @@ async def test_isin(ctx, value, allowed, expected):
     obj = await create_object_from_value(value)
     allowed_obj = await create_object_from_value(allowed)
     result = await obj.isin(allowed_obj)
-    assert await result.data() == expected
+    assert await result.array() == expected
 
 
 # req: object, isin, list
@@ -45,7 +45,7 @@ async def test_isin_with_python_list(ctx, value, allowed, expected):
     """isin() accepts a Python list (inlined as SQL literals)."""
     obj = await create_object_from_value(value)
     result = await obj.isin(allowed)
-    assert await result.data() == expected
+    assert await result.array() == expected
 
 
 # req: object, isin, column
@@ -59,7 +59,7 @@ async def test_isin_dict_column(ctx):
     )
     allowed = await create_object_from_value(["a", "c"])
     result = await obj["category"].isin(allowed)
-    assert await result.data() == [1, 0, 1, 0]
+    assert await result.array() == [1, 0, 1, 0]
 
 
 # req: object, isin, sum
@@ -69,7 +69,7 @@ async def test_isin_result_chainable(ctx):
     allowed = await create_object_from_value(["a", "b"])
     mask = await obj.isin(allowed)
     total = await mask.sum()
-    assert await total.data() == 4
+    assert await total.array() == [4]
 
 
 async def test_isin_with_view_source(ctx):
@@ -84,7 +84,7 @@ async def test_isin_with_view_source(ctx):
     # Filter to score >= 70, then check isin
     view = obj.where("score >= 70")
     result = await view["name"].isin(allowed)
-    assert await result.data() == [1, 0, 1]
+    assert await result.array() == [1, 0, 1]
 
 
 async def test_isin_with_view_allowed(ctx):
@@ -99,7 +99,7 @@ async def test_isin_with_view_allowed(ctx):
     # Only allow values where active=1
     allowed_view = allowed_obj.where("active = 1")["value"]
     result = await obj.isin(allowed_view)
-    assert await result.data() == [1, 0, 1, 0, 0]
+    assert await result.array() == [1, 0, 1, 0, 0]
 
 
 # =============================================================================

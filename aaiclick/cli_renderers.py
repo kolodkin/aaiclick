@@ -33,7 +33,6 @@ from aaiclick.view_models import (
     Deleted,
     MigrationResult,
     Page,
-    PurgeObjectsResult,
     SetupResult,
 )
 from aaiclick.viewer.view_models import (
@@ -336,7 +335,6 @@ def render_object_detail(detail: ObjectDetail) -> None:
     print(f"Scope:     {detail.scope}")
     print(f"Rows:      {_fmt_optional(detail.row_count)}")
     print(f"Bytes:     {_fmt_optional(detail.size_bytes)}")
-    print(f"Created:   {_fmt_optional(detail.created_at)}")
     print("Columns:")
     for name, info in detail.table_schema.columns.items():
         print(f"  {name}: {info.type}")
@@ -345,16 +343,6 @@ def render_object_detail(detail: ObjectDetail) -> None:
 def render_deleted(view: Deleted, noun: str = "persistent object") -> None:
     """Single-line confirmation that a delete-by-name verb succeeded."""
     print(f"Deleted {noun} '{view.name}'")
-
-
-def render_objects_purged(result: PurgeObjectsResult) -> None:
-    """Print the list of tables dropped by ``internal_api.purge_objects``."""
-    if not result.deleted:
-        print("No persistent objects matched the filter")
-        return
-    print(f"Deleted {len(result.deleted)} persistent object(s):")
-    for name in result.deleted:
-        print(f"  {name}")
 
 
 _SETUP_STEP_LABELS = {
