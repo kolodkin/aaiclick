@@ -38,33 +38,8 @@ Three `TaskStatus` values are set by the background sweep, not the worker:
 
 ## Databases
 
-The `AAICLICK_CH_URL` database holds only user objects. The internal tables
-(`operation_log`, `schema_migrations`) live beside it in
-`<data_db>_internal` (`default_internal` under chdb), <!-- req: deploy, modes, internal database, tables: the operation log is written to the internal database --> so grants, retention
-and backups can treat them apart. A data database ending in `_internal` is
-refused, so two deployments sharing a server can't collide. <!-- req: deploy, modes, internal database, name: a data database whose name ends in _internal is refused --> Every internal query names it through
-`internal_table()` in `aaiclick/backend.py`; migration scripts write
-`{internal_db}`, which the runner substitutes.
-
-## operation_log (ClickHouse)
-
-Append-only audit log. Fields: `result_table`, `operation`,
-`kwargs` (`Map(String, String)`), `sql_template`, `task_id`, `job_id`,
-`run_id`, `created_at` (`DateTime64(3, 'UTC')`, like
-`schema_migrations.applied_at`). ORDER BY `(result_table, created_at)`.
-Deleted with the owning job when it expires (`AAICLICK_JOB_TTL_DAYS`).
-
-`kwargs` names every input (e.g. `{"left": ..., "right": ...}` for binary
-ops). Only `p_` / `j_` / `t_` values count as tables, so a join's `how` can
-sit beside them. Values must be strings — a non-string makes ClickHouse
-silently drop the row, so recording raises `TypeError` and callers encode
-lists at the call site (`",".join(...)`).
-
-## Initialization
-
-`init_oplog_tables` brings the CH schema up to date through the migration
-runner (`aaiclick/oplog/migrate.py`): local mode applies pending migrations
-directly; distributed mode raises, asking for `aaiclick migrate upgrade`.
+The `AAICLICK_CH_URL` database holds only user objects, created on demand, so
+ClickHouse has no migrations. Everything else is in the SQL database.
 
 # Table Lifecycle & Cleanup
 
@@ -77,7 +52,7 @@ does:
 | `FULL` | Skip the drop entirely — tables live until the job TTL expires. <!-- req: object, cleanup, mode, full: preservation FULL keeps the tables of a job until it expires --> |
 
 Jobs completed more than `AAICLICK_JOB_TTL_DAYS` ago lose all their data: CH
-tables, oplog entries, SQL metadata.
+tables, SQL metadata.
 
 # Schema Storage
 

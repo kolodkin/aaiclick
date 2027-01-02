@@ -18,7 +18,7 @@ services=(clickhouse postgres minio azurite k3s)
 usage() {
   cat >&2 <<EOF
 usage: $0 [start|stop] --<svc> ...   (stop without flags stops all)
-  --clickhouse --postgres  :8123 / :5432, distributed-backend tests; both picked -> migrations
+  --clickhouse --postgres  :8123 / :5432, distributed-backend tests; --postgres also migrates
   --minio                  :9100, S3 for manual blob checks (tests use in-process moto)
   --azurite                :10000, Azure Blob emulator shared by test_blob.py
   --k3s                    k3s cluster + Helm (claudeai/k8s_e2e.sh); its e2e chart takes :5432 / :8123
@@ -55,8 +55,8 @@ for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
 [ "$failed" = 0 ] || { echo "[run] error: a service failed to start; see its [svc] error above" >&2; exit 1; }
 
 echo "[run] up: ${services[*]}"
-# Migrations need both databases.
-[[ " ${services[*]} " == *" clickhouse "* && " ${services[*]} " == *" postgres "* ]] || exit 0
+# Migrations are for PostgreSQL only.
+[[ " ${services[*]} " == *" postgres "* ]] || exit 0
 
 cache="$here/../.cache"
 mkdir -p "$cache"

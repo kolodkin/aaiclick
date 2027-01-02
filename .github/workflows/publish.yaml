@@ -257,7 +257,7 @@ jobs:
           - group: data
             pyargs: aaiclick.data
           - group: orch
-            pyargs: aaiclick.orchestration aaiclick.oplog
+            pyargs: aaiclick.orchestration
 
     steps:
       - &install-uv

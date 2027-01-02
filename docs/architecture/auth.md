@@ -268,11 +268,11 @@ and the restriction gives every MCP principal a real level to gate on. Each
 tool's tag *is* the level it needs on [the scope ladder](#roles), and
 `tools/list` only shows what the caller may call.
 
-| Tag     | Needs                    | Tools                                                                                                                                                                                                                                                                                                                   |
-|---------|--------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `read`  | `read`; any user         | `list_jobs`, `get_job`, `job_stats`, `list_registered_jobs`, `list_tasks`, `get_task`, `get_task_logs`, `list_execution_workers`, `list_objects`, `get_object`, `lineage_graph`, `lineage_nodes`, `lineage_query`, `lineage_schema`, `query_object`, `list_dashboards`, `get_dashboard`, `run_dashboard`, `run_queries` <!-- req: mcp, tools, scope, one tag: every tool has exactly one of the three scope tags --> |
-| `write` | `write`; member or admin | `save_dashboard`, `delete_dashboard`                                                                                                                                                                                                                                                                                    |
-| `admin` | `admin`; admin           | `cancel_job`, `run_job`, `register_job`, `enable_job`, `disable_job`, `unregister_job`, `clear_task`, `delete_object`, `setup`, `migrate`                                                                                                                                                                               |
+| Tag     | Needs                    | Tools                                                                                                                                                                                                                                                                                                                                           |
+|---------|--------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `read`  | `read`; any user         | `list_jobs`, `get_job`, `job_stats`, `list_registered_jobs`, `list_tasks`, `get_task`, `get_task_logs`, `list_execution_workers`, `list_objects`, `get_object`, `query_object`, `list_dashboards`, `get_dashboard`, `run_dashboard`, `run_queries` <!-- req: mcp, tools, scope, one tag: every tool has exactly one of the three scope tags --> |
+| `write` | `write`; member or admin | `save_dashboard`, `delete_dashboard`                                                                                                                                                                                                                                                                                                            |
+| `admin` | `admin`; admin           | `cancel_job`, `run_job`, `register_job`, `enable_job`, `disable_job`, `unregister_job`, `clear_task`, `delete_object`, `setup`, `migrate`                                                                                                                                                                                                       |
 
 A tool's required level is its highest tag, so a mistagged tool fails closed
 rather than open. <!-- req: mcp, tools, scope, highest tag: a tool with two scope tags needs the higher one -->
@@ -428,8 +428,8 @@ is only required for Postgres-backed deployments.
 # Credentials
 
 aaiclick never handles object-store secrets: no SQL it renders carries them
-(a URL with userinfo or query parameters is rejected), so the operation log
-and task refs hold no storage key. <!-- req: object, blob, secrets: the operation log and task refs never hold a storage key --> ClickHouse uses
+(a URL with userinfo or query parameters is rejected), so task refs
+hold no storage key. <!-- req: object, blob, secrets: task refs never hold a storage key --> ClickHouse uses
 its own identity — `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` in its
 process environment, or an IAM role.
 

@@ -5,14 +5,13 @@ See docs/architecture/orchestration/orchestration.md — "BackgroundWorker", "Cr
 BackgroundWorker polls the database for:
 1. Failed and cancelled tasks awaiting cleanup — drops their refs, settles them
 2. Tables with no run refs — drops them in ClickHouse
-3. Expired jobs — deletes all job data (CH tables, oplog, SQL metadata) + orphaned oplog rows
+3. Expired jobs — deletes all job data (CH tables, SQL metadata)
 4. Dead workers — marks them STOPPED; expired task claims — marks the task PENDING_FAILURE_CLEANUP
 5. Scheduled jobs — creates Job runs when next_run_at is due
 6. Sandbox files — submits every @job of a pending sandbox file once
 
 All resource cleanup is job-driven. A ``t_*`` table traces to its job through
-the task in ``table_context_refs``, a ``j_<job_id>_*`` table by its name, and an
-oplog entry by its job_id; entries without one are pruned after the same TTL.
+the task in ``table_context_refs``, and a ``j_<job_id>_*`` table by its name.
 
 Runs inside the caller's ``orch_context`` and uses its SQL engine and CH
 client — in local mode the server's own, so one process holds one connection
@@ -38,9 +37,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
 from aaiclick.async_wait import wait_or_timeout
-from aaiclick.backend import has_clickhouse, internal_table
+from aaiclick.backend import has_clickhouse
 from aaiclick.data.object_context import get_ch_client, list_job_tables
-from aaiclick.oplog.cleanup import drop_tables
 
 from ...datetime_utils import utc_now
 from ...sandbox.paths import module_parts
@@ -65,6 +63,7 @@ from ..orch_context import get_sql_session, orch_context
 from ..registered_jobs import run_job
 from ..sql_utils import IN_BATCH_SIZE, batched, in_clause
 from .handler import BackgroundHandler, CleanupTask, create_background_handler, try_complete_job
+from .table_cleanup import drop_tables
 
 # Base delay for retry backoff (seconds).  Actual delay = BASE * 2^attempt.
 RETRY_BASE_DELAY = 1
@@ -107,7 +106,7 @@ class BackgroundWorker:
     1. Cleanup passes: failed tasks (ref cleanup, retry/fail transition) and
        cancelled tasks (ref cleanup, settle to CANCELLED)
     2. Unreferenced tables: drops CH tables with no run/pin refs
-    3. Expired jobs: deletes all data for jobs past AAICLICK_JOB_TTL_DAYS + orphaned oplog rows
+    3. Expired jobs: deletes all data for jobs past AAICLICK_JOB_TTL_DAYS
     4. Dead workers marked STOPPED; tasks whose claim expired become PENDING_FAILURE_CLEANUP
     5. Job scheduling: creates Job runs for registered jobs whose next_run_at is due
     6. Sandbox files: one ``run_job`` per ``@job`` of each pending sandbox file
@@ -290,11 +289,10 @@ class BackgroundWorker:
             await session.commit()
 
     async def _cleanup_expired_jobs(self) -> None:
-        """Delete all data for expired jobs and orphaned oplog entries.
+        """Delete all data for expired jobs.
 
         1. Find completed/failed/cancelled jobs older than AAICLICK_JOB_TTL_DAYS
-        2. For each: delete all CH tables, oplog, SQL metadata via _delete_job_data()
-        3. Prune operation_log entries with no job older than the TTL
+        2. For each: delete all CH tables and SQL metadata via _delete_job_data()
         """
         ttl_days = int(os.environ.get("AAICLICK_JOB_TTL_DAYS", "90"))
         cutoff = utc_now() - timedelta(days=ttl_days)
@@ -320,8 +318,6 @@ class BackgroundWorker:
                 logger.info("Deleted expired job %s and all associated data", job_id)
             except Exception:
                 logger.warning("Failed to delete expired job %s", job_id, exc_info=True)
-
-        await self._prune_orphaned_oplog(ttl_days)
 
     async def _delete_job_data(self, job_id: UUID) -> None:
         """Delete all CH and SQL data for a single job.
@@ -359,19 +355,7 @@ class BackgroundWorker:
                 await session.commit()
                 raise RuntimeError(f"{len(table_names) - len(dropped_tables)} table(s) of job {job_id} not dropped yet")
 
-            # 3. Purge the job's operation_log rows. A failure propagates:
-            #    _cleanup_expired_jobs logs it and retries the whole (idempotent)
-            #    deletion next cycle rather than committing the SQL deletes over
-            #    orphaned CH rows. mutations_sync=2 waits for the mutation on
-            #    every replica, so a failure raises here, not later in
-            #    system.mutations.
-            if has_clickhouse():
-                await get_ch_client().command(
-                    f"ALTER TABLE {internal_table('operation_log')} DELETE WHERE job_id = '{job_id}'",
-                    settings={"mutations_sync": 2},
-                )
-
-            # 4. Delete SQL metadata
+            # 3. Delete SQL metadata
             await session.execute(text("DELETE FROM task_logs WHERE job_id = :job_id"), {"job_id": job_id})
             # Delete dependencies touching this job's tasks and groups, one
             # indexed end per statement (an OR of two subqueries scans the table).
@@ -408,19 +392,6 @@ class BackgroundWorker:
             )
 
             await session.commit()
-
-    async def _prune_orphaned_oplog(self, ttl_days: int) -> None:
-        """Delete ``operation_log`` entries with no job (local mode) older than the TTL."""
-        if not has_clickhouse():
-            return
-        try:
-            await get_ch_client().command(
-                f"ALTER TABLE {internal_table('operation_log')} DELETE "
-                "WHERE job_id IS NULL "
-                f"AND created_at < now() - INTERVAL {ttl_days} DAY"
-            )
-        except Exception:
-            logger.debug("Failed to delete orphaned operation_log entries", exc_info=True)
 
     async def _cleanup_dead_workers(self) -> None:
         """Mark workers whose heartbeat expired STOPPED.

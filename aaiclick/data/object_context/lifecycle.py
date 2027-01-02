@@ -62,16 +62,6 @@ class LifecycleHandler(ABC):
     def release_pins(self) -> None:
         """Drop every pin held for this task as a consumer. Default: no-op."""
 
-    def oplog_record(
-        self, result_table: str, operation: str, kwargs: dict[str, str] | None = None, sql: str | None = None
-    ) -> None:
-        """Record an oplog entry. No-op in local mode."""
-
-    def oplog_record_sample(
-        self, result_table: str, operation: str, kwargs: dict[str, str] | None = None, sql: str | None = None
-    ) -> None:
-        """Record an oplog entry with lineage sampling. No-op in local mode."""
-
     def current_job_id(self) -> UUID | None:
         """Return the job ID owning this handler, or ``None`` outside orch.
 

@@ -84,9 +84,7 @@ Multiprocessing-worker tests (`test_mp_worker.py`, `test_retry_mp.py`,
 `test_worker_mp.py`) need the **parent** process to hold no chdb file
 lock. They use `orch_ctx_no_ch` in dedicated modules, and
 `orch_module_ctx_no_ch` swaps `AAICLICK_CH_URL` to a per-module tempdir
-so the spawned child opens a fresh chdb file. A throwaway subprocess
-migrates that tempdir first — with chdb + Postgres the child's
-`init_oplog_tables` only checks for pending migrations, never applies them.
+so the spawned child opens a fresh chdb file.
 
 !!! tip "Don't mix `orch_ctx` and `orch_ctx_no_ch` in one module"
     The two module-scoped fixtures require conflicting chdb setups.
@@ -108,15 +106,8 @@ each pytest process, with or without xdist. File-backed backends (SQLite,
 chdb) live under it in `local start`'s layout, so a plain `pytest` never
 opens `~/.aaiclick`, which a running `local start` holds the chdb lock on;
 server-backed backends get a per-xdist-worker database. The per-test reset
-(`drop_all_ch_tables` + `reset_sql_tables`) scopes to `currentDatabase()`
-and its `_internal` sibling, so it's safe even on shared distributed
-servers.
-
-`drop_all_ch_tables` truncates the migration-created tables while their
-DDL and applied versions match the snapshot taken after the last full
-rebuild. Any drift (e.g. `oplog/test_migrate.py` dropping them) triggers a
-full drop + `ch_upgrade` — needed in distributed mode, where
-`init_oplog_tables` never creates them.
+(`drop_all_ch_tables` + `reset_sql_tables`) scopes to `currentDatabase()`,
+so it's safe even on shared distributed servers.
 
 # Foreign Keys on SQLite
 
@@ -191,8 +182,8 @@ Set in `omit` under `[tool.coverage.run]` in `pyproject.toml`:
 | `test_*.py`, `conftest.py`                         | Tests sit beside the code under `aaiclick/`.                                     |
 | `orchestration/migrations/env.py`, `versions/*.py` | Alembic glue and generated revisions; we test the runner, not single migrations. |
 
-The migration runners (`orchestration/migrate.py`, `oplog/migrate.py`) stay in:
-they are our logic and the suite runs them. Exclude only code a test should not
+The migration runner (`orchestration/migrate.py`) stays in: it is our logic and
+the suite runs it. Exclude only code a test should not
 reach; code that is merely untested stays in the total.
 
 # Deployment tests

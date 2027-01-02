@@ -59,7 +59,3 @@ See [ObjectContext](../object_context.md) for lifecycle, schemas, and deployment
 | `await .stats()`                                | Data Retrieval   | `QueryStats` of the query that made this Object                        | [stats()](data_retrieval.md#stats)                                                    |
 | `.export(path, overwrite, format, ch_settings)` | Export           | Stream data to a file or bucket URL (extension → format)               | [export()](export.md#export)                                                  |
 | `open_object_from_url(url, storage, ch_settings)`  | Blob Storage     | Read-only Object over a bucket or web file, queried in place           | [Blob Storage](blob_storage.md#blob-storage)                                        |
-
-# Operation Provenance (Oplog)
-
-Every Object operation is recorded for lineage tracing — see [Lineage](../lineage.md).

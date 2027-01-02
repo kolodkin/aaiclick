@@ -11,7 +11,6 @@ import secrets
 import weakref
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
-from datetime import UTC, datetime
 from typing import NamedTuple
 from uuid import UUID
 
@@ -19,13 +18,11 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlmodel import select
 
-from aaiclick.backend import has_clickhouse, internal_table
 from aaiclick.data.models import ENGINE_DEFAULT
 from aaiclick.data.object_context.ch_client import ChClient, LazyChClient, _ch_client_var, get_ch_client
 from aaiclick.data.object_context.lifecycle import LifecycleHandler, _lifecycle_var
 from aaiclick.data.object_context.object_context import _engine_var, _objects_var, decref
 from aaiclick.locks import lookup_advisory_id
-from aaiclick.oplog.models import get_column_types, init_oplog_tables
 
 from .dependency_graph import successor_task_ids
 from .env import get_db_url
@@ -33,24 +30,13 @@ from .events import register_session_hooks
 from .execution.db_handler import DbHandler, _db_handler_var, create_db_handler, get_db_handler  # noqa: F401
 from .execution.execution_worker_context import get_current_task_info
 from .image_injection import inject_build_tasks, stamp_inherited_image, validate_plain_data_plane_tasks
-from .lifecycle.db_lifecycle import DBLifecycleMessage, DBLifecycleOp, OplogPayload
+from .lifecycle.db_lifecycle import DBLifecycleMessage, DBLifecycleOp
 from .models import Dependency, Group, Job, Task, TasksType
 from .runner_config import ENTRY_MODULE, EntryType
 from .sql_context import _sql_engine_var, create_sql_engine, get_sql_session
 from .task_registry import _task_registry_var, get_task_registry
 
 logger = logging.getLogger(__name__)
-
-_OPLOG_COLS = [
-    "result_table",
-    "operation",
-    "kwargs",
-    "sql_template",
-    "task_id",
-    "job_id",
-    "run_id",
-    "created_at",
-]
 
 
 class OrchLifecycleHandler(LifecycleHandler):
@@ -70,7 +56,7 @@ class OrchLifecycleHandler(LifecycleHandler):
     Args:
         task_id: Task ID used as context_id for grouping this handler's refs.
         job_id: Job ID used as context_id for pin operations.
-        run_id: Per-attempt id for oplog isolation across retries.
+        run_id: Per-attempt id that owns this handler's table_run_refs rows.
     """
 
     def __init__(
@@ -169,70 +155,10 @@ class OrchLifecycleHandler(LifecycleHandler):
         """
         self._enqueue(DBLifecycleMessage(DBLifecycleOp.RELEASE_PINS, pin_task_id=self._task_id))
 
-    # -- Oplog methods (enqueue to same FIFO as incref/decref) --
-
-    def _make_payload(
-        self,
-        result_table: str,
-        operation: str,
-        kwargs: dict[str, str] | None,
-        sql: str | None,
-    ) -> OplogPayload:
-        return OplogPayload(
-            result_table=result_table,
-            operation=operation,
-            kwargs=kwargs or {},
-            sql=sql,
-            task_id=self._task_id,
-            job_id=self._job_id,
-            run_id=self._run_id,
-        )
-
-    def oplog_record(
-        self, result_table: str, operation: str, kwargs: dict[str, str] | None = None, sql: str | None = None
-    ) -> None:
-        self._enqueue(
-            DBLifecycleMessage(
-                DBLifecycleOp.OPLOG_RECORD,
-                oplog=self._make_payload(result_table, operation, kwargs, sql),
-            )
-        )
-
-    def oplog_record_sample(
-        self, result_table: str, operation: str, kwargs: dict[str, str] | None = None, sql: str | None = None
-    ) -> None:
-        self.oplog_record(result_table, operation, kwargs, sql)
-
     def current_job_id(self) -> UUID | None:
         return self._job_id
 
     # -- Internal --
-
-    async def _write_oplog_row(self, p: OplogPayload) -> None:
-        """Insert a single oplog row to ClickHouse. Best effort."""
-        # Strip tzinfo: operation_log timestamps are mapped to naive CH columns.
-        now = datetime.now(UTC).replace(tzinfo=None)
-        try:
-            ch_client = get_ch_client()
-            column_types = await get_column_types(ch_client, "operation_log")
-            await ch_client.insert(
-                internal_table("operation_log"),
-                [
-                    [
-                        p.result_table,
-                        p.operation,
-                        p.kwargs,
-                        p.sql,
-                        # As text: the embedded client's Arrow path takes no UUID objects.
-                        *(None if i is None else str(i) for i in (p.task_id, p.job_id, p.run_id)),
-                        now,
-                    ]
-                ],
-                column_names=_OPLOG_COLS,
-                column_type_names=[column_types[c] for c in _OPLOG_COLS],
-            )
-        except Exception:
-            logger.error("Failed to write oplog for %s", p.result_table, exc_info=True)
 
     async def _process_loop(self) -> None:
         while True:
@@ -257,67 +183,61 @@ class OrchLifecycleHandler(LifecycleHandler):
     async def _process_message(self, msg: DBLifecycleMessage) -> None:
         run_id = self._run_id
         # -- Table lifecycle (junction table, no inline drops) --
-        if msg.op in (DBLifecycleOp.INCREF, DBLifecycleOp.DECREF, DBLifecycleOp.PIN, DBLifecycleOp.RELEASE_PINS):
-            async with get_sql_session() as session:
-                if msg.op == DBLifecycleOp.INCREF:
-                    # lookup_advisory_id holds the hashtext xact lock in
-                    # distributed mode, so concurrent INCREFs on the same
-                    # table_name serialize and agree on one advisory_id.
-                    existing = await lookup_advisory_id(session, msg.table_name)
-                    advisory_id = existing if existing is not None else secrets.randbits(63)
+        async with get_sql_session() as session:
+            if msg.op == DBLifecycleOp.INCREF:
+                # lookup_advisory_id holds the hashtext xact lock in
+                # distributed mode, so concurrent INCREFs on the same
+                # table_name serialize and agree on one advisory_id.
+                existing = await lookup_advisory_id(session, msg.table_name)
+                advisory_id = existing if existing is not None else secrets.randbits(63)
 
-                    # Register table in context refs (idempotent)
+                # Register table in context refs (idempotent)
+                await session.execute(
+                    text(
+                        "INSERT INTO table_context_refs "
+                        "(table_name, context_id, advisory_id) "
+                        "VALUES (:table_name, :context_id, :advisory_id) "
+                        "ON CONFLICT (table_name, context_id) DO NOTHING"
+                    ),
+                    {
+                        "table_name": msg.table_name,
+                        "context_id": self._task_id,
+                        "advisory_id": advisory_id,
+                    },
+                )
+                # Add run ref
+                await session.execute(
+                    text(
+                        "INSERT INTO table_run_refs (table_name, run_id) "
+                        "VALUES (:table_name, :run_id) "
+                        "ON CONFLICT (table_name, run_id) DO NOTHING"
+                    ),
+                    {"table_name": msg.table_name, "run_id": run_id},
+                )
+            elif msg.op == DBLifecycleOp.DECREF:
+                await session.execute(
+                    text("DELETE FROM table_run_refs WHERE table_name = :table_name AND run_id = :run_id"),
+                    {"table_name": msg.table_name, "run_id": run_id},
+                )
+            elif msg.op == DBLifecycleOp.PIN:
+                # Fan out: one pin_ref per downstream consumer task.
+                assert msg.pin_task_id is not None
+                consumers = await successor_task_ids(session, {msg.pin_task_id})
+                if consumers:
                     await session.execute(
                         text(
-                            "INSERT INTO table_context_refs "
-                            "(table_name, context_id, advisory_id) "
-                            "VALUES (:table_name, :context_id, :advisory_id) "
-                            "ON CONFLICT (table_name, context_id) DO NOTHING"
+                            "INSERT INTO table_pin_refs (table_name, task_id) "
+                            "VALUES (:table_name, :task_id) "
+                            "ON CONFLICT (table_name, task_id) DO NOTHING"
                         ),
-                        {
-                            "table_name": msg.table_name,
-                            "context_id": self._task_id,
-                            "advisory_id": advisory_id,
-                        },
+                        [{"table_name": msg.table_name, "task_id": cid} for cid in consumers],
                     )
-                    # Add run ref
-                    await session.execute(
-                        text(
-                            "INSERT INTO table_run_refs (table_name, run_id) "
-                            "VALUES (:table_name, :run_id) "
-                            "ON CONFLICT (table_name, run_id) DO NOTHING"
-                        ),
-                        {"table_name": msg.table_name, "run_id": run_id},
-                    )
-                elif msg.op == DBLifecycleOp.DECREF:
-                    await session.execute(
-                        text("DELETE FROM table_run_refs WHERE table_name = :table_name AND run_id = :run_id"),
-                        {"table_name": msg.table_name, "run_id": run_id},
-                    )
-                elif msg.op == DBLifecycleOp.PIN:
-                    # Fan out: one pin_ref per downstream consumer task.
-                    assert msg.pin_task_id is not None
-                    consumers = await successor_task_ids(session, {msg.pin_task_id})
-                    if consumers:
-                        await session.execute(
-                            text(
-                                "INSERT INTO table_pin_refs (table_name, task_id) "
-                                "VALUES (:table_name, :task_id) "
-                                "ON CONFLICT (table_name, task_id) DO NOTHING"
-                            ),
-                            [{"table_name": msg.table_name, "task_id": cid} for cid in consumers],
-                        )
-                elif msg.op == DBLifecycleOp.RELEASE_PINS:
-                    await session.execute(
-                        text("DELETE FROM table_pin_refs WHERE task_id = :task_id"),
-                        {"task_id": msg.pin_task_id},
-                    )
-                await session.commit()
-
-        # -- Oplog (immediate write, no buffer) --
-        elif msg.op == DBLifecycleOp.OPLOG_RECORD:
-            assert msg.oplog is not None
-            await self._write_oplog_row(msg.oplog)
+            elif msg.op == DBLifecycleOp.RELEASE_PINS:
+                await session.execute(
+                    text("DELETE FROM table_pin_refs WHERE task_id = :task_id"),
+                    {"task_id": msg.pin_task_id},
+                )
+            await session.commit()
 
 
 class OrchResources(NamedTuple):
@@ -371,7 +291,7 @@ async def orch_context() -> AsyncIterator[None]:
     Per-call state (``_task_registry_var``) stays fresh so unsubmitted
     tasks don't leak across nested contexts.
 
-    Per-task state (lifecycle handler, objects, oplog) is managed by task_scope().
+    Per-task state (lifecycle handler, objects) is managed by task_scope().
     """
     register_session_hooks()
 
@@ -419,20 +339,14 @@ async def task_scope(
     Creates isolated per-task state:
     - Fresh objects registry for stale-marking on exit
     - OrchLifecycleHandler using task_id as context_id for distributed refcounting
-    - Oplog recording via OrchLifecycleHandler queue (always active in orch mode)
 
-    Oplog is flushed on clean exit; discarded on exception.
     All tracked objects are stale-marked on exit.
 
     Args:
-        task_id: ID of the current task (used as context_id for lifecycle refs and oplog).
+        task_id: ID of the current task (used as context_id for lifecycle refs).
         job_id: ID of the job (for pin/claim lifecycle ownership).
-        run_id: Per-attempt id for oplog isolation across retries.
+        run_id: Per-attempt id that owns the task's table_run_refs rows.
     """
-    # Before lifecycle.start(): a setup failure must not orphan its loop.
-    if has_clickhouse():
-        await init_oplog_tables(get_ch_client())
-
     lifecycle = OrchLifecycleHandler(
         task_id=task_id,
         job_id=job_id,

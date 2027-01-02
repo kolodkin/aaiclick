@@ -21,10 +21,6 @@ Compose and Kubernetes are the distributed modes:
 - Every component reads `AAICLICK_CH_URL` and `AAICLICK_SQL_URL` for shared
   servers; the worker's `AAICLICK_RUNNER` (`docker` or `kubernetes`) decides
   where a task runs — see [Orchestration — Runner modes](orchestration/runners.md#runner-modes).
-- Internal tables (oplog, migrations) live in `<db>_internal`
-  beside the `AAICLICK_CH_URL` database. <!-- req: deploy, modes, internal database: internal tables are kept in a second database named after the first --> The user running
-  `aaiclick migrate upgrade` needs `CREATE DATABASE`; every component's user
-  needs read/write on `<db>_internal.*`.
 - For private buckets, give the ClickHouse server its S3 identity and a
   `users.xml` profile line — see [Object — Blob Storage](object/blob_storage.md#credentials).
 - Credentials are random unless you set them: compose's `env.init.sh` fills
@@ -43,7 +39,7 @@ Compose and Kubernetes are the distributed modes:
 ## ClickHouse
 
 ClickHouse is off unless `AAICLICK_CH_URL` is set. Jobs, tasks, workers and
-logs need only the SQL database; Objects, lineage and the data viewer need
+logs need only the SQL database; Objects and the data viewer need
 ClickHouse.
 
 | `AAICLICK_CH_URL`                     | Backend                                  | Install                |
@@ -55,7 +51,19 @@ ClickHouse.
 
 - With the variable unset, a job whose tasks use no Object runs. <!-- req: deploy, modes, no clickhouse -->
 - The first use of an Object then raises `RuntimeError` naming the variable. <!-- req: deploy, modes, no clickhouse, object -->
-- `aaiclick migrate upgrade` then upgrades the SQL database only. <!-- req: deploy, modes, no clickhouse, migrate -->
+
+!!! warning "Upgrading: drop `<db>_internal`"
+    Earlier versions logged every Object operation, SQL included, to a second
+    ClickHouse database. It is now unused and no job expiry cleans it. Drop it
+    once you won't roll back: older versions need it.
+
+    ```bash
+    # ClickHouse server, for the database `default`
+    clickhouse-client --query 'DROP DATABASE IF EXISTS default_internal'
+
+    # chdb, with `local start` stopped
+    python -c "from pathlib import Path; from chdb.session import Session; Session(str(Path('~/.aaiclick/chdb_data').expanduser())).query('DROP DATABASE IF EXISTS default_internal')"
+    ```
 
 ## Local mode
 

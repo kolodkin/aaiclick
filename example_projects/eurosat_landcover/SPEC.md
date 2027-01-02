@@ -70,8 +70,7 @@ again on every run. Tasks that start cold at the same time rely on Hugging Face'
 
 `train` and `predict` are separate tasks so inference runs without refitting. The model is one
 row per class — `label`, 512 `weights`, `bias` — in a job-scoped `model` Object, so `predict`
-runs on any worker that reaches ClickHouse, with no shared folder between hosts, and the model
-shows in lineage like every other result. `predict` sets those arrays on a fresh
+runs on any worker that reaches ClickHouse, with no shared folder between hosts. `predict` sets those arrays on a fresh
 `LogisticRegression` and calls its own `predict_proba`. A job-cache file would suit a large opaque model, such as a
 fine-tuned network; this one fits a table.
 

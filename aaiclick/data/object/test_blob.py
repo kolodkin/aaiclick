@@ -33,7 +33,7 @@ from azure.storage.blob import BlobServiceClient
 from moto.server import ThreadedMotoServer
 
 from aaiclick import ColumnInfo, Schema, create_object, create_object_from_value, open_object_from_url
-from aaiclick.backend import internal_table, is_chdb
+from aaiclick.backend import is_chdb
 from aaiclick.data.blob_sql import AZURE_CONNECTION_ENV
 from aaiclick.data.object_context import ch_client, get_ch_client
 from aaiclick.data.url_utils import S3_ENDPOINTS_ENV, STORAGE_S3, STORAGE_URL, AzUrl, parse_az_url
@@ -607,18 +607,10 @@ async def test_server_needs_connection(ctx, monkeypatch):
 
 
 # req: object, blob, secrets
-async def test_oplog_and_task_ref_carry_no_account_key(ctx, container):
+async def test_task_ref_carries_no_account_key(ctx, container):
     async with task_scope(task_id=tid(7), job_id=tid(70), run_id=tid(700)):
         obj = await create_object_from_value(SAMPLE_TABLE)
-        url = await obj.export(container.url("open/oplog.parquet"), overwrite=True, connection=container.connection)
+        url = await obj.export(container.url("open/ref.parquet"), overwrite=True, connection=container.connection)
         opened = await open_object_from_url(url, connection=container.connection)
         assert await opened.view(where="score > 15")["score"].sum().array() == [50.25]
         assert "AccountKey" not in json.dumps(opened._serialize_ref())
-
-    oplog = await get_ch_client().query(
-        "SELECT count(), countIf(positionCaseInsensitive(toString(tuple(*)), 'AccountKey') > 0)"
-        f" FROM {internal_table('operation_log')} WHERE job_id = '{tid(70)}'"
-    )
-    recorded, leaked = oplog.result_rows[0]
-    assert recorded > 0
-    assert leaked == 0

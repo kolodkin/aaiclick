@@ -313,15 +313,6 @@ class _AaiIdProj(NamedTuple):
     aliased: str  # ", <alias>.aai_id AS aai_id" — table-qualified projection
 
 
-def _operand_tables(**operands: str) -> dict[str, str]:
-    """oplog kwargs naming an operator's operand tables.
-
-    A literal operand has no table (``QueryInfo.base_table`` is empty) and is
-    left out, so the lineage graph only ever references real tables.
-    """
-    return {role: table for role, table in operands.items() if table}
-
-
 def _aai_id_proj(propagate: bool, alias: str = "a") -> _AaiIdProj:
     if not propagate:
         return _AaiIdProj("(value)", "", "")
@@ -376,8 +367,6 @@ async def _apply_operator_db(
         "insert_cols": proj.insert_cols.strip("()"),
         "name": name,
         "scope": scope,
-        "oplog_op": operator,
-        "oplog_kwargs": _operand_tables(left=info_a.base_table, right=info_b.base_table),
     }
 
     if not info_a.broadcast and not info_b.broadcast:
@@ -396,20 +385,19 @@ async def _apply_operator_db(
             "cross-table elementwise op reached operator SQL without order_by "
             "on both sides — the contract check in _apply_operator should have rejected it"
         )
-        inner_a = proj.inner if aai_id_alias == "a" else ""
-        inner_b = proj.inner if aai_id_alias == "b" else ""
-        query = (
-            f"SELECT {expression} AS value{proj.aliased} "
-            f"FROM (SELECT row_number() OVER (ORDER BY {info_a.pair_order}) AS rn, value{inner_a} FROM {info_a.pair_source}) AS a "
-            f"INNER JOIN (SELECT row_number() OVER (ORDER BY {info_b.pair_order}) AS rn, value{inner_b} FROM {info_b.pair_source}) AS b "
-            "ON a.rn = b.rn"
-        )
         if not (info_a.source.startswith("(") or info_b.source.startswith("(")):
             await _validate_array_lengths(info_a.source, info_b.source, ch_client)
+            inner_a = proj.inner if aai_id_alias == "a" else ""
+            inner_b = proj.inner if aai_id_alias == "b" else ""
+            query = (
+                f"SELECT {expression} AS value{proj.aliased} "
+                f"FROM (SELECT row_number() OVER (ORDER BY {info_a.pair_order}) AS rn, value{inner_a} FROM {info_a.pair_source}) AS a "
+                f"INNER JOIN (SELECT row_number() OVER (ORDER BY {info_b.pair_order}) AS rn, value{inner_b} FROM {info_b.pair_source}) AS b "
+                "ON a.rn = b.rn"
+            )
             return await emit_result(schema, query, ch_client, **emit)
 
-        # Same join, materialized through a temp table that is dropped on
-        # exit; ``query`` stays the recorded lineage SQL over live sources.
+        # Same join, materialized through a temp table that is dropped on exit.
         temp_expr = expression.replace("a.value", "a_value").replace("b.value", "b_value")
         async with _array_join_temp(
             info_a.pair_source,
@@ -425,7 +413,6 @@ async def _apply_operator_db(
                 schema,
                 f"SELECT {temp_expr} AS value{proj.inner} FROM {temp_table}",
                 ch_client,
-                oplog_sql=query,
                 **emit,
             )
 
@@ -480,8 +467,6 @@ async def _apply_aggregation(
         ch_client,
         name=name,
         scope=scope,
-        oplog_op=agg_func,
-        oplog_kwargs={"source": info.base_table},
     )
 
 
@@ -556,7 +541,7 @@ async def quantile_agg(
     Reference: https://clickhouse.com/docs/sql-reference/aggregate-functions/reference/quantile
 
     Args:
-        info: QueryInfo for source (contains source and base_table)
+        info: QueryInfo for source
         q: Quantile level between 0 and 1 (e.g., 0.5 for median)
         ch_client: ClickHouse client instance
 
@@ -594,7 +579,7 @@ async def unique_group(
     Reference: https://clickhouse.com/docs/sql-reference/statements/select/group-by
 
     Args:
-        info: QueryInfo for source (contains source, base_table, value_column)
+        info: QueryInfo for source
         ch_client: ClickHouse client instance
 
     Returns:
@@ -649,8 +634,6 @@ async def nunique_agg(
         ch_client,
         name=name,
         scope=scope,
-        oplog_op="nunique",
-        oplog_kwargs={"source": info.base_table},
     )
 
 
@@ -834,8 +817,6 @@ async def group_by_agg(
         ch_client,
         name=name,
         scope=scope,
-        oplog_op="group_by",
-        oplog_kwargs={"source": info.base_table},
     )
 
 
@@ -908,8 +889,6 @@ async def isin_op(
         ch_client,
         name=name,
         scope=scope,
-        oplog_op="isin",
-        oplog_kwargs=_operand_tables(source=info.base_table, other=other_info.base_table),
     )
 
 

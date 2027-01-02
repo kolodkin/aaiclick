@@ -7,8 +7,7 @@ conftests import the pytest fixtures defined here (``orch_module_ctx``,
 recognises imported fixtures by identity, so the same fixture re-exported
 from multiple conftests still runs once per scope. Keeping the
 implementations here avoids copy-paste across
-``aaiclick/data/conftest.py``, ``aaiclick/orchestration/conftest.py``,
-and ``aaiclick/oplog/conftest.py``.
+``aaiclick/data/conftest.py`` and ``aaiclick/orchestration/conftest.py``.
 """
 
 from __future__ import annotations
@@ -19,12 +18,10 @@ import inspect
 import os
 import shutil
 import subprocess
-import sys
 import tempfile
 from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager, contextmanager, nullcontext
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple, TypeVar, overload
 from unittest.mock import patch
@@ -41,18 +38,12 @@ from sqlmodel import col, select
 from aaiclick.__main__ import main
 from aaiclick.backend import (
     get_root,
-    internal_db,
-    internal_db_for,
-    internal_table,
     is_chdb,
-    is_local,
     is_sqlite,
     parse_ch_url,
 )
 from aaiclick.data.object_context import ChClient, get_ch_client
-from aaiclick.data.sql_utils import quote_identifier, quote_sql_literal
-from aaiclick.oplog.migrate import ch_applied_versions, ch_upgrade, ch_upgrade_standalone
-from aaiclick.oplog.models import clear_schema_cache
+from aaiclick.data.sql_utils import quote_identifier
 from aaiclick.orchestration.migrate import get_alembic_config
 from aaiclick.orchestration.models import TASK_COMPLETED, TASK_RUNNING, JobStatus, SQLModel, Task, TaskRun, TaskStatus
 from aaiclick.orchestration.orch_context import get_sql_session, orch_context, task_scope
@@ -169,57 +160,11 @@ async def create_ch_tables(ch: ChClient, *names: str) -> None:
         await ch.command(f"CREATE TABLE {name} (x UInt8) ENGINE = Memory")
 
 
-async def _all_table_ddl(ch: ChClient) -> dict[str, str]:
-    """``create_table_query`` of every table in the data and internal databases, by qualified name."""
-    result = await ch.query(
-        "SELECT database, name, create_table_query FROM system.tables"
-        f" WHERE database IN (currentDatabase(), {quote_sql_literal(internal_db())})"
-    )
-    return {f"{quote_identifier(db)}.{quote_identifier(name)}": ddl for db, name, ddl in result.result_rows}
-
-
-@dataclass
-class _MigratedSchema:
-    """The CH databases as ``ch_upgrade`` leaves empty ones."""
-
-    tables: dict[str, str] = field(default_factory=dict)  # qualified name -> create_table_query
-    versions: list[str] | None = None  # None until the first full rebuild
-
-
-# Process-wide rather than a ContextVar: each test's reset runs in its own
-# context yet must reuse the snapshot an earlier reset took.
-_migrated_schema = _MigratedSchema()
-
-
-async def _matches_migrated_schema(ch: ChClient, tables: dict[str, str]) -> bool:
-    if _migrated_schema.versions is None:
-        return False
-    if any(tables.get(name) != ddl for name, ddl in _migrated_schema.tables.items()):
-        return False
-    return await ch_applied_versions(ch) == _migrated_schema.versions
-
-
 async def drop_all_ch_tables() -> None:
-    """Reset the active data and internal CH databases to their freshly migrated, empty state.
-
-    Truncates the migration-created tables while they match the last full
-    rebuild; otherwise drops everything and re-applies migrations (see
-    ``docs/contributor/testing.md``).
-    """
+    """Drop every table in the active CH database."""
     ch = get_ch_client()
-    tables = await _all_table_ddl(ch)
-    keep = _migrated_schema.tables.keys() if await _matches_migrated_schema(ch, tables) else set()
-    if dropped := tables.keys() - keep:
-        await ch.command("DROP TABLE IF EXISTS " + ", ".join(dropped))
-    for table_name in keep - {internal_table("schema_migrations")}:
-        await ch.command(f"TRUNCATE TABLE {table_name}")
-    if not keep:
-        await ch_upgrade(ch)
-        _migrated_schema.tables = await _all_table_ddl(ch)
-        _migrated_schema.versions = await ch_applied_versions(ch)
-    # Column types cached from the dropped tables must not leak into the
-    # next test (which may recreate them with a different shape).
-    clear_schema_cache()
+    if tables := await list_ch_tables(ch):
+        await ch.command("DROP TABLE IF EXISTS " + ", ".join(quote_identifier(t) for t in tables))
 
 
 async def per_test_reset(*, reset_ch: bool = True, reset_sql: bool = True) -> None:
@@ -313,23 +258,16 @@ def worker_ch_database() -> Iterator[None]:
     ``default_<worker>`` database for a real server.
 
     Without this, the per-test ``DROP TABLE`` sweep would cross worker
-    boundaries in real-CH CI jobs. Both are migrated before yielding, for
-    processes that need the schema at startup (the web e2e server and
-    workers). chdb is migrated in a throwaway subprocess so the parent holds
-    no session until a test needs one — except in local mode, where
-    ``init_oplog_tables`` migrates on first use.
+    boundaries in real-CH CI jobs.
     """
     if is_chdb():
         with pytest.MonkeyPatch.context() as mp:
             mp.setenv("AAICLICK_CH_URL", f"chdb://{get_root() / 'chdb_data'}")
-            if not is_local():
-                _ch_upgrade_in_subprocess()
             yield
         return
 
     worker = os.environ.get("PYTEST_XDIST_WORKER", "")
     if not worker:
-        ch_upgrade_standalone()
         yield
         return
 
@@ -348,19 +286,16 @@ def worker_ch_database() -> Iterator[None]:
 
     admin = _admin()
     admin.command(f"DROP DATABASE IF EXISTS `{db_name}`")
-    admin.command(f"DROP DATABASE IF EXISTS {quote_identifier(internal_db_for(db_name))}")
     admin.command(f"CREATE DATABASE `{db_name}`")
     admin.close()
 
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("AAICLICK_CH_URL", os.environ["AAICLICK_CH_URL"].rsplit("/", 1)[0] + f"/{db_name}")
-        ch_upgrade_standalone()
         try:
             yield
         finally:
             admin = _admin()
             admin.command(f"DROP DATABASE IF EXISTS `{db_name}`")
-            admin.command(f"DROP DATABASE IF EXISTS {quote_identifier(internal_db_for(db_name))}")
             admin.close()
 
 
@@ -433,14 +368,6 @@ def _create_sqlite_schema(db_path: Path) -> None:
     engine.dispose()
 
 
-def _ch_upgrade_in_subprocess() -> None:
-    """Migrate the chdb directory ``AAICLICK_CH_URL`` points at in a throwaway
-    process: chdb allows one data path per process, so doing it here would pin
-    the parent's Session to that directory."""
-    script = "from aaiclick.oplog.migrate import ch_upgrade_standalone; ch_upgrade_standalone()"
-    subprocess.run([sys.executable, "-c", script], check=True)
-
-
 @contextmanager
 def worker_databases() -> Iterator[None]:
     """This pytest process's own CH and SQL databases until exit.
@@ -471,14 +398,9 @@ async def orch_module_ctx():
 
 @contextmanager
 def _mp_chdb_dir() -> Iterator[None]:
-    """A migrated per-module chdb tempdir that ``AAICLICK_CH_URL`` points at.
-
-    Migrated up front: with a non-SQLite SQL backend the child's
-    ``init_oplog_tables`` only checks for pending migrations.
-    """
+    """A per-module chdb tempdir that ``AAICLICK_CH_URL`` points at."""
     with _worker_tempdir("chdb_mp") as tmp_dir, pytest.MonkeyPatch.context() as mp:
         mp.setenv("AAICLICK_CH_URL", f"chdb://{tmp_dir}")
-        _ch_upgrade_in_subprocess()
         yield
 
 
@@ -506,7 +428,7 @@ async def orch_ctx(orch_module_ctx):
     chdb orch context.
 
     The task_scope activates OrchLifecycleHandler, so ``create_object`` tracks
-    its tables and writes the operation log.
+    its tables.
     """
     await per_test_reset(reset_ch=True, reset_sql=True)
     async with synthetic_task_scope():

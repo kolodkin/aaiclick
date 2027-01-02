@@ -22,7 +22,6 @@ import pyarrow as pa
 
 from aaiclick.locks import load_advisory_id, table_insert_lock
 from aaiclick.names import MAX_NAME_LEN, name_error
-from aaiclick.oplog.oplog_api import oplog_record
 from aaiclick.uuid7 import new_id
 
 from .. import object as object_module
@@ -77,7 +76,6 @@ from .lifecycle import LocalLifecycleHandler, _lifecycle_var, get_data_lifecycle
 # Resources owned by their respective modules:
 #   ChClient        → ch_client.py  (_ch_client_var / get_ch_client)
 #   LifecycleHandler→ lifecycle.py  (_lifecycle_var  / get_data_lifecycle)
-#   Oplog           → oplog/collector.py (delegates to lifecycle handler)
 _engine_var: ContextVar[EngineType] = ContextVar("engine", default=ENGINE_MEMORY)
 _objects_var: ContextVar[dict[int, weakref.ref]] = ContextVar("objects")
 
@@ -677,7 +675,6 @@ async def create_object_from_value(
 
         await _insert_columns(obj.table, columns, {"value": [val]})
 
-    oplog_record(obj.table, "create_from_value")
     return obj
 
 

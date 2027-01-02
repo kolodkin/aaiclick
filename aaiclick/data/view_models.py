@@ -69,4 +69,3 @@ class ObjectDetail(ObjectView):
     """Full object representation used by ``GET /objects/{name}``."""
 
     table_schema: Schema
-    lineage_summary: str | None = None

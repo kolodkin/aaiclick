@@ -5,7 +5,7 @@ import pytest
 from aaiclick.cli_renderers import render_job_failure, render_migration_result, render_setup_result
 from aaiclick.orchestration.view_models import TaskStatsView
 from aaiclick.testing import make_job_stats, tid
-from aaiclick.view_models import ChVersionStatus, MigrationResult, SetupResult, SetupStep
+from aaiclick.view_models import MigrationResult, SetupResult, SetupStep
 
 
 # req: job, wait, failed
@@ -98,31 +98,16 @@ def test_render_setup_result(capsys):
     "result, expected",
     [
         pytest.param(
-            MigrationResult(action="upgrade", revision="head", ch_versions_applied=["0002", "0003"]),
-            "Database upgraded to head\nClickHouse migrations applied: 0002, 0003\n",
-            id="upgrade-applies-ch",
-        ),
-        pytest.param(
             MigrationResult(action="upgrade", revision="head"),
-            "Database upgraded to head\nClickHouse schema up to date\n",
-            id="upgrade-nothing-pending",
+            "Database upgraded to head\n",
+            id="upgrade",
         ),
         pytest.param(
             MigrationResult(action="downgrade", revision="-1"),
             "Database downgraded to -1\n",
             id="downgrade",
         ),
-        pytest.param(
-            MigrationResult(
-                action="current",
-                ch_versions=[
-                    ChVersionStatus(version="0001", applied=True),
-                    ChVersionStatus(version="0002", applied=False),
-                ],
-            ),
-            "ClickHouse 0001: applied\nClickHouse 0002: pending\n",
-            id="current-lists-ch-versions",
-        ),
+        pytest.param(MigrationResult(action="current"), "", id="current"),
     ],
 )
 def test_render_migration_result(capsys, result, expected):

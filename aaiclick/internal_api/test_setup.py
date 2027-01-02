@@ -10,15 +10,11 @@ from sqlalchemy import text as sa_text
 from sqlmodel import SQLModel
 
 from aaiclick.data.object_context import chdb_client
-from aaiclick.oplog import migrate as ch_migrate
-from aaiclick.oplog.migrate import ChVersionState
 from aaiclick.view_models import (
     MIGRATE_CURRENT,
     MIGRATE_DOWNGRADE,
-    MIGRATE_HISTORY,
     MIGRATE_SHOW,
     MIGRATE_UPGRADE,
-    ChVersionStatus,
     SetupResult,
 )
 
@@ -75,32 +71,16 @@ def test_is_setup_done_false_without_marker(tmp_path, monkeypatch):
     assert setup.is_setup_done() is False
 
 
-def test_migrate_upgrade_runs_alembic_then_ch(monkeypatch):
+def test_migrate_upgrade_defaults_to_head(monkeypatch):
     calls: list[tuple] = []
     monkeypatch.setattr(setup, "get_alembic_config", lambda: object())
     monkeypatch.setattr(setup.command, "upgrade", lambda config, revision: calls.append(("alembic", revision)))
-    monkeypatch.setattr(setup, "ch_upgrade_standalone", lambda: calls.append(("ch",)) or ["0001"])
 
     result = setup.migrate(MIGRATE_UPGRADE)
 
     assert result.action == MIGRATE_UPGRADE
     assert result.revision == "head"
-    assert calls == [("alembic", "head"), ("ch",)]
-    assert result.ch_versions_applied == ["0001"]
-
-
-# req: deploy, modes, no clickhouse, migrate
-def test_migrate_upgrade_without_clickhouse_runs_alembic_only(monkeypatch):
-    calls: list[tuple] = []
-    monkeypatch.delenv("AAICLICK_CH_URL")
-    monkeypatch.setattr(setup, "get_alembic_config", lambda: object())
-    monkeypatch.setattr(setup.command, "upgrade", lambda config, revision: calls.append(("alembic", revision)))
-    monkeypatch.setattr(ch_migrate, "create_ch_client", lambda: calls.append(("ch",)))
-
-    result = setup.migrate(MIGRATE_UPGRADE)
-
     assert calls == [("alembic", "head")]
-    assert result.ch_versions_applied == []
 
 
 def test_setup_without_clickhouse_creates_no_chdb_directory(tmp_path, monkeypatch):
@@ -116,39 +96,14 @@ def test_setup_without_clickhouse_creates_no_chdb_directory(tmp_path, monkeypatc
     assert not (tmp_path / "chdb_data").exists()
 
 
-@pytest.mark.parametrize(
-    "action, alembic_command, ch_states",
-    [
-        pytest.param(
-            MIGRATE_CURRENT,
-            "current",
-            [ChVersionState(version="0001", applied=True), ChVersionState(version="0002", applied=False)],
-            id="current",
-        ),
-        pytest.param(MIGRATE_HISTORY, "history", [ChVersionState(version="0001", applied=True)], id="history"),
-    ],
-)
-def test_migrate_reports_ch_versions(monkeypatch, action, alembic_command, ch_states):
-    monkeypatch.setattr(setup, "get_alembic_config", lambda: object())
-    monkeypatch.setattr(setup.command, alembic_command, lambda config, verbose: None)
-    monkeypatch.setattr(setup, "ch_status_standalone", lambda: ch_states)
-
-    result = setup.migrate(action)
-
-    expected = [ChVersionStatus(version=s.version, applied=s.applied) for s in ch_states]
-    assert result.ch_versions == expected
-
-
-def test_migrate_downgrade_stays_alembic_only(monkeypatch):
+def test_migrate_downgrade_passes_the_revision(monkeypatch):
     calls: list[tuple] = []
     monkeypatch.setattr(setup, "get_alembic_config", lambda: object())
     monkeypatch.setattr(setup.command, "downgrade", lambda config, revision: calls.append(("alembic", revision)))
-    monkeypatch.setattr(ch_migrate, "create_ch_client", lambda: calls.append(("ch",)))
 
-    result = setup.migrate(MIGRATE_DOWNGRADE, "-1")
+    setup.migrate(MIGRATE_DOWNGRADE, "-1")
 
     assert calls == [("alembic", "-1")]
-    assert result.ch_versions_applied == []
 
 
 @pytest.mark.parametrize(
@@ -173,7 +128,6 @@ def test_migrate_current_runs_without_revision(monkeypatch):
         "current",
         lambda config, verbose=False: calls.append(("current", verbose)),
     )
-    monkeypatch.setattr(setup, "ch_status_standalone", lambda: [])
 
     result = setup.migrate(MIGRATE_CURRENT)
 

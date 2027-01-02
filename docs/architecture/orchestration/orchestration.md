@@ -363,12 +363,11 @@ Runs these passes every `poll_interval` (default 10s), in order:
 1. **Failure / cancelled cleanup** — drops refs of failed and cancelled runs and settles them. Failure runs first: its fail-fast sweep cancels group siblings, which the cancelled pass then settles in the same cycle. <!-- req: worker, background, failed job: a job fails once its cancelled sibling tasks are settled -->
 2. **Table cleanup** — DROPs tables with no pin_refs and no run_refs, <!-- req: worker, background, tables: a table that nothing uses is dropped --> except one that a task of a `"FULL"` preservation job refers to.
 3. **Expired jobs** — deletes all data of jobs past `AAICLICK_JOB_TTL_DAYS`:
-    - It deletes the job's ClickHouse tables, operation log and SQL rows including `task_logs`, and nothing of any other job. <!-- req: worker, background, expired job: deleting a job deletes its logs and operation log, and those of no other job -->
-    - Operation log rows without a job go once they are older than the same TTL.
+    - It deletes the job's ClickHouse tables and SQL rows including `task_logs`, and nothing of any other job. <!-- req: worker, background, expired job: deleting a job deletes its logs, and those of no other job -->
     - A job's tables are its `j_<job_id>_*` ones and the `t_*` ones its tasks have in `table_context_refs`.
     - A `t_*` table that several jobs use is dropped with the last of them. <!-- req: worker, background, shared table: a table that several jobs use is dropped with the last of them -->
     - The job's SQL rows stay until all its tables are dropped. <!-- req: worker, background, expired job, failed drop: a job is kept until all its tables are dropped -->
-    - With ClickHouse off there is no operation log to purge, and the job's SQL rows are deleted. <!-- req: deploy, modes, no clickhouse, cleanup -->
+    - With ClickHouse off there are no tables to drop, and the job's SQL rows are deleted. <!-- req: deploy, modes, no clickhouse, cleanup -->
 4. **Liveness** — handles expired heartbeats and claims:
     - A worker without heartbeats for `WORKER_TIMEOUT` becomes STOPPED. <!-- req: worker, background, dead worker: a worker without heartbeats is marked stopped -->
     - A task whose claim expired becomes PENDING_FAILURE_CLEANUP.
@@ -405,10 +404,6 @@ Task B deserializes View
 ```
 
 The deserialized source owns its ref and issues a normal `decref` at `task_scope` exit.
-
-# Operation Provenance (Oplog)
-
-With `object_context(oplog=...)` active, every Object operation in a task is logged. Spec: `docs/architecture/lineage.md`.
 
 # Task Logs
 

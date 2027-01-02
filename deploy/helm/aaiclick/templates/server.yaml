@@ -30,6 +30,24 @@ spec:
           command: ["python", "-m", "aaiclick", "migrate", "upgrade", "head"]
           env:
             {{- include "aaiclick.dbEnv" . | nindent 12 }}
+        # Fails, and so restarts the pod, until ClickHouse accepts the login.
+        # Checked at run time: with auth.existingSecret the chart can't tell
+        # whether ClickHouse is used.
+        - name: wait-for-clickhouse
+          image: {{ include "aaiclick.image" (dict "root" $ "image" .Values.images.server) | quote }}
+          command:
+            - python
+            - -c
+            - |
+              import asyncio
+              from aaiclick.backend import has_clickhouse
+              from aaiclick.data.object_context.ch_client import create_ch_client
+              async def check():
+                  await (await create_ch_client()).close()
+              if has_clickhouse():
+                  asyncio.run(check())
+          env:
+            {{- include "aaiclick.dbEnv" . | nindent 12 }}
       containers:
         - name: server
           image: {{ include "aaiclick.image" (dict "root" $ "image" .Values.images.server) | quote }}

@@ -1609,8 +1609,6 @@ export interface components {
             kind: "object" | "value" | "ref";
             /** Label */
             label: string | null;
-            /** Lineage Summary */
-            lineage_summary: string | null;
             /** Name */
             name: string;
             /** Owner */

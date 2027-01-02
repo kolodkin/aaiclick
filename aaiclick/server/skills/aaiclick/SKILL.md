@@ -1,11 +1,11 @@
 ---
 name: aaiclick
-description: How to use the aaiclick MCP tools — jobs, tasks, workers, objects, the viewer, lineage triage and admin.
+description: How to use the aaiclick MCP tools — jobs, tasks, workers, objects, the viewer and admin.
 ---
 
 # Basics
 
-Tools mirror aaiclick's CLI verbs (the lineage tools have none) and run against
+Tools mirror aaiclick's CLI verbs and run against
 the same backends as the REST surface under `/api/v0`, with the same pydantic
 schemas.
 
@@ -20,7 +20,7 @@ schemas.
 - `list_jobs` (filter by `status`: `PENDING`, `RUNNING`, `COMPLETED`, `FAILED`,
   `CANCELLED`; `name`; `since`), `get_job` for every task, `job_stats` for timings.
 - `run_job` runs a job now and registers it if needed. Set
-  `preservation_mode: "FULL"` to keep intermediate tables for lineage.
+  `preservation_mode: "FULL"` to keep intermediate tables for inspection.
 - There is no tool that waits for a job. Re-check `get_job` on your own schedule.
 - `cancel_job` stops a job and its unfinished tasks.
 - Catalog: `list_registered_jobs`, `register_job` (`entrypoint`, optional cron
@@ -56,20 +56,6 @@ exposed here: it belongs to the CLI and the deployment. If no worker is
   `run_dashboard` to run every panel as stored.
 - `run_queries` runs named object queries under one scope — a dashboard's
   panels with its `{param}` placeholders already substituted.
-
-# Lineage triage
-
-For "why does table X look wrong?", use the lineage tools in this order:
-
-1. `lineage_graph` — read each node's `sql_template` and form a hypothesis before querying.
-2. `lineage_nodes` — a table with `live=false` cannot be queried: say so and stop,
-   or re-run the job with `preservation_mode: "FULL"` (`run_job`) and retry.
-3. `lineage_schema` — before querying any table; use only the column names it returns.
-4. `lineage_query` — for evidence; cite the rows it returns. It accepts one
-   read-only `SELECT` over tables in the graph: write a CTE as a subquery in
-   `FROM`, and use `has(column, value)` rather than `IN` for an array column.
-
-All four take `direction` (`"backward"` default, or `"forward"`) and `max_depth`.
 
 # Admin
 

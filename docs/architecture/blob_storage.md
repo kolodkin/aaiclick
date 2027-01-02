@@ -79,7 +79,7 @@ headerless `CSV`), or from `format=`, which takes any output format.
 `az://container/path` renders as `azureBlobStorage(<collection>, container =
 '...', blob_path = '...', format = '...')` for open, the pointer engine and
 export. The endpoint and key live in a ClickHouse named collection, so no
-secret reaches aaiclick's SQL, the operation log or a task ref;
+secret reaches aaiclick's SQL or a task ref;
 `Schema.connection` stores only the name, which is enough to reopen the file in
 another task. <!-- req: object, blob, across tasks: a located Object passed to another task keeps its connection and stays read-only -->
 
@@ -91,7 +91,7 @@ another task. <!-- req: object, blob, across tasks: a located Object passed to a
 - **chdb**: `CREATE ... IF NOT EXISTS` then `ALTER ... SET`, so a collection
   persisted by an earlier session follows the current env. They run once per client and key,
   not per call. <!-- req: object, blob, azure, chdb, once: chdb defines the Azure collection once per client and key --> These two
-  statements alone carry the key and are never oplog-recorded, but chdb saves
+  statements alone carry the key, and chdb saves
   the collection, key included, as plain text under its data directory.
 - **Collection contract**: endpoint and credentials only. aaiclick always adds
   `container`, `blob_path` and `format`; overriding a stored key needs

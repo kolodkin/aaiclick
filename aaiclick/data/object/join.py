@@ -378,12 +378,4 @@ async def join_objects_db(
         insert_cols=insert_cols_sql,
         name=name,
         scope=scope,
-        oplog_op="join",
-        oplog_kwargs={
-            "left": left.base_table,
-            "right": right.base_table,
-            "left_on": ",".join(keys.left),
-            "right_on": ",".join(keys.right),
-            "how": how,
-        },
     )

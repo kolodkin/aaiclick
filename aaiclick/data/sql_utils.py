@@ -5,9 +5,8 @@ aaiclick.data.sql_utils - SQL utility functions for safe identifier and literal 
 import re
 from datetime import UTC, datetime
 
-# --- SQL text guards (shared by the lineage query sandbox and the viewer) ---
+# --- SQL text guards (used by the viewer) ---
 
-COMMENT_RE = re.compile(r"--[^\n]*|/\*.*?\*/", re.DOTALL)
 # Single-quoted SQL string literal with '' or \' escape handling.
 STRING_LITERAL_RE = re.compile(r"'(?:\\.|''|[^'\\])*'", re.DOTALL)
 FORBIDDEN_KEYWORDS_RE = re.compile(
@@ -23,12 +22,6 @@ SUBQUERY_KEYWORDS_RE = re.compile(r"\b(SELECT|FROM|JOIN|UNION|WITH)\b", re.IGNOR
 QUOTED_TOKEN_RE = re.compile(STRING_LITERAL_RE.pattern + r"|`(?:\\.|``|[^`\\])*`|\"(?:\\.|\"\"|[^\"\\])*\"", re.DOTALL)
 # ClickHouse comment openers: ``--``, ``/*`` and ``#``.
 COMMENT_OPENER_RE = re.compile(r"--|/\*|#")
-
-
-def normalize_sql_for_scan(sql: str) -> str:
-    """Strip comments and string literals so keyword / scope regex passes don't
-    trip on them — ``WHERE event = 'INSERT'`` must not look like DML."""
-    return STRING_LITERAL_RE.sub("''", COMMENT_RE.sub(" ", sql))
 
 
 def validate_where_expression(expr: str) -> str | None:

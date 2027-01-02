@@ -107,7 +107,6 @@ nav:
       - Task Interface: user_guide/task_interface.md
     - Agents:
       - MCP Server: user_guide/mcp.md
-      - Lineage: user_guide/lineage.md
     - Operations:
       - Deployment: user_guide/deployment.md
       - Access: user_guide/access.md

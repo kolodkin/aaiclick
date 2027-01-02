@@ -85,7 +85,7 @@ Unsupported. Shell and jvm tasks speak the Task Interface's file data plane
 ([Task Interface](architecture/orchestration/task_interface.md): plain values and resolved upstream refs); `object` /
 `view` refs are rejected at commit. An Object needs a per-language task
 runner that owns the ClickHouse dependency and the lifecycle (refcounts,
-pins, ephemeral-table ownership, oplog).
+pins, ephemeral-table ownership).
 
 ## Cache Eviction and Locks
 
@@ -116,16 +116,6 @@ or neither.
 
 **When to revisit**: when re-running a single task of a finished job,
 without re-running its upstream, becomes a supported workflow.
-
-## Dedicated Internal ClickHouse Connection
-
-Internal tables share the data client today, qualified with
-`<data_db>_internal`. A second client (own URL and credentials, default
-database = internal) would keep task code holding data credentials from
-reading or deleting logs, and let logs move to another server.
-
-Distributed only: chdb runs one embedded server per process, bound to its
-first data path, so chdb keeps the qualified names.
 
 ## ClickHouse Settings Pass-Through
 
@@ -309,36 +299,15 @@ dagre puts every sibling of a fan-out in one rank, so `wide_pipeline` (1 task
 
 **When to revisit**: a real job fans out past ~20 tasks.
 
-## Lineage — Tier 2 Full Replay
+## Lineage
 
-An MCP client can already do Tier 2 by hand: `run_job` with
-`preservation_mode="FULL"`, then the lineage tools against the new run's
-tables. Missing is a one-call `request_full_replay` that re-runs the original
-job with its recorded kwargs, returns the new job's handle, and reports input
-drift (row counts, old vs new). Design: `docs/architecture/lineage.md` (Tier 2).
-Planned shape: `request_full_replay(reason: str) -> ReplayHandle` with
-`ReplayHandle(original_job_id, replayed_job_id, drift: dict[str, int])` and
-`replay_timeout` / `replay_failed` error kinds.
+No record is kept of which operation produced a table. An agent works it out
+from the pipeline code, `query_object`, and a re-run with
+`preservation_mode="FULL"`. An operation log (one row per Object operation, with
+its input tables and SQL) would answer it for past runs.
 
-**When to revisit**: when Tier 1's static reasoning demonstrably fails on
-real questions — a bug whose explanation lives only in an intermediate table
-that cleanup has already dropped.
-
-## Lineage in the UI
-
-Lineage is reachable only over MCP (`aaiclick/server/mcp.py`); the UI has no
-view of it. `@data` shows an object's rows but not where they came from.
-
-- A lineage tab on the object (`@data … <object>`): the operation subgraph
-  (`aaiclick/oplog/lineage.py`) rendered like the job graph (same dagre +
-  React Flow stack), one node per table with its operation and rendered
-  `sql_template`, dropped tables greyed out.
-- Click a live node to open it in `@data`.
-- Needs a REST route over the subgraph under the same read scope the MCP
-  tools use; the SPA does not speak MCP.
-
-**When to revisit**: when users ask "how did this value get here?" in the UI
-rather than through an agent.
+**When to revisit**: when a question about a past run can be answered neither
+from the code nor from a re-run.
 
 ## ClickHouse ADBC Driver and Arrow-Native Results
 
