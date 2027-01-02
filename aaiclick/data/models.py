@@ -264,19 +264,16 @@ class QueryInfo:
     """
     Query information for database operations.
 
-    Couples the data source (which may be a subquery) with the base table name
-    and schema metadata. This makes it easier to pass all required values together
-    in operator operations without querying system tables.
+    Couples the data source (which may be a subquery) with its schema metadata.
+    Passing them together saves operators from querying system tables.
 
     Attributes:
         source: Data source - either a table name or a wrapped subquery like "(SELECT ...)"
-        base_table: Base table name (always a simple table name)
         value_column: Column name containing the value ("value" or a dict field name)
         value_type: ClickHouse type of the value column (e.g., 'Int64', 'Float64')
     """
 
     source: str
-    base_table: str
     value_column: str
     value_type: str
     nullable: bool = False
@@ -301,10 +298,11 @@ class IngestQueryInfo(QueryInfo):
     """
     Extended QueryInfo carrying full column schema for concat/insert operations.
 
-    Adds column metadata so concat_objects_db and insert_objects_db can validate
-    schemas without querying system.columns.
+    Adds the table name insert_objects_db writes to, and column metadata so it and
+    concat_objects_db can validate schemas without querying system.columns.
     """
 
+    base_table: str = ""
     columns: dict[str, "ColumnInfo"] = field(default_factory=dict)
 
 
@@ -461,13 +459,11 @@ class GroupByInfo:
 
     Attributes:
         source: Data source - table name or subquery "(SELECT ...)"
-        base_table: Base table name (always a simple table name)
         group_keys: Column names to group by
         columns: All source columns {name: ClickHouse type}
     """
 
     source: str
-    base_table: str
     group_keys: list[str]
     columns: dict[str, str]
     having: str | None = None

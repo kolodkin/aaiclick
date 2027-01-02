@@ -15,21 +15,15 @@ import logging
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Literal, NamedTuple
+from typing import NamedTuple
 
 from .object_context.ch_client import query_text
 
 logger = logging.getLogger(__name__)
 
-SandboxErrorKind = Literal["out_of_scope", "invalid_argument"]
-
 
 class SandboxError(Exception):
-    """A query the sandbox refuses; ``kind`` names the rule it broke."""
-
-    def __init__(self, kind: SandboxErrorKind, message: str) -> None:
-        super().__init__(message)
-        self.kind = kind
+    """A query the sandbox refuses."""
 
 
 READONLY_SETTINGS = {"readonly": 2, "allow_ddl": 0}
@@ -177,15 +171,13 @@ async def validate_scope(sql: str, scope_tables: set[str]) -> None:
         reads = _table_reads(_ast_rows(await _explain_ast(sql)))
     except Exception as exc:
         logger.debug("EXPLAIN AST failed for sandboxed SQL", exc_info=True)
-        raise SandboxError("invalid_argument", f"Could not parse SQL: {exc}") from exc
+        raise SandboxError(f"Could not parse SQL: {exc}") from exc
 
     if reads.has_settings:
-        raise SandboxError(
-            "invalid_argument", "A SETTINGS clause is not permitted; the caller sets the execution caps."
-        )
+        raise SandboxError("A SETTINGS clause is not permitted; the caller sets the execution caps.")
     if reads.functions:
         listed = ", ".join(sorted(reads.functions))
-        raise SandboxError("out_of_scope", f"Table functions are not permitted: {listed}.")
+        raise SandboxError(f"Table functions are not permitted: {listed}.")
 
     # Fail closed: an opaque table expression is not provably in scope.
     in_unknown = reads.in_tables - scope_tables
@@ -193,4 +185,4 @@ async def validate_scope(sql: str, scope_tables: set[str]) -> None:
     if unknown:
         listed = ", ".join(sorted(unknown)[:3])
         hint = " IN <identifier> reads a table; for an array column use has(column, value)." if in_unknown else ""
-        raise SandboxError("out_of_scope", f"Tables not in scope: {listed}.{hint}")
+        raise SandboxError(f"Tables not in scope: {listed}.{hint}")

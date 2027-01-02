@@ -11,7 +11,7 @@ BackgroundWorker polls the database for:
 6. Sandbox files — submits every @job of a pending sandbox file once
 
 All resource cleanup is job-driven. A ``t_*`` table traces to its job through
-the task in ``table_context_refs``, a ``j_<job_id>_*`` table by its name.
+the task in ``table_context_refs``, and a ``j_<job_id>_*`` table by its name.
 
 Runs inside the caller's ``orch_context`` and uses its SQL engine and CH
 client — in local mode the server's own, so one process holds one connection

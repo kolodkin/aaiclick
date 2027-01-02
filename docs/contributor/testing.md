@@ -182,8 +182,8 @@ Set in `omit` under `[tool.coverage.run]` in `pyproject.toml`:
 | `test_*.py`, `conftest.py`                         | Tests sit beside the code under `aaiclick/`.                                     |
 | `orchestration/migrations/env.py`, `versions/*.py` | Alembic glue and generated revisions; we test the runner, not single migrations. |
 
-The migration runner (`orchestration/migrate.py`) stays in:
-it is our logic and the suite runs it. Exclude only code a test should not
+The migration runner (`orchestration/migrate.py`) stays in: it is our logic and
+the suite runs it. Exclude only code a test should not
 reach; code that is merely untested stays in the total.
 
 # Deployment tests

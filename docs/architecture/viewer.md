@@ -72,8 +72,7 @@ Object API, so the table name is produced inside `aaiclick/data` like for
 every other consumer; the SPA, MCP and CLI never see one.
 
 The `where` expression is the one free-text input. Its guard
-(`aaiclick/data/sql_utils.py`) rejects
-comments, unbalanced parentheses, statement separators, DDL/DML keywords and
+(`aaiclick/data/sql_utils.py`) rejects comments, unbalanced parentheses, statement separators, DDL/DML keywords and
 `SELECT` / `FROM` / `JOIN` / `UNION` / `WITH`, so it cannot leave its
 `WHERE (...)`. The built SELECT then passes a scope check (`aaiclick/data/query_sandbox.py`)
 against the object's own table (catching `x IN other_table` and table

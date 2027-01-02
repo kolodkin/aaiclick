@@ -328,9 +328,8 @@ def setup(*, force: bool = False) -> SetupResult:
 def migrate(action: MigrationAction, revision: str | None = None) -> MigrationResult:
     """Run an alembic subcommand against the SQL database.
 
-    ``UPGRADE`` defaults ``revision`` to ``"head"`` when omitted; ``DOWNGRADE`` and ``SHOW`` require an explicit revision. Alembic
-    emits its own log output while running — this function returns a
-    structured ``MigrationResult`` describing the invocation.
+    ``UPGRADE`` defaults ``revision`` to ``"head"``; ``DOWNGRADE`` and ``SHOW``
+    require one. Alembic emits its own log output while running.
     """
     config = get_alembic_config()
 

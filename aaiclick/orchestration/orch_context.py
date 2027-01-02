@@ -183,62 +183,61 @@ class OrchLifecycleHandler(LifecycleHandler):
     async def _process_message(self, msg: DBLifecycleMessage) -> None:
         run_id = self._run_id
         # -- Table lifecycle (junction table, no inline drops) --
-        if msg.op in (DBLifecycleOp.INCREF, DBLifecycleOp.DECREF, DBLifecycleOp.PIN, DBLifecycleOp.RELEASE_PINS):
-            async with get_sql_session() as session:
-                if msg.op == DBLifecycleOp.INCREF:
-                    # lookup_advisory_id holds the hashtext xact lock in
-                    # distributed mode, so concurrent INCREFs on the same
-                    # table_name serialize and agree on one advisory_id.
-                    existing = await lookup_advisory_id(session, msg.table_name)
-                    advisory_id = existing if existing is not None else secrets.randbits(63)
+        async with get_sql_session() as session:
+            if msg.op == DBLifecycleOp.INCREF:
+                # lookup_advisory_id holds the hashtext xact lock in
+                # distributed mode, so concurrent INCREFs on the same
+                # table_name serialize and agree on one advisory_id.
+                existing = await lookup_advisory_id(session, msg.table_name)
+                advisory_id = existing if existing is not None else secrets.randbits(63)
 
-                    # Register table in context refs (idempotent)
+                # Register table in context refs (idempotent)
+                await session.execute(
+                    text(
+                        "INSERT INTO table_context_refs "
+                        "(table_name, context_id, advisory_id) "
+                        "VALUES (:table_name, :context_id, :advisory_id) "
+                        "ON CONFLICT (table_name, context_id) DO NOTHING"
+                    ),
+                    {
+                        "table_name": msg.table_name,
+                        "context_id": self._task_id,
+                        "advisory_id": advisory_id,
+                    },
+                )
+                # Add run ref
+                await session.execute(
+                    text(
+                        "INSERT INTO table_run_refs (table_name, run_id) "
+                        "VALUES (:table_name, :run_id) "
+                        "ON CONFLICT (table_name, run_id) DO NOTHING"
+                    ),
+                    {"table_name": msg.table_name, "run_id": run_id},
+                )
+            elif msg.op == DBLifecycleOp.DECREF:
+                await session.execute(
+                    text("DELETE FROM table_run_refs WHERE table_name = :table_name AND run_id = :run_id"),
+                    {"table_name": msg.table_name, "run_id": run_id},
+                )
+            elif msg.op == DBLifecycleOp.PIN:
+                # Fan out: one pin_ref per downstream consumer task.
+                assert msg.pin_task_id is not None
+                consumers = await successor_task_ids(session, {msg.pin_task_id})
+                if consumers:
                     await session.execute(
                         text(
-                            "INSERT INTO table_context_refs "
-                            "(table_name, context_id, advisory_id) "
-                            "VALUES (:table_name, :context_id, :advisory_id) "
-                            "ON CONFLICT (table_name, context_id) DO NOTHING"
+                            "INSERT INTO table_pin_refs (table_name, task_id) "
+                            "VALUES (:table_name, :task_id) "
+                            "ON CONFLICT (table_name, task_id) DO NOTHING"
                         ),
-                        {
-                            "table_name": msg.table_name,
-                            "context_id": self._task_id,
-                            "advisory_id": advisory_id,
-                        },
+                        [{"table_name": msg.table_name, "task_id": cid} for cid in consumers],
                     )
-                    # Add run ref
-                    await session.execute(
-                        text(
-                            "INSERT INTO table_run_refs (table_name, run_id) "
-                            "VALUES (:table_name, :run_id) "
-                            "ON CONFLICT (table_name, run_id) DO NOTHING"
-                        ),
-                        {"table_name": msg.table_name, "run_id": run_id},
-                    )
-                elif msg.op == DBLifecycleOp.DECREF:
-                    await session.execute(
-                        text("DELETE FROM table_run_refs WHERE table_name = :table_name AND run_id = :run_id"),
-                        {"table_name": msg.table_name, "run_id": run_id},
-                    )
-                elif msg.op == DBLifecycleOp.PIN:
-                    # Fan out: one pin_ref per downstream consumer task.
-                    assert msg.pin_task_id is not None
-                    consumers = await successor_task_ids(session, {msg.pin_task_id})
-                    if consumers:
-                        await session.execute(
-                            text(
-                                "INSERT INTO table_pin_refs (table_name, task_id) "
-                                "VALUES (:table_name, :task_id) "
-                                "ON CONFLICT (table_name, task_id) DO NOTHING"
-                            ),
-                            [{"table_name": msg.table_name, "task_id": cid} for cid in consumers],
-                        )
-                elif msg.op == DBLifecycleOp.RELEASE_PINS:
-                    await session.execute(
-                        text("DELETE FROM table_pin_refs WHERE task_id = :task_id"),
-                        {"task_id": msg.pin_task_id},
-                    )
-                await session.commit()
+            elif msg.op == DBLifecycleOp.RELEASE_PINS:
+                await session.execute(
+                    text("DELETE FROM table_pin_refs WHERE task_id = :task_id"),
+                    {"task_id": msg.pin_task_id},
+                )
+            await session.commit()
 
 
 class OrchResources(NamedTuple):

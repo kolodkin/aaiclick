@@ -2,9 +2,9 @@
 
 Every operator/aggregation/copy helper ends the same way: create the result
 table from a schema, run ``INSERT INTO … <select>`` capturing
-:class:`QueryStats`. That sequence lives
-here so the emitters in ``operators.py`` / ``ingest.py`` / ``join.py``
-supply only their schema and SELECT.
+:class:`QueryStats`. That sequence lives here so the emitters in
+``operators.py`` / ``ingest.py`` / ``join.py`` supply only their schema and
+SELECT.
 """
 
 from __future__ import annotations

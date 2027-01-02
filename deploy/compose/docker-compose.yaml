@@ -112,12 +112,8 @@ services:
       - "host.docker.internal:host-gateway"
     environment:
       AAICLICK_SQL_URL: "${AAICLICK_SQL_URL:-postgresql+asyncpg://aaiclick:${AAICLICK_PG_PASSWORD:-}@postgres:5432/aaiclick}"
-      AAICLICK_CH_URL: "${AAICLICK_CH_URL:-}"
     depends_on:
       postgres:
-        condition: service_healthy
-        required: false
-      clickhouse:
         condition: service_healthy
         required: false
     restart: "no"
@@ -196,6 +192,9 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      clickhouse:
+        condition: service_healthy
+        required: false
 
 volumes:
   clickhouse_data:

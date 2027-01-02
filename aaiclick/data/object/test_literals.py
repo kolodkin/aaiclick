@@ -46,7 +46,6 @@ def test_literal_query_info_scalar(value, expected_source, expected_type):
     assert info.source == expected_source
     assert info.broadcast
     assert info.value_type == expected_type
-    assert info.base_table == ""
 
 
 @pytest.mark.parametrize(

@@ -385,16 +385,16 @@ async def _apply_operator_db(
             "cross-table elementwise op reached operator SQL without order_by "
             "on both sides — the contract check in _apply_operator should have rejected it"
         )
-        inner_a = proj.inner if aai_id_alias == "a" else ""
-        inner_b = proj.inner if aai_id_alias == "b" else ""
-        query = (
-            f"SELECT {expression} AS value{proj.aliased} "
-            f"FROM (SELECT row_number() OVER (ORDER BY {info_a.pair_order}) AS rn, value{inner_a} FROM {info_a.pair_source}) AS a "
-            f"INNER JOIN (SELECT row_number() OVER (ORDER BY {info_b.pair_order}) AS rn, value{inner_b} FROM {info_b.pair_source}) AS b "
-            "ON a.rn = b.rn"
-        )
         if not (info_a.source.startswith("(") or info_b.source.startswith("(")):
             await _validate_array_lengths(info_a.source, info_b.source, ch_client)
+            inner_a = proj.inner if aai_id_alias == "a" else ""
+            inner_b = proj.inner if aai_id_alias == "b" else ""
+            query = (
+                f"SELECT {expression} AS value{proj.aliased} "
+                f"FROM (SELECT row_number() OVER (ORDER BY {info_a.pair_order}) AS rn, value{inner_a} FROM {info_a.pair_source}) AS a "
+                f"INNER JOIN (SELECT row_number() OVER (ORDER BY {info_b.pair_order}) AS rn, value{inner_b} FROM {info_b.pair_source}) AS b "
+                "ON a.rn = b.rn"
+            )
             return await emit_result(schema, query, ch_client, **emit)
 
         # Same join, materialized through a temp table that is dropped on exit.
@@ -541,7 +541,7 @@ async def quantile_agg(
     Reference: https://clickhouse.com/docs/sql-reference/aggregate-functions/reference/quantile
 
     Args:
-        info: QueryInfo for source (contains source and base_table)
+        info: QueryInfo for source
         q: Quantile level between 0 and 1 (e.g., 0.5 for median)
         ch_client: ClickHouse client instance
 
@@ -579,7 +579,7 @@ async def unique_group(
     Reference: https://clickhouse.com/docs/sql-reference/statements/select/group-by
 
     Args:
-        info: QueryInfo for source (contains source, base_table, value_column)
+        info: QueryInfo for source
         ch_client: ClickHouse client instance
 
     Returns:

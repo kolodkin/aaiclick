@@ -301,10 +301,10 @@ dagre puts every sibling of a fan-out in one rank, so `wide_pipeline` (1 task
 
 ## Lineage
 
-Removed: an operation log in ClickHouse (one row per Object operation, with
-its input tables and SQL) and MCP tools that walked it as a graph and ran
-scoped `SELECT`s over its tables. An agent gets the same answers from the
-pipeline code, `query_object`, and a re-run with `preservation_mode="FULL"`.
+No record is kept of which operation produced a table. An agent works it out
+from the pipeline code, `query_object`, and a re-run with
+`preservation_mode="FULL"`. An operation log (one row per Object operation, with
+its input tables and SQL) would answer it for past runs.
 
 **When to revisit**: when a question about a past run can be answered neither
 from the code nor from a re-run.

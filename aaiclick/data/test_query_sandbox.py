@@ -39,9 +39,8 @@ async def test_validate_scope_rejects_out_of_scope_table(orch_ctx, table):
     ClickHouse keeps every persistent table in one database, so reaching one
     of these is a read outside the scope.
     """
-    with pytest.raises(SandboxError) as exc_info:
+    with pytest.raises(SandboxError, match="not in scope") as exc_info:
         await validate_scope(f"SELECT * FROM {table}", SCOPE)
-    assert exc_info.value.kind == "out_of_scope"
     assert table in str(exc_info.value)
 
 
@@ -72,9 +71,8 @@ async def test_validate_scope_rejects_table_functions(orch_ctx, sql, function):
     for table names sees an empty query. ``merge`` and ``cluster`` reach every
     table in the database; ``url`` and ``file`` reach outside it entirely.
     """
-    with pytest.raises(SandboxError) as exc_info:
+    with pytest.raises(SandboxError, match="Table functions") as exc_info:
         await validate_scope(sql, SCOPE)
-    assert exc_info.value.kind == "out_of_scope"
     assert function in str(exc_info.value)
 
 
@@ -89,9 +87,8 @@ async def test_validate_scope_rejects_table_functions(orch_ctx, sql, function):
 )
 async def test_validate_scope_rejects_unknown_table_identifiers(orch_ctx, sql, expected):
     """Anything in table position must be a table of the scope, whatever it is."""
-    with pytest.raises(SandboxError) as exc_info:
+    with pytest.raises(SandboxError, match="not in scope") as exc_info:
         await validate_scope(sql, SCOPE)
-    assert exc_info.value.kind == "out_of_scope"
     assert expected in str(exc_info.value)
 
 
@@ -103,17 +100,15 @@ async def test_validate_scope_never_evaluates_sql_while_validating_scope(orch_ct
     builds its message at run time, so it reaches the error text only if that
     statement executed — a parse error just echoes the source.
     """
-    with pytest.raises(SandboxError) as exc_info:
+    with pytest.raises(SandboxError, match="Could not parse") as exc_info:
         await validate_scope("SELECT 1) UNION ALL SELECT throwIf(1, concat('exec', 'uted')) FROM (SELECT 1", SCOPE)
-    assert exc_info.value.kind == "invalid_argument"
     assert "executed" not in str(exc_info.value)
 
 
 async def test_validate_scope_reports_unparseable_sql(orch_ctx):
     """SQL ClickHouse cannot parse is rejected, not passed along unchecked."""
-    with pytest.raises(SandboxError) as exc_info:
+    with pytest.raises(SandboxError, match="Could not parse"):
         await validate_scope(f"SELECT * FROM {TARGET_TABLE} WHERE (", SCOPE)
-    assert exc_info.value.kind == "invalid_argument"
 
 
 @pytest.mark.parametrize(
@@ -137,9 +132,8 @@ async def test_validate_scope_rejects_in_with_out_of_scope_table(orch_ctx, sql):
     lets it read any table in the database. Every IN-family function —
     ``nullIn``, ``globalNotNullIn``, the ``IgnoreSet`` variants — does the same.
     """
-    with pytest.raises(SandboxError) as exc_info:
+    with pytest.raises(SandboxError, match="not in scope"):
         await validate_scope(sql, SCOPE)
-    assert exc_info.value.kind == "out_of_scope"
 
 
 @pytest.mark.parametrize(
@@ -156,10 +150,8 @@ async def test_validate_scope_rejects_settings_clause(orch_ctx, sql):
     the text over settings sent beside the query, so the caller could lift its
     own execution-time and result-row limits.
     """
-    with pytest.raises(SandboxError) as exc_info:
+    with pytest.raises(SandboxError, match="SETTINGS clause"):
         await validate_scope(sql, SCOPE)
-    assert exc_info.value.kind == "invalid_argument"
-    assert "SETTINGS" in str(exc_info.value)
 
 
 @pytest.mark.parametrize(

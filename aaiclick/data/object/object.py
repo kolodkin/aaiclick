@@ -552,7 +552,6 @@ class Object:
 
         return QueryInfo(
             source=source,
-            base_table=self.table,
             value_column=value_column,
             value_type=col_def.type,
             nullable=col_def.nullable,
@@ -580,7 +579,9 @@ class Object:
         """
         info = self._get_query_info()
         source = f"({self._build_select()})" if self.has_constraints else self.table
-        return IngestQueryInfo(**{**vars(info), "source": source}, columns=self._effective_columns)
+        return IngestQueryInfo(
+            **{**vars(info), "source": source}, base_table=self.table, columns=self._effective_columns
+        )
 
     def _get_copy_info(self) -> CopyInfo:
         """
@@ -2433,7 +2434,6 @@ class GroupByQuery:
 
         return GroupByInfo(
             source=source_query,
-            base_table=source.table,
             group_keys=self._keys,
             columns=columns,
             having=self._build_having(),

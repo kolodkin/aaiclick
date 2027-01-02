@@ -35,7 +35,8 @@ Postgres and ClickHouse, each gated by its `bundled.<db>.enabled` flag.
 
 Migrations run as an initContainer on the server, not a helm hook:
 pre-install hooks execute before chart resources exist, so they can never
-succeed against in-chart databases. The worker's initContainer waits for
+succeed against in-chart databases. A second initContainer then waits until
+ClickHouse, when set, accepts the login. The worker's initContainer waits for
 server health, giving the compose stack's migrate → server → worker order.
 
 `githubApp.appId` + `githubApp.secretName` (both empty by default) give the

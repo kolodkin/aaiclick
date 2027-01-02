@@ -2,10 +2,10 @@
 
 See docs/architecture/auth.md — "MCP Surface".
 
-Every ``internal_api`` function is exposed as an MCP tool. Each tool is a thin wrapper that opens the context its underlying
-``internal_api`` function needs (``orch_context()``) — the same
-scope the HTTP routers in ``server/routers/`` open per request — and
-returns the pydantic view model directly. FastMCP derives the tool input
+Every ``internal_api`` function is exposed as an MCP tool: a thin wrapper that
+opens an ``orch_context()``, the same scope the HTTP routers in
+``server/routers/`` open per request, and returns the pydantic view model
+directly. FastMCP derives the tool input
 and output schemas from the pydantic types, so MCP, REST, and CLI share
 one contract.
 

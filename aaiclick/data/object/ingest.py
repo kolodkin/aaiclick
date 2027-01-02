@@ -207,7 +207,7 @@ async def concat_objects_db(
     is copied and keeps creation order on reads.
 
     Args:
-        query_infos: List of QueryInfo (source and base_table pairs, minimum 2)
+        query_infos: List of QueryInfo (minimum 2)
         ch_client: ClickHouse client instance
         name: Optional result table name (forwarded to ``create_object``).
         scope: Optional result table scope (forwarded to ``create_object``).

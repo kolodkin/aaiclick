@@ -37,14 +37,14 @@ what the caller's token allows. <!-- req: mcp, tools, scope, list: an agent sees
 `skill://aaiclick/SKILL.md`, named in the server instructions) tells the agent
 how to use them. <!-- req: mcp, tools, skill: the server gives the agent a skill that covers every tool -->
 
-| Area       | `read`                                                              | `write`                              | `admin`                                                                                |
-|------------|---------------------------------------------------------------------|--------------------------------------|----------------------------------------------------------------------------------------|
-| Jobs       | `list_jobs`, `get_job`, `job_stats`, `list_registered_jobs`         |                                      | `run_job`, `cancel_job`, `register_job`, `enable_job`, `disable_job`, `unregister_job` <!-- req: mcp, tools, listed: the MCP page names every tool --> |
-| Tasks      | `list_tasks`, `get_task`, `get_task_logs`                           |                                      | `clear_task`                                                                           |
-| Workers    | `list_execution_workers`                                            |                                      |                                                                                        |
-| Objects    | `list_objects`, `get_object`, `query_object`                        |                                      | `delete_object`                                                                        |
-| Dashboards | `list_dashboards`, `get_dashboard`, `run_dashboard`, `run_queries`  | `save_dashboard`, `delete_dashboard` |                                                                                        |
-| Admin      |                                                                     |                                      | `setup`, `migrate`                                                                     |
+| Area       | `read`                                                             | `write`                              | `admin`                                                                                                                                                |
+|------------|--------------------------------------------------------------------|--------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Jobs       | `list_jobs`, `get_job`, `job_stats`, `list_registered_jobs`        |                                      | `run_job`, `cancel_job`, `register_job`, `enable_job`, `disable_job`, `unregister_job` <!-- req: mcp, tools, listed: the MCP page names every tool --> |
+| Tasks      | `list_tasks`, `get_task`, `get_task_logs`                          |                                      | `clear_task`                                                                                                                                           |
+| Workers    | `list_execution_workers`                                           |                                      |                                                                                                                                                        |
+| Objects    | `list_objects`, `get_object`, `query_object`                       |                                      | `delete_object`                                                                                                                                        |
+| Dashboards | `list_dashboards`, `get_dashboard`, `run_dashboard`, `run_queries` | `save_dashboard`, `delete_dashboard` |                                                                                                                                                        |
+| Admin      |                                                                    |                                      | `setup`, `migrate`                                                                                                                                     |
 
 What each area does: [Running Jobs](orchestration/running_jobs.md),
 [Managing Jobs](orchestration/managing_jobs.md),
