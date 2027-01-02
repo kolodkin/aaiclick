@@ -34,7 +34,7 @@ with no flags prints this list).
 
 | Flag | Port | Start it for |
 |---|---|---|
-| `--clickhouse --postgres` | `:8123` / `:5432` | distributed-backend tests; both picked → migrations |
+| `--clickhouse --postgres` | `:8123` / `:5432` | distributed-backend tests; `--postgres` also runs migrations |
 | `--minio` | `:9100` | manual S3 checks (tests use in-process moto) |
 | `--azurite` | `:10000` | `test_blob.py` shares it (otherwise it starts its own) |
 | `--k3s` | — | the Kubernetes e2e suite, via `claudeai/k8s_e2e.sh` |
@@ -54,7 +54,7 @@ services in `.github/workflows/_test-reusable.yaml`:
    publishes binaries, images or `mc`)
 4. **Azurite** — dev account `devstoreaccount1`; ClickHouse gets the
    `s3_test` / `azurite_test` named collections from `docker/clickhouse/test/`
-5. **Migrations** — `aaiclick migrate upgrade head` against both databases
+5. **Migrations** — `aaiclick migrate upgrade head` against PostgreSQL
 6. **k3s** — single-node cluster flagged like `.github/actions/setup-k3s`
    (traefik off, NodePorts 5000–32767, `localhost:5000` mirror); `kubectl` and
    the pinned `helm` are in `.cache/k3s/`. docker.io pulls go to

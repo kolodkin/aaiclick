@@ -92,7 +92,7 @@ include = ["aaiclick*"]
 
 [tool.setuptools.package-data]
 aaiclick = ["py.typed"]
-"aaiclick.orchestration" = ["alembic.ini", "ch_migrations/*.sql"]
+"aaiclick.orchestration" = ["alembic.ini"]
 "aaiclick.orchestration.migrations" = ["script.py.mako"]
 "aaiclick.orchestration.execution" = ["sql/*.sql"]
 # Sample files served over HTTP by the test_insert_from_url fixture. The

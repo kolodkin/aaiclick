@@ -38,19 +38,8 @@ Three `TaskStatus` values are set by the background sweep, not the worker:
 
 ## Databases
 
-The `AAICLICK_CH_URL` database holds only user objects. The internal table
-`schema_migrations` lives beside it in
-`<data_db>_internal` (`default_internal` under chdb), <!-- req: deploy, modes, internal database, tables: the migration record is kept in the internal database --> so grants, retention
-and backups can treat it apart. A data database ending in `_internal` is
-refused, so two deployments sharing a server can't collide. <!-- req: deploy, modes, internal database, name: a data database whose name ends in _internal is refused --> Every internal query names it through
-`internal_table()` in `aaiclick/backend.py`; migration scripts write
-`{internal_db}`, which the runner substitutes.
-
-## Initialization
-
-`ch_ensure_schema` brings the CH schema up to date through the migration
-runner (`aaiclick/orchestration/ch_migrate.py`): local mode applies pending migrations
-directly; distributed mode raises, asking for `aaiclick migrate upgrade`.
+The `AAICLICK_CH_URL` database holds only user objects, created on demand, so
+ClickHouse has no migrations. Everything else is in the SQL database.
 
 # Table Lifecycle & Cleanup
 

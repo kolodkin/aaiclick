@@ -21,10 +21,8 @@ Compose and Kubernetes are the distributed modes:
 - Every component reads `AAICLICK_CH_URL` and `AAICLICK_SQL_URL` for shared
   servers; the worker's `AAICLICK_RUNNER` (`docker` or `kubernetes`) decides
   where a task runs — see [Orchestration — Runner modes](orchestration/runners.md#runner-modes).
-- Internal tables (migrations) live in `<db>_internal`
-  beside the `AAICLICK_CH_URL` database. <!-- req: deploy, modes, internal database: internal tables are kept in a second database named after the first --> The user running
-  `aaiclick migrate upgrade` needs `CREATE DATABASE`; every component's user
-  needs read/write on `<db>_internal.*`.
+- aaiclick keeps no tables of its own in ClickHouse. A `<db>_internal` database
+  left by an earlier version is unused; drop it by hand.
 - For private buckets, give the ClickHouse server its S3 identity and a
   `users.xml` profile line — see [Object — Blob Storage](object/blob_storage.md#credentials).
 - Credentials are random unless you set them: compose's `env.init.sh` fills
@@ -55,7 +53,6 @@ ClickHouse.
 
 - With the variable unset, a job whose tasks use no Object runs. <!-- req: deploy, modes, no clickhouse -->
 - The first use of an Object then raises `RuntimeError` naming the variable. <!-- req: deploy, modes, no clickhouse, object -->
-- `aaiclick migrate upgrade` then upgrades the SQL database only. <!-- req: deploy, modes, no clickhouse, migrate -->
 
 ## Local mode
 

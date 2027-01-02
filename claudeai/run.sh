@@ -55,8 +55,8 @@ for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
 [ "$failed" = 0 ] || { echo "[run] error: a service failed to start; see its [svc] error above" >&2; exit 1; }
 
 echo "[run] up: ${services[*]}"
-# Migrations need both databases.
-[[ " ${services[*]} " == *" clickhouse "* && " ${services[*]} " == *" postgres "* ]] || exit 0
+# Migrations are for PostgreSQL only.
+[[ " ${services[*]} " == *" postgres "* ]] || exit 0
 
 cache="$here/../.cache"
 mkdir -p "$cache"

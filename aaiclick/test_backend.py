@@ -8,8 +8,6 @@ from aaiclick.backend import (
     get_local_execution_workers,
     get_sql_url,
     has_clickhouse,
-    internal_db,
-    internal_table,
     is_chdb,
     is_local,
     parse_ch_url,
@@ -90,40 +88,12 @@ def test_mode_follows_the_two_urls(monkeypatch, ch_url, sql_url, has_ch, chdb, l
     assert (has_clickhouse(), is_chdb(), is_local()) == (has_ch, chdb, local)
 
 
-@pytest.mark.parametrize("helper", [get_chdb_data_path, parse_ch_url, internal_db])
+@pytest.mark.parametrize("helper", [get_chdb_data_path, parse_ch_url])
 def test_url_helpers_raise_without_clickhouse(monkeypatch, helper):
     monkeypatch.delenv("AAICLICK_CH_URL", raising=False)
     with pytest.raises(RuntimeError, match="ClickHouse is not set up"):
         helper()
     assert "AAICLICK_CH_URL" in CH_NOT_SET_UP
-
-
-# req: deploy, modes, internal database
-@pytest.mark.parametrize(
-    ("url", "expected"),
-    [
-        ("chdb:///tmp/x/chdb_data", "default_internal"),
-        ("clickhouse://u:p@h:8123/warehouse", "warehouse_internal"),
-        ("clickhouse://h:8123", "default_internal"),
-    ],
-)
-def test_internal_db(monkeypatch, url, expected):
-    monkeypatch.setenv("AAICLICK_CH_URL", url)
-    assert internal_db() == expected
-    assert internal_table("schema_migrations") == f"`{expected}`.`schema_migrations`"
-
-
-def test_internal_table_escapes_backticks(monkeypatch):
-    monkeypatch.setenv("AAICLICK_CH_URL", "clickhouse://h:8123/we`ird")
-    assert internal_table("schema_migrations") == "`we``ird_internal`.`schema_migrations`"
-
-
-# req: deploy, modes, internal database, name
-def test_internal_db_rejects_internal_suffix(monkeypatch):
-    """A data database named ``X_internal`` would be deployment ``X``'s internal one."""
-    monkeypatch.setenv("AAICLICK_CH_URL", "clickhouse://h:8123/warehouse_internal")
-    with pytest.raises(ValueError, match="_internal"):
-        internal_db()
 
 
 def test_local_execution_workers_defaults_to_one(monkeypatch):

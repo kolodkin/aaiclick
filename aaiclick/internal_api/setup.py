@@ -34,7 +34,6 @@ from aaiclick.backend import (
     is_sqlite,
     redact_url,
 )
-from aaiclick.orchestration.ch_migrate import ch_status_standalone, ch_upgrade_standalone
 from aaiclick.orchestration.env import get_db_url
 from aaiclick.orchestration.migrate import get_alembic_config
 from aaiclick.orchestration.models import SQLModel
@@ -45,7 +44,6 @@ from aaiclick.view_models import (
     MIGRATE_HISTORY,
     MIGRATE_SHOW,
     MIGRATE_UPGRADE,
-    ChVersionStatus,
     MigrationAction,
     MigrationResult,
     SetupResult,
@@ -327,19 +325,10 @@ def setup(*, force: bool = False) -> SetupResult:
     )
 
 
-def _ch_versions() -> list[ChVersionStatus]:
-    return [ChVersionStatus(version=s.version, applied=s.applied) for s in ch_status_standalone()]
-
-
 def migrate(action: MigrationAction, revision: str | None = None) -> MigrationResult:
-    """Run a migration subcommand against both orchestration databases.
+    """Run an alembic subcommand against the SQL database.
 
-    ``UPGRADE`` runs the alembic upgrade and then applies pending ClickHouse
-    migrations; ``CURRENT`` / ``HISTORY`` report both sides. With ClickHouse
-    off the ClickHouse half is skipped. ``DOWNGRADE`` /
-    ``HEADS`` / ``SHOW`` are alembic-only (ClickHouse migrations are
-    forward-only). ``UPGRADE`` defaults ``revision`` to ``"head"`` when
-    omitted; ``DOWNGRADE`` and ``SHOW`` require an explicit revision. Alembic
+    ``UPGRADE`` defaults ``revision`` to ``"head"`` when omitted; ``DOWNGRADE`` and ``SHOW`` require an explicit revision. Alembic
     emits its own log output while running — this function returns a
     structured ``MigrationResult`` describing the invocation.
     """
@@ -348,8 +337,7 @@ def migrate(action: MigrationAction, revision: str | None = None) -> MigrationRe
     if action == MIGRATE_UPGRADE:
         target = revision or "head"
         command.upgrade(config, target)
-        ch_applied = ch_upgrade_standalone()
-        return MigrationResult(action=action, revision=target, ch_versions_applied=ch_applied)
+        return MigrationResult(action=action, revision=target)
 
     if action == MIGRATE_DOWNGRADE:
         if revision is None:
@@ -359,11 +347,11 @@ def migrate(action: MigrationAction, revision: str | None = None) -> MigrationRe
 
     if action == MIGRATE_CURRENT:
         command.current(config, verbose=True)
-        return MigrationResult(action=action, ch_versions=_ch_versions())
+        return MigrationResult(action=action)
 
     if action == MIGRATE_HISTORY:
         command.history(config, verbose=True)
-        return MigrationResult(action=action, ch_versions=_ch_versions())
+        return MigrationResult(action=action)
 
     if action == MIGRATE_HEADS:
         command.heads(config, verbose=True)

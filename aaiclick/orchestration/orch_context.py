@@ -18,14 +18,12 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlmodel import select
 
-from aaiclick.backend import has_clickhouse
 from aaiclick.data.models import ENGINE_DEFAULT
 from aaiclick.data.object_context.ch_client import ChClient, LazyChClient, _ch_client_var, get_ch_client
 from aaiclick.data.object_context.lifecycle import LifecycleHandler, _lifecycle_var
 from aaiclick.data.object_context.object_context import _engine_var, _objects_var, decref
 from aaiclick.locks import lookup_advisory_id
 
-from .ch_migrate import ch_ensure_schema
 from .dependency_graph import successor_task_ids
 from .env import get_db_url
 from .events import register_session_hooks
@@ -350,10 +348,6 @@ async def task_scope(
         job_id: ID of the job (for pin/claim lifecycle ownership).
         run_id: Per-attempt id that owns the task's table_run_refs rows.
     """
-    # Before lifecycle.start(): a setup failure must not orphan its loop.
-    if has_clickhouse():
-        await ch_ensure_schema(get_ch_client())
-
     lifecycle = OrchLifecycleHandler(
         task_id=task_id,
         job_id=job_id,
